@@ -3,21 +3,26 @@
 Updated: 2026-11-30 · Phase: **1 — Spikes** (Gate 0a approved 2026-11-30; plan in `reports/phase-0b.md`)
 
 ## Done
-- Phase 0A (opus) and 0B (fable). Plan approved. Plan persisted: spec copy, ADR 0001-0012, this file, `CLAUDE.md`.
-- No tool installed yet. No remote, no push yet.
+- Phase 0A (opus) and 0B (fable). Plan approved and persisted: spec copy, ADR 0001-0012, `CLAUDE.md`.
+- Phase 1, session 1 (opus): pre-flight ok · `gh` 2.105.0 installed (winget), user logged in ·
+  commit identity = GitHub noreply (repo-local), initial commit re-authored · PUBLIC repo
+  `github.com/Sirio02/sonance-ios` (name `sonance` was taken by an unrelated PWA repo of the user: never touch it),
+  secret scanning + push protection on · skeleton: `.claude/settings.json`, skill `handoff`, agents `scout`,
+  `ci-release-engineer` · `Agent(model:...)` ask rule verified (ADR 0010) · **S0.4 passed** (4/4, `reports/spike-0.md`).
 
 ## First step on resume (new session on `opus`)
-1. Ask the user to paste `/usage` and confirm the pre-flight (SPEC 13.1).
-2. Installation Request for GitHub CLI `gh`; the user runs `gh auth login`.
-3. Set the commit identity to the user's GitHub noreply address, then
-   `git commit --amend --reset-author` on the initial commit (it was made with a placeholder identity),
-   create the PUBLIC repo, first push.
-4. Minimal skeleton: `.claude/settings.json` (SPEC 14; check every rule with `/permissions`, in particular
-   whether `Agent(model:fable)` is honoured), skill `handoff`, agents `scout` and `ci-release-engineer`.
-5. Spike S0.4 (API smoke test from PowerShell), then S0.1a.
+1. Ask the user to paste `/usage` (total + Fable) and note it in the Fable log below.
+2. S0.1a prep, one Installation Request each (SPEC 17): iTunes + iCloud **web versions from apple.com**
+   (not Microsoft Store), then Sideloadly. Ask the user which Apple ID to use (ADR 0006, dedicated recommended);
+   the user types credentials only into Sideloadly.
+3. Delegate to `ci-release-engineer`: minimal `project.yml` (XcodeGen, fixed bundle ID, iOS 26.0,
+   `UIBackgroundModes: audio`, document types for audio files) + `ci.yml` type-check lane + `build-ipa.yml`
+   (unsigned IPA, retention 7 d) on `macos-26` / Xcode 26.6, actions pinned by SHA.
+4. "Hello Sonance" app with `onOpenURL`; push; IPA → Sideloadly → user checklist (≤ 8 steps): launch,
+   Developer Mode switch, WhatsApp share → Sonance. Results in `reports/spike-0.md`.
 
 ## Spike order and exit criteria
-S0.4 -> S0.1a -> S0.1b -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` section 1.
+S0.4 ✅ -> S0.1a -> S0.1b -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` section 1.
 Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (option C or stop).
 
 ## Live decisions (ADR)
@@ -25,7 +30,7 @@ Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (opti
 0004 own components, no compatibility key · 0005 Swift for Windows as local toolchain ·
 0006 Sideloadly, fixed Apple ID, SideStore time-boxed · 0007 60 Hz device, latency definition ·
 0008 PlatterModel + pure DSP kernel · 0009 share without extension, voice notes out of v1 ·
-0010 no advisor, Fable table · 0011 backup moved to Phase 4 · 0012 extension points (draft)
+0010 no advisor, Fable table (ask rule verified) · 0011 backup moved to Phase 4 · 0012 extension points (draft)
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats are mixed MP3/M4A/FLAC (the user did not say).
@@ -35,7 +40,7 @@ Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (opti
 
 ## Open questions for the user
 - Which Apple ID for sideloading (dedicated recommended)? Must be fixed before the first install (ADR 0006).
-- GitHub account name.
+- Did the user turn on GitHub "Keep my email private" + "Block command line pushes that expose my email"?
 - Export of real file names (optional, local only).
 - UI name of the Era (candidates in the plan, section 5). Decide in Phase 3 or later.
 - Idea Lab: the 5 ideas in the plan are proposals; none is approved yet.
@@ -49,15 +54,15 @@ Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (opti
 - S0.1a: Developer Mode switch appears without a Mac · document types alone put Sonance in the share sheet.
 - S0.1b: free-signing capabilities (App Groups, BGProcessingTask, MetricKit, extensions).
 - At install time: `swift test` works on Windows with Swift 6.3.x.
-- Codemagic behaviour when free minutes run out (only relevant if it is ever used).
+- Deezer ToS for continuous metadata use (before Phase 6).
 
 ## Risks being watched
 Apple-side changes breaking free signing · library loss on Team ID change · real-time safety of the Swift kernel ·
 personal data in a public repo · the user's device-test time is the bottleneck.
 
 ## Fable log (date · agent · purpose · Fable bar)
-- 2026-11-30 · architect (main session) · Phase 0B plan + persistence · 1% weekly before the session;
-  value after the session: to be pasted by the user at the next session start.
+- 2026-11-30 · architect (main session) · Phase 0B plan + persistence · 1% weekly before; **2% after**.
+- 2026-11-30 · Phase 1 session 1 (opus): no Fable used. Start of session: Fable 2% weekly, session 10%.
 
 ## Fable budget (ADR 0010)
 Phase 1: 2 invocations left (PlatterModel + DSP kernel design; Gate 0b). Amber at 70%, red at 90% of the Fable bar.
