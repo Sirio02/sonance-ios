@@ -16,9 +16,10 @@ Updated: 2026-12-01 · Phase: **1 — Spikes** (Gate 0a approved 2026-11-30; pla
 
 ## First step on resume (new session on `opus`)
 1. Ask the user to paste `/usage` (total + Fable) and note it in the Fable log below.
-2. S0.1b (criteria in `reports/phase-0b.md` section 1): background audio + lock screen; free-signing capability
-   matrix (App Groups, `BGProcessingTask`, MetricKit, one extension) built as CI variants and installed one by
-   one; minimal Diagnostics + log; show signing expiry date; SideStore time-boxed (<= 45 min, never a dependency).
+2. S0.1b in progress (first part in `reports/spike-0.md`): App Groups FAIL with Sideloadly free; widget, Live Activity,
+   background audio OK. Pending: second Diagnostics report after one night (BGProcessingTask run, MetricKit),
+   then SideStore time-boxed (<= 45 min) incl. App Group check; then write the capability ADR (fills ADR 0012
+   `SigningCapabilities`). Version fix in `project.yml` is committed but not yet built.
 3. Note the date of the first install (2026-12-01): the free signature expires after 7 days; observe expiry.
 
 ## Spike order and exit criteria

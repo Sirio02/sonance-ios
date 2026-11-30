@@ -35,6 +35,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Sonance
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes: [audio, processing]
         BGTaskSchedulerPermittedIdentifiers: [io.github.sirio02.sonance.maintenance]
@@ -66,5 +68,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Sonance Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -51,3 +51,28 @@ con Apple ID **dedicato** gratuito → iPhone 15, iOS 26.2.1. App "Hello Sonance
 
 **Non verificato qui:** altre app sorgente (File, Telegram, Mail), formati diversi da M4A, file grandi,
 `LSSupportsOpeningDocumentsInPlace` = true, rinnovo automatico via Wi-Fi, comportamento allo scadere dei 7 giorni.
+
+## S0.1b — capability con firma gratuita (2026-12-01) · **IN CORSO** (prima parte)
+**Come:** un solo IPA (app + estensione WidgetKit con widget e Live Activity). Entitlement App Group incorporato
+con `codesign -s -` in CI (verificato nel log), firma con Sideloadly v0.71.0 e Apple ID dedicato gratuito,
+iPhone 15 (iPhone15,4), iOS 26.2.1. Esiti dal report della Diagnostica in-app e dalla checklist dell'utente.
+
+| Capability | Esito | Evidenza |
+|---|---|---|
+| Firma + installazione con estensione | ✅ | Estensione presente nel bundle, installazione ok |
+| Audio in background + schermata di blocco | ✅ | Heartbeat con `background=true`; Now Playing e comandi remoti ok (utente) |
+| Live Activity (lock screen + Dynamic Island) | ✅ | `liveActivity: started`, visibile (utente) |
+| Widget (rendering) | ✅ | Visibile nella Home |
+| **App Groups** | ❌ | Profilo senza `com.apple.security.application-groups` (0 gruppi); container nil sia nell'app sia nel widget |
+| `BGProcessingTask` | ⏳ | Registrazione e submit ok; esecuzione da verificare dopo una notte |
+| MetricKit | ⏳ | Iscrizione ok; payload attesi entro ~24 h |
+| Data di scadenza firma | ✅ | Letta da `embedded.mobileprovision`: 7 giorni esatti |
+
+**Cosa cambia (provvisorio):** con Sideloadly gratuito app ed estensioni non condividono dati. La Live Activity
+resta praticabile (lo stato arriva dall'app via ActivityKit); un widget "in riproduzione" no.
+AltServer/SideStore registrano App Group per conto dell'utente (**NON CONFERMATO**): da verificare nella prova
+SideStore a tempo. Entitlement nel profilo Sideloadly: `application-identifier`, `team-identifier`,
+`get-task-allow`, `keychain-access-groups`.
+
+**Difetto trovato:** XcodeGen scriveva `1.0 (1)` di default nell'Info.plist → ora legge `MARKETING_VERSION` e
+`CURRENT_PROJECT_VERSION`.
