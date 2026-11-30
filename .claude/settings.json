@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/build/**)",
+      "Read(**/DerivedData/**)",
+      "Read(**/*.ipa)",
+      "Read(**/node_modules/**)",
+      "Read(./.git/**)",
+      "Edit(**/*.xcodeproj/**)",
+      "Edit(docs/SPEC.md)"
+    ],
+    "ask": [
+      "Bash(winget *)",
+      "Bash(npm install *)",
+      "Bash(pip install *)",
+      "Bash(curl *)",
+      "Bash(git push *)",
+      "Bash(gh repo delete *)",
+      "PowerShell(winget *)",
+      "PowerShell(npm install *)",
+      "PowerShell(pip install *)",
+      "PowerShell(Invoke-RestMethod *)",
+      "PowerShell(Invoke-WebRequest *)",
+      "PowerShell(Invoke-Expression *)",
+      "PowerShell(curl.exe *)",
+      "PowerShell(git push *)",
+      "PowerShell(gh repo delete *)",
+      "Agent(model:fable)",
+      "Agent(principal-engineer)"
+    ],
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "PowerShell(git status)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(gh run list *)",
+      "PowerShell(gh run view *)"
+    ]
+  }
+}

@@ -26,4 +26,5 @@ subagents inherit it. Baseline on 2026-11-30: 1% of the weekly Fable bar.
 
 ## Consequences
 - If a credits prompt appears, stop and ask the user; the alternative is opus.
-- Whether `Agent(model:fable)` is honoured as a permission rule must be checked with `/permissions` in Phase 1.
+- Verified 2026-11-30 (Claude Code 2.1.333): `Agent(model:<alias>)` in `ask` is honoured. A temporary
+  `Agent(model:haiku)` rule made a haiku subagent call prompt the user. No hook needed.
