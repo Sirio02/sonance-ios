@@ -161,7 +161,9 @@ final class SpikePlayer {
         activity = nil
         liveActivityResult = "terminata"
         DiagLog.log("liveActivity: ended")
-        Task { await ending.end(nil, dismissalPolicy: .immediate) }
+        // Activity is not Sendable in the SDK, but ActivityKit is meant to be driven from async tasks.
+        nonisolated(unsafe) let unsafeEnding = ending
+        Task { await unsafeEnding.end(nil, dismissalPolicy: .immediate) }
     }
 
     var liveActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
@@ -206,7 +208,8 @@ final class SpikePlayer {
         WidgetCenter.shared.reloadAllTimelines()
         if let activity {
             let content = ActivityContent(state: currentActivityState, staleDate: nil)
-            Task { await activity.update(content) }
+            nonisolated(unsafe) let unsafeActivity = activity
+            Task { await unsafeActivity.update(content) }
         }
         heartbeat?.cancel()
         heartbeat = nil
