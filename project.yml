@@ -11,25 +11,34 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 2
+    GENERATE_INFOPLIST_FILE: "NO"
 targets:
   Sonance:
     type: application
     platform: iOS
     sources:
       - App/Sources
+      - Shared
+    dependencies:
+      - target: SonanceWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
-        TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
-        GENERATE_INFOPLIST_FILE: "NO"
+        # Not applied by Xcode while signing is off: build-ipa.yml embeds it with an ad-hoc codesign
+        # so that Sideloadly sees it and requests it from Apple.
+        CODE_SIGN_ENTITLEMENTS: App/Sonance.entitlements
     info:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Sonance
         UILaunchScreen: {}
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, processing]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.sirio02.sonance.maintenance]
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
@@ -43,3 +52,19 @@ targets:
               - org.xiph.flac
               - com.microsoft.waveform-audio
               - public.aiff-audio
+  SonanceWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget/Sources
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.widget  # spike S0.1b capability check
+        CODE_SIGN_ENTITLEMENTS: Widget/SonanceWidget.entitlements
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Sonance Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

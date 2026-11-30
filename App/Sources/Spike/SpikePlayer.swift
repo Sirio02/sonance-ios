@@ -1,0 +1,294 @@
+import ActivityKit
+import AVFoundation
+import MediaPlayer
+import Observation
+import UIKit
+import WidgetKit
+
+/// What the spike reports about an incoming file, without its name.
+struct ReceivedFile: Sendable {
+    let fileExtension: String
+    let byteCount: Int64?
+    let readable: Bool
+    let arrivedAt: Date
+
+    var summary: String {
+        let size = byteCount.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "?"
+        let ext = fileExtension.isEmpty ? "?" : fileExtension
+        return ".\(ext) · \(size) · \(readable ? "leggibile" : "NON leggibile")"
+            + " · arrivato alle \(arrivedAt.formatted(date: .omitted, time: .standard))"
+    }
+}
+
+/// Keeps only the latest shared file, copied out of the Inbox so it can be played again.
+enum SpikeStorage {
+    static var directory: URL {
+        URL.applicationSupportDirectory.appending(path: "Spike", directoryHint: .isDirectory)
+    }
+
+    static var currentTrack: URL? {
+        let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        return items?.first { $0.lastPathComponent.hasPrefix("current.") }
+    }
+
+    static func receive(_ url: URL) -> ReceivedFile {
+        let fm = FileManager.default
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+        let readable = fm.isReadableFile(atPath: url.path(percentEncoded: false))
+        let ext = url.pathExtension.lowercased()
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let old = currentTrack { try fm.removeItem(at: old) }
+            try fm.copyItem(at: url, to: directory.appending(path: "current.\(ext.isEmpty ? "audio" : ext)"))
+            if url.path(percentEncoded: false).contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
+            DiagLog.log("share: received .\(ext), copied")
+        } catch {
+            DiagLog.log("share: received .\(ext), copy FAILED (\((error as NSError).code))")
+        }
+        return ReceivedFile(fileExtension: ext, byteCount: size, readable: readable, arrivedAt: .now)
+    }
+}
+
+/// Generates a quiet test tone so the background test works without a shared file.
+enum ToneMaker {
+    static func toneURL() throws -> URL {
+        let url = URL.cachesDirectory.appending(path: "spike-tone.caf")
+        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { return url }
+        let rate = 44_100.0
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate * 8)),
+              let samples = buffer.floatChannelData?[0]
+        else { throw CocoaError(.featureUnsupported) }
+        buffer.frameLength = buffer.frameCapacity
+        let notes: [Float] = [220, 277.18, 329.63, 440]  // A minor-ish arpeggio, 2 s per note
+        for i in 0..<Int(buffer.frameLength) {
+            let t = Float(i) / Float(rate)
+            let note = notes[min(Int(t / 2), notes.count - 1)]
+            let envelope = min(1, (t.truncatingRemainder(dividingBy: 2)) * 8) * 0.12
+            samples[i] = envelope * sinf(2 * .pi * note * t)
+        }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        try file.write(from: buffer)
+        return url
+    }
+}
+
+@MainActor
+@Observable
+final class SpikePlayer {
+    private(set) var isPlaying = false
+    private(set) var sourceLabel = "non caricata"
+    private(set) var interruptions = 0
+    private(set) var routeChanges = 0
+    private(set) var backgroundHeartbeats = 0
+    private(set) var liveActivityResult = "non provata"
+    private(set) var lastReceived: ReceivedFile?
+
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var activity: Activity<PlaybackActivityAttributes>?
+    @ObservationIgnored private var heartbeat: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var commandsInstalled = false
+
+    init() {
+        observeSession()
+    }
+
+    func toggle() { isPlaying ? pause() : play() }
+
+    func play() {
+        if player == nil { load() }
+        guard let player else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            DiagLog.log("session: activate FAILED (\((error as NSError).code))")
+        }
+        installRemoteCommands()
+        isPlaying = player.play()
+        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") source=\(sourceLabel)")
+        stateChanged()
+    }
+
+    func pause() {
+        player?.pause()
+        isPlaying = false
+        DiagLog.log("player: pause")
+        stateChanged()
+    }
+
+    func received(_ file: ReceivedFile) {
+        lastReceived = file
+        player?.stop()
+        player = nil
+        isPlaying = false
+        sourceLabel = "non caricata"
+        stateChanged()
+    }
+
+    func scenePhaseChanged(toBackground: Bool) {
+        DiagLog.log("scene: \(toBackground ? "background" : "foreground") playing=\(isPlaying)")
+        if toBackground { MaintenanceTask.submit() }
+    }
+
+    // MARK: Live Activity
+
+    func startLiveActivity() {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            liveActivityResult = "disattivate nelle Impostazioni"
+            DiagLog.log("liveActivity: disabled")
+            return
+        }
+        if activity != nil { endLiveActivity() }
+        do {
+            activity = try Activity.request(
+                attributes: PlaybackActivityAttributes(title: "Sonance · prova"),
+                content: .init(state: currentActivityState, staleDate: nil)
+            )
+            liveActivityResult = "avviata"
+            DiagLog.log("liveActivity: started")
+        } catch {
+            liveActivityResult = "errore \((error as NSError).domain) \((error as NSError).code)"
+            DiagLog.log("liveActivity: \(liveActivityResult)")
+        }
+    }
+
+    func endLiveActivity() {
+        guard let ending = activity else { return }
+        activity = nil
+        liveActivityResult = "terminata"
+        DiagLog.log("liveActivity: ended")
+        Task { await ending.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    var liveActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    // MARK: Private
+
+    private var currentActivityState: PlaybackActivityAttributes.ContentState {
+        .init(isPlaying: isPlaying, updatedAt: .now)
+    }
+
+    private func load() {
+        let url: URL
+        if let track = SpikeStorage.currentTrack {
+            url = track
+            sourceLabel = "file condiviso (.\(track.pathExtension))"
+        } else {
+            do {
+                url = try ToneMaker.toneURL()
+                sourceLabel = "tono di prova"
+            } catch {
+                DiagLog.log("player: tone FAILED")
+                return
+            }
+        }
+        do {
+            let newPlayer = try AVAudioPlayer(contentsOf: url)
+            newPlayer.numberOfLoops = -1
+            newPlayer.prepareToPlay()
+            player = newPlayer
+        } catch {
+            sourceLabel = "errore di caricamento"
+            DiagLog.log("player: load FAILED (\((error as NSError).code))")
+        }
+    }
+
+    private func stateChanged() {
+        updateNowPlaying()
+        if let defaults = SpikeShared.groupDefaults {
+            defaults.set(isPlaying, forKey: SpikeShared.isPlayingKey)
+            if isPlaying { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        if let activity {
+            let content = ActivityContent(state: currentActivityState, staleDate: nil)
+            Task { await activity.update(content) }
+        }
+        heartbeat?.cancel()
+        heartbeat = nil
+        if isPlaying {
+            heartbeat = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    guard let self, !Task.isCancelled else { return }
+                    let inBackground = UIApplication.shared.applicationState == .background
+                    if inBackground { self.backgroundHeartbeats += 1 }
+                    let position = Int(self.player?.currentTime ?? 0)
+                    DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
+                }
+            }
+        }
+    }
+
+    private func updateNowPlaying() {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: "Brano di prova",
+            MPMediaItemPropertyArtist: "Sonance",
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: player?.currentTime ?? 0,
+        ]
+        if let duration = player?.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        let image = Self.artworkImage
+        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private static let artworkImage: UIImage = {
+        let config = UIImage.SymbolConfiguration(pointSize: 400, weight: .regular)
+        let symbol = UIImage(systemName: "opticaldisc", withConfiguration: config) ?? UIImage()
+        return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+            symbol.withTintColor(.white).draw(in: CGRect(x: 100, y: 100, width: 400, height: 400))
+        }
+    }()
+
+    private func installRemoteCommands() {
+        guard !commandsInstalled else { return }
+        commandsInstalled = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.play() }
+            return .success
+        }
+        center.pauseCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.toggle() }
+            return .success
+        }
+        DiagLog.log("remote commands: installed")
+    }
+
+    private func observeSession() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+        ) { @Sendable [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let began = raw == AVAudioSession.InterruptionType.began.rawValue
+            Task { @MainActor in
+                guard let self else { return }
+                self.interruptions += 1
+                DiagLog.log("session: interruption \(began ? "began" : "ended")")
+                if began { self.isPlaying = false; self.stateChanged() }
+            }
+        })
+        observers.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+        ) { @Sendable [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            Task { @MainActor in
+                guard let self else { return }
+                self.routeChanges += 1
+                DiagLog.log("session: route change reason=\(reason)")
+            }
+        })
+    }
+}

@@ -1,77 +1,90 @@
 import SwiftUI
 
-/// Spike S0.1a: minimal app that proves install, launch and "share to Sonance" via document types.
+/// Spike S0.1b: background audio, lock screen, capability probes and minimal Diagnostics.
 @main
 struct SonanceApp: App {
-    @State private var received: [ReceivedFile] = []
+    @State private var player = SpikePlayer()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        MaintenanceTask.register()
+        MetricsSubscriber.shared.start()
+        DiagLog.log("launch")
+    }
 
     var body: some Scene {
         WindowGroup {
-            HelloView(received: received)
+            SpikeView(player: player)
                 .onOpenURL { url in
-                    received.insert(ReceivedFile.inspect(url), at: 0)
+                    player.received(SpikeStorage.receive(url))
                 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: player.scenePhaseChanged(toBackground: true)
+            case .active: player.scenePhaseChanged(toBackground: false)
+            default: break
+            }
         }
     }
 }
 
-/// What the spike needs to report about an incoming file, without keeping the file itself.
-struct ReceivedFile: Identifiable, Sendable {
-    let id = UUID()
-    let fileExtension: String
-    let byteCount: Int64?
-    let readable: Bool
-    let arrivedAt: Date
-
-    static func inspect(_ url: URL) -> ReceivedFile {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
-        let readable = FileManager.default.isReadableFile(atPath: url.path(percentEncoded: false))
-        return ReceivedFile(
-            fileExtension: url.pathExtension.lowercased(),
-            byteCount: size,
-            readable: readable,
-            arrivedAt: .now
-        )
-    }
-}
-
-struct HelloView: View {
-    let received: [ReceivedFile]
+struct SpikeView: View {
+    let player: SpikePlayer
+    @State private var report = ""
+    @State private var bgSummary = MaintenanceTask.summary
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
                     Label("Hello Sonance", systemImage: "opticaldisc")
                         .font(.title2.bold())
-                    Text("Spike S0.1a")
+                    Text("Spike S0.1b")
                         .foregroundStyle(.secondary)
                 }
-                Section("File ricevuti") {
-                    if received.isEmpty {
-                        Text("Nessuno. Condividi un file audio verso Sonance.")
-                            .foregroundStyle(.secondary)
+                Section("Riproduzione") {
+                    Text("Fonte: \(player.sourceLabel)")
+                    Button(
+                        player.isPlaying ? "Pausa" : "Riproduci",
+                        systemImage: player.isPlaying ? "pause.fill" : "play.fill"
+                    ) { player.toggle() }
+                }
+                Section("Live Activity") {
+                    Text(player.liveActivityResult)
+                    Button("Avvia Live Activity", systemImage: "livephoto") { player.startLiveActivity() }
+                    Button("Termina Live Activity", systemImage: "xmark.circle", role: .destructive) {
+                        player.endLiveActivity()
                     }
-                    ForEach(received) { file in
-                        VStack(alignment: .leading) {
-                            Text(".\(file.fileExtension.isEmpty ? "?" : file.fileExtension)")
-                                .font(.headline)
-                            Text(detail(for: file))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                }
+                Section("Background task") {
+                    Text(bgSummary)
+                        .font(.footnote)
+                    Button("Pianifica BGProcessingTask", systemImage: "clock.arrow.circlepath") {
+                        MaintenanceTask.submit()
+                        bgSummary = MaintenanceTask.summary
                     }
+                }
+                if let file = player.lastReceived {
+                    Section("Ultimo file ricevuto") {
+                        Text(file.summary)
+                    }
+                }
+                Section("Diagnostica") {
+                    Button("Aggiorna report", systemImage: "arrow.clockwise") { refresh() }
+                    ShareLink("Condividi report", item: report)
+                    Text(report)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
                 }
             }
             .navigationTitle("Sonance")
+            .onAppear { refresh() }
         }
     }
 
-    private func detail(for file: ReceivedFile) -> String {
-        let size = file.byteCount.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "?"
-        let state = file.readable ? "leggibile" : "NON leggibile"
-        return "\(size) · \(state) · \(file.arrivedAt.formatted(date: .omitted, time: .standard))"
+    private func refresh() {
+        report = DiagnosticsReport.make(player: player)
+        bgSummary = MaintenanceTask.summary
     }
 }
