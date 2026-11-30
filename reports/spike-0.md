@@ -26,3 +26,28 @@ Due brani pubblici di prova: uno inglese e uno italiano con lettera accentata (v
 
 **Non verificato qui:** comportamento sotto carico (import di 5.000 brani), ToS di uso continuativo di Deezer
 (da rileggere prima della Fase 6), disponibilità da iOS (stessi endpoint HTTPS: rischio basso).
+
+## S0.1a — firma gratuita, installazione, condivisione (2026-12-01) · **SUPERATO**
+**Come:** Windows, nessun Mac. iTunes 12.13.12.3 e iCloud 7.21.0.23 in versione web da Apple (firma Apple Inc.
+valida), Sideloadly v0.71.0 (installer **non firmato**: scansione Defender pulita, accettato dall'utente).
+`project.yml` (XcodeGen 2.49.0) → CI `macos-26` / Xcode 26.6 → IPA non firmato (artifact, 7 giorni) → Sideloadly
+con Apple ID **dedicato** gratuito → iPhone 15, iOS 26.2.1. App "Hello Sonance": solo document type audio in
+`Info.plist` + `onOpenURL`, nessuna estensione.
+
+| Passo | Esito |
+|---|---|
+| Build CI (type-check + IPA Release) | ok (un errore di rete transitorio nel download di XcodeGen → aggiunti retry) |
+| Firma e installazione con Sideloadly (2FA via SMS) | ok |
+| Interruttore Modalità Sviluppatore compare senza Mac | ok → **confermato** |
+| Autorizzazione profilo sviluppatore, avvio dell'app | ok |
+| WhatsApp → Condividi: Sonance compare nel foglio | ok → **confermato**: i document type bastano |
+| File ricevuto via `onOpenURL` | ok: `.m4a`, ~4 MB, leggibile (security scope) |
+
+**Criterio di uscita:** l'app parte e riceve un file condiviso → **superato**. AltServer non necessario.
+
+**Cosa cambia per il progetto**
+- ADR 0009 confermato: niente Share Extension in v1, l'import da altre app passa da document type + `onOpenURL`.
+- Il percorso di firma è pronto; da qui la scadenza dei 7 giorni è un vincolo reale (rinnovo con Sideloadly).
+
+**Non verificato qui:** altre app sorgente (File, Telegram, Mail), formati diversi da M4A, file grandi,
+`LSSupportsOpeningDocumentsInPlace` = true, rinnovo automatico via Wi-Fi, comportamento allo scadere dei 7 giorni.

@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-11-30 · Phase: **1 — Spikes** (Gate 0a approved 2026-11-30; plan in `reports/phase-0b.md`)
+Updated: 2026-12-01 · Phase: **1 — Spikes** (Gate 0a approved 2026-11-30; plan in `reports/phase-0b.md`)
 
 ## Done
 - Phase 0A (opus) and 0B (fable). Plan approved and persisted: spec copy, ADR 0001-0012, `CLAUDE.md`.
@@ -9,20 +9,20 @@ Updated: 2026-11-30 · Phase: **1 — Spikes** (Gate 0a approved 2026-11-30; pla
   `github.com/Sirio02/sonance-ios` (name `sonance` was taken by an unrelated PWA repo of the user: never touch it),
   secret scanning + push protection on · skeleton: `.claude/settings.json`, skill `handoff`, agents `scout`,
   `ci-release-engineer` · `Agent(model:...)` ask rule verified (ADR 0010) · **S0.4 passed** (4/4, `reports/spike-0.md`).
+- Phase 1, session 2 (opus): iTunes 12.13.12.3 + iCloud 7.21.0.23 (web, Apple-signed) and Sideloadly v0.71.0
+  (unsigned installer, Defender clean, user accepted) installed · dedicated Apple ID created by the user ·
+  `project.yml` (XcodeGen 2.49.0, bundle ID `io.github.sirio02.sonance`), `ci.yml`, `build-ipa.yml` green on
+  `macos-26` · **S0.1a passed** (install, Developer Mode, WhatsApp share → `onOpenURL`, `reports/spike-0.md`).
 
 ## First step on resume (new session on `opus`)
 1. Ask the user to paste `/usage` (total + Fable) and note it in the Fable log below.
-2. S0.1a prep, one Installation Request each (SPEC 17): iTunes + iCloud **web versions from apple.com**
-   (not Microsoft Store), then Sideloadly. Ask the user which Apple ID to use (ADR 0006, dedicated recommended);
-   the user types credentials only into Sideloadly.
-3. Delegate to `ci-release-engineer`: minimal `project.yml` (XcodeGen, fixed bundle ID, iOS 26.0,
-   `UIBackgroundModes: audio`, document types for audio files) + `ci.yml` type-check lane + `build-ipa.yml`
-   (unsigned IPA, retention 7 d) on `macos-26` / Xcode 26.6, actions pinned by SHA.
-4. "Hello Sonance" app with `onOpenURL`; push; IPA → Sideloadly → user checklist (≤ 8 steps): launch,
-   Developer Mode switch, WhatsApp share → Sonance. Results in `reports/spike-0.md`.
+2. S0.1b (criteria in `reports/phase-0b.md` section 1): background audio + lock screen; free-signing capability
+   matrix (App Groups, `BGProcessingTask`, MetricKit, one extension) built as CI variants and installed one by
+   one; minimal Diagnostics + log; show signing expiry date; SideStore time-boxed (<= 45 min, never a dependency).
+3. Note the date of the first install (2026-12-01): the free signature expires after 7 days; observe expiry.
 
 ## Spike order and exit criteria
-S0.4 ✅ -> S0.1a -> S0.1b -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` section 1.
+S0.4 ✅ -> S0.1a ✅ -> S0.1b -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` section 1.
 Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (option C or stop).
 
 ## Live decisions (ADR)
@@ -54,7 +54,6 @@ Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (opti
 - Usage credits stay disabled; advisor stays off.
 
 ## Unverified facts to close in spikes (NON CONFERMATO)
-- S0.1a: Developer Mode switch appears without a Mac · document types alone put Sonance in the share sheet.
 - S0.1b: free-signing capabilities (App Groups, BGProcessingTask, MetricKit, extensions).
 - At install time: `swift test` works on Windows with Swift 6.3.x.
 - Deezer ToS for continuous metadata use (before Phase 6).
