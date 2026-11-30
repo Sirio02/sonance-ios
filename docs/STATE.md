@@ -38,8 +38,11 @@ Stop rule: if both Sideloadly and AltServer fail in S0.1a, reopen the Gate (opti
 - Slip mode ships in the core but is off by default.
 - Test device is 60 Hz (iPhone 15, iOS 26.2.1): 120 Hz paths are "not verified".
 
+## Decided by the user
+- 2026-11-30: sideloading uses a **dedicated** free Apple ID (ADR 0006); the user creates it and types it only
+  into Sideloadly.
+
 ## Open questions for the user
-- Which Apple ID for sideloading (dedicated recommended)? Must be fixed before the first install (ADR 0006).
 - Did the user turn on GitHub "Keep my email private" + "Block command line pushes that expose my email"?
 - Export of real file names (optional, local only).
 - UI name of the Era (candidates in the plan, section 5). Decide in Phase 3 or later.
@@ -63,6 +66,7 @@ personal data in a public repo · the user's device-test time is the bottleneck.
 ## Fable log (date · agent · purpose · Fable bar)
 - 2026-11-30 · architect (main session) · Phase 0B plan + persistence · 1% weekly before; **2% after**.
 - 2026-11-30 · Phase 1 session 1 (opus): no Fable used. Start of session: Fable 2% weekly, session 10%.
+- 2026-11-30 · Phase 1 session 2 (opus): start of session Fable 2% weekly, session 10%.
 
 ## Fable budget (ADR 0010)
 Phase 1: 2 invocations left (PlatterModel + DSP kernel design; Gate 0b). Amber at 70%, red at 90% of the Fable bar.
