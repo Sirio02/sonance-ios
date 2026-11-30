@@ -1,0 +1,30 @@
+# Build output
+build/
+.build/
+DerivedData/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+*.ipa
+*.dSYM/
+
+# Signing material and secrets (never commit)
+*.mobileprovision
+*.p12
+*.cer
+.env
+.env.*
+
+# Private fixtures: real file names stay local only (SPEC 9.2, 14)
+tests/fixtures/private/
+
+# Local Claude Code state
+.claude/settings.local.json
+
+# Original spec dropped in the root; the canonical copy is docs/SPEC.md
+/SONANCE_SPEC.md
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store
