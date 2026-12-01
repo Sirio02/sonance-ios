@@ -17,7 +17,7 @@ Extras are not implemented before the end of Phase 7 (SPEC 18.2), but their arch
 | `ImportSource` protocol | Files, open-in/share, Wi-Fi Transfer, cache for free streaming sources |
 | `ArtworkProvider` | lock screen as vinyl |
 | `Album.sideBreaks` | Side A / Side B |
-| `SigningCapabilities` (filled from S0.1b) | widget, Live Activity |
+| `SigningCapabilities` (filled by ADR 0014: Live Activity yes, static widget, no shared container) | widget, Live Activity |
 | `Track.envelope` (loudness envelope computed at import) | waveform grooves, groove haptics, loudness |
 
 ## Consequences

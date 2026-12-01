@@ -52,10 +52,11 @@ con Apple ID **dedicato** gratuito → iPhone 15, iOS 26.2.1. App "Hello Sonance
 **Non verificato qui:** altre app sorgente (File, Telegram, Mail), formati diversi da M4A, file grandi,
 `LSSupportsOpeningDocumentsInPlace` = true, rinnovo automatico via Wi-Fi, comportamento allo scadere dei 7 giorni.
 
-## S0.1b — capability con firma gratuita (2026-12-01) · **IN CORSO** (prima parte)
+## S0.1b — capability con firma gratuita (2026-12-01) · **SUPERATO** (ADR 0014)
 **Come:** un solo IPA (app + estensione WidgetKit con widget e Live Activity). Entitlement App Group incorporato
 con `codesign -s -` in CI (verificato nel log), firma con Sideloadly v0.71.0 e Apple ID dedicato gratuito,
 iPhone 15 (iPhone15,4), iOS 26.2.1. Esiti dal report della Diagnostica in-app e dalla checklist dell'utente.
+Due giri: build `1.0 (1)` (notte 30 nov → 1 dic) e build `0.1.0 (2)` (1 dic, 13:51) con la prova del Portachiavi.
 
 | Capability | Esito | Evidenza |
 |---|---|---|
@@ -64,15 +65,29 @@ iPhone 15 (iPhone15,4), iOS 26.2.1. Esiti dal report della Diagnostica in-app e 
 | Live Activity (lock screen + Dynamic Island) | ✅ | `liveActivity: started`, visibile (utente) |
 | Widget (rendering) | ✅ | Visibile nella Home |
 | **App Groups** | ❌ | Profilo senza `com.apple.security.application-groups` (0 gruppi); container nil sia nell'app sia nel widget |
-| `BGProcessingTask` | ⏳ | Registrazione e submit ok; esecuzione da verificare dopo una notte |
-| MetricKit | ⏳ | Iscrizione ok; payload attesi entro ~24 h |
+| **Portachiavi condiviso** | ❌ | Il profilo ha 1 gruppo Portachiavi con jolly, ma app e widget ricevono `-34018` (entitlement mancante) scrivendo nel gruppo `<TEAM>.….shared`: il binario firmato ha solo il gruppo predefinito |
+| `BGProcessingTask` | ⏳ | Registrato, 1 richiesta in attesa, "Aggiorna app in background" attivo, risparmio energetico spento; 0 esecuzioni dopo una notte |
+| MetricKit | ⏳ | Iscrizione ok; 0 payload finora |
 | Data di scadenza firma | ✅ | Letta da `embedded.mobileprovision`: 7 giorni esatti |
 
-**Cosa cambia (provvisorio):** con Sideloadly gratuito app ed estensioni non condividono dati. La Live Activity
-resta praticabile (lo stato arriva dall'app via ActivityKit); un widget "in riproduzione" no.
-AltServer/SideStore registrano App Group per conto dell'utente (**NON CONFERMATO**): da verificare nella prova
-SideStore a tempo. Entitlement nel profilo Sideloadly: `application-identifier`, `team-identifier`,
-`get-task-allow`, `keychain-access-groups`.
+**Criterio di uscita:** matrice compilata, decide widget e Live Activity → **superato**. BGProcessingTask e
+MetricKit restano un'osservazione aperta: nessuna funzione dipende da loro.
 
-**Difetto trovato:** XcodeGen scriveva `1.0 (1)` di default nell'Info.plist → ora legge `MARKETING_VERSION` e
-`CURRENT_PROJECT_VERSION`.
+**Cosa cambia per il progetto** (ADR 0014)
+- Con Sideloadly gratuito app ed estensioni non condividono dati: né App Group né Portachiavi condiviso.
+- La Live Activity è la superficie "in riproduzione" fuori dall'app (lo stato arriva via ActivityKit).
+  Il widget resta statico (marchio e scorciatoia).
+- La manutenzione (es. analisi all'import) gira in primo piano o durante la riproduzione, non in BGProcessingTask.
+  La Diagnostica in-app resta la fonte delle metriche.
+- SideStore non valutato, per decisione dell'utente (1 dic 2026): richiede l'Apple ID dedicato dentro un'app
+  sull'iPhone (contro l'ADR 0013), diventerebbe una dipendenza (contro l'ADR 0006), servono tre installazioni e
+  cambia il bundle ID.
+
+**Difetti trovati**
+- XcodeGen scriveva `1.0 (1)` di default nell'Info.plist → ora legge `MARKETING_VERSION` e
+  `CURRENT_PROJECT_VERSION`.
+- Lo spike reinviava la richiesta di BGProcessingTask a ogni passaggio in background, e il reinvio sostituisce la
+  richiesta in attesa (documentazione Apple) → ora la invia solo se non ce n'è già una.
+
+**Non verificato qui:** esecuzione di BGProcessingTask con il telefono in carica di notte (ricontrollo il
+2 dic 2026), consegna dei payload MetricKit a una build di sviluppo, AltServer.
