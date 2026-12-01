@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WidgetKit
 
 /// Plain-text report the user shares after each device checklist. No personal data.
 @MainActor
@@ -21,12 +22,15 @@ enum DiagnosticsReport {
         lines.append(contentsOf: signingLines())
         lines += [
             "App Group: container \(yesNo(probe.container)) · scrittura/lettura \(yesNo(probe.readWrite))",
+            keychainLine(),
             "Estensione nel bundle: \(yesNo(widgetExtensionPresent)) · widget ultimo render: \(widgetSeen)",
             "Live Activity: abilitate \(yesNo(player.liveActivitiesEnabled)) · \(player.liveActivityResult)",
             "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying)) · fonte \(player.sourceLabel)",
             "  heartbeat in background \(player.backgroundHeartbeats) · interruzioni \(player.interruptions)"
                 + " · cambi route \(player.routeChanges)",
             "BGProcessingTask: \(MaintenanceTask.summary)",
+            "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
+                + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),
             "MetricKit: \(MetricsSubscriber.summary)",
         ]
         if let file = player.lastReceived { lines.append("Ultimo file ricevuto: \(file.summary)") }
@@ -46,7 +50,31 @@ enum DiagnosticsReport {
             "Firma: scade \(expiry) · creata \(created)",
             "Entitlement nel profilo: \(info.entitlementKeys.joined(separator: ", "))",
             "App Group nel profilo: \(info.profileAppGroupCount) · gruppo atteso \(yesNo(info.profileHasExpectedGroup))",
+            "Gruppi Portachiavi nel profilo: \(info.keychainGroupCount) · jolly \(yesNo(info.keychainGroupHasWildcard))",
         ]
+    }
+
+    /// App -> widget and widget -> app through the shared keychain group (no team ID in the text).
+    private static func keychainLine() -> String {
+        let group = SharedKeychain.accessGroup()
+        guard group.group != nil else {
+            return "Portachiavi condiviso: gruppo \(SharedKeychain.label(group.status))"
+        }
+        let written = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
+        WidgetCenter.shared.reloadAllTimelines()  // so the widget reads the new value on its next render
+        let fromWidget = SharedKeychain.read(key: SharedKeychain.widgetRenderKey)
+        let seen = fromWidget.date.map { $0.formatted(date: .abbreviated, time: .shortened) }
+            ?? "mai (\(SharedKeychain.label(fromWidget.status)))"
+        return "Portachiavi condiviso: gruppo ok · scrittura app \(SharedKeychain.label(written)) · widget visto \(seen)"
+    }
+
+    private static var backgroundRefreshText: String {
+        switch UIApplication.shared.backgroundRefreshStatus {
+        case .available: "attivo"
+        case .denied: "NO (spento)"
+        case .restricted: "NO (limitato)"
+        @unknown default: "?"
+        }
     }
 
     private static func appGroupProbe() -> (container: Bool, readWrite: Bool) {

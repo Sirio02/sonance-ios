@@ -131,7 +131,7 @@ final class SpikePlayer {
 
     func scenePhaseChanged(toBackground: Bool) {
         DiagLog.log("scene: \(toBackground ? "background" : "foreground") playing=\(isPlaying)")
-        if toBackground { MaintenanceTask.submit() }
+        if toBackground { MaintenanceTask.submitIfNeeded() }
     }
 
     // MARK: Live Activity
@@ -204,6 +204,10 @@ final class SpikePlayer {
         if let defaults = SpikeShared.groupDefaults {
             defaults.set(isPlaying, forKey: SpikeShared.isPlayingKey)
             if isPlaying { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }
+        }
+        if isPlaying {
+            let status = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
+            DiagLog.log("keychain: app write \(SharedKeychain.label(status))")
         }
         WidgetCenter.shared.reloadAllTimelines()
         if let activity {

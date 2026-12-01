@@ -9,6 +9,7 @@ enum MaintenanceTask {
     private static let runCountKey = "spike.bgRunCount"
     private static let submitResultKey = "spike.bgSubmitResult"
     private static let registeredKey = "spike.bgRegistered"
+    private static let pendingKey = "spike.bgPending"
 
     static func register() {
         let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
@@ -23,6 +24,21 @@ enum MaintenanceTask {
         DiagLog.log("BGProcessingTask: register \(ok ? "ok" : "FAILED")")
     }
 
+    /// Submitting a pending identifier replaces the request (Apple docs), which would push `earliestBeginDate`
+    /// forward on every backgrounding: submit only when nothing is pending.
+    static func submitIfNeeded() {
+        BGTaskScheduler.shared.getPendingTaskRequests { requests in
+            let pending = requests.filter { $0.identifier == identifier }.count
+            UserDefaults.standard.set(pending, forKey: pendingKey)
+            if pending == 0 {
+                submit()
+            } else {
+                DiagLog.log("BGProcessingTask: already pending, not resubmitted")
+            }
+        }
+    }
+
+    /// Always submits (replaces any pending request). Used by the "Pianifica" button.
     @discardableResult
     static func submit() -> String {
         let request = BGProcessingTaskRequest(identifier: identifier)
@@ -32,6 +48,7 @@ enum MaintenanceTask {
         let result: String
         do {
             try BGTaskScheduler.shared.submit(request)
+            UserDefaults.standard.set(1, forKey: pendingKey)
             result = "submit ok \(Date.now.formatted(date: .omitted, time: .shortened))"
         } catch {
             result = "submit errore \((error as NSError).domain) \((error as NSError).code)"
@@ -48,7 +65,8 @@ enum MaintenanceTask {
         let runs = defaults.integer(forKey: runCountKey)
         let last = defaults.object(forKey: lastRunKey) as? Double
         let lastText = last.map { Date(timeIntervalSince1970: $0).formatted(date: .abbreviated, time: .shortened) } ?? "mai"
-        return "\(registered) · \(submit) · esecuzioni \(runs) (ultima: \(lastText))"
+        let pending = defaults.integer(forKey: pendingKey)
+        return "\(registered) · \(submit) · in attesa \(pending) · esecuzioni \(runs) (ultima: \(lastText))"
     }
 }
 

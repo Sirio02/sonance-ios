@@ -75,6 +75,7 @@ no App Groups with Sideloadly free (no data shared with extensions).
 - 2026-11-30 · architect (main session) · Phase 0B plan + persistence · 1% weekly before; **2% after**.
 - 2026-11-30 · Phase 1 session 1 (opus): no Fable used. Start of session: Fable 2% weekly, session 10%.
 - 2026-12-01 · Phase 1 session 2 (opus): no Fable used. Start of session: Fable 2% weekly, session 10%.
+- 2026-12-01 · Phase 1 session 3 (opus): start of session: Fable 2% weekly, session 0%.
 
 ## Fable budget (ADR 0010)
 Phase 1: 2 invocations left (PlatterModel + DSP kernel design; Gate 0b). Amber at 70%, red at 90% of the Fable bar.

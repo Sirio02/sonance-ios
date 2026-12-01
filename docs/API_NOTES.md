@@ -29,3 +29,21 @@ call (URL as contact, never an email); one rate limiter per host; retry 429/503 
 - `GET https://lrclib.net/api/get?artist_name=&track_name=&album_name=&duration=<s>`, exact match; tolerated
   a 1 s duration difference. Fallback `GET /api/search?artist_name=&track_name=`.
 - `syncedLyrics` is LRC text (`[mm:ss.xx] line`); `plainLyrics` when unsynced. No limit published: stay polite.
+
+## MetricKit and BGProcessingTask delivery conditions (S0.1b)
+Checked 2026-12-01 (scout, Apple docs and developer forums).
+- `MXMetricManager` (iOS 13+): daily metric payloads at most once a day; diagnostic payloads delivered
+  immediately (iOS 15+); test on a physical device. CONFIRMED.
+  https://developer.apple.com/documentation/metrickit/mxmetricmanager
+- Delivery gated by "Share iPhone Analytics" / "Share With App Developers": NOT CONFIRMED (Apple is silent).
+- Delivery to development-signed (`get-task-allow`) builds and first-payload delay: NOT CONFIRMED.
+- `BGTaskScheduler.submit(_:)`: submitting an identifier that is already pending replaces the earlier request;
+  max 10 processing requests pending. CONFIRMED.
+  https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler/submit(_:)
+  -> the spike now submits only when nothing is pending, so backgrounding does not push `earliestBeginDate` forward.
+- After a force-quit, scheduling follows overall app usage; DTS: "no documented behaviour for this stuff at all".
+  Forum statement only, NOT CONFIRMED. https://developer.apple.com/forums/thread/793189
+- `UIApplication.backgroundRefreshStatus`: state of Background App Refresh, off in Low Power Mode. CONFIRMED.
+  Whether it also gates `BGProcessingTask`: NOT CONFIRMED (reported in Diagnostics anyway).
+- Italian Settings labels: "Privacy e sicurezza > Analisi e miglioramenti > Condividi analisi iPhone" seen in
+  Apple Italian privacy text; others not verified on device.

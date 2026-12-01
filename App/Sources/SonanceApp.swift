@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Spike S0.1b: background audio, lock screen, capability probes and minimal Diagnostics.
 @main
@@ -9,7 +10,17 @@ struct SonanceApp: App {
     init() {
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
-        DiagLog.log("launch")
+        DiagLog.log("launch state=\(Self.launchState)")
+    }
+
+    /// "background" here means the system launched the app without the user, e.g. for a BGProcessingTask.
+    private static var launchState: String {
+        switch UIApplication.shared.applicationState {
+        case .active: "active"
+        case .inactive: "inactive"
+        case .background: "background"
+        @unknown default: "unknown"
+        }
     }
 
     var body: some Scene {
