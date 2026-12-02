@@ -259,8 +259,11 @@ playhead. Three primitives were added to the kernel; the 50 original tests run u
   hard version (`prepare` in another timeline) for a queue loaded while the output is inaudible.
 - **`ScratchKernel.render(window:left:right:frameCount:lowerBoundary:upperBoundary:) -> Int`**: renders like
   `render` but returns before the first frame whose playhead is `>= upperBoundary` or `< lowerBoundary`,
-  and right after a timeline jump completed (that frame is written silent, since the window belongs to the
-  old track). The stop depends on the playhead only, so the output is independent of the block size.
+  and right after any jump completed (seek, slip return, timeline jump). That frame is silent anyway (jump
+  fade at 0); the window passed in may not hold the new position, so the caller picks a window again before
+  the fade-in reads it (review finding 4: a seek outside the window no longer counts as starved frames). The
+  plain `render` loops over these early returns with the same window. The stop depends on the playhead only,
+  so the output is independent of the block size.
 
 **Crossing.** The render callback passes `upperBoundary = N` (frames of the current entry) only when the next
 entry's PCM is already published around the landing frame, and `lowerBoundary = 0` only when the previous
@@ -314,14 +317,20 @@ exchange and controls through `unowned(unsafe)` references, no reference countin
 **Output gate.** A 20 ms linear ramp after the kernel, exactly 1 (bit-transparent) or 0 at rest. Needed because a
 stopped record outputs a constant sample (rate 0 holds the last value): pause = motor brake, then the gate
 closes, then the engine pauses; play = engine start, gate opens, motor start. This is the SPEC 8 anti-click
-fade on play/pause, applied only where the brake leaves a DC level.
+fade on play/pause, applied only where the brake leaves a DC level. Every `setGate` stores both the target and a
+snap request (`gateOpen` first, `gateSnap` with release; the callback exchanges the snap with acquire, then
+reads the target), so a stale request never survives: `.none` ramps, `.toTarget` jumps (a settled load while
+stopped, an interruption), `.fromSilence` restarts at 0 and ramps (every `play()` or configuration-change
+restart of a stopped engine, whatever gain the last callback left).
 
 **Decoder (`PCMFeeder`)**, off the render thread (a serial queue polled every 20 ms; in tests a synchronous mode
 runs before every offline block). Reads `AVAudioFile` (Float32, non-interleaved) in 32k-frame chunks into
 **3 preallocated slots** of 60 s at 48 kHz each (23 MB per slot, committed only as decoded; to be revisited
 against the SPEC 12 memory budget). Windows: 60 s of the track, 20 s behind the playhead; refill when less than
 15 s is left ahead or 5 s behind. It keeps, in priority order: windows that hold the playhead and are not yet
-replaced by a safe one (the section 8 contract), a window around each target (the playhead and a pending seek
+replaced by a safe one (the section 8 contract; and, after decoding, the published window that holds the
+playhead best whenever the new table would not hold it with margin, so a failed decode or a missing free slot
+never retires the playing window), a window around each target (the playhead and a pending seek
 or track change), the next track's head when that window reaches the end, the previous track's tail for 10 s
 after a crossing. Guard frames are read through separate `AVAudioFile` readers, so window decodes stay
 sequential. A file that ends before its header says becomes shorter (the end is where decoding ends).
@@ -333,15 +342,19 @@ The feeder writes a slot or the spare table only when `acknowledged == published
 published table names. The render side chooses, per pass, the window with the largest margin around the
 playhead. While the engine is stopped the main thread may force the acknowledgement (no callback can run).
 
-**Clock.** Rendered frames drive the platter; the mailbox carries the host time of each quantum
-(`mach_absolute_time`) and the timeline, so the UI knows the track and extrapolates the position.
+**Clock.** Rendered frames drive the platter; the mailbox carries the timeline and a host time
+(`mach_absolute_time` seconds): the quantum's `mHostTime` plus `frames / outputSampleRate`, the moment the frame
+after the quantum (the one the snapshot describes) reaches the output. The UI knows the track and extrapolates.
 
 **API.** `PlaybackEngine` (main actor): `load(urls, startIndex, repeatAll, playing)`, `play()` / `pause()`
 through the motor, `seek(toSeconds:)`, `skip(to:)`, `setMotorTimes`, `setEQ(gains:preamp:)` /
 `setEQPreset(.flat / .bassBoost)`, `controller` (`ScratchController`), `platterState` (mailbox read),
-`currentTrack`, `currentTime`, `statistics`, `resetStatistics()`. `AVAudioEngineConfigurationChange` restarts the
-engine if the deck was playing. iOS: `.playback` session, interruptions (pause, resume on `shouldResume`), route
-change "old device unavailable" (pause).
+`currentTrack`, `currentTime`, `statistics`, `resetStatistics()`. `seek` names its track (a timeline jump in the
+same timeline), so a seek racing a gapless crossing lands in the intended track. A rebuild for a new rate copies
+the old render state's platter and kernel configuration (pitch, RPM, slip, motor and release times) into the new
+one. `AVAudioEngineConfigurationChange` restarts the engine if the deck was playing (gate from silence). iOS:
+`.playback` session, interruptions (pause, resume on `shouldResume`), route change "old device unavailable"
+(motor off and the 20 ms gate fade, then the engine pauses: no audible brake on the speaker).
 
 **Diagnostics (S0.2 device criterion).** Starved frames (kernel, mailbox), render callbacks, longest callback
 (`mach_absolute_time`, real-time safe) against the duration of the buffer it filled, callbacks longer than their
@@ -363,6 +376,9 @@ directory and deleted):
 | `testLongOfflineRenderHasNoStarvedFrames` | 4 simulated minutes, 3 tracks, repeat, 4 s windows: 0 starved frames and bit-exact against the cyclic concatenation |
 | `testScratchThroughTheControllerMatchesTheKernelAndHasNoClick` | a baby scratch sent through `ScratchController` between render blocks: engine output = a bare kernel's output bit for bit, and that output meets the section 9 bound |
 | `testBassBoostEngagesTheEQAndFlatRestoresTheBypass` | the preset puts the EQ in the path with a sane level; flat restores the bypass |
+| `testPlayAfterALoadWhileStoppedFadesIn` | DC track loaded while stopped, then `play()`: the gate starts at 0 and fades in (no snap) |
+| `testTheFeederKeepsThePlayingWindowWhenTheRefillCannotDecode` | 2 slots, previous tail kept 3 s: the refill finds no free slot, the playing window stays; 0 starved, bit-exact |
+| `testASeekOutsideTheWindowThatCompletesMidBufferIsNotAMiss` | 4 s windows, seek 0.5 s -> 15 s completing 144 frames into a buffer: 0 starved, bit-exact after the fade-in |
 
 Linux (`SonanceCoreTests` / `SonanceDSPTests`, new): `PlatterRebaseTests` (time, rate and motor kept; alignment
 kept; a gesture follows the same trajectory in seconds across a rebase at 48, 44.1 and 96 kHz; pending seek
