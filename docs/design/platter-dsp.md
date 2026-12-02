@@ -12,7 +12,8 @@ One SwiftPM package, `src/Package.swift` (name `SonanceKit`, tools 6.0, Swift 6 
 |---|---|---|
 | `SonanceCore` | `src/SonanceCore/Sources` | `PlatterMath`, `PlatterConfig`, `PlatterModel`, `PlatterSnapshot`. No imports at all. |
 | `SonanceDSP` | `src/SonanceDSP/Sources` | `PCMWindow`, `VariableRateReader`, `ScratchKernel`, `ScratchCommand` + `ScratchCommandRing`, `PlatterStateMailbox`, `ScratchController`. Imports `SonanceCore` and `Synchronization` only. |
-| tests | `src/*/Tests` | XCTest. |
+| `SonanceAudio` | `src/SonanceAudio/Sources` | Apple only (section 12): `PlaybackEngine`, `AudioGraph`, `RenderState`, `PCMFeeder`, `FeedExchange`, `EngineControls`. Declared in the manifest only when the host is not Linux or Windows. |
+| tests | `src/*/Tests` | XCTest. `SonanceAudioTests` run on macOS CI with manual rendering. |
 
 `cd src && swift build && swift test` on Linux, Windows, macOS. `project.yml` can later consume it as one local
 package (`packages: SonanceKit: { path: src }`, products `SonanceCore`, `SonanceDSP`). XCTest was chosen over
@@ -170,6 +171,8 @@ the kernel); pitch fader = `setPitch`; backspin = flick; 33/45/78 = `setRPM`; cu
   supplies `hostTime` to the mailbox for display extrapolation and subtracts `outputLatency` on the UI side.
 - **Sample rates**: `PlatterConfig.sourceSampleRate` / `outputSampleRate`; the reader resamples (44.1 <-> 48).
 - Keep the kernel in an `UnsafeMutablePointer<ScratchKernel>` and capture ring and mailbox once.
+- ADR 0016 replaced the hand-off by "kernel always in the path"; the seam above stays the documented
+  fallback. Track boundaries and the engine are in sections 11 and 12.
 
 ## 9. Properties proved by tests
 
@@ -205,6 +208,10 @@ Thresholds were cross-checked with a throwaway Python port of the model and read
 
 ## 10. Unverified
 
+Update for the S0.2 CI half (sections 11-12, written without a local compiler): the timeline primitives
+(`rebase`, timeline jump, `render(..., lowerBoundary:upperBoundary:)`) and `SonanceAudio` are not compiled
+yet; first CI run pending. See section 12, "Least certain".
+
 Compile: **verified 2026-12-02** on Linux CI (Swift 6.3.3, job `swift-test-linux`, ADR 0015): `swift build
 --build-tests` with no errors, all 50 XCTest tests pass with no threshold changed, so the compile items and the
 Float32 equality asserts below are closed for Linux. Still open: arm64/iOS codegen (the package is not in the app yet).
@@ -234,3 +241,141 @@ Device (S0.2 CI half, S0.3a):
 - Audible quality: anti-alias droop above 2x, flick deceleration, 0.1% alignment drift, linear motor curves.
 - Reverse blip of about -0.16x for a few ms after an abrupt stop from 2x with no decelerating touches
   (follower settling); expected inaudible, to confirm by ear.
+
+## 11. Track boundaries: timelines and `rebase` (S0.2 CI half)
+
+Every queue entry has its own coordinates: frame 0 is its first frame, at its own sample rate, and its PCM
+windows are addressed in them. The platter carries an opaque `timeline` tag (the entry id) next to the
+playhead. Three primitives were added to the kernel; the 50 original tests run unchanged.
+
+- **`PlatterModel.rebase(origin:timeline:sourceSampleRate:)`**: every frame-valued quantity `x` (playhead,
+  slip ghost, hand truth and target, a pending seek in the old coordinates) becomes
+  `(x - origin) * newRate / oldRate`; the rate (seconds per second), the motor, the hand plan and the
+  release are untouched. Nothing audible changes when the new coordinates address the same audio. With
+  equal rates and a whole `origin` an aligned playhead stays aligned, so the concatenation is bit-exact.
+- **Timeline jump**: `seek(toFrame:timeline:sourceSampleRate:)` / `ScratchCommand.jump`: the usual
+  de-clicked jump (fade out 3 ms, switch at zero gain, fade in); the switch lands exactly on the target
+  frame of the other track and carries the hand state over through `rebase`. `ScratchCommand.load` is the
+  hard version (`prepare` in another timeline) for a queue loaded while the output is inaudible.
+- **`ScratchKernel.render(window:left:right:frameCount:lowerBoundary:upperBoundary:) -> Int`**: renders like
+  `render` but returns before the first frame whose playhead is `>= upperBoundary` or `< lowerBoundary`,
+  and right after a timeline jump completed (that frame is written silent, since the window belongs to the
+  old track). The stop depends on the playhead only, so the output is independent of the block size.
+
+**Crossing.** The render callback passes `upperBoundary = N` (frames of the current entry) only when the next
+entry's PCM is already published around the landing frame, and `lowerBoundary = 0` only when the previous
+entry's tail is. When the kernel stops there it calls
+`rebase(origin: N, timeline: next, sourceSampleRate: nextRate)` (forward) or
+`rebase(origin: -Nprev / k, timeline: previous, ...)` with `k = prevRate / rate` (backward, scratching back
+over the start) and renders the rest of the quantum with the neighbour's window. 0 gap, 0 overlap: the
+crossing happens at the exact frame where the playhead reaches the boundary, in time, whatever the rates.
+Track boundaries are still not misses: no fade, no starved frame.
+
+**Guard frames.** Interpolation near a boundary needs audio on the other side (Hermite support 2 frames,
+anti-alias kernel up to 6). Every window that starts at frame 0 carries 16 head-guard frames (the previous
+track's last frames) and every window that reaches the end carries 16 tail-guard frames (the next track's
+first frames), both **resampled to this track's rate with the kernel's own reader** (exact copies when the
+rates are equal), with four frames of this track placed beyond the neighbour's edge as interpolation context.
+At 1x on whole frames the guards are never read (bit-exact concatenation); while scratching across, or at a
+sample-rate change, they make the read continuous. A guard is shown to the kernel only when the crossing is
+armed: without the neighbour the start of a track is true silence and its end is presented as a missing edge
+(`trackFrameCount = Int.max`), so a late decoder gives the usual position-based fade and starved frames, never
+a click.
+
+**Sample-rate change (44.1 <-> 48 kHz).** The engine output rate is fixed while it runs. Tracks at another rate
+are read by the kernel at `step = rate * sourceRate / outputRate` (the reader resamples, section 4); the
+crossing rescales the playhead by `newRate / oldRate`, which keeps the time exact, and the guards are in each
+side's rate. Proved on Linux with a tone whose phase runs on across a 44.1 -> 48 and a 48 -> 44.1 boundary:
+output = the tone read at the record's position within 2e-3, the record's clock advances by exactly one
+output frame per frame (except the documented 0.1% alignment nudge), gain 1 throughout, and the section 9
+bound holds. In the app, the engine's source node is rebuilt at the first track's rate when a queue is loaded
+while stopped, so the common case (an album at one rate) is bit-exact in the kernel and Apple's converter in
+the mixer does the hardware rate; only a mid-queue rate change goes through the Catmull-Rom path.
+
+**Repeat.** With repeat on, the last entry's next is the first; a single-track queue is its own neighbour,
+which loops gaplessly with the same mechanism (`rebase(origin: N, timeline: same id)`).
+
+**MP3.** No MP3 encoder exists on macOS, so MP3 gapless (LAME/Xing header) cannot be generated in CI. It is
+left to device verification with the user's own files; MP3 without a gapless header keeps its padding
+(SPEC 8, documented limit).
+
+## 12. Engine integration (`SonanceAudio`, ADR 0016)
+
+**Graph.** `AVAudioSourceNode` (non-interleaved stereo Float32) -> `AVAudioUnitEQ` (10 parametric bands,
+ISO octaves 31.5 Hz-16 kHz, 1 octave wide, preamp = `globalGain`, `bypass = true` when every gain and the
+preamp are 0) -> main mixer. No player node, no hand-off.
+
+**Render callback** (`RenderState`, in memory allocated once and reached through a raw pointer; ring, mailbox,
+exchange and controls through `unowned(unsafe)` references, no reference counting): load the published table
+(acquire) -> drain the command ring -> read the gate atomics -> render in passes, crossing boundaries
+(section 11) -> output gate -> publish the mailbox (with the timeline) -> acknowledge the table (release)
+-> Diagnostics. No allocation, lock, Objective-C message, existential or `print`; every spot is commented.
+
+**Output gate.** A 20 ms linear ramp after the kernel, exactly 1 (bit-transparent) or 0 at rest. Needed because a
+stopped record outputs a constant sample (rate 0 holds the last value): pause = motor brake, then the gate
+closes, then the engine pauses; play = engine start, gate opens, motor start. This is the SPEC 8 anti-click
+fade on play/pause, applied only where the brake leaves a DC level.
+
+**Decoder (`PCMFeeder`)**, off the render thread (a serial queue polled every 20 ms; in tests a synchronous mode
+runs before every offline block). Reads `AVAudioFile` (Float32, non-interleaved) in 32k-frame chunks into
+**3 preallocated slots** of 60 s at 48 kHz each (23 MB per slot, committed only as decoded; to be revisited
+against the SPEC 12 memory budget). Windows: 60 s of the track, 20 s behind the playhead; refill when less than
+15 s is left ahead or 5 s behind. It keeps, in priority order: windows that hold the playhead and are not yet
+replaced by a safe one (the section 8 contract), a window around each target (the playhead and a pending seek
+or track change), the next track's head when that window reaches the end, the previous track's tail for 10 s
+after a crossing. Guard frames are read through separate `AVAudioFile` readers, so window decodes stay
+sequential. A file that ends before its header says becomes shorter (the end is where decoding ends).
+
+**Exchange (`FeedExchange`).** Two tables of descriptors (window = entry, slot, frames, channels, guards;
+entry = id, rate, frames, next, previous) and two atomics. The feeder writes the spare table and publishes
+(release); each callback loads (acquire), uses that table for the whole callback and acknowledges at the end.
+The feeder writes a slot or the spare table only when `acknowledged == published` and never into a slot the
+published table names. The render side chooses, per pass, the window with the largest margin around the
+playhead. While the engine is stopped the main thread may force the acknowledgement (no callback can run).
+
+**Clock.** Rendered frames drive the platter; the mailbox carries the host time of each quantum
+(`mach_absolute_time`) and the timeline, so the UI knows the track and extrapolates the position.
+
+**API.** `PlaybackEngine` (main actor): `load(urls, startIndex, repeatAll, playing)`, `play()` / `pause()`
+through the motor, `seek(toSeconds:)`, `skip(to:)`, `setMotorTimes`, `setEQ(gains:preamp:)` /
+`setEQPreset(.flat / .bassBoost)`, `controller` (`ScratchController`), `platterState` (mailbox read),
+`currentTrack`, `currentTime`, `statistics`, `resetStatistics()`. `AVAudioEngineConfigurationChange` restarts the
+engine if the deck was playing. iOS: `.playback` session, interruptions (pause, resume on `shouldResume`), route
+change "old device unavailable" (pause).
+
+**Diagnostics (S0.2 device criterion).** Starved frames (kernel, mailbox), render callbacks, longest callback
+(`mach_absolute_time`, real-time safe) against the duration of the buffer it filled, callbacks longer than their
+buffer. All atomics, read on the main thread; the app shows them in a 10-minute soak readout and in the report.
+Starved frames also count the first quanta after a load or a seek while the background decoder catches up:
+reset the counters at the start of the soak and do not seek during it.
+
+**Tests** (`SonanceAudioTests`, macOS CI, offline manual rendering, synthetic fixtures generated in a temporary
+directory and deleted):
+
+| Test | Checks |
+|---|---|
+| `testFlatEQAtRateOneIsBitExactAgainstAVAudioFile` | stereo Float32 CAF, engine output = AVAudioFile's decode bit for bit; silence after the queue; EQ bypassed; 0 starved |
+| `testMonoIntegerWAVIsBitExactOnBothChannels` | 16-bit mono WAV at 44.1 kHz feeds both channels bit-exactly |
+| `testSeekLandsBitExactAfterTheDeclick` | the switch frame is silent and, after the fade-in, the output is the PCM from the target frame |
+| `testGaplessLosslessQueueIsAnExactConcatenation` | three CAF tracks of odd lengths = exact concatenation; repeat wraps gaplessly |
+| `testGaplessAACMatchesAVAudioFileDecodeOfEachFile` | two AAC m4a written by AVAudioFile: each keeps its exact length, output = concatenation of their decodes |
+| `testSampleRateChangeBetweenTracksHasNoClick` | 44.1 -> 48 and 48 -> 44.1 kHz in a 48 kHz engine: one unbroken tone (within 2e-3), section 9 bound |
+| `testLongOfflineRenderHasNoStarvedFrames` | 4 simulated minutes, 3 tracks, repeat, 4 s windows: 0 starved frames and bit-exact against the cyclic concatenation |
+| `testScratchThroughTheControllerMatchesTheKernelAndHasNoClick` | a baby scratch sent through `ScratchController` between render blocks: engine output = a bare kernel's output bit for bit, and that output meets the section 9 bound |
+| `testBassBoostEngagesTheEQAndFlatRestoresTheBypass` | the preset puts the EQ in the path with a sane level; flat restores the bypass |
+
+Linux (`SonanceCoreTests` / `SonanceDSPTests`, new): `PlatterRebaseTests` (time, rate and motor kept; alignment
+kept; a gesture follows the same trajectory in seconds across a rebase at 48, 44.1 and 96 kHz; pending seek
+carried; timeline jump lands exactly and coupled; a same-timeline jump is a plain seek) and `TrackBoundaryTests`
+(bit-exact three-track concatenation for block sizes 1, 7, 256, 4096; the rate-change tone; scratching back
+into the previous track; timeline jump de-click and stop; infinite boundaries = the original `render`).
+
+**Least certain** (not compiled before the first CI run): the `AVAudioSourceNode` render-block closure
+signature and its sendability under the iOS 26 / macOS 26 SDK; `unowned(unsafe)` stored properties in a struct
+kept in raw memory; Swift 6 isolation of `PlaybackEngine` (`nonisolated(unsafe)` observers, `deinit`);
+`AVAudioFile.close()` in the fixtures; whether the main mixer and the bypassed EQ are bit-transparent in manual
+rendering (the bit-exact tests will say); whether AAC written by AVAudioFile reports its exact length.
+
+**Device (S0.2 exit criterion, not verifiable in CI):** 0 underruns in 10 minutes (soak readout), CPU of the
+always-on kernel, no retain/release or allocation in the callback (Release build), background playback,
+interruptions and route changes, configuration-change restart, MP3 gapless with the user's files.
