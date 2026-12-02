@@ -1,0 +1,1 @@
+- [S0.2 boundary mechanism](project_s02_boundary_mechanism.md) — timeline+rebase+guard frames; merged, verified
