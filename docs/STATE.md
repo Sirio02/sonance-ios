@@ -19,6 +19,8 @@ Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2 CI half**
 - Phase 1, session 5 (opus): Smart App Control blocks the Windows Swift toolchain → ADR 0015, Linux CI job
   `swift-test-linux` (`wip/**` branches run CI). First compile: 0 errors, **50/50 tests pass** on Swift 6.3.3; `main` CI fully green (run 46957219527).
   Files: `.github/workflows/ci.yml`, `docs/adr/0005-*`, `docs/adr/0015-*`, `docs/design/platter-dsp.md`.
+  The user approved uninstalling the unused Swift toolchain, VS 2022 Build Tools (with Win SDK 22621) and the VS
+  Installer (winget, 2026-12-02): there is no local Swift or MSVC on the PC.
 
 ## First step on resume
 1. Ask the user to paste `/usage`; note it in the Fable log.
@@ -60,7 +62,6 @@ unsigned Swift for Windows toolchain); WSL2/Codespaces as fallback
 - Export of real file names (optional, local only).
 - UI name of the Era (candidates in the plan, section 5). Decide in Phase 3 or later.
 - Idea Lab: the 5 ideas in the plan are proposals; none is approved yet.
-- Uninstall the unused Swift for Windows toolchain + VS Build Tools (ADR 0015)? The user decides.
 
 ## Standing reminders for the user
 - Do not update the iPhone to iOS 27, and keep automatic updates off, until the spikes end.
