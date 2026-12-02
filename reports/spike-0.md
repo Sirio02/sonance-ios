@@ -93,3 +93,46 @@ MetricKit restano un'osservazione aperta: nessuna funzione dipende da loro.
 build di sviluppo → matrice completa.
 
 **Non verificato qui:** consegna dei payload diagnostici MetricKit (crash, blocchi), AltServer.
+
+## S0.2 — motore audio e kernel DSP (2-3 dic 2026) · **SUPERATO** (ADR 0015, 0016)
+
+**Metà locale (PC → CI Linux).** Smart App Control blocca il toolchain Swift per Windows (DLL non firmate), quindi
+la compilazione è passata al CI Linux (ADR 0015) e il toolchain locale è stato disinstallato. Il codice
+`PlatterModel` + `SonanceDSP`, scritto senza compilatore, ha compilato al primo colpo: 50/50 test verdi.
+
+**Metà CI (motore).** Il kernel resta **sempre nel percorso audio** (ADR 0016): un solo `AVAudioSourceNode`, poi EQ a
+10 bande (in bypass reale quando è piatto), poi mixer. Niente player node e niente passaggio di mano al tocco. La
+decodifica a finestre e il gapless sono nostri: ogni brano ha la sua timeline e il passaggio tra brani avviene
+con un `rebase` dentro il callback (`docs/design/platter-dsp.md` §11-12). CI: 73/73 test (Linux + macOS in manual
+rendering), tra cui:
+- uscita bit-exact rispetto al file a EQ piatto;
+- gapless lossless e AAC esatto;
+- 44,1 → 48 kHz senza click;
+- 0 frame affamati in 4 minuti di render offline;
+- scratch senza click.
+
+Una revisione indipendente ha trovato 5 difetti più 2 minori, tutti corretti prima della prova sul telefono,
+ciascuno con il suo test dove possibile:
+- gate di ripresa senza dissolvenza;
+- finestra in riproduzione scartabile;
+- freno udibile dall'altoparlante quando si staccano le cuffie;
+- seek nello stesso brano con frame affamati;
+- impostazioni perse al cambio di frequenza.
+
+**Prova sul telefono** (IPA `0.1.0 (3)`, iPhone 15, iOS 26.2.1, schermo bloccato, brano .m4a condiviso):
+
+| Criterio | Esito |
+|---|---|
+| 0 underrun in 10 min | **0 frame affamati** in 19:54 di soak, 23.709 callback, 0 callback in ritardo |
+| Costo del callback | max **0,40 ms** su un buffer di 85,33 ms (circa 0,5%; buffer grande perché lo schermo è bloccato) |
+| Freno/avvio, EQ on/off | nessun click (a orecchio) |
+| Cuffie staccate | l'audio si ferma subito, nessun freno udibile dall'altoparlante |
+| Interruzione | ripresa con dissolvenza |
+| Background, schermata di blocco, Live Activity | funzionano; 2 config change e 1 interruzione gestiti, 0 errori del decoder |
+
+**Note**
+- Avanti/indietro dalla schermata di blocco e dalla Dynamic Island non c'è: lo spike registra solo play/pausa.
+  Comandi completi (seek, traccia successiva) nella Fase 2, con il player vero.
+- Non verificato qui: gapless MP3 (manca un encoder su macOS, si verifica sul telefono con file reali), latenza
+  software ≤ 15 ms (ADR 0007), a schermo acceso con buffer piccolo → S0.3a. Codegen senza retain/release nel
+  callback: il costo misurato è basso, ma non è stato controllato sull'assembly.

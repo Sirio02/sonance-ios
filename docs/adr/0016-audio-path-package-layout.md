@@ -1,6 +1,7 @@
 # 0016 — Audio path, package layout, atomics and tests
 
-Status: Accepted (Phase 1, S0.2, 2026-12-02). Confirmed or revised by the S0.2 device criterion (0 underruns in 10 min).
+Status: Accepted (Phase 1, S0.2, 2026-12-02). Device criterion met 2026-12-03: 0 starved frames in 19:54 on iPhone 15,
+max callback 0.40 ms (`reports/spike-0.md`, S0.2).
 
 ## Context
 The S0.2 local half (ADR 0008) compiles and passes 50 tests on Linux (ADR 0015). The CI half wires the kernel

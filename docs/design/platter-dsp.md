@@ -234,7 +234,8 @@ Device (S0.2 CI half, S0.3a):
 - Real-time safety: no retain/release, exclusivity check or allocation in the callback (class references to
   ring and mailbox, `Optional<ScratchCommand>` return, kernel storage); Atomic codegen on arm64; debug builds
   of the package are not real-time safe (build it optimized even in Debug app builds).
-- 0 underruns in 10 min (S0.2 exit criterion); CPU of the 13-tap path at 6x.
+- ~~0 underruns in 10 min (S0.2 exit criterion)~~ **verified 2026-12-03**: 0 starved frames in 19:54, max callback
+  0.40 ms on an 85.33 ms buffer (screen locked, rate 1, Release IPA). Still open: CPU of the 13-tap path at 6x.
 - Touch delivery on the 60 Hz device: batch interval, coalesced sample rate, touch age; hence the real value
   of the table in section 3 and the best `handLead`, `handTimeConstant`. 120 Hz paths are "not verified".
 - Software latency <= 15 ms by the ADR 0007 definition, measured with Diagnostics.

@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2 CI half**. Local half done: `src/` compiles and its 50 tests pass on Linux CI (2026-12-02).
+Updated: 2026-12-03 · Phase: **1 — Spikes** · Current task: **S0.3a** (touch → scratch, latency). **S0.2 passed** 2026-12-03.
 
 ## Done
 - Phase 0A (opus) and 0B (fable). Plan approved and persisted: spec copy, ADR 0001-0012, `CLAUDE.md`.
@@ -21,19 +21,29 @@ Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2 CI half**
   Files: `.github/workflows/ci.yml`, `docs/adr/0005-*`, `docs/adr/0015-*`, `docs/design/platter-dsp.md`.
   The user approved uninstalling the unused Swift toolchain, VS 2022 Build Tools (with Win SDK 22621) and the VS
   Installer (winget, 2026-12-02): there is no local Swift or MSVC on the PC.
+  Then **S0.2 passed** (ADR 0016: kernel always in the path, no player node, no hand-off; own windowed decoder,
+  per-track timelines with `rebase` at boundaries). `SonanceAudio` target (Apple-only), macOS `swift test` job,
+  app depends on it via XcodeGen `packages:`. An independent review found 5 fixes + 2 nits, all fixed with
+  regression tests. CI 73/73. Device (IPA `0.1.0 (3)`, screen locked): 0 starved frames in 19:54, max callback
+  0.40 ms / 85.33 ms buffer, no click on brake/start/EQ/unplug/interruption (`reports/spike-0.md` S0.2).
+  Re-signed 2026-12-02 23:19.
 
 ## First step on resume
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. ADR for atomics (`Synchronization`), XCTest and the single `src/Package.swift` (SonanceKit) layout.
-3. S0.2 CI half: wire SonanceKit into `project.yml` (XcodeGen), AVAudioSourceNode + kernel, EQ, hand-off, manual
-   rendering test, gapless. Build the package optimized even in Debug (real-time safety, platter-dsp.md §10). Weigh
-   keeping the kernel always in the path (bit-exact at rate 1) against the SPEC hand-off. `audio-engineer` + `ci-release-engineer` on opus.
+2. S0.3a (criteria: `reports/phase-0b.md` §1): touch input via `UIView` + coalesced `touchesMoved` +
+   `CADisplayLink` in a `UIViewRepresentable` (SPEC 8 hypothesis) driving `PlaybackEngine.controller`
+   (`ScratchController.begin/move/end`). Measure in Diagnostics: touch delivery (batch interval, coalesced rate,
+   touch age), software latency <= 15 ms by the ADR 0007 definition with the screen on (small IO buffer: set and
+   report `preferredIOBufferDuration`), the `handLead` / flick dials by ear. Owners: a `vinyl-ui-engineer` role
+   (not yet an agent file; create it or use `audio-engineer` for the controller side) on opus.
+3. Still open from S0.2: MP3 gapless on device with real files; CPU of the 13-tap path at 6x; retain/release-free
+   callback codegen (inspect or measure).
 4. Open design dials (decide by ear in S0.3a): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms,
    more ripple); flick threshold 2.5x, deceleration 4/s.
-5. Signing expires **2026-12-08 13:48**: remind the user to re-run Sideloadly before.
+5. Signing expires **2026-12-09 23:19**: remind the user to re-run Sideloadly before.
 
 ## Spike order and exit criteria
-S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` §1.
+S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 ✅ -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` §1.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 target iOS 26.0 ·
@@ -44,7 +54,8 @@ S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: 
 0013 bundle IDs, dedicated Apple ID, entitlements embedded by ad-hoc codesign at packaging ·
 0014 free-signing capabilities: Live Activity yes, static widget, no shared container, BGProcessingTask yes
 (opportunistic, overnight), MetricKit metrics yes · 0015 toolchain for `src/` = Linux CI (supersedes 0005: Smart App Control blocks the
-unsigned Swift for Windows toolchain); WSL2/Codespaces as fallback
+unsigned Swift for Windows toolchain); WSL2/Codespaces as fallback · 0016 kernel always in the audio path, own
+decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Synchronization` atomics, XCTest
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats are mixed MP3/M4A/FLAC (the user did not say).
@@ -66,7 +77,7 @@ unsigned Swift for Windows toolchain); WSL2/Codespaces as fallback
 ## Standing reminders for the user
 - Do not update the iPhone to iOS 27, and keep automatic updates off, until the spikes end.
 - Do not install the "Apple Devices" app (it takes device management away from iTunes).
-- Usage credits stay disabled; advisor stays off. Re-sign with Sideloadly before 2026-12-08 13:48.
+- Usage credits stay disabled; advisor stays off. Re-sign with Sideloadly before 2026-12-09 23:19.
 
 ## Unverified facts (NON CONFERMATO)
 - MetricKit diagnostic payloads (crash/hang) reach a development build (metrics verified 2026-12-02).
