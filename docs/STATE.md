@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-01 · Phase: **1 — Spikes** · Current task: **S0.2** (not started). S0.1b closed.
+Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2** (not started). S0.1b closed, matrix complete.
 
 ## Done
 - Phase 0A (opus) and 0B (fable). Plan approved and persisted: spec copy, ADR 0001-0012, `CLAUDE.md`.
@@ -35,7 +35,8 @@ S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: 
 0008 PlatterModel + pure DSP kernel · 0009 share without extension (confirmed by S0.1a) ·
 0010 no advisor, Fable table (ask rule verified) · 0011 backup moved to Phase 4 · 0012 extension points (draft) ·
 0013 bundle IDs, dedicated Apple ID, entitlements embedded by ad-hoc codesign at packaging ·
-0014 free-signing capabilities: Live Activity yes, static widget, no shared container, BG/MetricKit unverified
+0014 free-signing capabilities: Live Activity yes, static widget, no shared container, BGProcessingTask yes
+(opportunistic, overnight), MetricKit metrics yes
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats are mixed MP3/M4A/FLAC (the user did not say).
@@ -59,8 +60,7 @@ S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: 
 - Usage credits stay disabled; advisor stays off. Re-sign with Sideloadly before 2026-12-08 13:48.
 
 ## Unverified facts (NON CONFERMATO)
-- BGProcessingTask actually runs with free signing; MetricKit delivers payloads to a development build
-  (recheck 2026-12-02, non-blocking).
+- MetricKit diagnostic payloads (crash/hang) reach a development build (metrics verified 2026-12-02).
 - At install time: `swift test` works on Windows with Swift 6.3.x.
 - Deezer ToS for continuous metadata use (before Phase 6).
 

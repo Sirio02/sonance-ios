@@ -16,8 +16,8 @@ iPhone 15 with iOS 26.2.1, through the in-app Diagnostics report (`reports/spike
 | App Groups | no | profile has 0 application groups; container nil in app and widget |
 | Shared keychain access group | no | profile lists 1 keychain group with a wildcard, but writes to `<TEAM>.<bundle>.shared` fail with `-34018` (missing entitlement) in app and widget: the signed binary only gets its default group |
 | Signing expiry readable in app | yes | `embedded.mobileprovision`, exactly 7 days |
-| `BGProcessingTask` | not verified | registered, request pending, Background App Refresh on, Low Power Mode off, 0 runs so far |
-| MetricKit | not verified | subscribed, 0 payloads so far |
+| `BGProcessingTask` | yes | 12 runs on 2026-12-02 01:16-06:50 UTC, about every 30 min (night, app in background); none during the day |
+| MetricKit | yes (metrics) | 1 metric payload after ~24 h; 0 diagnostic payloads (crash/hang delivery not verified) |
 
 ## Decision
 `SigningCapabilities` for v1:
@@ -27,14 +27,14 @@ iPhone 15 with iOS 26.2.1, through the in-app Diagnostics report (`reports/spike
 - `sharedContainer = false`: no App Group and no shared keychain group. App and extensions share nothing.
   Forcing a keychain group would need the team ID in the committed entitlements (forbidden by ADR 0013) or a
   different signing tool (excluded by ADR 0006).
-- `backgroundProcessing = unverified`: no feature depends on `BGProcessingTask`. Maintenance work (e.g. analysis
-  at import) runs in the foreground or during playback.
-- `metricKit = unverified`: the in-app Diagnostics stays the source of metrics (SPEC 16).
+- `backgroundProcessing = true` (opportunistic): it runs, but only when the system chooses (overnight). No feature
+  may depend on it; maintenance work (e.g. analysis at import) runs in the foreground or during playback, and
+  `BGProcessingTask` may only finish leftover work.
+- `metricKit = true`: metric payloads arrive; the in-app Diagnostics stays the primary source of metrics (SPEC 16).
 SideStore was not evaluated (user decision, 2026-12-01): it needs the dedicated Apple ID typed into an app on the
 iPhone (against ADR 0013), any App Group it granted would make it a dependency (against ADR 0006), it needs three
 installations and it rewrites the bundle ID. This replaces the SideStore clause of ADR 0006.
 
 ## Consequences
 - No "now playing" widget and no data sharing with any extension in v1; ideas that need it stay out of scope.
-- Diagnostics keeps reporting `BGProcessingTask` and MetricKit; if either works, update its row. Reopen the
-  rest only if Apple or Sideloadly change how entitlements are granted to free profiles.
+- Matrix completed on 2026-12-02 (`BGProcessingTask` and MetricKit verified). Reopen it only if Apple or Sideloadly change how entitlements are granted to free profiles.

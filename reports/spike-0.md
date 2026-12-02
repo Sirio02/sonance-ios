@@ -66,8 +66,8 @@ Due giri: build `1.0 (1)` (notte 30 nov → 1 dic) e build `0.1.0 (2)` (1 dic, 1
 | Widget (rendering) | ✅ | Visibile nella Home |
 | **App Groups** | ❌ | Profilo senza `com.apple.security.application-groups` (0 gruppi); container nil sia nell'app sia nel widget |
 | **Portachiavi condiviso** | ❌ | Il profilo ha 1 gruppo Portachiavi con jolly, ma app e widget ricevono `-34018` (entitlement mancante) scrivendo nel gruppo `<TEAM>.….shared`: il binario firmato ha solo il gruppo predefinito |
-| `BGProcessingTask` | ⏳ | Registrato, 1 richiesta in attesa, "Aggiorna app in background" attivo, risparmio energetico spento; 0 esecuzioni dopo una notte |
-| MetricKit | ⏳ | Iscrizione ok; 0 payload finora |
+| `BGProcessingTask` | ✅ | 12 esecuzioni il 2 dic 2026 tra le 2:16 e le 7:50 (ogni ~30 min, di notte, app in background); nessuna di giorno |
+| MetricKit | ✅ | 1 payload di metriche dopo ~24 h; 0 payload diagnostici (consegna crash/blocchi non verificata) |
 | Data di scadenza firma | ✅ | Letta da `embedded.mobileprovision`: 7 giorni esatti |
 
 **Criterio di uscita:** matrice compilata, decide widget e Live Activity → **superato**. BGProcessingTask e
@@ -89,5 +89,7 @@ MetricKit restano un'osservazione aperta: nessuna funzione dipende da loro.
 - Lo spike reinviava la richiesta di BGProcessingTask a ogni passaggio in background, e il reinvio sostituisce la
   richiesta in attesa (documentazione Apple) → ora la invia solo se non ce n'è già una.
 
-**Non verificato qui:** esecuzione di BGProcessingTask con il telefono in carica di notte (ricontrollo il
-2 dic 2026), consegna dei payload MetricKit a una build di sviluppo, AltServer.
+**Ricontrollo 2 dic 2026:** BGProcessingTask gira (12 esecuzioni notturne) e MetricKit consegna metriche a una
+build di sviluppo → matrice completa.
+
+**Non verificato qui:** consegna dei payload diagnostici MetricKit (crash, blocchi), AltServer.
