@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2** (compile/test `src/` on Linux CI, branch `wip/s0.2-compile`, not yet run: GitHub Actions outage).
+Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2 CI half**. Local half done: `src/` compiles and its 50 tests pass on Linux CI (2026-12-02).
 
 ## Done
 - Phase 0A (opus) and 0B (fable). Plan approved and persisted: spec copy, ADR 0001-0012, `CLAUDE.md`.
@@ -15,24 +15,22 @@ Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2** (compil
   fixed (submit only when nothing is pending). SideStore skipped (user decision). IPA `0.1.0 (2)` installed.
   Files touched: `Shared/SharedKeychain.swift`, `App/Sources/**`, `Widget/Sources/**`, `docs/API_NOTES.md`,
   `docs/adr/0012-*`, `docs/adr/0014-*`, `reports/spike-0.md`. All pushed.
+- Phase 1, session 4 (opus + Fable): S0.2 local half written (PlatterModel, SonanceDSP kernel, design doc).
+- Phase 1, session 5 (opus): Smart App Control blocks the Windows Swift toolchain → ADR 0015, Linux CI job
+  `swift-test-linux` (`wip/**` branches run CI). First compile: 0 errors, **50/50 tests pass** on Swift 6.3.3.
+  Files: `.github/workflows/ci.yml`, `docs/adr/0005-*`, `docs/adr/0015-*`, `docs/design/platter-dsp.md`.
 
 ## First step on resume
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Branch `wip/s0.2-compile` holds ADR 0015 + the `swift-test-linux` job (`ci.yml`, image `swift:6.3.3-noble`
-   pinned by digest; `wip/**` pushes run CI). The first push (2026-12-02) got no run because of a GitHub Actions
-   outage: if `gh run list --branch wip/s0.2-compile` is empty, push an empty commit to trigger it.
-3. Compile/fix loop: push the branch, then `gh run watch`; `scout` summarizes `gh run view --log-failed`; `audio-engineer`
-   (opus, no Fable) fixes `src/**`. Fix code, not thresholds (a loosened bound needs a written reason in the
-   commit and in `docs/design/platter-dsp.md` §10). A static desk check (opus) found no certain compile errors;
-   the open spots are listed in §10. If more than ~6 iterations stay red on compile errors alone → propose WSL2
-   (needs a BIOS change, ADR 0005) or Codespaces.
-4. Green → update platter-dsp.md §10 and STATE, reviewer pass, merge into `main`, push, delete the branch.
-5. Then: ADR for atomics (`Synchronization`), XCTest and the single `src/Package.swift` (SonanceKit) layout;
-   S0.2 CI half (AVAudioSourceNode, EQ, hand-off, manual rendering, gapless). Weigh keeping the kernel always in
-   the path (bit-exact at rate 1) against the SPEC hand-off.
-6. Open design dials (decide by ear in S0.3a): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms,
+2. Check that the `main` CI run after the session 5 merge has `typecheck` (macOS) green. On 2026-12-02 it was
+   cancelled twice: no macOS runner was available after the GitHub outage. `swift-test-linux` was green.
+3. ADR for atomics (`Synchronization`), XCTest and the single `src/Package.swift` (SonanceKit) layout.
+4. S0.2 CI half: wire SonanceKit into `project.yml` (XcodeGen), AVAudioSourceNode + kernel, EQ, hand-off, manual
+   rendering test, gapless. Build the package optimized even in Debug (real-time safety, platter-dsp.md §10). Weigh
+   keeping the kernel always in the path (bit-exact at rate 1) against the SPEC hand-off. `audio-engineer` + `ci-release-engineer` on opus.
+5. Open design dials (decide by ear in S0.3a): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms,
    more ripple); flick threshold 2.5x, deceleration 4/s.
-7. Signing expires **2026-12-08 13:48**: remind the user to re-run Sideloadly before.
+6. Signing expires **2026-12-08 13:48**: remind the user to re-run Sideloadly before.
 
 ## Spike order and exit criteria
 S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` §1.

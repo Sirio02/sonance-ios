@@ -205,7 +205,10 @@ Thresholds were cross-checked with a throwaway Python port of the model and read
 
 ## 10. Unverified
 
-Compile (nothing was compiled; fix in the first `swift build` on Linux CI, ADR 0015). A static desk check
+Compile: **verified 2026-12-02** on Linux CI (Swift 6.3.3, job `swift-test-linux`, ADR 0015): `swift build
+--build-tests` with no errors, all 50 XCTest tests pass with no threshold changed, so the compile items and the
+Float32 equality asserts below are closed for Linux. Still open: arm64/iOS codegen (the package is not in the app yet).
+History: a static desk check
 (opus, 2026-12-02) found no certain error; the compiler still has to settle: type-checker time on the Hermite
 velocity expression in `PlatterModel.stepFrame` and on `PlatterModelTests` line 50; `UnsafePointer(left)` into an
 Optional parameter (`TestSupport`); `Atomic` with a default value inside a class; test discovery for two test
