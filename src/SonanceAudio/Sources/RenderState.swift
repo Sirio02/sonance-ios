@@ -8,6 +8,7 @@
 // optimizer really emits no retain/release must be confirmed on the device build (Release).
 
 import AudioToolbox
+import AVFAudio  // UnsafeMutableAudioBufferListPointer on iOS (CoreAudioTypes overlay); compile-time only
 import Darwin
 import SonanceCore
 import SonanceDSP
