@@ -1,0 +1,83 @@
+// ScratchController: the Audio <-> UI contract of SPEC 8, producer side.
+// The vinyl UI calls begin / move / end from the main thread; the commands cross to the render
+// thread through the lock-free ring. No Foundation.
+
+/// Main-thread front end of the scratch engine. Not thread-safe: use it from one thread only
+/// (the main thread). The ring it writes to is the only state shared with the render thread.
+///
+/// Angles are in radians, clockwise positive (clockwise = forward in the track). Timestamps are
+/// `UITouch.timestamp` values in seconds; pass every coalesced touch, in order.
+public final class ScratchController {
+    public let ring: ScratchCommandRing
+    /// Commands that could not be queued because the ring was full (render thread stalled).
+    public private(set) var droppedCommands: Int = 0
+
+    private var carriedTurns: Double = 0
+    private var deferredEnd: ScratchCommand?
+
+    private static let radiansPerTurn: Double = 6.283185307179586
+
+    public init(ring: ScratchCommandRing) {
+        self.ring = ring
+    }
+
+    /// The finger landed on the disc at `angle`. The mapping is relative, so the audio side does
+    /// not use the absolute angle: the record is grabbed where it is, without any jump.
+    public func begin(angle: Double, timestamp: Double) {
+        _ = angle
+        flush()
+        carriedTurns = 0
+        send(.handBegin(timestamp: timestamp))
+    }
+
+    /// The finger moved by `deltaAngle` radians since the previous call.
+    public func move(deltaAngle: Double, timestamp: Double) {
+        flush()
+        guard deltaAngle.isFinite else { return }
+        let turns = carriedTurns + deltaAngle / Self.radiansPerTurn
+        if ring.push(.handMove(deltaTurns: turns, timestamp: timestamp)) {
+            carriedTurns = 0
+        } else {
+            // Do not lose rotation within a gesture: the next move carries it.
+            carriedTurns = turns
+            droppedCommands += 1
+        }
+    }
+
+    /// The finger lifted with `angularVelocity` radians per second.
+    public func end(angularVelocity: Double, timestamp: Double) {
+        flush()
+        if carriedTurns != 0 {
+            if ring.push(.handMove(deltaTurns: carriedTurns, timestamp: timestamp)) { carriedTurns = 0 }
+        }
+        let command = ScratchCommand.handEnd(
+            velocityTurnsPerSecond: angularVelocity / Self.radiansPerTurn, timestamp: timestamp)
+        if !ring.push(command) {
+            // An end must never be lost, or the record would stay held: retry on the next call.
+            deferredEnd = command
+            droppedCommands += 1
+        }
+    }
+
+    /// Retries a deferred `end`. Called by every other method; call it from a display-link tick
+    /// too if the UI can go quiet after a touch ends.
+    public func flush() {
+        if let command = deferredEnd, ring.push(command) {
+            deferredEnd = nil
+        }
+    }
+
+    public func setMotor(on: Bool) { send(.setMotor(on: on)) }
+    public func setPitch(_ pitch: Double) { send(.setPitch(pitch)) }
+    public func setRPM(_ rpm: Double) { send(.setRPM(rpm)) }
+    public func setSlip(_ enabled: Bool) { send(.setSlip(enabled)) }
+    public func setMotorTimes(start: Double, brake: Double) { send(.setMotorTimes(start: start, brake: brake)) }
+    public func setReleaseTime(_ seconds: Double) { send(.setReleaseTime(seconds)) }
+    public func seek(toFrame frame: Double) { send(.seek(frame: frame)) }
+    public func prepare(frame: Double, motorOn: Bool) { send(.prepare(frame: frame, motorOn: motorOn)) }
+
+    private func send(_ command: ScratchCommand) {
+        flush()
+        if !ring.push(command) { droppedCommands += 1 }
+    }
+}
