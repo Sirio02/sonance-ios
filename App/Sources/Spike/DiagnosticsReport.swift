@@ -15,7 +15,7 @@ enum DiagnosticsReport {
         let backgroundModes = (bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []).joined(separator: ",")
 
         var lines = [
-            "Sonance · report S0.1b · \(Date.now.formatted(date: .abbreviated, time: .standard))",
+            "Sonance · report S0.1b/S0.2 · \(Date.now.formatted(date: .abbreviated, time: .standard))",
             "App \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · \(modelIdentifier)",
             "",
         ]
@@ -28,6 +28,8 @@ enum DiagnosticsReport {
             "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying)) · fonte \(player.sourceLabel)",
             "  heartbeat in background \(player.backgroundHeartbeats) · interruzioni \(player.interruptions)"
                 + " · cambi route \(player.routeChanges)",
+            "Motore S0.2: \(player.engineSummary)",
+            "  \(player.soakSummary)",
             "BGProcessingTask: \(MaintenanceTask.summary)",
             "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),

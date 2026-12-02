@@ -2,6 +2,7 @@ import ActivityKit
 import AVFoundation
 import MediaPlayer
 import Observation
+import SonanceAudio
 import UIKit
 import WidgetKit
 
@@ -85,8 +86,14 @@ final class SpikePlayer {
     private(set) var backgroundHeartbeats = 0
     private(set) var liveActivityResult = "non provata"
     private(set) var lastReceived: ReceivedFile?
+    /// EQ preset of the S0.2 engine: flat (real bypass) or bass boost.
+    private(set) var bassBoost = false
+    /// Start of the S0.2 soak measurement (10 minutes, 0 underruns).
+    private(set) var soakStartedAt: Date?
 
-    @ObservationIgnored private var player: AVAudioPlayer?
+    /// S0.2: playback runs through the scratch engine (kernel always in the path, ADR 0016).
+    @ObservationIgnored private var engine: PlaybackEngine?
+    @ObservationIgnored private var loadedURL: URL?
     @ObservationIgnored private var activity: Activity<PlaybackActivityAttributes>?
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -99,31 +106,69 @@ final class SpikePlayer {
     func toggle() { isPlaying ? pause() : play() }
 
     func play() {
-        if player == nil { load() }
-        guard let player else { return }
+        guard let engine = preparedEngine() else { return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-            try AVAudioSession.sharedInstance().setActive(true)
+            // The engine sets the session to .playback and activates it (SonanceAudio, iOS).
+            try engine.play()
+            isPlaying = true
         } catch {
-            DiagLog.log("session: activate FAILED (\((error as NSError).code))")
+            isPlaying = false
+            DiagLog.log("engine: play FAILED (\((error as NSError).code))")
         }
         installRemoteCommands()
-        isPlaying = player.play()
-        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") source=\(sourceLabel)")
+        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") source=\(sourceLabel) rate=\(Int(engine.sampleRate))")
         stateChanged()
     }
 
+    /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
     func pause() {
-        player?.pause()
+        engine?.pause()
         isPlaying = false
         DiagLog.log("player: pause")
         stateChanged()
     }
 
+    func setBassBoost(_ on: Bool) {
+        bassBoost = on
+        engine?.setEQPreset(on ? .bassBoost : .flat)
+        DiagLog.log("engine: EQ \(on ? "bass boost" : "flat")")
+    }
+
+    /// Resets the engine counters and starts the 10-minute soak clock.
+    func startSoak() {
+        guard let engine = preparedEngine() else { return }
+        engine.resetStatistics()
+        soakStartedAt = .now
+        DiagLog.log("soak: start")
+    }
+
+    /// One line for the soak readout and the Diagnostics report.
+    var soakSummary: String {
+        guard let engine else { return "motore non avviato" }
+        let stats = engine.statistics
+        var elapsed = "non avviato"
+        if let start = soakStartedAt {
+            let seconds = Int(Date.now.timeIntervalSince(start))
+            elapsed = String(format: "%02d:%02d", seconds / 60, seconds % 60) + (seconds >= 600 ? " (10 min ok)" : " / 10:00")
+        }
+        let maximum = String(format: "%.2f", stats.maximumCallbackSeconds * 1_000)
+        let buffer = String(format: "%.2f", stats.bufferSecondsAtMaximum * 1_000)
+        return "soak \(elapsed) · frame affamati \(stats.starvedFrames) · callback \(stats.callbacks)"
+            + " · max \(maximum) ms su buffer \(buffer) ms · in ritardo \(stats.lateCallbacks)"
+    }
+
+    /// Engine facts for the Diagnostics report.
+    var engineSummary: String {
+        guard let engine else { return "motore non avviato" }
+        return "\(Int(engine.sampleRate)) Hz · EQ \(engine.isEQBypassed ? "bypass" : engine.eqPreset.rawValue)"
+            + " · config change \(engine.configurationChanges) · errori decoder \(engine.decodeFailures)"
+            + (engine.lastError.map { " · ultimo errore \($0)" } ?? "")
+    }
+
     func received(_ file: ReceivedFile) {
         lastReceived = file
-        player?.stop()
-        player = nil
+        engine?.pause()
+        loadedURL = nil
         isPlaying = false
         sourceLabel = "non caricata"
         stateChanged()
@@ -174,7 +219,27 @@ final class SpikePlayer {
         .init(isPlaying: isPlaying, updatedAt: .now)
     }
 
-    private func load() {
+    /// The engine with the current source loaded (the shared track, else the test tone), looping.
+    private func preparedEngine() -> PlaybackEngine? {
+        let current: PlaybackEngine
+        if let engine {
+            current = engine
+        } else {
+            do {
+                current = try PlaybackEngine()
+            } catch {
+                DiagLog.log("engine: init FAILED (\((error as NSError).code))")
+                return nil
+            }
+            current.setEQPreset(bassBoost ? .bassBoost : .flat)
+            current.onStateChange = { [weak self] in self?.engineStateChanged() }
+            engine = current
+        }
+        if loadedURL == nil { load(into: current) }
+        return loadedURL == nil ? nil : current
+    }
+
+    private func load(into engine: PlaybackEngine) {
         let url: URL
         if let track = SpikeStorage.currentTrack {
             url = track
@@ -189,14 +254,19 @@ final class SpikePlayer {
             }
         }
         do {
-            let newPlayer = try AVAudioPlayer(contentsOf: url)
-            newPlayer.numberOfLoops = -1
-            newPlayer.prepareToPlay()
-            player = newPlayer
+            // Repeat on: the single track loops gaplessly, like the S0.1b player did.
+            try engine.load([url], repeatAll: true)
+            loadedURL = url
         } catch {
             sourceLabel = "errore di caricamento"
-            DiagLog.log("player: load FAILED (\((error as NSError).code))")
+            DiagLog.log("engine: load FAILED (\((error as NSError).code))")
         }
+    }
+
+    /// The engine changed state by itself (interruption, route change, configuration change).
+    private func engineStateChanged() {
+        isPlaying = engine?.isPlaying ?? false
+        stateChanged()
     }
 
     private func stateChanged() {
@@ -224,7 +294,7 @@ final class SpikePlayer {
                     guard let self, !Task.isCancelled else { return }
                     let inBackground = UIApplication.shared.applicationState == .background
                     if inBackground { self.backgroundHeartbeats += 1 }
-                    let position = Int(self.player?.currentTime ?? 0)
+                    let position = Int(self.engine?.currentTime ?? 0)
                     DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
                 }
             }
@@ -236,9 +306,9 @@ final class SpikePlayer {
             MPMediaItemPropertyTitle: "Brano di prova",
             MPMediaItemPropertyArtist: "Sonance",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: player?.currentTime ?? 0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: engine?.currentTime ?? 0,
         ]
-        if let duration = player?.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let duration = engine?.currentDuration, duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         let image = Self.artworkImage
         info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

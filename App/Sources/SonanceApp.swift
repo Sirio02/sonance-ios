@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Spike S0.1b: background audio, lock screen, capability probes and minimal Diagnostics.
+/// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics) and S0.2
+/// (playback through the scratch engine, EQ, soak counters).
 @main
 struct SonanceApp: App {
     @State private var player = SpikePlayer()
@@ -51,15 +52,24 @@ struct SpikeView: View {
                 Section {
                     Label("Hello Sonance", systemImage: "opticaldisc")
                         .font(.title2.bold())
-                    Text("Spike S0.1b")
+                    Text("Spike S0.1b · S0.2")
                         .foregroundStyle(.secondary)
                 }
-                Section("Riproduzione") {
+                Section("Riproduzione (motore S0.2)") {
                     Text("Fonte: \(player.sourceLabel)")
                     Button(
-                        player.isPlaying ? "Pausa" : "Riproduci",
+                        player.isPlaying ? "Pausa (freno)" : "Riproduci (avvio)",
                         systemImage: player.isPlaying ? "pause.fill" : "play.fill"
                     ) { player.toggle() }
+                    Toggle(
+                        "EQ bass boost",
+                        isOn: Binding(get: { player.bassBoost }, set: { player.setBassBoost($0) })
+                    )
+                    Button("Avvia soak 10 minuti", systemImage: "timer") { player.startSoak() }
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(player.soakSummary)
+                            .font(.caption.monospaced())
+                    }
                 }
                 Section("Live Activity") {
                     Text(player.liveActivityResult)
