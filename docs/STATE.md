@@ -17,20 +17,18 @@ Updated: 2026-12-02 · Phase: **1 — Spikes** · Current task: **S0.2 CI half**
   `docs/adr/0012-*`, `docs/adr/0014-*`, `reports/spike-0.md`. All pushed.
 - Phase 1, session 4 (opus + Fable): S0.2 local half written (PlatterModel, SonanceDSP kernel, design doc).
 - Phase 1, session 5 (opus): Smart App Control blocks the Windows Swift toolchain → ADR 0015, Linux CI job
-  `swift-test-linux` (`wip/**` branches run CI). First compile: 0 errors, **50/50 tests pass** on Swift 6.3.3.
+  `swift-test-linux` (`wip/**` branches run CI). First compile: 0 errors, **50/50 tests pass** on Swift 6.3.3; `main` CI fully green (run 46957219527).
   Files: `.github/workflows/ci.yml`, `docs/adr/0005-*`, `docs/adr/0015-*`, `docs/design/platter-dsp.md`.
 
 ## First step on resume
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Check that the `main` CI run after the session 5 merge has `typecheck` (macOS) green. On 2026-12-02 it was
-   cancelled twice: no macOS runner was available after the GitHub outage. `swift-test-linux` was green.
-3. ADR for atomics (`Synchronization`), XCTest and the single `src/Package.swift` (SonanceKit) layout.
-4. S0.2 CI half: wire SonanceKit into `project.yml` (XcodeGen), AVAudioSourceNode + kernel, EQ, hand-off, manual
+2. ADR for atomics (`Synchronization`), XCTest and the single `src/Package.swift` (SonanceKit) layout.
+3. S0.2 CI half: wire SonanceKit into `project.yml` (XcodeGen), AVAudioSourceNode + kernel, EQ, hand-off, manual
    rendering test, gapless. Build the package optimized even in Debug (real-time safety, platter-dsp.md §10). Weigh
    keeping the kernel always in the path (bit-exact at rate 1) against the SPEC hand-off. `audio-engineer` + `ci-release-engineer` on opus.
-5. Open design dials (decide by ear in S0.3a): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms,
+4. Open design dials (decide by ear in S0.3a): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms,
    more ripple); flick threshold 2.5x, deceleration 4/s.
-6. Signing expires **2026-12-08 13:48**: remind the user to re-run Sideloadly before.
+5. Signing expires **2026-12-08 13:48**: remind the user to re-run Sideloadly before.
 
 ## Spike order and exit criteria
 S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 -> S0.3a -> S0.3b -> S0.5. Criteria: table in `reports/phase-0b.md` §1.
