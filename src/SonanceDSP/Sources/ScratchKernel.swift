@@ -122,21 +122,34 @@ public struct ScratchKernel: Sendable {
         right: UnsafeMutableBufferPointer<Float>?,
         frameCount: Int
     ) {
-        _ = render(
-            window: window, left: left, right: right, frameCount: frameCount,
-            lowerBoundary: -Double.infinity, upperBoundary: Double.infinity)
+        var count = min(frameCount, left.count)
+        if let right { count = min(count, right.count) }
+        // With infinite boundaries the bounded render only returns early right after a completed
+        // jump; the same window simply carries on.
+        var done = 0
+        while done < count {
+            let leftPart = UnsafeMutableBufferPointer(rebasing: left[done..<count])
+            var rightPart: UnsafeMutableBufferPointer<Float>?
+            if let right { rightPart = UnsafeMutableBufferPointer(rebasing: right[done..<count]) }
+            let rendered = render(
+                window: window, left: leftPart, right: rightPart, frameCount: count - done,
+                lowerBoundary: -Double.infinity, upperBoundary: Double.infinity)
+            if rendered <= 0 { break }
+            done += rendered
+        }
     }
 
     /// Renders like `render(window:left:right:frameCount:)` but returns early, so that the caller
     /// can switch coordinates and windows at the exact frame:
     /// - before the first frame whose playhead is `>= upperBoundary` or `< lowerBoundary` (a track
     ///   boundary: the caller calls `rebase` and renders the rest with the neighbour's window);
-    /// - right after a jump into another timeline completed (that frame is rendered silent: the
-    ///   window passed in belongs to the old coordinates).
+    /// - right after any jump completed (seek, slip return or a jump into another timeline). That
+    ///   frame is silent anyway (jump fade at 0); the window passed in may not cover the new
+    ///   position, so the caller picks the window again before the fade-in reads it.
     ///
     /// Returns the number of frames written, from the start of the buffers. With infinite
-    /// boundaries and no timeline jump it renders everything, exactly like `render`. The stopping
-    /// frame depends on the playhead only, so the output does not depend on the block size.
+    /// boundaries and no jump it renders everything, exactly like `render`. The stopping frame
+    /// depends on the playhead only, so the output does not depend on the block size.
     @discardableResult
     public mutating func render(
         window: PCMWindow,
@@ -165,19 +178,23 @@ public struct ScratchKernel: Sendable {
                 jumpFade -= fadeStep
                 if jumpFade <= 0 {
                     jumpFade = 0
-                    let timelineBefore = platter.timeline
-                    let rateBefore = platter.config.sourceSampleRate
                     platter.completeJump()
-                    if platter.timeline != timelineBefore || platter.config.sourceSampleRate != rateBefore {
-                        // The window belongs to the old timeline: this frame is silent (gain 0
-                        // anyway), then the caller picks the window of the new one.
-                        leftOut[n] = 0
-                        if let rightOut { rightOut[n] = 0 }
-                        lastGain = 0
-                        platter.stepFrame()
-                        n += 1
-                        break
+                    // This frame is silent (gain 0 anyway). The window may belong to the old
+                    // position or timeline: only a window that already covers the new position
+                    // updates the availability (as a normal frame would); a miss is not judged
+                    // here, the caller re-plans first. Then hand back.
+                    let landed = platter.playhead
+                    let covered = VariableRateReader.edgeGain(
+                        window: window, position: landed, fadeFrames: config.edgeFadeFrames)
+                    if covered >= 1 && availabilityGain < 1 {
+                        availabilityGain = min(1, availabilityGain + fadeStep)
                     }
+                    leftOut[n] = 0
+                    if let rightOut { rightOut[n] = 0 }
+                    lastGain = 0
+                    platter.stepFrame()
+                    n += 1
+                    break
                 }
             } else if jumpFade < 1 {
                 jumpFade = min(1, jumpFade + fadeStep)
