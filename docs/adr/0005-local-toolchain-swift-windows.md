@@ -1,6 +1,6 @@
 # 0005 — Local toolchain: Swift for Windows
 
-Status: Accepted (Gate 0a, 2026-11-30). Chosen by the user.
+Status: Superseded by 0015 (2026-12-02: Smart App Control blocks the unsigned toolchain). Was accepted at Gate 0a, 2026-11-30.
 
 ## Context
 A local compiler for the pure packages is the only local type-check available. On the development PC hardware
