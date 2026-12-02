@@ -29,6 +29,12 @@ public enum ScratchCommand: Sendable, Equatable {
     /// Hard reset to a source frame with the record coupled and the motor settled. No fade:
     /// only while the kernel output is inaudible or identical to what is playing (hand-off in).
     case prepare(frame: Double, motorOn: Bool)
+    /// De-clicked jump to `frame` of another timeline (another track) whose PCM is at
+    /// `sourceSampleRate` (fade out, switch, fade in).
+    case jump(frame: Double, timeline: UInt64, sourceSampleRate: Double)
+    /// `prepare` in another timeline: hard reset, no fade. Only while the output is inaudible
+    /// (engine stopped or output gate closed), for example when a queue is loaded.
+    case load(frame: Double, timeline: UInt64, sourceSampleRate: Double, motorOn: Bool)
 }
 
 /// Single-producer single-consumer ring of `ScratchCommand`.

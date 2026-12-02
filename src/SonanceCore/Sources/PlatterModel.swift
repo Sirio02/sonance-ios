@@ -117,11 +117,13 @@ public struct PlatterSnapshot: Sendable, Equatable {
     public var pendingJump: Bool
     public var isAtLimit: Bool
     public var isAligned: Bool
+    /// Coordinate system of `playhead` (see `PlatterModel.timeline`).
+    public var timeline: UInt64
 
     public init(
         playhead: Double = 0, rate: Double = 0, motorRate: Double = 0, ghostPlayhead: Double = 0,
         mode: PlatterModel.Mode = .coupled, motorOn: Bool = false, ghostActive: Bool = false,
-        pendingJump: Bool = false, isAtLimit: Bool = false, isAligned: Bool = false
+        pendingJump: Bool = false, isAtLimit: Bool = false, isAligned: Bool = false, timeline: UInt64 = 0
     ) {
         self.playhead = playhead
         self.rate = rate
@@ -133,6 +135,7 @@ public struct PlatterSnapshot: Sendable, Equatable {
         self.pendingJump = pendingJump
         self.isAtLimit = isAtLimit
         self.isAligned = isAligned
+        self.timeline = timeline
     }
 }
 
@@ -169,11 +172,17 @@ public struct PlatterModel: Sendable {
     public private(set) var pendingJump: Bool
     /// The playhead is pinned to `lowerLimit` or `upperLimit`.
     public private(set) var isAtLimit: Bool
+    /// Opaque tag of the coordinate system `playhead` is measured in, chosen by the integration
+    /// (for example the queue entry whose PCM the frames address). 0 by default. Changed only by
+    /// `rebase` and by a jump to another timeline (`seek(toFrame:timeline:sourceSampleRate:)`).
+    public private(set) var timeline: UInt64
 
     // MARK: Private state
 
     private var jumpTarget: Double
     private var jumpToGhost: Bool
+    private var jumpTimeline: UInt64     // coordinate system of `jumpTarget`
+    private var jumpSampleRate: Double   // source sample rate of that coordinate system
     // Hand coupling.
     private var handTruth: Double        // where the hand says the playhead is, source frames
     private var handTarget: Double       // smooth target the record follows, source frames
@@ -212,8 +221,11 @@ public struct PlatterModel: Sendable {
         self.ghostActive = false
         self.pendingJump = false
         self.isAtLimit = false
+        self.timeline = 0
         self.jumpTarget = 0
         self.jumpToGhost = false
+        self.jumpTimeline = 0
+        self.jumpSampleRate = c.sourceSampleRate
         self.handTruth = 0
         self.handTarget = 0
         self.handVelocity = 0
@@ -342,7 +354,7 @@ public struct PlatterModel: Sendable {
         PlatterSnapshot(
             playhead: playhead, rate: rate, motorRate: motorRate, ghostPlayhead: ghostPlayhead,
             mode: mode, motorOn: motorOn, ghostActive: ghostActive, pendingJump: pendingJump,
-            isAtLimit: isAtLimit, isAligned: isAligned
+            isAtLimit: isAtLimit, isAligned: isAligned, timeline: timeline
         )
     }
 
@@ -460,12 +472,59 @@ public struct PlatterModel: Sendable {
         guard frame.isFinite else { return }
         jumpTarget = clampToLimits(frame)
         jumpToGhost = false
+        jumpTimeline = timeline
+        jumpSampleRate = config.sourceSampleRate
         pendingJump = true
+    }
+
+    /// Requests a de-clicked jump to `frame` of another coordinate system (another track): the
+    /// position, the timeline and the source sample rate change together when `completeJump()` is
+    /// called. With the current timeline and sample rate this is `seek(toFrame:)`.
+    public mutating func seek(toFrame frame: Double, timeline target: UInt64, sourceSampleRate: Double) {
+        guard frame.isFinite else { return }
+        jumpTarget = clampToLimits(frame)
+        jumpToGhost = false
+        jumpTimeline = target
+        jumpSampleRate = sane(sourceSampleRate, 8_000, 384_000, config.sourceSampleRate)
+        pendingJump = true
+    }
+
+    /// Re-expresses the whole state in another coordinate system, without any audible change:
+    /// every frame-valued quantity `x` becomes `(x - origin) * newRate / oldRate`, so positions keep
+    /// their time and the rate (seconds of audio per second), the motor, the hand and the release
+    /// carry on as if nothing happened. Used at a gapless track boundary: `origin` is the frame of
+    /// the old coordinates where the new track starts. With equal rates and a whole `origin` an
+    /// aligned playhead stays aligned (bit-exact concatenation). A pending seek in the old
+    /// coordinates is carried over. The limits are absolute and are not transformed.
+    public mutating func rebase(origin: Double, timeline target: UInt64, sourceSampleRate: Double) {
+        guard origin.isFinite else { return }
+        var c = config
+        c.sourceSampleRate = sane(sourceSampleRate, 8_000, 384_000, config.sourceSampleRate)
+        let k = c.sourceSampleRate / config.sourceSampleRate
+        playhead = (playhead - origin) * k
+        ghostPlayhead = (ghostPlayhead - origin) * k
+        handTruth = (handTruth - origin) * k
+        handTarget = (handTarget - origin) * k
+        if pendingJump && (jumpToGhost
+            || (jumpTimeline == timeline && jumpSampleRate == config.sourceSampleRate)) {
+            jumpTarget = (jumpTarget - origin) * k
+            jumpTimeline = target
+            jumpSampleRate = c.sourceSampleRate
+        }
+        timeline = target
+        configure(c)  // derived values for the new rate; re-clamps the playhead
+        ghostPlayhead = clampToLimits(ghostPlayhead)
+        handTruth = clampToLimits(handTruth)
+        handTarget = clampToLimits(handTarget)
     }
 
     /// Performs the pending jump. Call while the output gain is zero.
     public mutating func completeJump() {
         guard pendingJump else { return }
+        if !jumpToGhost && (jumpTimeline != timeline || jumpSampleRate != config.sourceSampleRate) {
+            completeTimelineJump()
+            return
+        }
         let destination = clampToLimits(jumpToGhost ? ghostPlayhead : jumpTarget)
         let shift = destination - playhead
         playhead = destination
@@ -478,6 +537,22 @@ public struct PlatterModel: Sendable {
         }
         if jumpToGhost { ghostActive = false }
         pendingJump = false
+        jumpToGhost = false
+    }
+
+    /// A jump into another coordinate system: the hand state is carried over by `rebase` (same
+    /// offsets in time), the playhead lands exactly on the target, a slip ghost restarts there.
+    private mutating func completeTimelineJump() {
+        let destination = jumpTarget
+        let k = jumpSampleRate / config.sourceSampleRate
+        pendingJump = false  // so that `rebase` does not move the target again
+        rebase(origin: playhead - destination / k, timeline: jumpTimeline, sourceSampleRate: jumpSampleRate)
+        playhead = clampToLimits(destination)
+        if ghostActive { ghostPlayhead = playhead }
+        if mode != .hand {
+            mode = .coupled
+            rate = motorRate
+        }
         jumpToGhost = false
     }
 

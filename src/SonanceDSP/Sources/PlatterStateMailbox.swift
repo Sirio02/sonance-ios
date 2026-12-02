@@ -43,6 +43,7 @@ public final class PlatterStateMailbox: Sendable {
     private let hostTimeBits = Atomic<UInt64>(0)
     private let starved = Atomic<UInt64>(0)
     private let flags = Atomic<UInt64>(0)
+    private let timelineBits = Atomic<UInt64>(0)
 
     public init() {}
 
@@ -70,6 +71,7 @@ public final class PlatterStateMailbox: Sendable {
         hostTimeBits.store(hostTime.bitPattern, ordering: .sequentiallyConsistent)
         starved.store(starvedFrames, ordering: .sequentiallyConsistent)
         flags.store(bits, ordering: .sequentiallyConsistent)
+        timelineBits.store(snapshot.timeline, ordering: .sequentiallyConsistent)
         sequence.store(current &+ 2, ordering: .sequentiallyConsistent)  // even: consistent
     }
 
@@ -87,6 +89,7 @@ public final class PlatterStateMailbox: Sendable {
             let hostTime = Double(bitPattern: hostTimeBits.load(ordering: .sequentiallyConsistent))
             let starvedFrames = starved.load(ordering: .sequentiallyConsistent)
             let bits = flags.load(ordering: .sequentiallyConsistent)
+            let timeline = timelineBits.load(ordering: .sequentiallyConsistent)
             let after = sequence.load(ordering: .sequentiallyConsistent)
 
             state.platter = PlatterSnapshot(
@@ -99,7 +102,8 @@ public final class PlatterStateMailbox: Sendable {
                 ghostActive: bits & Self.ghostActiveFlag != 0,
                 pendingJump: bits & Self.pendingJumpFlag != 0,
                 isAtLimit: bits & Self.atLimitFlag != 0,
-                isAligned: bits & Self.alignedFlag != 0
+                isAligned: bits & Self.alignedFlag != 0,
+                timeline: timeline
             )
             state.hostTime = hostTime
             state.starvedFrames = starvedFrames

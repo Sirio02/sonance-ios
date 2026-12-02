@@ -84,7 +84,20 @@ public struct ScratchKernel: Sendable {
             platter.prepare(playheadFrame: frame, motorOn: motorOn)
             availabilityGain = 1
             jumpFade = 1
+        case .jump(let frame, let timeline, let sourceSampleRate):
+            platter.seek(toFrame: frame, timeline: timeline, sourceSampleRate: sourceSampleRate)
+        case .load(let frame, let timeline, let sourceSampleRate, let motorOn):
+            platter.rebase(origin: 0, timeline: timeline, sourceSampleRate: sourceSampleRate)
+            platter.prepare(playheadFrame: frame, motorOn: motorOn)
+            availabilityGain = 1
+            jumpFade = 1
         }
+    }
+
+    /// Gapless track boundary: re-expresses the platter in the next (or previous) track's
+    /// coordinates without any audible change (`PlatterModel.rebase`). Gains are untouched.
+    public mutating func rebase(origin: Double, timeline: UInt64, sourceSampleRate: Double) {
+        platter.rebase(origin: origin, timeline: timeline, sourceSampleRate: sourceSampleRate)
     }
 
     /// Applies every command waiting in the ring. Call at the top of the render callback.
@@ -109,9 +122,33 @@ public struct ScratchKernel: Sendable {
         right: UnsafeMutableBufferPointer<Float>?,
         frameCount: Int
     ) {
+        _ = render(
+            window: window, left: left, right: right, frameCount: frameCount,
+            lowerBoundary: -Double.infinity, upperBoundary: Double.infinity)
+    }
+
+    /// Renders like `render(window:left:right:frameCount:)` but returns early, so that the caller
+    /// can switch coordinates and windows at the exact frame:
+    /// - before the first frame whose playhead is `>= upperBoundary` or `< lowerBoundary` (a track
+    ///   boundary: the caller calls `rebase` and renders the rest with the neighbour's window);
+    /// - right after a jump into another timeline completed (that frame is rendered silent: the
+    ///   window passed in belongs to the old coordinates).
+    ///
+    /// Returns the number of frames written, from the start of the buffers. With infinite
+    /// boundaries and no timeline jump it renders everything, exactly like `render`. The stopping
+    /// frame depends on the playhead only, so the output does not depend on the block size.
+    @discardableResult
+    public mutating func render(
+        window: PCMWindow,
+        left: UnsafeMutableBufferPointer<Float>,
+        right: UnsafeMutableBufferPointer<Float>?,
+        frameCount: Int,
+        lowerBoundary: Double,
+        upperBoundary: Double
+    ) -> Int {
         var count = min(frameCount, left.count)
         if let right { count = min(count, right.count) }
-        guard count > 0, let leftOut = left.baseAddress else { return }
+        guard count > 0, let leftOut = left.baseAddress else { return 0 }
         let rightOut = right?.baseAddress
         let fadeStep = 1.0 / config.declickFrames
         let source0 = window.frameCount > 0 ? window.channel0 : nil
@@ -119,12 +156,28 @@ public struct ScratchKernel: Sendable {
 
         var n = 0
         while n < count {
+            // Track boundary: hand back to the caller before reading this frame.
+            let here = platter.playhead
+            if here >= upperBoundary || here < lowerBoundary { break }
+
             // Jump fade: down to zero, jump while silent, back up.
             if platter.pendingJump {
                 jumpFade -= fadeStep
                 if jumpFade <= 0 {
                     jumpFade = 0
+                    let timelineBefore = platter.timeline
+                    let rateBefore = platter.config.sourceSampleRate
                     platter.completeJump()
+                    if platter.timeline != timelineBefore || platter.config.sourceSampleRate != rateBefore {
+                        // The window belongs to the old timeline: this frame is silent (gain 0
+                        // anyway), then the caller picks the window of the new one.
+                        leftOut[n] = 0
+                        if let rightOut { rightOut[n] = 0 }
+                        lastGain = 0
+                        platter.stepFrame()
+                        n += 1
+                        break
+                    }
                 }
             } else if jumpFade < 1 {
                 jumpFade = min(1, jumpFade + fadeStep)
@@ -165,6 +218,7 @@ public struct ScratchKernel: Sendable {
             platter.stepFrame()
             n += 1
         }
+        return n
     }
 
     /// State to publish after a render quantum.

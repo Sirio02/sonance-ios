@@ -75,6 +75,14 @@ public final class ScratchController {
     public func setReleaseTime(_ seconds: Double) { send(.setReleaseTime(seconds)) }
     public func seek(toFrame frame: Double) { send(.seek(frame: frame)) }
     public func prepare(frame: Double, motorOn: Bool) { send(.prepare(frame: frame, motorOn: motorOn)) }
+    /// De-clicked jump to another track (timeline); see `ScratchCommand.jump`.
+    public func jump(toFrame frame: Double, timeline: UInt64, sourceSampleRate: Double) {
+        send(.jump(frame: frame, timeline: timeline, sourceSampleRate: sourceSampleRate))
+    }
+    /// Hard load of a track (timeline) while the output is inaudible; see `ScratchCommand.load`.
+    public func load(frame: Double, timeline: UInt64, sourceSampleRate: Double, motorOn: Bool) {
+        send(.load(frame: frame, timeline: timeline, sourceSampleRate: sourceSampleRate, motorOn: motorOn))
+    }
 
     private func send(_ command: ScratchCommand) {
         flush()
