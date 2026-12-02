@@ -15,6 +15,9 @@ settings:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 2
     GENERATE_INFOPLIST_FILE: "NO"
+packages:
+  SonanceKit:
+    path: src  # local package (ADR 0016)
 targets:
   Sonance:
     type: application
@@ -25,6 +28,8 @@ targets:
     dependencies:
       - target: SonanceWidget
         embed: true
+      - package: SonanceKit
+        product: SonanceAudio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
