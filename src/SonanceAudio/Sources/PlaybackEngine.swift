@@ -123,6 +123,9 @@ public final class PlaybackEngine {
     private var pauseTask: Task<Void, Never>?
     private var resumeAfterInterruption = false
     private var starvedBaseline: UInt64 = 0
+    /// A load while stopped asked for the motor already settled and the gate open at once; the
+    /// next engine start must not turn that into a fade-in.
+    private var settledLoadPending = false
     private var offlineBuffer: AVAudioPCMBuffer?
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
@@ -201,7 +204,8 @@ public final class PlaybackEngine {
             if !playing && isPlaying { pause() }
         } else {
             controller.load(frame: 0, timeline: first.id, sourceSampleRate: first.sampleRate, motorOn: playing)
-            graph.controls.setGate(open: playing, snap: true)
+            graph.controls.setGate(open: playing, snap: .toTarget)
+            settledLoadPending = playing
             isPlaying = playing
         }
         feeder.serviceIfSynchronous()
@@ -230,13 +234,14 @@ public final class PlaybackEngine {
     /// The latest platter state published by the render thread.
     public var platterState: PublishedPlatterState { graph.mailbox.read() }
 
-    /// De-clicked seek inside the current track.
+    /// De-clicked seek inside the current track. The target names its track, so a seek that races
+    /// a gapless crossing still lands in the track it was meant for.
     public func seek(toSeconds seconds: Double) {
         guard let track = currentTrack else { return }
         let frame = min(max(seconds, 0), track.duration) * track.sampleRate
         prepareFeeding()
         feeder.setFocus(id: track.id, frame: frame)
-        controller.seek(toFrame: frame)
+        controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
         feeder.serviceIfSynchronous()
     }
 
@@ -267,9 +272,15 @@ public final class PlaybackEngine {
             try session.setActive(true)
         }
         #endif
-        if !graph.engine.isRunning { try start() }
+        let running = graph.engine.isRunning
         controller.setMotor(on: true)
-        graph.controls.setGate(open: true, snap: false)
+        // A stopped engine left its gate wherever the last callback was (open, after an
+        // interruption or a configuration change): restart from silence and fade in, unless a
+        // settled load asked for the gate open at once. The gate is set before the start, so the
+        // first callback already sees it.
+        let snap: GateSnap = running ? .none : (settledLoadPending ? .toTarget : .fromSilence)
+        graph.controls.setGate(open: true, snap: snap)
+        if !running { try start() }
         isPlaying = true
     }
 
@@ -283,7 +294,7 @@ public final class PlaybackEngine {
             try? await Task.sleep(for: .seconds(brake + 0.1))
             guard let self, !Task.isCancelled, !self.isPlaying else { return }
             // The record has stopped (output = a constant sample): fade that out, then stop.
-            self.graph.controls.setGate(open: false, snap: false)
+            self.graph.controls.setGate(open: false, snap: .none)
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled, !self.isPlaying else { return }
             if !self.configuration.manualRendering { self.graph.engine.pause() }
@@ -300,6 +311,7 @@ public final class PlaybackEngine {
     public func start() throws {
         graph.engine.prepare()
         try graph.engine.start()
+        settledLoadPending = false
     }
 
     // MARK: EQ
@@ -403,6 +415,8 @@ public final class PlaybackEngine {
         guard !configuration.manualRendering else { return }
         if isPlaying && !graph.engine.isRunning {
             graph.exchange.forceAcknowledge()
+            // The last callback before the stop may have left the gate open: fade back in.
+            graph.controls.setGate(open: true, snap: .fromSilence)
             do {
                 try start()
             } catch {
@@ -437,7 +451,7 @@ public final class PlaybackEngine {
             resumeAfterInterruption = isPlaying
             pauseTask?.cancel()
             controller.setMotor(on: false)
-            graph.controls.setGate(open: false, snap: true)
+            graph.controls.setGate(open: false, snap: .toTarget)
             isPlaying = false
         } else if type == AVAudioSession.InterruptionType.ended.rawValue {
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
@@ -456,9 +470,18 @@ public final class PlaybackEngine {
 
     private func handleRouteChange(reason: UInt) {
         routeChanges += 1
-        // Headphones unplugged: pause (SPEC 7.5).
+        // Headphones unplugged: stop at once (SPEC 7.5). Not `pause()`: its audible motor brake
+        // would play on the speaker. Motor off, the 20 ms gate fade, then the engine pauses.
         if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue && isPlaying {
-            pause()
+            controller.setMotor(on: false)
+            isPlaying = false
+            pauseTask?.cancel()
+            graph.controls.setGate(open: false, snap: .none)
+            pauseTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(60))
+                guard let self, !Task.isCancelled, !self.isPlaying else { return }
+                if !self.configuration.manualRendering { self.graph.engine.pause() }
+            }
             onStateChange?()
         }
     }

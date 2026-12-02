@@ -54,8 +54,13 @@ final class AudioGraph: @unchecked Sendable {
             engine.detach(old)
             sourceNode = nil
         }
+        var carriedPlatter: PlatterConfig?
+        var carriedKernel = ScratchKernelConfig()
         if let old = state {
-            // The engine is stopped and the old node detached: its block can no longer run.
+            // The engine is stopped and the old node detached: its block can no longer run, so the
+            // main thread may read the old state. Commands still in the ring reach the new state.
+            carriedPlatter = old.pointee.kernel.platter.config
+            carriedKernel = old.pointee.kernel.config
             old.deinitialize(count: 1)
             old.deallocate()
             state = nil
@@ -64,7 +69,7 @@ final class AudioGraph: @unchecked Sendable {
         let newState = UnsafeMutablePointer<RenderState>.allocate(capacity: 1)
         newState.initialize(to: RenderState(
             sampleRate: newRate, ring: ring, mailbox: mailbox, exchange: exchange, controls: controls,
-            secondsPerTick: secondsPerTick))
+            secondsPerTick: secondsPerTick, carrying: carriedPlatter, kernelConfig: carriedKernel))
         state = newState
         let box = RenderStatePointer(pointer: newState)
         // REAL-TIME: the block captures only the pointer box (a trivial value).

@@ -31,15 +31,27 @@ public struct RenderStatistics: Sendable, Equatable {
     }
 }
 
+/// How the output gate reaches its target.
+enum GateSnap: UInt8, Sendable {
+    /// Ramp from the current gain (20 ms).
+    case none = 0
+    /// Jump to the target at once (only while the output is inaudible, or a settled load).
+    case toTarget = 1
+    /// Restart from 0, then ramp to the target: a fade-in after the engine was stopped, whatever
+    /// gain the last callback before the stop left behind.
+    case fromSilence = 2
+}
+
 /// Shared by the main thread (writer of the gate, reader of the counters) and the render thread.
 ///
 /// REAL-TIME NOTE: the render thread reaches this object through an `unowned(unsafe)` reference
-/// (no reference counting) and only performs relaxed atomic loads and stores on it.
+/// (no reference counting) and only performs atomic loads, stores and exchanges on it (lock-free).
 final class EngineControls: Sendable {
     /// Output gate target: open (1) or closed (0). The render thread ramps toward it.
     let gateOpen = Atomic<Bool>(false)
-    /// Jump to the target instead of ramping (only while the output is inaudible).
-    let gateSnap = Atomic<Bool>(false)
+    /// A `GateSnap` raw value the render thread consumes (exchanges back to `.none`) at the start of
+    /// its next callback. Written on every `setGate`, so a stale request never survives a newer one.
+    let gateSnap = Atomic<UInt8>(GateSnap.none.rawValue)
 
     let callbacks = Atomic<UInt64>(0)
     /// Longest callback, in host clock ticks (`mach_absolute_time`).
@@ -51,10 +63,11 @@ final class EngineControls: Sendable {
 
     init() {}
 
-    /// Main thread.
-    func setGate(open: Bool, snap: Bool) {
-        gateOpen.store(open, ordering: .relaxed)
-        if snap { gateSnap.store(true, ordering: .relaxed) }
+    /// Main thread. `gateOpen` is written first and `gateSnap` with release: the render thread
+    /// reads `gateSnap` with acquire, then `gateOpen`, so it never pairs a snap with an older target.
+    func setGate(open: Bool, snap: GateSnap) {
+        gateOpen.store(open, ordering: .releasing)
+        gateSnap.store(snap.rawValue, ordering: .releasing)
     }
 
     /// Main thread. A race with the render thread can at worst keep one fresh maximum, which is

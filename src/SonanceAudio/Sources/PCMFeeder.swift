@@ -220,10 +220,12 @@ final class PCMFeeder: @unchecked Sendable {
         // 1. Contract: a window holding the playhead stays unless another one already holds it
         //    with margin (then the render thread is already using that one).
         let playingEntry: Entry? = currentIndex.map { entries[$0] } ?? legacy
+        var holding: [WindowDescriptor] = []
+        var safety = 0.0
         if let entry = playingEntry {
             let n = entry.frameCount
-            let safety = Double(VariableRateReader.reach + 2) + 1_024 + 0.25 * entry.sampleRate
-            let holding = published.filter {
+            safety = Double(VariableRateReader.reach + 2) + 1_024 + 0.25 * entry.sampleRate
+            holding = published.filter {
                 $0.entry == entry.id && holds($0, frame: platter.playhead, behind: 0, ahead: 0, trackFrames: n)
             }
             let safe = holding.contains {
@@ -302,6 +304,28 @@ final class PCMFeeder: @unchecked Sendable {
             if let w = decode(s, slot: slot) {
                 windows.append(w)
                 decoded += 1
+            }
+        }
+
+        // 5b. Contract (section 8): the new table never loses the playhead. If a decode failed or
+        //     found no free slot, and nothing in the new table holds the playhead with margin, the
+        //     published window that holds it best stays (its slot is distinct from every slot in
+        //     `windows`, so the table still fits).
+        if let entry = playingEntry, !holding.isEmpty {
+            let n = entry.frameCount
+            let covered = windows.contains {
+                $0.entry == entry.id
+                    && holds($0, frame: platter.playhead, behind: safety, ahead: safety, trackFrames: n)
+            }
+            if !covered {
+                func margin(_ w: WindowDescriptor) -> Double {
+                    let low = w.startFrame <= 0 ? Double.infinity : platter.playhead - Double(w.startFrame)
+                    let high = w.endFrame >= n ? Double.infinity : Double(w.endFrame) - platter.playhead
+                    return min(low, high)
+                }
+                if let best = holding.max(by: { margin($0) < margin($1) }), !windows.contains(best) {
+                    windows.append(best)
+                }
             }
         }
 

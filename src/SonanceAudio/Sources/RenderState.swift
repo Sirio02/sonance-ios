@@ -33,12 +33,15 @@ struct RenderState {
 
     init(
         sampleRate: Double, ring: ScratchCommandRing, mailbox: PlatterStateMailbox, exchange: FeedExchange,
-        controls: EngineControls, secondsPerTick: Double
+        controls: EngineControls, secondsPerTick: Double, carrying previous: PlatterConfig? = nil,
+        kernelConfig: ScratchKernelConfig = ScratchKernelConfig()
     ) {
-        var platter = PlatterConfig()
+        // A rebuild for a new rate keeps the deck settings (pitch, RPM, slip, motor and release
+        // times) the previous render state had applied; only the rates change.
+        var platter = previous ?? PlatterConfig()
         platter.outputSampleRate = sampleRate
         platter.sourceSampleRate = sampleRate
-        kernel = ScratchKernel(platter: PlatterModel(config: platter))
+        kernel = ScratchKernel(platter: PlatterModel(config: platter), config: kernelConfig)
         self.ring = ring
         self.mailbox = mailbox
         self.exchange = exchange
@@ -71,10 +74,14 @@ struct RenderState {
 
         // 2. Commands from the main thread act on the first frame of this callback.
         kernel.drain(ring)
-        let gateTarget: Float = controls.gateOpen.load(ordering: .relaxed) ? 1 : 0
-        if controls.gateSnap.load(ordering: .relaxed) {
-            controls.gateSnap.store(false, ordering: .relaxed)
+        // Acquire pairs with the releasing stores of `EngineControls.setGate`; the snap is read
+        // (and consumed) before the target so a snap always comes with its own target.
+        let snap = controls.gateSnap.exchange(GateSnap.none.rawValue, ordering: .acquiring)
+        let gateTarget: Float = controls.gateOpen.load(ordering: .acquiring) ? 1 : 0
+        if snap == GateSnap.toTarget.rawValue {
             gate = gateTarget
+        } else if snap == GateSnap.fromSilence.rawValue {
+            gate = 0
         }
 
         // 3. Render, crossing track boundaries at the exact frame (platter-dsp.md section 11).
@@ -143,8 +150,12 @@ struct RenderState {
         }
 
         // 5. Publish the platter state and release the table.
+        // The snapshot is the state after the last frame of this quantum: it applies to the next
+        // frame, which reaches the output one buffer after `hostTime` (the time of this buffer's
+        // first frame). ADR 0007 latency measurements depend on this.
         mailbox.publish(
-            kernel.snapshot, hostTime: Double(hostTime) * secondsPerTick, starvedFrames: kernel.starvedFrames)
+            kernel.snapshot, hostTime: Double(hostTime) * secondsPerTick + Double(frames) / outputSampleRate,
+            starvedFrames: kernel.starvedFrames)
         exchange.acknowledged.store(generation, ordering: .releasing)
 
         // 6. Diagnostics (S0.2 device criterion).
