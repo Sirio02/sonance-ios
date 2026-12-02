@@ -205,15 +205,18 @@ Thresholds were cross-checked with a throwaway Python port of the model and read
 
 ## 10. Unverified
 
-Compile (nothing was compiled; fix in the first `swift build`):
+Compile (nothing was compiled; fix in the first `swift build` on Linux CI, ADR 0015). A static desk check
+(opus, 2026-12-02) found no certain error; the compiler still has to settle: type-checker time on the Hermite
+velocity expression in `PlatterModel.stepFrame` and on `PlatterModelTests` line 50; `UnsafePointer(left)` into an
+Optional parameter (`TestSupport`); `Atomic` with a default value inside a class; test discovery for two test
+modules in Swift 6 mode. Original list:
 - `Atomic<Int>` / `Atomic<UInt64>` as `let` stored properties of a `final class` and the ordering spellings
   (`.relaxed`, `.acquiring`, `.releasing`, `.sequentiallyConsistent`).
 - `swiftLanguageModes: [.v6]` and `platforms: [.iOS(.v18), .macOS(.v15)]` with tools 6.0.
 - `PCMWindow: @unchecked Sendable` holding `UnsafePointer<Float>?`; `ScratchCommandRing: @unchecked Sendable`.
 - Trailing closures of the test helper `driveHand` (forward-scan matching to `hand:`); implicit
   `UnsafeMutablePointer` -> `UnsafePointer` conversions in tests; `XCTAssertEqual(ring.pop(), .setPitch(..))`.
-- `import XCTest` + `import Foundation` on Windows with the toolchain of ADR 0005 (`swift test` there is an
-  open item in `STATE.md`).
+- `import XCTest` + `import Foundation` on Linux (Swift 6.3.3, ADR 0015).
 - Float32 vs the Python double-precision port: bounds have slack (1e-5), but equality-style asserts
   (first silent frame, exact landings) have only been reasoned, not run.
 
