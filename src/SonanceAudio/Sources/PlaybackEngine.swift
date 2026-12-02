@@ -1,0 +1,466 @@
+// PlaybackEngine: the scratchable deck on AVAudioEngine (ADR 0016, spike S0.2).
+// The kernel is always in the path; decoding, gapless queue and track changes are ours
+// (docs/design/platter-dsp.md, sections 8 and 11).
+
+import AVFoundation
+import SonanceCore
+import SonanceDSP
+
+/// EQ presets of the spike (SPEC 8 lists more; they plug in here).
+public enum EQPreset: String, Sendable, CaseIterable {
+    case flat
+    case bassBoost
+
+    /// Gains in dB for the ISO octave bands 31.5 Hz ... 16 kHz.
+    public var gains: [Float] {
+        switch self {
+        case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        case .bassBoost: return [6, 5, 3.5, 1.5, 0, 0, 0, 0, 0, 0]
+        }
+    }
+
+    /// Preamp (global gain) in dB: headroom for the boost.
+    public var preamp: Float {
+        switch self {
+        case .flat: return 0
+        case .bassBoost: return -6
+        }
+    }
+}
+
+@MainActor
+public final class PlaybackEngine {
+    public struct Configuration: Sendable {
+        /// Sample rate of the source node. `nil`: follow the first track of each queue loaded while
+        /// the engine is stopped (the mixer then converts to the hardware rate with Apple's
+        /// converter, and the kernel copies bit-exactly). Required in manual rendering mode.
+        public var outputSampleRate: Double?
+        /// Offline manual rendering (tests): the engine renders only through `renderOffline`.
+        public var manualRendering: Bool
+        /// Largest render block in manual rendering mode.
+        public var maximumFrameCount: Int
+        /// Decode on the caller's thread before every offline render block (deterministic tests)
+        /// instead of on a background queue.
+        public var synchronousFeeding: Bool
+        /// PCM window around the playhead, seconds (SPEC 7.3: +-30-60 s).
+        public var windowSeconds: Double
+        public var behindSeconds: Double
+        public var refillAheadSeconds: Double
+        public var refillBehindSeconds: Double
+        public var keepPreviousSeconds: Double
+        /// Preallocated PCM slots and their size in frames (60 s at 48 kHz by default: 23 MB each).
+        public var slotCount: Int
+        public var slotCapacityFrames: Int
+        /// Configure and activate the shared `AVAudioSession` (.playback) on iOS.
+        public var managesAudioSession: Bool
+
+        public init(
+            outputSampleRate: Double? = nil,
+            manualRendering: Bool = false,
+            maximumFrameCount: Int = 4_096,
+            synchronousFeeding: Bool = false,
+            windowSeconds: Double = 60,
+            behindSeconds: Double = 20,
+            refillAheadSeconds: Double = 15,
+            refillBehindSeconds: Double = 5,
+            keepPreviousSeconds: Double = 10,
+            slotCount: Int = 3,
+            slotCapacityFrames: Int = 2_880_000,
+            managesAudioSession: Bool = true
+        ) {
+            self.outputSampleRate = outputSampleRate
+            self.manualRendering = manualRendering
+            self.maximumFrameCount = maximumFrameCount
+            self.synchronousFeeding = synchronousFeeding
+            self.windowSeconds = windowSeconds
+            self.behindSeconds = behindSeconds
+            self.refillAheadSeconds = refillAheadSeconds
+            self.refillBehindSeconds = refillBehindSeconds
+            self.keepPreviousSeconds = keepPreviousSeconds
+            self.slotCount = slotCount
+            self.slotCapacityFrames = slotCapacityFrames
+            self.managesAudioSession = managesAudioSession
+        }
+    }
+
+    /// One queue entry. No title or file name is kept (public repo, Diagnostics).
+    public struct Track: Sendable, Equatable {
+        public let id: UInt64
+        public let url: URL
+        public let sampleRate: Double
+        public let frameCount: Int
+        public let channelCount: Int
+        public var duration: Double { Double(frameCount) / sampleRate }
+    }
+
+    public enum EngineError: Error {
+        case emptyQueue
+        case notInManualRenderingMode
+        case renderFailed(Int)
+    }
+
+    /// The Audio <-> UI contract of SPEC 8. Main thread only.
+    public let controller: ScratchController
+    public let configuration: Configuration
+    public private(set) var tracks: [Track] = []
+    public private(set) var repeatAll = false
+    /// The motor is (being) switched on.
+    public private(set) var isPlaying = false
+    public private(set) var eqPreset: EQPreset = .flat
+    public private(set) var configurationChanges = 0
+    public private(set) var interruptions = 0
+    public private(set) var routeChanges = 0
+    public private(set) var lastError: String?
+    /// Called on the main actor after the engine changed state by itself (interruption, route
+    /// change, configuration change).
+    public var onStateChange: (@MainActor () -> Void)?
+
+    private let graph: AudioGraph
+    private let feeder: PCMFeeder
+    private var nextTrackID: UInt64 = 1
+    private var motorStart: Double = PlatterConfig().startTime
+    private var motorBrake: Double = PlatterConfig().brakeTime
+    private var pauseTask: Task<Void, Never>?
+    private var resumeAfterInterruption = false
+    private var starvedBaseline: UInt64 = 0
+    private var offlineBuffer: AVAudioPCMBuffer?
+    nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
+
+    public init(configuration: Configuration = Configuration()) throws {
+        self.configuration = configuration
+        let pool = PCMSlotPool(
+            slotCount: configuration.slotCount, capacity: configuration.slotCapacityFrames, guardFrames: 16)
+        let rate = configuration.outputSampleRate ?? 48_000
+        graph = AudioGraph(sampleRate: rate, pool: pool)
+        controller = ScratchController(ring: graph.ring)
+        var settings = PCMFeeder.Settings()
+        settings.windowSeconds = configuration.windowSeconds
+        settings.behindSeconds = configuration.behindSeconds
+        settings.refillAheadSeconds = configuration.refillAheadSeconds
+        settings.refillBehindSeconds = configuration.refillBehindSeconds
+        settings.keepPreviousSeconds = configuration.keepPreviousSeconds
+        feeder = PCMFeeder(
+            exchange: graph.exchange, mailbox: graph.mailbox, settings: settings,
+            mode: configuration.synchronousFeeding ? .synchronous : .background)
+        if configuration.manualRendering {
+            guard let format = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)
+            else { throw EngineError.notInManualRenderingMode }
+            try graph.engine.enableManualRenderingMode(
+                .offline, format: format, maximumFrameCount: AVAudioFrameCount(configuration.maximumFrameCount))
+        }
+        feeder.start()
+        observeEngine()
+        #if os(iOS)
+        if configuration.managesAudioSession { observeSession() }
+        #endif
+    }
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    // MARK: Queue
+
+    /// Loads a queue. While the engine is stopped the first track is loaded at once (no fade) and
+    /// `playing` starts the motor already settled; while it runs, the change is a de-clicked jump.
+    public func load(_ urls: [URL], startIndex: Int = 0, repeatAll: Bool = false, playing: Bool = false) throws {
+        var newTracks: [Track] = []
+        for url in urls {
+            let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let format = file.processingFormat
+            newTracks.append(Track(
+                id: nextTrackID, url: url, sampleRate: format.sampleRate, frameCount: Int(file.length),
+                channelCount: Int(format.channelCount)))
+            nextTrackID += 1
+        }
+        guard !newTracks.isEmpty else { throw EngineError.emptyQueue }
+        let first = newTracks[min(max(startIndex, 0), newTracks.count - 1)]
+        tracks = newTracks
+        self.repeatAll = repeatAll
+
+        let running = graph.engine.isRunning
+        if !running {
+            if configuration.outputSampleRate == nil && first.sampleRate != graph.sampleRate {
+                // A fresh render state at the track's rate: bit-exact kernel, Apple's converter after the mixer.
+                graph.build(sampleRate: first.sampleRate)
+                starvedBaseline = 0
+            }
+            graph.exchange.forceAcknowledge()
+        }
+        feeder.setQueue(
+            newTracks.map {
+                PCMFeeder.Entry(
+                    id: $0.id, url: $0.url, sampleRate: $0.sampleRate, frameCount: $0.frameCount,
+                    channels: $0.channelCount)
+            },
+            repeatAll: repeatAll, focusID: first.id, frame: 0)
+        if running {
+            controller.jump(toFrame: 0, timeline: first.id, sourceSampleRate: first.sampleRate)
+            if playing && !isPlaying { try play() }
+            if !playing && isPlaying { pause() }
+        } else {
+            controller.load(frame: 0, timeline: first.id, sourceSampleRate: first.sampleRate, motorOn: playing)
+            graph.controls.setGate(open: playing, snap: true)
+            isPlaying = playing
+        }
+        feeder.serviceIfSynchronous()
+    }
+
+    /// The track the platter is in, from the latest render quantum.
+    public var currentTrack: Track? {
+        let timeline = graph.mailbox.read().platter.timeline
+        return tracks.first { $0.id == timeline }
+    }
+
+    public var currentIndex: Int? {
+        let timeline = graph.mailbox.read().platter.timeline
+        return tracks.firstIndex { $0.id == timeline }
+    }
+
+    /// Seconds into the current track (not compensated for the output latency).
+    public var currentTime: Double {
+        let state = graph.mailbox.read().platter
+        guard let track = tracks.first(where: { $0.id == state.timeline }) else { return 0 }
+        return min(max(state.playhead / track.sampleRate, 0), track.duration)
+    }
+
+    public var currentDuration: Double { currentTrack?.duration ?? 0 }
+
+    /// The latest platter state published by the render thread.
+    public var platterState: PublishedPlatterState { graph.mailbox.read() }
+
+    /// De-clicked seek inside the current track.
+    public func seek(toSeconds seconds: Double) {
+        guard let track = currentTrack else { return }
+        let frame = min(max(seconds, 0), track.duration) * track.sampleRate
+        prepareFeeding()
+        feeder.setFocus(id: track.id, frame: frame)
+        controller.seek(toFrame: frame)
+        feeder.serviceIfSynchronous()
+    }
+
+    /// De-clicked change to another track of the queue.
+    public func skip(to index: Int) {
+        guard tracks.indices.contains(index) else { return }
+        let track = tracks[index]
+        prepareFeeding()
+        feeder.setFocus(id: track.id, frame: 0)
+        controller.jump(toFrame: 0, timeline: track.id, sourceSampleRate: track.sampleRate)
+        feeder.serviceIfSynchronous()
+    }
+
+    private func prepareFeeding() {
+        if !graph.engine.isRunning { graph.exchange.forceAcknowledge() }
+    }
+
+    // MARK: Transport (through the motor)
+
+    /// Starts the engine if needed, opens the output gate and switches the motor on (start curve).
+    public func play() throws {
+        pauseTask?.cancel()
+        pauseTask = nil
+        #if os(iOS)
+        if configuration.managesAudioSession && !configuration.manualRendering {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+        }
+        #endif
+        if !graph.engine.isRunning { try start() }
+        controller.setMotor(on: true)
+        graph.controls.setGate(open: true, snap: false)
+        isPlaying = true
+    }
+
+    /// Switches the motor off (brake curve, pitch falls), then closes the gate and pauses the engine.
+    public func pause() {
+        controller.setMotor(on: false)
+        isPlaying = false
+        pauseTask?.cancel()
+        let brake = motorBrake
+        pauseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(brake + 0.1))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            // The record has stopped (output = a constant sample): fade that out, then stop.
+            self.graph.controls.setGate(open: false, snap: false)
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled, !self.isPlaying else { return }
+            if !self.configuration.manualRendering { self.graph.engine.pause() }
+        }
+    }
+
+    public func setMotorTimes(start: Double, brake: Double) {
+        motorStart = min(max(start, 0), 3)
+        motorBrake = min(max(brake, 0), 3)
+        controller.setMotorTimes(start: motorStart, brake: motorBrake)
+    }
+
+    /// Starts `AVAudioEngine` (also required before `renderOffline`).
+    public func start() throws {
+        graph.engine.prepare()
+        try graph.engine.start()
+    }
+
+    // MARK: EQ
+
+    public static var eqBandFrequencies: [Float] { AudioGraph.bandFrequencies }
+
+    /// Gains in dB per band (missing bands are 0) and preamp in dB. All zero = real bypass.
+    public func setEQ(gains: [Float], preamp: Float) {
+        for (index, band) in graph.eq.bands.enumerated() {
+            band.gain = index < gains.count ? min(max(gains[index], -24), 24) : 0
+        }
+        graph.eq.globalGain = min(max(preamp, -24), 24)
+        graph.eq.bypass = preamp == 0 && gains.allSatisfy { $0 == 0 }
+    }
+
+    public func setEQPreset(_ preset: EQPreset) {
+        eqPreset = preset
+        setEQ(gains: preset.gains, preamp: preset.preamp)
+    }
+
+    public var isEQBypassed: Bool { graph.eq.bypass }
+
+    // MARK: Diagnostics
+
+    public var statistics: RenderStatistics {
+        let controls = graph.controls
+        let starved = graph.mailbox.read().starvedFrames
+        if starved < starvedBaseline { starvedBaseline = 0 }  // a new render state started from 0
+        return RenderStatistics(
+            callbacks: controls.callbacks.load(ordering: .relaxed),
+            maximumCallbackSeconds: Double(controls.maximumTicks.load(ordering: .relaxed)) * graph.secondsPerTick,
+            bufferSecondsAtMaximum: Double(controls.framesAtMaximum.load(ordering: .relaxed)) / graph.sampleRate,
+            lateCallbacks: controls.lateCallbacks.load(ordering: .relaxed),
+            lastBufferFrames: Int(controls.lastFrames.load(ordering: .relaxed)),
+            starvedFrames: starved &- starvedBaseline)
+    }
+
+    /// Starts a new measurement (for example the 10-minute soak of S0.2).
+    public func resetStatistics() {
+        graph.controls.resetCounters()
+        starvedBaseline = graph.mailbox.read().starvedFrames
+    }
+
+    public var sampleRate: Double { graph.sampleRate }
+    /// Files the decoder could not open or read.
+    public var decodeFailures: Int { feeder.decodeFailures.load(ordering: .relaxed) }
+
+    // MARK: Manual rendering (tests)
+
+    /// Renders `frameCount` frames offline and returns them per channel (left, right). In
+    /// synchronous feeding mode the decoder runs before every block.
+    public func renderOffline(frameCount: Int) throws -> [[Float]] {
+        guard configuration.manualRendering else { throw EngineError.notInManualRenderingMode }
+        let engine = graph.engine
+        let buffer: AVAudioPCMBuffer
+        if let existing = offlineBuffer {
+            buffer = existing
+        } else {
+            guard let created = AVAudioPCMBuffer(
+                pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)
+            else { throw EngineError.renderFailed(-1) }
+            offlineBuffer = created
+            buffer = created
+        }
+        var output: [[Float]] = [[], []]
+        output[0].reserveCapacity(frameCount)
+        output[1].reserveCapacity(frameCount)
+        var done = 0
+        while done < frameCount {
+            feeder.serviceIfSynchronous()
+            let block = min(frameCount - done, Int(engine.manualRenderingMaximumFrameCount))
+            let status = try engine.renderOffline(AVAudioFrameCount(block), to: buffer)
+            guard status == .success, let data = buffer.floatChannelData else {
+                throw EngineError.renderFailed(status.rawValue)
+            }
+            let got = Int(buffer.frameLength)
+            let channels = Int(buffer.format.channelCount)
+            output[0].append(contentsOf: UnsafeBufferPointer(start: data[0], count: got))
+            output[1].append(contentsOf: UnsafeBufferPointer(start: data[min(1, channels - 1)], count: got))
+            done += got
+            if got == 0 { break }
+        }
+        return output
+    }
+
+    // MARK: Engine and session events
+
+    private func observeEngine() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: nil
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor in self?.handleConfigurationChange() }
+        })
+    }
+
+    /// The hardware format changed (route, sample rate): the engine stopped itself. Restart it if
+    /// the deck was playing; the source node keeps its format, the mixer adapts.
+    private func handleConfigurationChange() {
+        configurationChanges += 1
+        guard !configuration.manualRendering else { return }
+        if isPlaying && !graph.engine.isRunning {
+            graph.exchange.forceAcknowledge()
+            do {
+                try start()
+            } catch {
+                lastError = "restart \((error as NSError).code)"
+            }
+        }
+        onStateChange?()
+    }
+
+    #if os(iOS)
+    private func observeSession() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+        ) { @Sendable [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            Task { @MainActor in self?.handleInterruption(type: type, options: options) }
+        })
+        observers.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+        ) { @Sendable [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            Task { @MainActor in self?.handleRouteChange(reason: reason) }
+        })
+    }
+
+    private func handleInterruption(type: UInt?, options: UInt) {
+        interruptions += 1
+        if type == AVAudioSession.InterruptionType.began.rawValue {
+            // The system already silenced the engine: settle the deck as paused, gate closed.
+            resumeAfterInterruption = isPlaying
+            pauseTask?.cancel()
+            controller.setMotor(on: false)
+            graph.controls.setGate(open: false, snap: true)
+            isPlaying = false
+        } else if type == AVAudioSession.InterruptionType.ended.rawValue {
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+            if shouldResume && resumeAfterInterruption {
+                if !graph.engine.isRunning { graph.exchange.forceAcknowledge() }
+                do {
+                    try play()
+                } catch {
+                    lastError = "resume \((error as NSError).code)"
+                }
+            }
+            resumeAfterInterruption = false
+        }
+        onStateChange?()
+    }
+
+    private func handleRouteChange(reason: UInt) {
+        routeChanges += 1
+        // Headphones unplugged: pause (SPEC 7.5).
+        if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue && isPlaying {
+            pause()
+            onStateChange?()
+        }
+    }
+    #endif
+}

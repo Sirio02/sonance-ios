@@ -1,25 +1,50 @@
 // swift-tools-version: 6.0
-// Pure, platform-independent packages of Sonance. Built and tested with `swift build && swift test`
-// from this directory on Linux, Windows and macOS (Swift 6.3, ADR 0002 / 0005). No dependencies.
+// Sonance packages (ADR 0016). `SonanceCore` and `SonanceDSP` are pure and platform-independent:
+// built and tested with `swift build && swift test` from this directory on Linux, Windows and macOS
+// (Swift 6.3, ADR 0002 / 0005). `SonanceAudio` (AVFoundation) is Apple-only and is tested on macOS
+// CI with the engine's manual rendering mode. No dependencies.
 import PackageDescription
+
+var products: [Product] = [
+    .library(name: "SonanceCore", targets: ["SonanceCore"]),
+    .library(name: "SonanceDSP", targets: ["SonanceDSP"]),
+]
+
+var targets: [Target] = [
+    .target(name: "SonanceCore", path: "SonanceCore/Sources"),
+    .target(name: "SonanceDSP", dependencies: ["SonanceCore"], path: "SonanceDSP/Sources"),
+    .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
+    .testTarget(
+        name: "SonanceDSPTests",
+        dependencies: ["SonanceDSP", "SonanceCore"],
+        path: "SonanceDSP/Tests"
+    ),
+]
+
+#if !os(Linux) && !os(Windows)
+// AVAudioEngine integration: decoder / PCM feeder, gapless queue, EQ, session (Apple platforms only).
+products.append(.library(name: "SonanceAudio", targets: ["SonanceAudio"]))
+targets.append(
+    .target(
+        name: "SonanceAudio",
+        dependencies: ["SonanceDSP", "SonanceCore"],
+        path: "SonanceAudio/Sources"
+    )
+)
+targets.append(
+    .testTarget(
+        name: "SonanceAudioTests",
+        dependencies: ["SonanceAudio", "SonanceDSP", "SonanceCore"],
+        path: "SonanceAudio/Tests"
+    )
+)
+#endif
 
 let package = Package(
     name: "SonanceKit",
     // `Synchronization` (atomics) needs iOS 18 / macOS 15. The app targets iOS 26 (ADR 0003).
     platforms: [.iOS(.v18), .macOS(.v15)],
-    products: [
-        .library(name: "SonanceCore", targets: ["SonanceCore"]),
-        .library(name: "SonanceDSP", targets: ["SonanceDSP"]),
-    ],
-    targets: [
-        .target(name: "SonanceCore", path: "SonanceCore/Sources"),
-        .target(name: "SonanceDSP", dependencies: ["SonanceCore"], path: "SonanceDSP/Sources"),
-        .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
-        .testTarget(
-            name: "SonanceDSPTests",
-            dependencies: ["SonanceDSP", "SonanceCore"],
-            path: "SonanceDSP/Tests"
-        ),
-    ],
+    products: products,
+    targets: targets,
     swiftLanguageModes: [.v6]
 )
