@@ -74,8 +74,11 @@ final class AudioGraph: @unchecked Sendable {
         let box = RenderStatePointer(pointer: newState)
         // REAL-TIME: the block captures only the pointer box (a trivial value).
         let node = AVAudioSourceNode(format: Self.format(newRate)) { _, timestamp, frameCount, bufferList -> OSStatus in
+            let hostTime = timestamp.pointee.mHostTime
+            let hostTimeValid = timestamp.pointee.mFlags.contains(.hostTimeValid) && hostTime != 0
             box.pointer.pointee.render(
-                frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
+                frameCount: Int(frameCount), bufferList: bufferList, hostTime: hostTime,
+                hostTimeValid: hostTimeValid)
             return noErr
         }
         engine.attach(node)

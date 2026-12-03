@@ -130,7 +130,8 @@ down immediately, rises at most `1/declickFrames` per frame (PCM that arrives la
 (3) `out = read(position, step) * gain` for each channel (mono source feeds both). (4) `platter.stepFrame()`.
 `starvedFrames` counts window misses for Diagnostics. Rendering in any block size gives identical output.
 
-API: `apply(_ command)`, `drain(_ ring)`, `render(window:left:right:frameCount:)`, `snapshot`. All buffers
+API: `apply(_ command)`, `drain(_ ring)` (records `drainedTouchTimestamp`, section 13),
+`render(window:left:right:frameCount:)`, `snapshot`. All buffers
 are caller-owned; nothing allocates.
 
 ## 6. Threading
@@ -396,3 +397,73 @@ rendering (the bit-exact tests will say); whether AAC written by AVAudioFile rep
 **Device (S0.2 exit criterion, not verifiable in CI):** 0 underruns in 10 minutes (soak readout), CPU of the
 always-on kernel, no retain/release or allocation in the callback (Release build), background playback,
 interruptions and route changes, configuration-change restart, MP3 gapless with the user's files.
+
+## 13. Latency measurement and live tuning (S0.3a)
+
+**Definition (ADR 0007).** Software latency = from the timestamp of the most recent touch of the delivered
+batch (coalesced touches included) to the first rendered sample it influences. Commands act on the first frame
+of the callback that drains them (section 3), so that sample is the first frame of that callback's buffer.
+
+**Kernel.** `ScratchKernel.drain(_:)` records `drainedTouchTimestamp`: the largest finite timestamp among the
+`handBegin` / `handMove` / `handEnd` commands consumed by that drain, NaN when it consumed none (`drainedTouch`
+= not NaN; `ScratchCommand.touchTimestamp` gives the timestamp of one command). Two Doubles on the stack: real-time
+safe. Non-finite timestamps are never latency samples.
+
+**Two numbers per callback that drained a hand command** (`RenderState`, after the render, Diagnostics step 7):
+
+| Name | Value | Meaning |
+|---|---|---|
+| `drain` | `mach_absolute_time()` at callback start (s) - touch timestamp | main-thread delivery + wait for the next callback |
+| `present` | `mHostTime` of the buffer (s) - touch timestamp | **the criterion value** (<= 15 ms): when the first influenced frame is due at the output |
+
+Total (SPEC 19 #1, <= 30 ms on speaker / wired) = `present` + `AVAudioSession.outputLatency` (`routeInfo`).
+`UITouch.timestamp` is seconds of system uptime; `mach_absolute_time` x timebase is the same clock (uptime that
+stops in sleep, like `CACurrentMediaTime`). Apple's text does not say so explicitly (docs/API_NOTES.md): on
+device, `negativeCount == 0` and a `drain` of a few ms confirm it.
+
+**mHostTime caveat (to confirm on device).** The `AVAudioSourceNode` block receives the output unit's timestamp;
+the working assumption (also behind the mailbox clock, section 12) is that `mHostTime` is when the buffer's
+first frame reaches the output hardware, *before* `outputLatency`. If it is instead the time the render was
+requested, `present - drain` is about 0 instead of about one IO buffer; then the honest criterion value is
+`drain` + one IO buffer, and the report says so. `present` is not recorded when the timestamp has no valid host
+time (`kAudioTimeStampHostTimeValid` clear or 0: offline manual rendering).
+
+**Histograms** (`LatencyHistogram`, SonanceDSP, Linux-tested). 256 bins of 0.25 ms (0-64 ms) + an overflow bin,
+`Atomic<UInt64>` each in memory allocated once, plus the maximum and a separate negative counter; NaN / Inf are
+ignored. The render thread only increments (relaxed); the main thread copies, computes nearest-rank percentiles
+resolved to the upper edge of their bin and capped by the maximum (never below the true value, at most 0.25 ms
+above; a rank in the overflow bin reads the maximum), and resets. `count` (callbacks that consumed a hand command)
+is its own atomic. A reset racing a callback can keep that one sample.
+
+**Scratch window.** A callback belongs to it if it drained a hand command or the record was not coupled to the
+motor (hand, release, flick) at its start or end. Its longest duration and the buffer it filled are kept apart
+from the S0.2 maximum: this measures the 13-tap anti-alias path (up to 6x) on device.
+
+**Live tuning.** `ScratchCommand.setHandTuning(lead:flickThreshold:flickDeceleration:)` (and
+`ScratchController.setHandTuning`, `PlaybackEngine.setHandTuning`): the kernel copies the platter config, sets the
+finite values and calls `configure` (sanitized: lead -0.5...1, threshold 0.5...100, deceleration 0.5...100 1/s).
+Only those fields change, so the motion state is untouched; the lead acts from the next touch segment, the flick
+settings from the next release. Switching the lead -0.5 -> 0 -> +0.25 -> -0.5 at peak hand velocity during a
+baby scratch keeps the rate step below 0.02 per sample (Python port: 0.010; +1 would reach 0.021, so dials past
++0.25 can exceed the section 9 bound mid-gesture). `PlaybackEngine.setReleaseTime` forwards the existing command.
+Settings travel with the platter config across a render-state rebuild (section 12).
+
+**IO buffer and route.** `PlaybackEngine.setPreferredIOBufferDuration(_:)` (clamped 1-100 ms, `nil` = system)
+asks the session at once and again in `play()` before activation (QA1631); failures go to `lastError`. `nil`
+after a request restores the session's earlier preference, or 1024 frames at the hardware rate if it had none.
+`routeInfo` reads `ioBufferDuration`, `outputLatency`, hardware rate and the first output port
+(speaker / wired = headphones, line out, USB / bluetooth / AirPlay / other); `latencyGuaranteed` only for speaker
+and wired. Manual rendering and macOS report the engine's rate and last buffer, no latency, route `.unknown`.
+
+**Tests.** Linux `LatencyAndTuningTests`: command timestamps; newest timestamp per drain (order, non-finite,
+fresh per drain, through the controller); tuning applied and sanitized with nothing else changed; flick threshold
+changes the release classification; lead switches mid-gesture meet the section 9 bound and really move the
+trajectory (hundreds of frames); bin index, nearest-rank percentiles (exact values and the one-bin property),
+overflow, negative and non-finite values, reset, degenerate settings, reset race. macOS
+`LatencyStatisticsTests`: offline, a grab counts 1, move + end in one callback count 1 more, callbacks without
+hand commands do not count, the release is in the scratch window, reset clears all; route defaults, buffer
+request clamping and `nil`, tuning dials are not touches.
+
+**Unverified (device):** the clock identity and the meaning of `mHostTime` (above); the real `present` on the
+iPhone 15 with a 5 ms buffer; whether a buffer change while the session is active takes effect without a
+route or configuration change; `UnsafeMutablePointer<Atomic<UInt64>>` codegen on arm64 (Linux CI compiles it).

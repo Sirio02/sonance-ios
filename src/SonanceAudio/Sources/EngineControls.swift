@@ -1,6 +1,8 @@
 // Main thread <-> render thread state of the engine that is not a platter command: the output
-// gate and the Diagnostics counters of the S0.2 device criterion. Atomics only (ADR 0016).
+// gate, the Diagnostics counters of the S0.2 device criterion and the S0.3a latency histograms.
+// Atomics only (ADR 0016).
 
+import SonanceDSP
 import Synchronization
 
 /// Diagnostics of the render callback, read on the main thread.
@@ -28,6 +30,49 @@ public struct RenderStatistics: Sendable, Equatable {
         self.lateCallbacks = lateCallbacks
         self.lastBufferFrames = lastBufferFrames
         self.starvedFrames = starvedFrames
+    }
+}
+
+/// Scratch latency by the ADR 0007 definition and the cost of the scratch path (spike S0.3a),
+/// read on the main thread. Times in seconds. Percentiles are nearest-rank, resolved to the upper
+/// edge of their 0.25 ms bin (never below the true value); above 64 ms they read the maximum.
+public struct LatencyStatistics: Sendable, Equatable {
+    /// Callbacks that consumed at least one hand command.
+    public var count: Int
+    /// `present < 0` (clock mismatch would show here).
+    public var negativeCount: Int
+    /// Callback start (`mach_absolute_time`) minus the most recent touch timestamp drained in it:
+    /// the main-thread and scheduling part.
+    public var drainP50: Double, drainP95: Double, drainMax: Double
+    /// `mHostTime` of the buffer's first frame minus the same touch timestamp: the software latency
+    /// of ADR 0007 (the criterion value, <= 15 ms). Not recorded when the host time is invalid
+    /// (offline manual rendering).
+    public var presentP50: Double, presentP95: Double, presentMax: Double
+    /// Callbacks rendered while the record was not plainly coupled to the motor (hand on, release,
+    /// flick) or that consumed a hand command.
+    public var scratchCallbacks: UInt64
+    /// Longest of those callbacks and the duration of the buffer it filled.
+    public var scratchMaximumCallbackSeconds: Double
+    public var scratchBufferSecondsAtMaximum: Double
+
+    public init(
+        count: Int = 0, negativeCount: Int = 0,
+        drainP50: Double = 0, drainP95: Double = 0, drainMax: Double = 0,
+        presentP50: Double = 0, presentP95: Double = 0, presentMax: Double = 0,
+        scratchCallbacks: UInt64 = 0, scratchMaximumCallbackSeconds: Double = 0,
+        scratchBufferSecondsAtMaximum: Double = 0
+    ) {
+        self.count = count
+        self.negativeCount = negativeCount
+        self.drainP50 = drainP50
+        self.drainP95 = drainP95
+        self.drainMax = drainMax
+        self.presentP50 = presentP50
+        self.presentP95 = presentP95
+        self.presentMax = presentMax
+        self.scratchCallbacks = scratchCallbacks
+        self.scratchMaximumCallbackSeconds = scratchMaximumCallbackSeconds
+        self.scratchBufferSecondsAtMaximum = scratchBufferSecondsAtMaximum
     }
 }
 
@@ -61,6 +106,18 @@ final class EngineControls: Sendable {
     let lateCallbacks = Atomic<UInt64>(0)
     let lastFrames = Atomic<UInt64>(0)
 
+    // S0.3a latency (ADR 0007) and scratch-path cost.
+    /// Callback start minus the drained touch timestamp.
+    let drainLatency = LatencyHistogram()
+    /// Buffer host time minus the drained touch timestamp.
+    let presentLatency = LatencyHistogram()
+    /// Callbacks that consumed at least one hand command.
+    let handCallbacks = Atomic<UInt64>(0)
+    let scratchCallbacks = Atomic<UInt64>(0)
+    /// Longest scratch-window callback, host clock ticks, and its frames.
+    let scratchMaximumTicks = Atomic<UInt64>(0)
+    let scratchFramesAtMaximum = Atomic<UInt64>(0)
+
     init() {}
 
     /// Main thread. `gateOpen` is written first and `gateSnap` with release: the render thread
@@ -77,5 +134,15 @@ final class EngineControls: Sendable {
         maximumTicks.store(0, ordering: .relaxed)
         framesAtMaximum.store(0, ordering: .relaxed)
         lateCallbacks.store(0, ordering: .relaxed)
+    }
+
+    /// Main thread. Same race tolerance as `resetCounters`.
+    func resetLatency() {
+        drainLatency.reset()
+        presentLatency.reset()
+        handCallbacks.store(0, ordering: .relaxed)
+        scratchCallbacks.store(0, ordering: .relaxed)
+        scratchMaximumTicks.store(0, ordering: .relaxed)
+        scratchFramesAtMaximum.store(0, ordering: .relaxed)
     }
 }

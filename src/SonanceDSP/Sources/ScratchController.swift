@@ -73,6 +73,10 @@ public final class ScratchController {
     public func setSlip(_ enabled: Bool) { send(.setSlip(enabled)) }
     public func setMotorTimes(start: Double, brake: Double) { send(.setMotorTimes(start: start, brake: brake)) }
     public func setReleaseTime(_ seconds: Double) { send(.setReleaseTime(seconds)) }
+    /// Live tuning of the hand coupling and the flick; see `ScratchCommand.setHandTuning`.
+    public func setHandTuning(lead: Double, flickThreshold: Double, flickDeceleration: Double) {
+        send(.setHandTuning(lead: lead, flickThreshold: flickThreshold, flickDeceleration: flickDeceleration))
+    }
     public func seek(toFrame frame: Double) { send(.seek(frame: frame)) }
     public func prepare(frame: Double, motorOn: Bool) { send(.prepare(frame: frame, motorOn: motorOn)) }
     /// De-clicked jump to another track (timeline); see `ScratchCommand.jump`.

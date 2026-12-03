@@ -20,6 +20,10 @@ struct RenderState {
     unowned(unsafe) let mailbox: PlatterStateMailbox
     unowned(unsafe) let exchange: FeedExchange
     unowned(unsafe) let controls: EngineControls
+    /// The two latency histograms of `controls`, held directly so that the callback does not load
+    /// a class reference out of another class (no retain/release).
+    unowned(unsafe) let drainLatency: LatencyHistogram
+    unowned(unsafe) let presentLatency: LatencyHistogram
     let addressing: SlotAddressing
     /// `VariableRateReader.reach`, copied at init so that the callback never touches a static.
     let reach: Int
@@ -46,6 +50,8 @@ struct RenderState {
         self.mailbox = mailbox
         self.exchange = exchange
         self.controls = controls
+        drainLatency = controls.drainLatency
+        presentLatency = controls.presentLatency
         addressing = exchange.pool.addressing
         reach = VariableRateReader.reach
         outputSampleRate = sampleRate
@@ -55,7 +61,12 @@ struct RenderState {
     }
 
     /// The render callback. `bufferList` is non-interleaved Float32, one buffer per channel.
-    mutating func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64) {
+    /// `hostTime` is the buffer's `mHostTime`; `hostTimeValid` is false when the timestamp does not
+    /// carry one (offline manual rendering), and then no `present` latency is recorded.
+    mutating func render(
+        frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64,
+        hostTimeValid: Bool
+    ) {
         let startTicks = mach_absolute_time()
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard buffers.count > 0, let leftRaw = buffers[0].mData else { return }
@@ -74,6 +85,10 @@ struct RenderState {
 
         // 2. Commands from the main thread act on the first frame of this callback.
         kernel.drain(ring)
+        // NaN unless a hand command was consumed: its newest touch timestamp (ADR 0007 latency).
+        let touchTimestamp = kernel.drainedTouchTimestamp
+        // Scratch window: the record is not plainly coupled to the motor (hand, release, flick).
+        var scratchWindow = !touchTimestamp.isNaN || kernel.platter.mode != .coupled
         // Acquire pairs with the releasing stores of `EngineControls.setGate`; the snap is read
         // (and consumed) before the target so a snap always comes with its own target.
         let snap = controls.gateSnap.exchange(GateSnap.none.rawValue, ordering: .acquiring)
@@ -149,6 +164,8 @@ struct RenderState {
             }
         }
 
+        if kernel.platter.mode != .coupled { scratchWindow = true }
+
         // 5. Publish the platter state and release the table.
         // The snapshot is the state after the last frame of this quantum: it applies to the next
         // frame, which reaches the output one buffer after `hostTime` (the time of this buffer's
@@ -168,6 +185,24 @@ struct RenderState {
         }
         if Double(elapsed) * secondsPerTick > Double(frames) / outputSampleRate {
             _ = controls.lateCallbacks.wrappingAdd(1, ordering: .relaxed)
+        }
+
+        // 7. S0.3a: latency from the newest drained touch (ADR 0007) and the scratch-path cost.
+        //    `UITouch.timestamp` is seconds of system uptime, the clock of `mach_absolute_time`
+        //    (NOT CONFIRMED by Apple text: `negativeCount == 0` and a few-ms `drain` confirm it).
+        if !touchTimestamp.isNaN {
+            _ = controls.handCallbacks.wrappingAdd(1, ordering: .relaxed)
+            drainLatency.record(Double(startTicks) * secondsPerTick - touchTimestamp)
+            if hostTimeValid {
+                presentLatency.record(Double(hostTime) * secondsPerTick - touchTimestamp)
+            }
+        }
+        if scratchWindow {
+            _ = controls.scratchCallbacks.wrappingAdd(1, ordering: .relaxed)
+            if elapsed > controls.scratchMaximumTicks.load(ordering: .relaxed) {
+                controls.scratchMaximumTicks.store(elapsed, ordering: .relaxed)
+                controls.scratchFramesAtMaximum.store(UInt64(frames), ordering: .relaxed)
+            }
         }
     }
 }

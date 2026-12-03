@@ -1,1 +1,2 @@
 - [S0.2 boundary mechanism](project_s02_boundary_mechanism.md) — timeline+rebase+guard frames; merged, verified
+- [S0.3a latency + tuning](project_s03a_latency_tuning.md) — drain/present histograms, setHandTuning; CI suspects, lead dial range

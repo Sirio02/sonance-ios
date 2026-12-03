@@ -38,6 +38,10 @@ public struct ScratchKernel: Sendable {
     public private(set) var lastGain: Float
     /// Frames rendered below full gain because PCM was missing.
     public private(set) var starvedFrames: UInt64
+    /// The most recent (largest) finite touch timestamp among the hand commands consumed by the
+    /// last `drain`, in the touch clock (seconds); NaN when that drain consumed none. The latency
+    /// measurement of ADR 0007 starts from it: the commands act on the first frame rendered next.
+    public private(set) var drainedTouchTimestamp: Double
 
     public init(platter: PlatterModel = PlatterModel(), config: ScratchKernelConfig = ScratchKernelConfig()) {
         self.platter = platter
@@ -46,6 +50,7 @@ public struct ScratchKernel: Sendable {
         self.jumpFade = 1
         self.lastGain = 1
         self.starvedFrames = 0
+        self.drainedTouchTimestamp = .nan
     }
 
     // MARK: Control (render thread)
@@ -91,6 +96,15 @@ public struct ScratchKernel: Sendable {
             platter.prepare(playheadFrame: frame, motorOn: motorOn)
             availabilityGain = 1
             jumpFade = 1
+        case .setHandTuning(let lead, let threshold, let deceleration):
+            // Only these three fields change, so `configure` leaves the motion state and every
+            // derived value untouched: no rate discontinuity. The lead acts from the next touch
+            // segment, the flick settings from the next release.
+            var c = platter.config
+            if lead.isFinite { c.handLead = lead }
+            if threshold.isFinite { c.flickThreshold = threshold }
+            if deceleration.isFinite { c.flickDeceleration = deceleration }
+            platter.configure(c)
         }
     }
 
@@ -101,11 +115,20 @@ public struct ScratchKernel: Sendable {
     }
 
     /// Applies every command waiting in the ring. Call at the top of the render callback.
+    /// Records `drainedTouchTimestamp` (real-time safe: two Doubles on the stack).
     public mutating func drain(_ ring: ScratchCommandRing) {
+        var latest = -Double.infinity
         while let command = ring.pop() {
+            if let timestamp = command.touchTimestamp, timestamp.isFinite, timestamp > latest {
+                latest = timestamp
+            }
             apply(command)
         }
+        drainedTouchTimestamp = latest > -Double.infinity ? latest : .nan
     }
+
+    /// The last `drain` consumed at least one hand command with a finite timestamp.
+    public var drainedTouch: Bool { !drainedTouchTimestamp.isNaN }
 
     // MARK: Render
 

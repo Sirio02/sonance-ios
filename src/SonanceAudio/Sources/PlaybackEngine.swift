@@ -127,6 +127,12 @@ public final class PlaybackEngine {
     /// next engine start must not turn that into a fade-in.
     private var settledLoadPending = false
     private var offlineBuffer: AVAudioPCMBuffer?
+    /// IO buffer duration Sonance asks the session for; `nil` = system default.
+    private var preferredIOBuffer: Double?
+    #if os(iOS)
+    /// The session's own preference before Sonance's first request (restored by `nil`).
+    private var originalPreferredIOBuffer: Double?
+    #endif
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
     public init(configuration: Configuration = Configuration()) throws {
@@ -269,6 +275,7 @@ public final class PlaybackEngine {
         if configuration.managesAudioSession && !configuration.manualRendering {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
+            applyPreferredIOBufferDuration()  // a hint, best set before activation (QA1631)
             try session.setActive(true)
         }
         #endif
@@ -306,6 +313,78 @@ public final class PlaybackEngine {
         motorBrake = min(max(brake, 0), 3)
         controller.setMotorTimes(start: motorStart, brake: motorBrake)
     }
+
+    // MARK: Live tuning (spike S0.3a dials)
+
+    /// Hand coupling lead (`PlatterConfig.handLead`, -0.5 smoothest ... 1), flick threshold (rate)
+    /// and flick deceleration (rate per second). Applied on the render thread without any rate
+    /// discontinuity; non-finite values keep the current setting, the rest is clamped.
+    public func setHandTuning(lead: Double, flickThreshold: Double, flickDeceleration: Double) {
+        controller.setHandTuning(lead: lead, flickThreshold: flickThreshold, flickDeceleration: flickDeceleration)
+    }
+
+    /// Return-to-speed time after a normal release, seconds (clamped to 0.02-1 by the platter).
+    public func setReleaseTime(_ seconds: Double) {
+        controller.setReleaseTime(seconds)
+    }
+
+    /// IO buffer duration to ask the audio session for (for example 0.005), or `nil` for the
+    /// system default. Applied at once when Sonance manages the session, and again in `play()`
+    /// before activation. A hint: read the result in `routeInfo`. Never throws; a failure is
+    /// recorded in `lastError`.
+    public func setPreferredIOBufferDuration(_ seconds: Double?) {
+        if let seconds {
+            preferredIOBuffer = seconds.isFinite && seconds > 0 ? min(max(seconds, 0.001), 0.1) : nil
+        } else {
+            preferredIOBuffer = nil
+        }
+        #if os(iOS)
+        applyPreferredIOBufferDuration()
+        #endif
+    }
+
+    /// Output route, IO buffer and hardware latency. In manual rendering mode and on macOS:
+    /// the engine's own rate and last buffer, no output latency, route `.unknown`.
+    public var routeInfo: AudioRouteInfo {
+        #if os(iOS)
+        if !configuration.manualRendering {
+            let session = AVAudioSession.sharedInstance()
+            let output = AudioOutputKind(port: session.currentRoute.outputs.first?.portType)
+            return AudioRouteInfo(
+                preferredIOBufferDuration: preferredIOBuffer, ioBufferDuration: session.ioBufferDuration,
+                outputLatency: session.outputLatency, sampleRate: session.sampleRate, output: output,
+                latencyGuaranteed: output.latencyGuaranteed)
+        }
+        #endif
+        let rate = graph.sampleRate
+        let frames = Int(graph.controls.lastFrames.load(ordering: .relaxed))
+        return AudioRouteInfo(
+            preferredIOBufferDuration: preferredIOBuffer,
+            ioBufferDuration: Double(frames > 0 ? frames : configuration.maximumFrameCount) / rate,
+            outputLatency: 0, sampleRate: rate, output: .unknown, latencyGuaranteed: false)
+    }
+
+    #if os(iOS)
+    private func applyPreferredIOBufferDuration() {
+        guard configuration.managesAudioSession && !configuration.manualRendering else { return }
+        let session = AVAudioSession.sharedInstance()
+        let target: Double
+        if let seconds = preferredIOBuffer {
+            if originalPreferredIOBuffer == nil { originalPreferredIOBuffer = session.preferredIOBufferDuration }
+            target = seconds
+        } else {
+            // Back to "system": what the session preferred before Sonance's first request, or
+            // 1024 frames at the hardware rate (the iOS default IO buffer) if it had no preference.
+            guard let original = originalPreferredIOBuffer else { return }  // never changed
+            target = original > 0 ? original : 1_024 / max(session.sampleRate, 8_000)
+        }
+        do {
+            try session.setPreferredIOBufferDuration(target)
+        } catch {
+            lastError = "ioBuffer \((error as NSError).code)"
+        }
+    }
+    #endif
 
     /// Starts `AVAudioEngine` (also required before `renderOffline`).
     public func start() throws {
@@ -353,6 +432,28 @@ public final class PlaybackEngine {
     public func resetStatistics() {
         graph.controls.resetCounters()
         starvedBaseline = graph.mailbox.read().starvedFrames
+    }
+
+    /// Scratch latency (ADR 0007) and scratch-path cost since the last `resetLatencyStatistics()`.
+    public var latencyStatistics: LatencyStatistics {
+        let controls = graph.controls
+        let drain = controls.drainLatency.snapshot()
+        let present = controls.presentLatency.snapshot()
+        return LatencyStatistics(
+            count: Int(clamping: controls.handCallbacks.load(ordering: .relaxed)),
+            negativeCount: Int(clamping: present.negativeCount),
+            drainP50: drain.percentile(0.5), drainP95: drain.percentile(0.95), drainMax: drain.maximum,
+            presentP50: present.percentile(0.5), presentP95: present.percentile(0.95), presentMax: present.maximum,
+            scratchCallbacks: controls.scratchCallbacks.load(ordering: .relaxed),
+            scratchMaximumCallbackSeconds:
+                Double(controls.scratchMaximumTicks.load(ordering: .relaxed)) * graph.secondsPerTick,
+            scratchBufferSecondsAtMaximum:
+                Double(controls.scratchFramesAtMaximum.load(ordering: .relaxed)) / graph.sampleRate)
+    }
+
+    /// Starts a new latency measurement (histograms, counts and the scratch-window maximum).
+    public func resetLatencyStatistics() {
+        graph.controls.resetLatency()
     }
 
     public var sampleRate: Double { graph.sampleRate }

@@ -35,6 +35,25 @@ public enum ScratchCommand: Sendable, Equatable {
     /// `prepare` in another timeline: hard reset, no fade. Only while the output is inaudible
     /// (engine stopped or output gate closed), for example when a queue is loaded.
     case load(frame: Double, timeline: UInt64, sourceSampleRate: Double, motorOn: Bool)
+    /// Live tuning of the hand coupling and of the flick (S0.3a dials): `PlatterConfig.handLead`,
+    /// `flickThreshold` and `flickDeceleration`. Non-finite values keep the current setting; the
+    /// rest is sanitized like any `PlatterConfig`. Takes effect at the next touch segment / release.
+    case setHandTuning(lead: Double, flickThreshold: Double, flickDeceleration: Double)
+
+    /// The touch timestamp carried by a hand command (`handBegin`, `handMove`, `handEnd`), `nil`
+    /// for every other command. Used by the latency measurement (ADR 0007).
+    public var touchTimestamp: Double? {
+        switch self {
+        case .handBegin(let timestamp):
+            return timestamp
+        case .handMove(_, let timestamp):
+            return timestamp
+        case .handEnd(_, let timestamp):
+            return timestamp
+        default:
+            return nil
+        }
+    }
 }
 
 /// Single-producer single-consumer ring of `ScratchCommand`.
