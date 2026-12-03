@@ -75,5 +75,6 @@ personal data in a public repo · the user's device-test time · macOS runner qu
 - 2026-12-02 · s4: **Fable use 1/2 of Phase 1**, general-purpose (audio-engineer role) · PlatterModel + DSP kernel
   (S0.2) · user approved · start: Fable 5% weekly.
 - 2026-12-02 · s5 (opus): no Fable. Start of session: weekly 18%, Fable 8%.
+- 2026-12-04 · s6 (opus, S0.3a): no Fable. Start of session: weekly 1%, Fable 8%.
 
 Budget (ADR 0010): Phase 1 has 1 invocation left (Gate 0b). Amber at 70%, red at 90% of the Fable bar.
