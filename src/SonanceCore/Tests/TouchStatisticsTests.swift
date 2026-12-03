@@ -56,20 +56,48 @@ final class TouchStatisticsTests: XCTestCase {
         var pacing = FramePacing()
         let frame = 1.0 / 60
         var t = 10.0
-        pacing.record(timestamp: t, expectedDuration: frame)
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
         for _ in 0..<59 {
             t += frame
-            pacing.record(timestamp: t, expectedDuration: frame)
+            pacing.record(timestamp: t, targetTimestamp: t + frame)
         }
         t += 3 * frame  // two frames dropped
-        pacing.record(timestamp: t, expectedDuration: frame)
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
         XCTAssertEqual(pacing.droppedFrames, 2)
         XCTAssertEqual(pacing.frames, 60)
         XCTAssertEqual(pacing.framesPerSecond ?? 0, 60, accuracy: 1e-6)
         XCTAssertEqual(pacing.maximumInterval ?? 0, 3 * frame, accuracy: 1e-9)
         XCTAssertEqual(pacing.droppedFraction, 2.0 / 62.0, accuracy: 1e-12)
         t += 2  // app paused: not a drop
-        pacing.record(timestamp: t, expectedDuration: frame)
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
         XCTAssertEqual(pacing.droppedFrames, 2)
+    }
+
+    func testFramePacingUsesTheTargetIntervalAtOneTwentyHertz() {
+        // A 120 Hz link: `duration` would be 1/120 too, but the paced interval is what counts,
+        // e.g. a 120 Hz display paced at 60 Hz must not report every other frame as dropped.
+        var pacing = FramePacing()
+        let fast = 1.0 / 120
+        var t = 20.0
+        pacing.record(timestamp: t, targetTimestamp: t + fast)
+        for _ in 0..<119 {
+            t += fast
+            pacing.record(timestamp: t, targetTimestamp: t + fast)
+        }
+        XCTAssertEqual(pacing.droppedFrames, 0)
+        XCTAssertEqual(pacing.framesPerSecond ?? 0, 120, accuracy: 1e-6)
+        t += 2 * fast  // one frame dropped at 120 Hz
+        pacing.record(timestamp: t, targetTimestamp: t + fast)
+        XCTAssertEqual(pacing.droppedFrames, 1)
+
+        var paced = FramePacing()
+        let slow = 1.0 / 60
+        t = 30.0
+        for _ in 0..<60 {
+            paced.record(timestamp: t, targetTimestamp: t + slow)  // display 120 Hz, link paced at 60
+            t += slow
+        }
+        XCTAssertEqual(paced.droppedFrames, 0)
+        XCTAssertEqual(paced.framesPerSecond ?? 0, 60, accuracy: 1e-6)
     }
 }

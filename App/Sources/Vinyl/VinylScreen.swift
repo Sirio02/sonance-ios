@@ -110,6 +110,14 @@ struct VinylScreen: View {
                 .accessibilityAction(named: Text("Play o pausa")) { lab.togglePlayback() }
                 .accessibilityAction(named: Text("Avanti 10 secondi")) { lab.skip(by: 10) }
                 .accessibilityAction(named: Text("Indietro 10 secondi")) { lab.skip(by: -10) }
+                // VoiceOver swipe up / down on the disc: +10 / -10 s.
+                .accessibilityAdjustableAction { direction in
+                    if direction == .increment {
+                        lab.skip(by: 10)
+                    } else if direction == .decrement {
+                        lab.skip(by: -10)
+                    }
+                }
         }
         .overlay(alignment: .topLeading) {
             if showHUD { hud }
@@ -169,12 +177,16 @@ struct VinylScreen: View {
         .padding(.top, 8)
     }
 
+    /// Fixed height (5 lines reserved): the disc's GeometryReader takes the leftover height, so a
+    /// reflowing status (e.g. the 60 s result appearing mid-scratch) must not move the disc.
     private var status: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             Text(lab.statusText)
                 .font(.caption2.monospaced())
                 .foregroundStyle(Color.white.opacity(0.8))
                 .multilineTextAlignment(.center)
+                .lineLimit(5, reservesSpace: true)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .padding(8)
         }

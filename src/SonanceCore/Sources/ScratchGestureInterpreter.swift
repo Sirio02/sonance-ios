@@ -75,6 +75,10 @@ public struct ScratchGestureInterpreter: Sendable {
         for sample in batch {
             let delta = tracker.add(sample)
             if isEngaged {
+                // Every real sample reaches the classifier, whatever the phase: in `.immediate` the
+                // tap test needs the largest excursion, not only the lift point (an out-and-back
+                // baby scratch must not toggle play/pause). Engaged, `moved` never engages again.
+                _ = classifier.moved(to: sample.point, timestamp: sample.timestamp)
                 output.append(.move(deltaAngle: delta - retract, timestamp: sample.timestamp))
                 retract = 0
                 lastMoveIndex = output.count - 1

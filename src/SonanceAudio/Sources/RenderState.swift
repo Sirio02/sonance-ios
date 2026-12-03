@@ -84,11 +84,11 @@ struct RenderState {
         let table = exchange.table(generation)
 
         // 2. Commands from the main thread act on the first frame of this callback.
+        //    The touch-batch markers it consumed are the ADR 0007 latency samples (step 7).
         kernel.drain(ring)
-        // NaN unless a hand command was consumed: its newest touch timestamp (ADR 0007 latency).
-        let touchTimestamp = kernel.drainedTouchTimestamp
+        let touchBatches = kernel.drainedTouchBatches.total
         // Scratch window: the record is not plainly coupled to the motor (hand, release, flick).
-        var scratchWindow = !touchTimestamp.isNaN || kernel.platter.mode != .coupled
+        var scratchWindow = touchBatches > 0 || kernel.platter.mode != .coupled
         // Acquire pairs with the releasing stores of `EngineControls.setGate`; the snap is read
         // (and consumed) before the target so a snap always comes with its own target.
         let snap = controls.gateSnap.exchange(GateSnap.none.rawValue, ordering: .acquiring)
@@ -187,14 +187,26 @@ struct RenderState {
             _ = controls.lateCallbacks.wrappingAdd(1, ordering: .relaxed)
         }
 
-        // 7. S0.3a: latency from the newest drained touch (ADR 0007) and the scratch-path cost.
-        //    `UITouch.timestamp` is seconds of system uptime, the clock of `mach_absolute_time`
-        //    (NOT CONFIRMED by Apple text: `negativeCount == 0` and a few-ms `drain` confirm it).
-        if !touchTimestamp.isNaN {
-            _ = controls.handCallbacks.wrappingAdd(1, ordering: .relaxed)
-            drainLatency.record(Double(startTicks) * secondsPerTick - touchTimestamp)
-            if hostTimeValid {
-                presentLatency.record(Double(hostTime) * secondsPerTick - touchTimestamp)
+        // 7. S0.3a: one latency sample per delivered touch batch (ADR 0007), i.e. per marker drained
+        //    by this callback, and the scratch-path cost. Up to 8 markers are stored per drain (the
+        //    oldest, largest latencies); the rest are counted. `UITouch.timestamp` is seconds of
+        //    system uptime, the clock of `mach_absolute_time` (NOT CONFIRMED by Apple text:
+        //    `negativeCount == 0` and a few-ms `drain` confirm it).
+        if touchBatches > 0 {
+            _ = controls.touchBatches.wrappingAdd(UInt64(touchBatches), ordering: .relaxed)
+            let overflow = kernel.drainedTouchBatches.overflow
+            if overflow > 0 {
+                _ = controls.touchBatchOverflow.wrappingAdd(UInt64(overflow), ordering: .relaxed)
+            }
+            let drainTime = Double(startTicks) * secondsPerTick
+            let presentTime = Double(hostTime) * secondsPerTick
+            let stored = kernel.drainedTouchBatches.count
+            var index = 0
+            while index < stored {
+                let timestamp = kernel.drainedTouchBatches[index]
+                drainLatency.record(drainTime - timestamp)
+                if hostTimeValid { presentLatency.record(presentTime - timestamp) }
+                index += 1
             }
         }
         if scratchWindow {

@@ -181,9 +181,14 @@ final class VinylLab {
         let counts = testCounts
         let pass = counts.reductions == 0 && counts.trackChanges == 0
         var latency = "latenza: nessun campione"
-        if let stats = engine?.latencyStatistics, stats.count > 0 {
-            let verdict = stats.presentP95 <= 0.015 ? "<= 15 ms OK" : "OLTRE 15 ms"
-            latency = "latenza p95 \(Self.ms(stats.presentP95)) ms (\(verdict))"
+        if let stats = engine?.latencyStatistics {
+            // The verdict needs real present samples: drained markers alone prove nothing.
+            if stats.presentCount > 0 {
+                let verdict = stats.presentP95 <= 0.015 ? "<= 15 ms OK" : "OLTRE 15 ms"
+                latency = "latenza p95 \(Self.ms(stats.presentP95)) ms (\(verdict), n \(stats.presentCount))"
+            } else if stats.count > 0 {
+                latency = "latenza n/d (nessun campione present su \(stats.count) batch)"
+            }
         }
         let outcome = pass ? "PASS" : "FAIL"
         let time = Date.now.formatted(date: .omitted, time: .shortened)
@@ -212,11 +217,15 @@ final class VinylLab {
         var lines: [String] = []
         let latency = engine?.latencyStatistics  // read once per refresh
         if let stats = latency, stats.count > 0 {
-            let present = "\(Self.ms(stats.presentP50))/\(Self.ms(stats.presentP95))/\(Self.ms(stats.presentMax))"
+            var present = "n/d"
+            if stats.presentCount > 0 {
+                present = "\(Self.ms(stats.presentP50))/\(Self.ms(stats.presentP95))/\(Self.ms(stats.presentMax)) ms"
+            }
+            let drain = stats.drainCount > 0 ? "\(Self.ms(stats.drainP95)) ms" : "n/d"
             let negative = stats.negativeCount > 0 ? " (neg \(stats.negativeCount))" : ""
             lines.append(
-                "LAT present \(present) ms (p50/p95/max) · drain p95 \(Self.ms(stats.drainP95))"
-                    + " · n \(stats.count)\(negative)")
+                "LAT present \(present) (p50/p95/max) · drain p95 \(drain)"
+                    + " · n \(stats.count) (pres \(stats.presentCount), drain \(stats.drainCount))\(negative)")
         } else {
             lines.append("LAT nessun campione (scratch con il disco in riproduzione)")
         }
@@ -225,8 +234,8 @@ final class VinylLab {
             lines.append(
                 "IO \(Self.ms(route.ioBufferDuration, digits: 2)) ms (pref \(preferred)) · outLat"
                     + " \(Self.ms(route.outputLatency)) ms · \(Int(route.sampleRate)) Hz")
-            var total = "totale stimato -"
-            if let stats = latency, stats.count > 0 {
+            var total = "totale stimato n/d"
+            if let stats = latency, stats.presentCount > 0 {
                 total = "totale stimato \(Self.ms(stats.presentP95 + route.outputLatency)) ms (p95 + outLat)"
             }
             let warning = route.latencyGuaranteed ? "" : " · latenza non garantita"

@@ -39,21 +39,11 @@ public enum ScratchCommand: Sendable, Equatable {
     /// `flickThreshold` and `flickDeceleration`. Non-finite values keep the current setting; the
     /// rest is sanitized like any `PlatterConfig`. Takes effect at the next touch segment / release.
     case setHandTuning(lead: Double, flickThreshold: Double, flickDeceleration: Double)
-
-    /// The touch timestamp carried by a hand command (`handBegin`, `handMove`, `handEnd`), `nil`
-    /// for every other command. Used by the latency measurement (ADR 0007).
-    public var touchTimestamp: Double? {
-        switch self {
-        case .handBegin(let timestamp):
-            return timestamp
-        case .handMove(_, let timestamp):
-            return timestamp
-        case .handEnd(_, let timestamp):
-            return timestamp
-        default:
-            return nil
-        }
-    }
+    /// Latency marker (ADR 0007), not a platter command: the end of one delivered touch batch whose
+    /// hand commands precede it in the ring. `timestamp` is the newest real touch of that batch
+    /// (`UITouch.timestamp`, coalesced touches included). Each marker drained by a render callback is
+    /// one latency sample; the hand commands themselves are not (platter-dsp.md section 13).
+    case touchBatch(timestamp: Double)
 }
 
 /// Single-producer single-consumer ring of `ScratchCommand`.
@@ -90,9 +80,17 @@ public final class ScratchCommandRing: @unchecked Sendable {
 
     /// Producer side. Returns `false` when the ring is full (the command is not stored).
     public func push(_ command: ScratchCommand) -> Bool {
+        push(command, keepingFree: 0)
+    }
+
+    /// Producer side, low priority: stores `command` only if at least `reserve` slots stay free
+    /// after it (clamped to `0...capacity`), so that it never takes the room of a later command
+    /// pushed with plain `push`. Returns `false` when it is not stored.
+    public func push(_ command: ScratchCommand, keepingFree reserve: Int) -> Bool {
+        let limit = capacity - min(max(reserve, 0), capacity)
         let writeIndex = tail.load(ordering: .relaxed)
         let readIndex = head.load(ordering: .acquiring)
-        if writeIndex &- readIndex >= capacity { return false }
+        if writeIndex &- readIndex >= limit { return false }
         storage[writeIndex & mask] = command
         tail.store(writeIndex &+ 1, ordering: .releasing)
         return true

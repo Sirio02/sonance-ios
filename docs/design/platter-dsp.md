@@ -130,7 +130,7 @@ down immediately, rises at most `1/declickFrames` per frame (PCM that arrives la
 (3) `out = read(position, step) * gain` for each channel (mono source feeds both). (4) `platter.stepFrame()`.
 `starvedFrames` counts window misses for Diagnostics. Rendering in any block size gives identical output.
 
-API: `apply(_ command)`, `drain(_ ring)` (records `drainedTouchTimestamp`, section 13),
+API: `apply(_ command)`, `drain(_ ring)` (collects `drainedTouchBatches`, section 13),
 `render(window:left:right:frameCount:)`, `snapshot`. All buffers
 are caller-owned; nothing allocates.
 
@@ -404,12 +404,24 @@ interruptions and route changes, configuration-change restart, MP3 gapless with 
 batch (coalesced touches included) to the first rendered sample it influences. Commands act on the first frame
 of the callback that drains them (section 3), so that sample is the first frame of that callback's buffer.
 
-**Kernel.** `ScratchKernel.drain(_:)` records `drainedTouchTimestamp`: the largest finite timestamp among the
-`handBegin` / `handMove` / `handEnd` commands consumed by that drain, NaN when it consumed none (`drainedTouch`
-= not NaN; `ScratchCommand.touchTimestamp` gives the timestamp of one command). Two Doubles on the stack: real-time
-safe. Non-finite timestamps are never latency samples.
+**Batch marker (one sample per delivered batch).** The UI calls `ScratchController.markTouchBatch(timestamp:)`
+once at the end of every `touchesBegan` / `Moved` / `Ended` / `Cancelled` handler that sent hand commands, after
+them, with the timestamp of the newest *real* touch of the batch. It pushes `ScratchCommand.touchBatch(timestamp:)`.
+Latency samples come only from markers, never from `handBegin` / `handMove` / `handEnd`: those can carry synthetic
+times (a held-still grab stamped with `CACurrentMediaTime()`, an `end` sent with the display-link time when the
+view leaves the window), and one sample per callback from the newest hand command was biased low (with a ~21 ms
+system IO buffer one callback can drain two 16.7 ms batches; the older, larger one was never recorded).
 
-**Two numbers per callback that drained a hand command** (`RenderState`, after the render, Diagnostics step 7):
+- **Ring.** A marker is low priority: `ScratchCommandRing.push(_:keepingFree:)` stores it only if
+  `max(4, capacity / 8)` slots (64 of 512) stay free after it, so markers are the first thing a filling ring
+  refuses and never cost a hand command its slot. A refused (or non-finite) marker is dropped: not counted in
+  `droppedCommands`, never retried (it is a measurement, not state).
+- **Kernel.** `apply(.touchBatch)` does nothing to the platter. `drain(_:)` collects the finite marker
+  timestamps in `drainedTouchBatches` (`TouchBatchTimestamps`: 8 Doubles inline, `count`, `overflow`, `total`,
+  NaN outside `0..<count`), in ring order. Past 8 markers in one drain the **oldest** 8 are kept (largest
+  latencies: conservative) and the rest only counted. No allocation: real-time safe.
+
+**Two numbers per drained marker** (`RenderState`, after the render, Diagnostics step 7; up to 8 per callback):
 
 | Name | Value | Meaning |
 |---|---|---|
@@ -432,10 +444,16 @@ time (`kAudioTimeStampHostTimeValid` clear or 0: offline manual rendering).
 `Atomic<UInt64>` each in memory allocated once, plus the maximum and a separate negative counter; NaN / Inf are
 ignored. The render thread only increments (relaxed); the main thread copies, computes nearest-rank percentiles
 resolved to the upper edge of their bin and capped by the maximum (never below the true value, at most 0.25 ms
-above; a rank in the overflow bin reads the maximum), and resets. `count` (callbacks that consumed a hand command)
-is its own atomic. A reset racing a callback can keep that one sample.
+above; a rank in the overflow bin reads the maximum), and resets. A reset racing a callback can keep that one
+sample.
 
-**Scratch window.** A callback belongs to it if it drained a hand command or the record was not coupled to the
+**`LatencyStatistics`.** `count` = markers drained (stored + overflowed, its own atomic); `drainCount` /
+`presentCount` = samples in each histogram (negative values excluded); `negativeCount` = `present < 0`;
+`overflowCount` = markers past the 8 of one callback (in `count`, in no histogram). **A verdict needs
+`presentCount > 0`**: with no valid host time (offline) `present` is empty and its percentiles read 0, which
+must never be shown as a pass.
+
+**Scratch window.** A callback belongs to it if it drained a marker or the record was not coupled to the
 motor (hand, release, flick) at its start or end. Its longest duration and the buffer it filled are kept apart
 from the S0.2 maximum: this measures the 13-tap anti-alias path (up to 6x) on device.
 
@@ -455,15 +473,21 @@ after a request restores the session's earlier preference, or 1024 frames at the
 (speaker / wired = headphones, line out, USB / bluetooth / AirPlay / other); `latencyGuaranteed` only for speaker
 and wired. Manual rendering and macOS report the engine's rate and last buffer, no latency, route `.unknown`.
 
-**Tests.** Linux `LatencyAndTuningTests`: command timestamps; newest timestamp per drain (order, non-finite,
-fresh per drain, through the controller); tuning applied and sanitized with nothing else changed; flick threshold
+**Tests.** Linux `LatencyAndTuningTests`: marker storage (oldest kept, overflow counted, NaN out of range);
+markers do nothing to the platter; one sample per drained marker, two batches in one drain give two, hand
+commands alone give none, non-finite ignored, fresh per drain; 12 markers in one drain keep the oldest 8;
+markers through the controller; markers never take the room of hand commands, a dropped marker is not a dropped
+command and is not retried; `push(_:keepingFree:)` limits; tuning applied and sanitized with nothing else changed; flick threshold
 changes the release classification; lead switches mid-gesture meet the section 9 bound and really move the
 trajectory (hundreds of frames); bin index, nearest-rank percentiles (exact values and the one-bin property),
 overflow, negative and non-finite values, reset, degenerate settings, reset race. macOS
-`LatencyStatisticsTests`: offline, a grab counts 1, move + end in one callback count 1 more, callbacks without
-hand commands do not count, the release is in the scratch window, reset clears all; route defaults, buffer
+`LatencyStatisticsTests`: offline, a grab without a marker counts 0 but opens the scratch window, two markers in
+one callback count 2 (`drainCount` 2, `presentCount` 0: no host time offline), 10 markers in one callback give
+`drainCount` +8 and `overflowCount` 2, callbacks without markers add nothing, the release is in the scratch
+window, reset clears all; route defaults, buffer
 request clamping and `nil`, tuning dials are not touches.
 
-**Unverified (device):** the clock identity and the meaning of `mHostTime` (above); the real `present` on the
+**Unverified (device):** the clock identity and the meaning of `mHostTime` (above); that offline manual
+rendering really passes no valid host time (the macOS test asserts `presentCount == 0`); the real `present` on the
 iPhone 15 with a 5 ms buffer; whether a buffer change while the session is active takes effect without a
 route or configuration change; `UnsafeMutablePointer<Atomic<UInt64>>` codegen on arm64 (Linux CI compiles it).

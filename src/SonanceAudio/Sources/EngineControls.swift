@@ -37,33 +37,46 @@ public struct RenderStatistics: Sendable, Equatable {
 /// read on the main thread. Times in seconds. Percentiles are nearest-rank, resolved to the upper
 /// edge of their 0.25 ms bin (never below the true value); above 64 ms they read the maximum.
 public struct LatencyStatistics: Sendable, Equatable {
-    /// Callbacks that consumed at least one hand command.
+    /// Touch-batch markers (`ScratchController.markTouchBatch`) drained by render callbacks: the
+    /// delivered batches of ADR 0007. Hand commands without a marker are not counted.
     public var count: Int
-    /// `present < 0` (clock mismatch would show here).
+    /// Samples in the `drain` histogram (one per marker, at most 8 per callback; negative values
+    /// excluded).
+    public var drainCount: Int
+    /// Samples in the `present` histogram. 0 when no callback had a valid host time (offline
+    /// manual rendering): then the `present` percentiles read 0 and mean nothing.
+    public var presentCount: Int
+    /// `present < 0` (clock mismatch would show here; not in `presentCount`).
     public var negativeCount: Int
-    /// Callback start (`mach_absolute_time`) minus the most recent touch timestamp drained in it:
-    /// the main-thread and scheduling part.
+    /// Markers beyond the 8 a single callback records (the oldest 8 are kept); in `count`, in no
+    /// histogram.
+    public var overflowCount: Int
+    /// Callback start (`mach_absolute_time`) minus the batch's newest touch timestamp: the
+    /// main-thread and scheduling part.
     public var drainP50: Double, drainP95: Double, drainMax: Double
     /// `mHostTime` of the buffer's first frame minus the same touch timestamp: the software latency
-    /// of ADR 0007 (the criterion value, <= 15 ms). Not recorded when the host time is invalid
-    /// (offline manual rendering).
+    /// of ADR 0007 (the criterion value, <= 15 ms). Valid only when `presentCount > 0`.
     public var presentP50: Double, presentP95: Double, presentMax: Double
     /// Callbacks rendered while the record was not plainly coupled to the motor (hand on, release,
-    /// flick) or that consumed a hand command.
+    /// flick) or that consumed a touch-batch marker.
     public var scratchCallbacks: UInt64
     /// Longest of those callbacks and the duration of the buffer it filled.
     public var scratchMaximumCallbackSeconds: Double
     public var scratchBufferSecondsAtMaximum: Double
 
     public init(
-        count: Int = 0, negativeCount: Int = 0,
+        count: Int = 0, drainCount: Int = 0, presentCount: Int = 0, negativeCount: Int = 0,
+        overflowCount: Int = 0,
         drainP50: Double = 0, drainP95: Double = 0, drainMax: Double = 0,
         presentP50: Double = 0, presentP95: Double = 0, presentMax: Double = 0,
         scratchCallbacks: UInt64 = 0, scratchMaximumCallbackSeconds: Double = 0,
         scratchBufferSecondsAtMaximum: Double = 0
     ) {
         self.count = count
+        self.drainCount = drainCount
+        self.presentCount = presentCount
         self.negativeCount = negativeCount
+        self.overflowCount = overflowCount
         self.drainP50 = drainP50
         self.drainP95 = drainP95
         self.drainMax = drainMax
@@ -107,12 +120,14 @@ final class EngineControls: Sendable {
     let lastFrames = Atomic<UInt64>(0)
 
     // S0.3a latency (ADR 0007) and scratch-path cost.
-    /// Callback start minus the drained touch timestamp.
+    /// Callback start minus each drained touch-batch timestamp.
     let drainLatency = LatencyHistogram()
-    /// Buffer host time minus the drained touch timestamp.
+    /// Buffer host time minus each drained touch-batch timestamp.
     let presentLatency = LatencyHistogram()
-    /// Callbacks that consumed at least one hand command.
-    let handCallbacks = Atomic<UInt64>(0)
+    /// Touch-batch markers drained (stored and overflowed).
+    let touchBatches = Atomic<UInt64>(0)
+    /// Markers beyond the per-callback storage (counted, not recorded).
+    let touchBatchOverflow = Atomic<UInt64>(0)
     let scratchCallbacks = Atomic<UInt64>(0)
     /// Longest scratch-window callback, host clock ticks, and its frames.
     let scratchMaximumTicks = Atomic<UInt64>(0)
@@ -140,7 +155,8 @@ final class EngineControls: Sendable {
     func resetLatency() {
         drainLatency.reset()
         presentLatency.reset()
-        handCallbacks.store(0, ordering: .relaxed)
+        touchBatches.store(0, ordering: .relaxed)
+        touchBatchOverflow.store(0, ordering: .relaxed)
         scratchCallbacks.store(0, ordering: .relaxed)
         scratchMaximumTicks.store(0, ordering: .relaxed)
         scratchFramesAtMaximum.store(0, ordering: .relaxed)

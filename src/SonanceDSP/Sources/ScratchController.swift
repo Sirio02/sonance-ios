@@ -10,15 +10,32 @@
 public final class ScratchController {
     public let ring: ScratchCommandRing
     /// Commands that could not be queued because the ring was full (render thread stalled).
+    /// Touch-batch markers are not commands and are never counted here.
     public private(set) var droppedCommands: Int = 0
 
     private var carriedTurns: Double = 0
     private var deferredEnd: ScratchCommand?
+    /// Ring slots a touch-batch marker must leave free: markers are the first thing a filling
+    /// ring refuses, so they never cost a hand command its slot.
+    private let markerReserve: Int
 
     private static let radiansPerTurn: Double = 6.283185307179586
 
     public init(ring: ScratchCommandRing) {
         self.ring = ring
+        markerReserve = max(4, ring.capacity / 8)
+    }
+
+    /// Latency marker (ADR 0007): call once at the end of every touches began / moved / ended /
+    /// cancelled handler that sent hand commands, after them, with the timestamp of the newest
+    /// real touch of the batch (coalesced touches included). Never pass a synthetic time (a held
+    /// still grab stamped with `CACurrentMediaTime()`, a display-link time): those are not
+    /// delivered touches. A marker that does not fit (non-finite timestamp, ring nearly full) is
+    /// dropped silently: it is not counted in `droppedCommands` and never retried.
+    public func markTouchBatch(timestamp: Double) {
+        flush()
+        guard timestamp.isFinite else { return }
+        _ = ring.push(.touchBatch(timestamp: timestamp), keepingFree: markerReserve)
     }
 
     /// The finger landed on the disc at `angle`. The mapping is relative, so the audio side does

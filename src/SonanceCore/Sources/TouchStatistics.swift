@@ -133,7 +133,7 @@ public struct TouchStatistics: Sendable, Equatable {
     }
 }
 
-/// Display-link pacing: frame intervals and dropped frames (an interval of n expected durations
+/// Display-link pacing: frame intervals and dropped frames (an interval of n expected intervals
 /// means n - 1 frames were dropped). Pauses longer than `maximumGap` are ignored.
 public struct FramePacing: Sendable, Equatable {
     public var maximumGap: Double = 0.5
@@ -144,9 +144,12 @@ public struct FramePacing: Sendable, Equatable {
 
     public init() {}
 
-    /// `timestamp` and `expectedDuration` as given by `CADisplayLink`.
-    public mutating func record(timestamp: Double, expectedDuration: Double) {
+    /// `CADisplayLink.timestamp` and `targetTimestamp`. The expected interval is
+    /// `targetTimestamp - timestamp` (the frame the link is actually paced at), not `duration`
+    /// (the display's maximum refresh period, wrong at 120 Hz or with a frame rate range).
+    public mutating func record(timestamp: Double, targetTimestamp: Double) {
         defer { lastTimestamp = timestamp }
+        let expectedDuration = targetTimestamp - timestamp
         guard let previous = lastTimestamp, expectedDuration > 0 else { return }
         let interval = timestamp - previous
         guard interval > 0, interval <= maximumGap else { return }

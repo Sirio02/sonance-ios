@@ -62,7 +62,8 @@ public struct TapClassifier: Sendable, Equatable {
         }
     }
 
-    /// A real sample. Returns the engage timestamp if a threshold is crossed now.
+    /// A real sample. Returns the engage timestamp if a threshold is crossed now. Call it for every
+    /// real sample, engaged or not: the tap test of `up` uses the largest distance seen.
     public mutating func moved(to point: DiscPoint, timestamp: Double) -> Double? {
         guard phase != .idle else { return nil }
         largestDistance = max(largestDistance, origin.distance(to: point))

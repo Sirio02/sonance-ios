@@ -440,8 +440,11 @@ public final class PlaybackEngine {
         let drain = controls.drainLatency.snapshot()
         let present = controls.presentLatency.snapshot()
         return LatencyStatistics(
-            count: Int(clamping: controls.handCallbacks.load(ordering: .relaxed)),
+            count: Int(clamping: controls.touchBatches.load(ordering: .relaxed)),
+            drainCount: Int(clamping: drain.count),
+            presentCount: Int(clamping: present.count),
             negativeCount: Int(clamping: present.negativeCount),
+            overflowCount: Int(clamping: controls.touchBatchOverflow.load(ordering: .relaxed)),
             drainP50: drain.percentile(0.5), drainP95: drain.percentile(0.95), drainMax: drain.maximum,
             presentP50: present.percentile(0.5), presentP95: present.percentile(0.95), presentMax: present.maximum,
             scratchCallbacks: controls.scratchCallbacks.load(ordering: .relaxed),

@@ -28,8 +28,16 @@ final class ScratchTouchView: UIView {
     private let highlightMask = CAShapeLayer()
     private var interpreter = ScratchGestureInterpreter()
     private var activeTouch: UITouch?
-    /// The current gesture reaches the audio (the motor was on when the hand engaged).
+    /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
+    /// stayed on since).
     private var gestureLive = false
+    /// Newest timestamp sent to the controller in the current gesture (keeps a forced `end` monotonic).
+    private var lastSentTimestamp: Double = 0
+    /// Layout that arrived during a gesture: moving the tracker's center mid-gesture would read as
+    /// rotation, so it is applied when the gesture ends.
+    private var pendingGeometry: (center: DiscPoint, radius: Double)?
+    /// An artwork re-render was requested during a gesture (done when the gesture ends).
+    private var artworkDeferred = false
     private var displayLink: CADisplayLink?
     private var pressing: PressingChoice = .vivid
     private var renderedKey = ""
@@ -94,12 +102,37 @@ final class ScratchTouchView: UIView {
         highlightMask.frame = highlightLayer.bounds
         highlightMask.path = UIBezierPath(ovalIn: highlightLayer.bounds).cgPath
         CATransaction.commit()
-        interpreter.tracker.center = DiscPoint(x: Double(center.x), y: Double(center.y))
-        interpreter.tracker.radius = Double(diameter / 2)
+        let trackerCenter = DiscPoint(x: Double(center.x), y: Double(center.y))
+        let trackerRadius = Double(diameter / 2)
+        if interpreter.isActive {
+            pendingGeometry = (center: trackerCenter, radius: trackerRadius)
+        } else {
+            interpreter.tracker.center = trackerCenter
+            interpreter.tracker.radius = trackerRadius
+        }
         renderArtworkIfNeeded()
     }
 
+    /// Applies what was deferred during the gesture (call after the interpreter went inactive).
+    private func gestureFinished() {
+        guard !interpreter.isActive else { return }
+        if let geometry = pendingGeometry {
+            pendingGeometry = nil
+            interpreter.tracker.center = geometry.center
+            interpreter.tracker.radius = geometry.radius
+        }
+        if artworkDeferred {
+            artworkDeferred = false
+            renderArtworkIfNeeded()
+        }
+    }
+
     private func renderArtworkIfNeeded() {
+        // Rendering takes milliseconds on the main thread: never in the middle of a gesture.
+        guard !interpreter.isActive else {
+            artworkDeferred = true
+            return
+        }
         let diameter = min(bounds.width, bounds.height)
         guard diameter > 0 else { return }
         let scale = max(traitCollection.displayScale, 1)
@@ -144,16 +177,20 @@ final class ScratchTouchView: UIView {
         displayLink?.invalidate()
         displayLink = nil
         if interpreter.isActive {
+            // Not a touch batch: no latency marker.
             execute(interpreter.touchCancelled(timestamp: CACurrentMediaTime()))
             activeTouch = nil
+            gestureFinished()
         }
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        lab.framePacing.record(timestamp: link.timestamp, expectedDuration: link.duration)
+        lab.framePacing.record(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
         let now = CACurrentMediaTime()
         let engine = lab.engine
+        abandonGestureIfEngineStopped(engine)
         engine?.controller.flush()  // retries a deferred `end` if the ring was full
+        // A held-still grab engaged here is not a touch batch: no latency marker.
         execute(interpreter.tick(now: now))
         updateAngle(engine: engine, at: link.targetTimestamp, now: now)
     }
@@ -226,7 +263,8 @@ final class ScratchTouchView: UIView {
         let sample = Self.sample(touch, in: self)
         lab.touchStatistics.beginGesture()
         lab.touchStatistics.recordBatch(handlerTime: handlerTime, sampleTimestamps: [sample.timestamp])
-        execute(interpreter.touchDown(sample))
+        let sent = execute(interpreter.touchDown(sample))
+        markTouchBatch(sent: sent, newestRealTimestamp: sample.timestamp)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -239,7 +277,10 @@ final class ScratchTouchView: UIView {
         if interpreter.predictionEnabled, let latest = event?.predictedTouches(for: touch)?.last {
             predicted = Self.sample(latest, in: self)
         }
-        execute(interpreter.touchMoved(batch, predicted: predicted))
+        let sent = execute(interpreter.touchMoved(batch, predicted: predicted))
+        // The newest real (coalesced) sample, never the predicted one.
+        let newest = batch.map(\.timestamp).max() ?? touch.timestamp
+        markTouchBatch(sent: sent, newestRealTimestamp: newest)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -249,18 +290,33 @@ final class ScratchTouchView: UIView {
         let earlier = (event?.coalescedTouches(for: touch) ?? [])
             .map { Self.sample($0, in: self) }
             .filter { $0.timestamp < lift.timestamp }
+        var sent = false
         if !earlier.isEmpty {
             lab.touchStatistics.recordBatch(handlerTime: CACurrentMediaTime(), sampleTimestamps: earlier.map(\.timestamp))
-            execute(interpreter.touchMoved(earlier, predicted: nil))
+            sent = execute(interpreter.touchMoved(earlier, predicted: nil))
         }
-        execute(interpreter.touchUp(lift))
+        let sentLift = execute(interpreter.touchUp(lift))
+        // One marker for the whole handling: the lift is its newest real sample.
+        markTouchBatch(sent: sent || sentLift, newestRealTimestamp: lift.timestamp)
         activeTouch = nil
+        gestureFinished()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = activeTouch, touches.contains(touch) else { return }
-        execute(interpreter.touchCancelled(timestamp: touch.timestamp))
+        // The interpreter ends at max(cancel timestamp, last sample): mark the same real time.
+        let newest = max(touch.timestamp, interpreter.tracker.lastTimestamp)
+        let sent = execute(interpreter.touchCancelled(timestamp: touch.timestamp))
+        markTouchBatch(sent: sent, newestRealTimestamp: newest)
         activeTouch = nil
+        gestureFinished()
+    }
+
+    /// Latency marker (ADR 0007): once per touch handling that sent at least one hand command,
+    /// with the timestamp of its newest real touch. Never for display-link or teardown commands.
+    private func markTouchBatch(sent: Bool, newestRealTimestamp: Double) {
+        guard sent, let engine = lab.engine else { return }
+        engine.controller.markTouchBatch(timestamp: newestRealTimestamp)
     }
 
     private static func sample(_ touch: UITouch, in view: UIView) -> TouchSample {
@@ -271,24 +327,58 @@ final class ScratchTouchView: UIView {
     /// Executes the interpreter's outputs. A gesture reaches the audio only if the motor was on
     /// when the hand engaged (a paused engine does not render, its ring would fill with stale
     /// commands); begin / move / end of one gesture are therefore always sent together or not at all.
-    private func execute(_ outputs: [DiscGestureOutput]) {
-        guard !outputs.isEmpty else { return }
+    /// If the motor stops mid-gesture the gesture is closed at once (see
+    /// `abandonGestureIfEngineStopped`). Returns whether a hand command reached the controller.
+    @discardableResult
+    private func execute(_ outputs: [DiscGestureOutput]) -> Bool {
+        guard !outputs.isEmpty else { return false }
         let engine = lab.engine
+        abandonGestureIfEngineStopped(engine)
+        var sent = false
         for output in outputs {
             switch output {
             case let .begin(angle, timestamp):
                 gestureLive = engine?.isPlaying ?? false
                 lab.handGrabbed(sent: gestureLive)
                 fingerBase = nil
-                if gestureLive { engine?.controller.begin(angle: angle, timestamp: timestamp) }
+                if gestureLive, let engine {
+                    engine.controller.begin(angle: angle, timestamp: timestamp)
+                    lastSentTimestamp = timestamp
+                    sent = true
+                }
             case let .move(delta, timestamp):
-                if gestureLive { engine?.controller.move(deltaAngle: delta, timestamp: timestamp) }
+                if gestureLive, let engine {
+                    engine.controller.move(deltaAngle: delta, timestamp: timestamp)
+                    lastSentTimestamp = max(lastSentTimestamp, timestamp)
+                    sent = true
+                }
             case let .end(velocity, timestamp):
-                if gestureLive { engine?.controller.end(angularVelocity: velocity, timestamp: timestamp) }
+                if gestureLive, let engine {
+                    engine.controller.end(angularVelocity: velocity, timestamp: timestamp)
+                    sent = true
+                }
                 gestureLive = false
             case .tap:
                 lab.discTapped()
             }
         }
+        return sent
+    }
+
+    /// The motor stopped (pause, interruption, route change) while the hand was on a live record:
+    /// a stopped engine does not drain the ring, so the rest of the gesture would pile up and be
+    /// applied seconds later. Close it once with velocity 0 (no latency marker) and ignore the
+    /// rest of that gesture (`gestureLive` only becomes true again at the next `begin`).
+    private func abandonGestureIfEngineStopped(_ engine: PlaybackEngine?) {
+        guard gestureLive else { return }
+        guard let engine else {
+            gestureLive = false
+            return
+        }
+        guard !engine.isPlaying else { return }
+        gestureLive = false
+        let timestamp = max(lastSentTimestamp, interpreter.tracker.lastTimestamp)
+        engine.controller.end(angularVelocity: 0, timestamp: timestamp)
+        DiagLog.log("vinyl: motor stopped mid-gesture, hand released")
     }
 }

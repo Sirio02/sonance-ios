@@ -74,6 +74,18 @@ final class ScratchGestureInterpreterTests: XCTestCase {
         XCTAssertEqual(gesture.touchUp(sample(0, 1.05)), [.end(angularVelocity: 0, timestamp: 1.05), .tap])
     }
 
+    func testImmediateFastOutAndBackScratchIsNotATap() {
+        var gesture = makeInterpreter(.immediate)
+        _ = gesture.touchDown(sample(0, 1.0))
+        // Out ~21 pt (0.36 rad at 60 pt) and back to the start within 100 ms, in two batches.
+        let out = gesture.touchMoved([sample(0.12, 1.016), sample(0.24, 1.024), sample(0.36, 1.032)], predicted: nil)
+        let back = gesture.touchMoved([sample(0.24, 1.048), sample(0.12, 1.064), sample(0.0, 1.080)], predicted: nil)
+        XCTAssertEqual(moveDeltas(out).reduce(0, +) + moveDeltas(back).reduce(0, +), 0, accuracy: 1e-9)
+        let lift = gesture.touchUp(sample(0, 1.1))  // 100 ms, lifted at the first contact point
+        XCTAssertFalse(lift.contains(.tap))
+        guard case .end? = lift.last else { return XCTFail("no end in \(lift)") }
+    }
+
     func testPredictionIsFoldedWithRealTimestampsAndRetracted() {
         var gesture = makeInterpreter(.immediate, prediction: true)
         _ = gesture.touchDown(sample(0, 1.0))

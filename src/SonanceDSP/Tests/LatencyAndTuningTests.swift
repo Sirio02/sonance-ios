@@ -3,74 +3,167 @@ import SonanceCore
 import SonanceDSP
 import XCTest
 
-// Spike S0.3a, audio side: the drained touch timestamp (ADR 0007 latency), live hand tuning and the
+// Spike S0.3a, audio side: the touch-batch markers (ADR 0007 latency), live hand tuning and the
 // latency histogram math. See docs/design/platter-dsp.md, section 13.
 
 final class LatencyAndTuningTests: XCTestCase {
     private let fs = testSampleRate
 
-    // MARK: Drained touch timestamp
+    // MARK: Touch-batch markers
 
-    func testCommandsExposeTheirTouchTimestamp() {
-        XCTAssertEqual(ScratchCommand.handBegin(timestamp: 1.5).touchTimestamp, 1.5)
-        XCTAssertEqual(ScratchCommand.handMove(deltaTurns: 0.1, timestamp: 2.5).touchTimestamp, 2.5)
-        XCTAssertEqual(ScratchCommand.handEnd(velocityTurnsPerSecond: 0, timestamp: 3.5).touchTimestamp, 3.5)
-        XCTAssertNil(ScratchCommand.setPitch(1).touchTimestamp)
-        XCTAssertNil(ScratchCommand.setHandTuning(lead: 0, flickThreshold: 2, flickDeceleration: 4).touchTimestamp)
+    private func stored(_ batches: TouchBatchTimestamps) -> [Double] {
+        (0..<batches.count).map { batches[$0] }
     }
 
-    func testDrainRecordsTheNewestTouchTimestamp() {
+    func testTouchBatchStorageKeepsTheOldestAndCountsTheRest() {
+        var batches = TouchBatchTimestamps()
+        XCTAssertEqual(TouchBatchTimestamps.capacity, 8)
+        XCTAssertEqual(batches.total, 0)
+        XCTAssertTrue(batches[0].isNaN, "outside 0..<count reads NaN")
+        for k in 0..<11 { batches.append(Double(k)) }
+        XCTAssertEqual(batches.count, 8)
+        XCTAssertEqual(batches.overflow, 3)
+        XCTAssertEqual(batches.total, 11)
+        XCTAssertEqual(stored(batches), [0, 1, 2, 3, 4, 5, 6, 7], "the oldest are kept")
+        XCTAssertTrue(batches[8].isNaN)
+        XCTAssertTrue(batches[-1].isNaN)
+        batches.removeAll()
+        XCTAssertEqual(batches.total, 0)
+        batches.append(42)
+        XCTAssertEqual(stored(batches), [42])
+    }
+
+    func testMarkersAreNotPlatterCommands() {
+        var kernel = ScratchKernel(platter: PlatterModel(playheadFrame: 48_000, motorOn: true))
+        let before = kernel.platter
+        kernel.apply(.touchBatch(timestamp: 3))
+        XCTAssertEqual(kernel.platter.snapshot, before.snapshot)
+        XCTAssertEqual(kernel.platter.config, before.config)
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0, "only drain collects markers")
+    }
+
+    func testEachDrainedMarkerIsOneSample() {
         let ring = ScratchCommandRing()
         var kernel = ScratchKernel(platter: PlatterModel(playheadFrame: 48_000, motorOn: true))
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN, "nothing drained yet")
-
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0, "nothing drained yet")
         kernel.drain(ring)
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN, "an empty drain records no touch")
-        XCTAssertFalse(kernel.drainedTouch)
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0, "an empty drain records nothing")
 
+        // Hand commands alone are not latency samples (a held-still grab, an end from the view
+        // leaving the window carry synthetic times).
+        XCTAssertTrue(ring.push(.handBegin(timestamp: 10)))
+        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.004)))
         XCTAssertTrue(ring.push(.setPitch(1.02)))
         kernel.drain(ring)
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN, "non-hand commands carry no touch")
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0)
+        XCTAssertEqual(kernel.platter.mode, .hand, "the commands were applied")
 
-        // Several hand commands in one drain: the most recent (largest) timestamp, whatever the order.
-        XCTAssertTrue(ring.push(.handBegin(timestamp: 10)))
-        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.016)))
-        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.008)))
+        // Two batches drained by one callback: two samples, in delivery order, the older one too.
+        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.010)))
+        XCTAssertTrue(ring.push(.touchBatch(timestamp: 10.010)))
+        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.020)))
+        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: 10.027)))
+        XCTAssertTrue(ring.push(.touchBatch(timestamp: 10.027)))
         XCTAssertTrue(ring.push(.setRPM(45)))
         kernel.drain(ring)
-        XCTAssertEqual(kernel.drainedTouchTimestamp, 10.016)
-        XCTAssertTrue(kernel.drainedTouch)
-        XCTAssertEqual(kernel.platter.mode, .hand, "the commands were still applied")
-        XCTAssertEqual(kernel.platter.config.rpm, 45)
+        XCTAssertEqual(stored(kernel.drainedTouchBatches), [10.010, 10.027])
+        XCTAssertEqual(kernel.drainedTouchBatches.overflow, 0)
+        XCTAssertEqual(kernel.platter.config.rpm, 45, "commands after a marker are applied")
+        XCTAssertNil(ring.pop())
 
         // The next drain starts afresh.
         kernel.drain(ring)
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN)
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0)
 
-        // Non-finite timestamps are not latency samples; a finite one next to them still is.
-        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: .nan)))
-        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: .infinity)))
-        kernel.drain(ring)
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN)
-        XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.01, timestamp: -.infinity)))
+        // Non-finite marker timestamps are ignored; a finite one next to them still counts.
+        XCTAssertTrue(ring.push(.touchBatch(timestamp: .nan)))
+        XCTAssertTrue(ring.push(.touchBatch(timestamp: .infinity)))
         XCTAssertTrue(ring.push(.handEnd(velocityTurnsPerSecond: 0, timestamp: 10.1)))
+        XCTAssertTrue(ring.push(.touchBatch(timestamp: 10.1)))
         kernel.drain(ring)
-        XCTAssertEqual(kernel.drainedTouchTimestamp, 10.1)
+        XCTAssertEqual(stored(kernel.drainedTouchBatches), [10.1])
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 1)
         XCTAssertEqual(kernel.platter.mode, .releasing)
     }
 
-    func testControllerTimestampsReachTheKernel() {
+    func testMarkerOverflowInOneDrainKeepsTheOldest() {
+        let ring = ScratchCommandRing()
+        var kernel = ScratchKernel(platter: PlatterModel(playheadFrame: 48_000, motorOn: true))
+        for k in 0..<12 {
+            XCTAssertTrue(ring.push(.handMove(deltaTurns: 0.001, timestamp: 20 + Double(k) * 0.016)))
+            XCTAssertTrue(ring.push(.touchBatch(timestamp: 20 + Double(k) * 0.016)))
+        }
+        kernel.drain(ring)
+        let batches = kernel.drainedTouchBatches
+        XCTAssertEqual(batches.count, 8)
+        XCTAssertEqual(batches.overflow, 4)
+        XCTAssertEqual(batches.total, 12)
+        XCTAssertEqual(stored(batches), (0..<8).map { 20 + Double($0) * 0.016 }, "conservative: the oldest")
+        XCTAssertNil(ring.pop(), "every command was still consumed")
+    }
+
+    func testControllerMarkersReachTheKernel() {
         let ring = ScratchCommandRing()
         let controller = ScratchController(ring: ring)
         var kernel = ScratchKernel(platter: PlatterModel(playheadFrame: 48_000, motorOn: true))
         controller.begin(angle: 0, timestamp: 20)
+        controller.markTouchBatch(timestamp: 20)
         controller.move(deltaAngle: 0.1, timestamp: 20.004)
         controller.move(deltaAngle: 0.1, timestamp: 20.012)
+        controller.markTouchBatch(timestamp: 20.012)
+        controller.markTouchBatch(timestamp: .nan)  // not pushed
         kernel.drain(ring)
-        XCTAssertEqual(kernel.drainedTouchTimestamp, 20.012)
+        XCTAssertEqual(stored(kernel.drainedTouchBatches), [20, 20.012])
         controller.end(angularVelocity: 0, timestamp: 20.03)
         kernel.drain(ring)
-        XCTAssertEqual(kernel.drainedTouchTimestamp, 20.03)
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0, "an end without a marker is no sample")
+        controller.markTouchBatch(timestamp: 20.03)
+        kernel.drain(ring)
+        XCTAssertEqual(stored(kernel.drainedTouchBatches), [20.03])
+        XCTAssertEqual(controller.droppedCommands, 0)
+    }
+
+    func testMarkersNeverTakeTheRoomOfHandCommands() {
+        // Capacity 16: a marker must leave max(4, 16 / 8) = 4 slots free.
+        let ring = ScratchCommandRing(minimumCapacity: 16)
+        let controller = ScratchController(ring: ring)
+        controller.begin(angle: 0, timestamp: 0)                                     // 1 used
+        for k in 1...11 { controller.move(deltaAngle: 0.01, timestamp: Double(k)) }  // 12 used
+        controller.markTouchBatch(timestamp: 11)               // would leave 3 free: refused
+        controller.move(deltaAngle: 0.01, timestamp: 12)
+        controller.move(deltaAngle: 0.01, timestamp: 13)
+        controller.move(deltaAngle: 0.01, timestamp: 14)                             // 15 used
+        controller.end(angularVelocity: 0, timestamp: 14)                            // 16: full
+        XCTAssertEqual(controller.droppedCommands, 0, "the reserve kept room for the hand commands")
+        controller.markTouchBatch(timestamp: 14)                       // full: dropped, not counted
+        XCTAssertEqual(controller.droppedCommands, 0, "a dropped marker is not a dropped command")
+
+        var markers = 0
+        var commands = 0
+        while let command = ring.pop() {
+            if case .touchBatch = command { markers += 1 } else { commands += 1 }
+        }
+        XCTAssertEqual(markers, 0)
+        XCTAssertEqual(commands, 16)
+
+        // Dropped markers are never retried: the next one goes out alone.
+        controller.markTouchBatch(timestamp: 15)
+        XCTAssertEqual(ring.pop(), .touchBatch(timestamp: 15))
+        XCTAssertNil(ring.pop())
+    }
+
+    func testLowPriorityPushKeepsTheReserveFree() {
+        let ring = ScratchCommandRing(minimumCapacity: 16)
+        for k in 0..<12 { XCTAssertTrue(ring.push(.setPitch(Double(k)), keepingFree: 4)) }
+        XCTAssertFalse(ring.push(.setPitch(12), keepingFree: 4), "4 slots must stay free")
+        XCTAssertTrue(ring.push(.setPitch(12)), "a plain push uses the reserve")
+        XCTAssertTrue(ring.push(.setPitch(13), keepingFree: -5), "a negative reserve means 0")
+        XCTAssertFalse(ring.push(.setPitch(14), keepingFree: 100), "a reserve past the capacity stores nothing")
+        XCTAssertTrue(ring.push(.setPitch(14)))
+        XCTAssertTrue(ring.push(.setPitch(15)))
+        XCTAssertFalse(ring.push(.setPitch(16)))
+        for k in 0..<16 { XCTAssertEqual(ring.pop(), .setPitch(Double(k))) }
+        XCTAssertNil(ring.pop())
     }
 
     // MARK: Live hand tuning
@@ -86,7 +179,7 @@ final class LatencyAndTuningTests: XCTestCase {
         XCTAssertEqual(kernel.platter.config.handLead, 0)
         XCTAssertEqual(kernel.platter.config.flickThreshold, 1.5)
         XCTAssertEqual(kernel.platter.config.flickDeceleration, 8)
-        XCTAssertTrue(kernel.drainedTouchTimestamp.isNaN, "tuning is not a touch")
+        XCTAssertEqual(kernel.drainedTouchBatches.total, 0, "tuning is not a touch")
 
         // Non-finite keeps the setting, out of range is clamped like any PlatterConfig.
         kernel.apply(.setHandTuning(lead: .nan, flickThreshold: 1_000, flickDeceleration: -3))
