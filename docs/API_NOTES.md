@@ -47,3 +47,28 @@ Checked 2026-12-01 (scout, Apple docs and developer forums).
   Whether it also gates `BGProcessingTask`: NOT CONFIRMED (reported in Diagnostics anyway).
 - Italian Settings labels: "Privacy e sicurezza > Analisi e miglioramenti > Condividi analisi iPhone" seen in
   Apple Italian privacy text; others not verified on device.
+
+## Touch, display link and audio session latency (spike S0.3a, 2026-12-04)
+Apple pages could not be fetched by the scout (bodies empty): entries are from the architect's knowledge of the
+SDK and are checked by CI type-check (signatures) and by the device report (clocks). Anything not settled by one of
+those is marked NOT CONFIRMED.
+- `UIEvent.coalescedTouches(for: UITouch) -> [UITouch]?`, `predictedTouches(for:) -> [UITouch]?`, iOS 9+. Coalesced
+  are in time order and end with the state of the main touch (WWDC 2015 "Advanced Touch Input on iOS"); `nil` when
+  the touch does not belong to the event: fall back to the main touch. Predicted touches are estimates: never use
+  their timestamps for velocity or latency (S0.3a folds their rotation into the last real timestamp).
+- `UITouch.timestamp`: seconds since system startup (Apple's property description). Same base as
+  `CACurrentMediaTime()` and `mach_absolute_time()` x timebase is NOT CONFIRMED by Apple text: the S0.3a report
+  checks it (`negativeCount` must be 0 and `drain` must be a few ms).
+- `CADisplayLink(target:selector:)`, `add(to: .main, forMode: .common)`, `timestamp`, `targetTimestamp` (iOS 10+),
+  `duration`, `preferredFrameRateRange` (iOS 15+). Dropped frames = round(delta timestamp / duration) - 1. Retains its
+  target: invalidate on disappear (or use a weak proxy).
+- SwiftUI `defersSystemGestures(on: Edge.Set)` and `persistentSystemOverlays(_: Visibility)`, iOS 16+: the first makes
+  the home-indicator / top-edge system swipe need a second swipe; the second hides the home indicator.
+- `AVAudioSession.setPreferredIOBufferDuration(_:)` is a hint: request it before activating (QA1631), read
+  `ioBufferDuration` after activation; it can be changed while active but may not take effect until a reconfigure.
+  `outputLatency` (s) is per route. Port types: `.builtInSpeaker`, `.headphones`, `.lineOut`, `.usbAudio`,
+  `.bluetoothA2DP`, `.bluetoothLE`, `.bluetoothHFP`, `.airPlay`, `.HDMI`, `.carAudio`.
+- `AudioTimeStamp.mHostTime` in the `AVAudioSourceNode` render block: host-clock ticks (convert with
+  `mach_timebase_info`, QA1643). Whether it is the output time of the buffer's first frame or the render time is NOT
+  CONFIRMED: the report shows `present - drain` (about one buffer if it is the output time, about 0 otherwise).
+- `UIAccessibility.isReduceMotionEnabled` (iOS 8+) / SwiftUI `@Environment(\.accessibilityReduceMotion)`.
