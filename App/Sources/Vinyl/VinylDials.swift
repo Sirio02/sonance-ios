@@ -1,0 +1,104 @@
+import SonanceCore
+
+/// Spike S0.3a dials, tuned by ear on the device and persisted with `@AppStorage` ("vinyl.*").
+
+enum IOBufferChoice: String, CaseIterable, Identifiable, Sendable {
+    case ms5
+    case ms10
+    case system
+
+    var id: String { rawValue }
+
+    /// Preferred IO buffer duration in seconds; `nil` = system default.
+    var seconds: Double? {
+        switch self {
+        case .ms5: 0.005
+        case .ms10: 0.010
+        case .system: nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .ms5: "5 ms"
+        case .ms10: "10 ms"
+        case .system: "sistema"
+        }
+    }
+}
+
+/// What drives the drawn angle while the hand is on the record.
+enum DiscFollow: String, CaseIterable, Identifiable, Sendable {
+    /// The audio playhead (SPEC 7.2), also under the finger: shows the audio trail.
+    case audio
+    /// The accumulated finger angle while the hand is on, then back to the playhead.
+    case finger
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .audio: "audio"
+        case .finger: "dito"
+        }
+    }
+}
+
+/// Label and pressing of the disc: a code-generated fixture or no cover (classic black).
+enum PressingChoice: String, CaseIterable, Identifiable, Sendable {
+    case vivid
+    case monochrome
+    case gradient
+    case white
+    case black
+    case classicBlack
+
+    var id: String { rawValue }
+
+    var fixture: PressingFixture? {
+        switch self {
+        case .vivid: .vivid
+        case .monochrome: .monochrome
+        case .gradient: .gradient
+        case .white: .white
+        case .black: .black
+        case .classicBlack: nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .vivid: "vivace"
+        case .monochrome: "monocromatica"
+        case .gradient: "sfumata"
+        case .white: "bianca"
+        case .black: "nera"
+        case .classicBlack: "nero classico (senza cover)"
+        }
+    }
+}
+
+struct VinylDials: Equatable, Sendable {
+    var handLead = -0.5
+    var flickThreshold = 2.5
+    var flickDeceleration = 4.0
+    var releaseTime = 0.2
+    var predicted = false
+    var tapStrategy: TapClassifier.Strategy = .deferred
+    var ioBuffer: IOBufferChoice = .ms5
+    var discFollows: DiscFollow = .audio
+    var pressing: PressingChoice = .vivid
+
+    /// One line for the HUD and the Diagnostics report.
+    var summary: String {
+        "handLead \(Self.number(handLead)) · flick \(Self.number(flickThreshold))x"
+            + " decel \(Self.number(flickDeceleration))/s · rilascio \(Self.number(releaseTime)) s"
+            + " · previsti \(predicted ? "sì" : "no") · tap \(tapStrategy == .deferred ? "differito" : "immediato")"
+            + " · IO \(ioBuffer.label) · disco segue \(discFollows.label) · pressing \(pressing.label)"
+    }
+
+    private static func number(_ value: Double) -> String {
+        let text = String(value)
+        return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+    }
+}

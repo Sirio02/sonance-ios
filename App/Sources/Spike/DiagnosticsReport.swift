@@ -5,7 +5,7 @@ import WidgetKit
 /// Plain-text report the user shares after each device checklist. No personal data.
 @MainActor
 enum DiagnosticsReport {
-    static func make(player: SpikePlayer) -> String {
+    static func make(player: SpikePlayer, vinyl: VinylLab) -> String {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -15,7 +15,7 @@ enum DiagnosticsReport {
         let backgroundModes = (bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []).joined(separator: ",")
 
         var lines = [
-            "Sonance · report S0.1b/S0.2 · \(Date.now.formatted(date: .abbreviated, time: .standard))",
+            "Sonance · report S0.1b/S0.2/S0.3a · \(Date.now.formatted(date: .abbreviated, time: .standard))",
             "App \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · \(modelIdentifier)",
             "",
         ]
@@ -35,6 +35,7 @@ enum DiagnosticsReport {
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),
             "MetricKit: \(MetricsSubscriber.summary)",
         ]
+        lines += vinyl.reportLines
         if let file = player.lastReceived { lines.append("Ultimo file ricevuto: \(file.summary)") }
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]
         return lines.joined(separator: "\n")

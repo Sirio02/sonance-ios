@@ -13,7 +13,7 @@ settings:
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 3
+    CURRENT_PROJECT_VERSION: 4
     GENERATE_INFOPLIST_FILE: "NO"
 packages:
   SonanceKit:
@@ -30,6 +30,8 @@ targets:
         embed: true
       - package: SonanceKit
         product: SonanceAudio
+      - package: SonanceKit
+        product: SonanceCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
@@ -43,6 +45,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true  # ProMotion path, "not verified" (ADR 0007)
         UIBackgroundModes: [audio, processing]
         BGTaskSchedulerPermittedIdentifiers: [io.github.sirio02.sonance.maintenance]
         NSSupportsLiveActivities: true

@@ -1,11 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics) and S0.2
-/// (playback through the scratch engine, EQ, soak counters).
+/// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
+/// (playback through the scratch engine, EQ, soak counters) and S0.3a (vinyl screen: touches, latency).
 @main
 struct SonanceApp: App {
     @State private var player = SpikePlayer()
+    @State private var vinyl = VinylLab()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -26,7 +27,7 @@ struct SonanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SpikeView(player: player)
+            SpikeView(player: player, vinyl: vinyl)
                 .onOpenURL { url in
                     player.received(SpikeStorage.receive(url))
                 }
@@ -43,7 +44,9 @@ struct SonanceApp: App {
 
 struct SpikeView: View {
     let player: SpikePlayer
+    let vinyl: VinylLab
     @State private var report = ""
+    @State private var showVinyl = false
     @State private var bgSummary = MaintenanceTask.summary
 
     var body: some View {
@@ -52,7 +55,7 @@ struct SpikeView: View {
                 Section {
                     Label("Hello Sonance", systemImage: "opticaldisc")
                         .font(.title2.bold())
-                    Text("Spike S0.1b · S0.2")
+                    Text("Spike S0.1b · S0.2 · S0.3a")
                         .foregroundStyle(.secondary)
                 }
                 Section("Riproduzione (motore S0.2)") {
@@ -70,6 +73,12 @@ struct SpikeView: View {
                         Text(player.soakSummary)
                             .font(.caption.monospaced())
                     }
+                }
+                Section("Vinile S0.3a") {
+                    Button("Apri il vinile", systemImage: "opticaldisc") { showVinyl = true }
+                    Text("Tocchi, latenza, gesti, pressing. Le misure finiscono nel report.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Section("Live Activity") {
                     Text(player.liveActivityResult)
@@ -101,11 +110,14 @@ struct SpikeView: View {
             }
             .navigationTitle("Sonance")
             .onAppear { refresh() }
+            .fullScreenCover(isPresented: $showVinyl, onDismiss: { refresh() }) {
+                VinylScreen(player: player, lab: vinyl)
+            }
         }
     }
 
     private func refresh() {
-        report = DiagnosticsReport.make(player: player)
+        report = DiagnosticsReport.make(player: player, vinyl: vinyl)
         bgSummary = MaintenanceTask.summary
     }
 }

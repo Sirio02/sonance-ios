@@ -1,0 +1,310 @@
+import Foundation
+import Observation
+import QuartzCore
+import SonanceAudio
+import SonanceCore
+
+/// State of the S0.3a vinyl screen: dials, gesture counters, the 60 s false-positive test and the
+/// measurements shown in the HUD and the Diagnostics report. Main thread only.
+///
+/// Per-touch and per-frame statistics are `@ObservationIgnored`, so writing them never invalidates
+/// SwiftUI; the HUD polls them at 4 Hz.
+@MainActor
+@Observable
+final class VinylLab {
+    enum GestureKind {
+        case reduction
+        case trackChange
+    }
+
+    struct TestCounts: Equatable {
+        var reductions = 0
+        var trackChanges = 0
+        var taps = 0
+        var grabs = 0
+    }
+
+    private(set) var reductionGestures = 0
+    private(set) var trackChangeGestures = 0
+    private(set) var reductionButtons = 0
+    private(set) var trackChangeButtons = 0
+    private(set) var discTaps = 0
+    private(set) var flashMessage: String?
+    private(set) var testStartedAt: Date?
+    private(set) var testCounts = TestCounts()
+    private(set) var lastTestResult = "mai eseguito"
+    /// Written by the disc view during layout: not observed (no SwiftUI update from a view update).
+    @ObservationIgnored private(set) var pressingSummary = "non ancora disegnato"
+
+    @ObservationIgnored private(set) var engine: PlaybackEngine?
+    @ObservationIgnored private weak var player: SpikePlayer?
+    @ObservationIgnored private(set) var dials = VinylDials()
+    @ObservationIgnored var touchStatistics = TouchStatistics()
+    @ObservationIgnored var framePacing = FramePacing()
+    /// Times the hand engaged (begin), and those not sent because the motor was off.
+    @ObservationIgnored private(set) var grabs = 0
+    @ObservationIgnored private(set) var grabsNotSent = 0
+    @ObservationIgnored private var route: AudioRouteInfo?
+    @ObservationIgnored private var routeReadAt: Double = -10
+    @ObservationIgnored private var flashTask: Task<Void, Never>?
+    @ObservationIgnored private var testTask: Task<Void, Never>?
+
+    static let testDuration = 60
+
+    init() {}
+
+    // MARK: Engine and dials
+
+    /// Called when the screen appears: takes the prepared engine (the playback source is loaded,
+    /// nothing starts) and applies the dials.
+    func attach(player: SpikePlayer) {
+        self.player = player
+        engine = player.vinylEngine
+        route = nil
+        apply(dials)
+        DiagLog.log("vinyl: screen open engine=\(engine == nil ? "none" : "ok")")
+    }
+
+    func apply(_ newDials: VinylDials) {
+        let changed = newDials != dials
+        dials = newDials
+        guard let engine else { return }
+        engine.setHandTuning(
+            lead: newDials.handLead, flickThreshold: newDials.flickThreshold,
+            flickDeceleration: newDials.flickDeceleration)
+        engine.setReleaseTime(newDials.releaseTime)
+        engine.setPreferredIOBufferDuration(newDials.ioBuffer.seconds)
+        route = nil
+        if changed { DiagLog.log("vinyl: dials \(newDials.summary)") }
+    }
+
+    /// Output latency of the current route, re-read at most once per second (display-link use).
+    func outputLatency(now: Double) -> Double {
+        currentRoute(now: now)?.outputLatency ?? 0
+    }
+
+    private func currentRoute(now: Double) -> AudioRouteInfo? {
+        if route == nil || now - routeReadAt > 1 {
+            route = engine?.routeInfo
+            routeReadAt = now
+        }
+        return route
+    }
+
+    // MARK: Gestures
+
+    func togglePlayback() {
+        player?.toggle()
+    }
+
+    /// Accessibility: seek inside the current track.
+    func skip(by seconds: Double) {
+        guard let engine else { return }
+        engine.seek(toSeconds: engine.currentTime + seconds)
+    }
+
+    func discTapped() {
+        discTaps += 1
+        if isTestRunning { testCounts.taps += 1 }
+        togglePlayback()
+    }
+
+    func handGrabbed(sent: Bool) {
+        grabs += 1
+        if !sent { grabsNotSent += 1 }
+        if isTestRunning { testCounts.grabs += 1 }
+    }
+
+    /// A reduction or track change, from its gesture zone or from its button. Spike: only counted
+    /// and flashed, nothing changes. Only gestures count as false positives in the test.
+    func register(_ kind: GestureKind, fromButton: Bool) {
+        switch kind {
+        case .reduction:
+            if fromButton { reductionButtons += 1 } else { reductionGestures += 1 }
+            if isTestRunning && !fromButton { testCounts.reductions += 1 }
+            flash(fromButton ? "Riduzione (pulsante)" : "Riduzione")
+        case .trackChange:
+            if fromButton { trackChangeButtons += 1 } else { trackChangeGestures += 1 }
+            if isTestRunning && !fromButton { testCounts.trackChanges += 1 }
+            flash(fromButton ? "Cambio brano (pulsante)" : "Cambio brano")
+        }
+    }
+
+    private func flash(_ message: String) {
+        flashMessage = message
+        flashTask?.cancel()
+        flashTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            self?.flashMessage = nil
+        }
+    }
+
+    func setPressing(_ palette: PressingPalette, choice: PressingChoice, pixels: Int, milliseconds: Double) {
+        var text = "\(choice.label): "
+        if palette.kind == .classicBlack {
+            text += "nero classico"
+        } else {
+            text += String(
+                format: "pressing L %.2f C %.3f h %.0f°", palette.disc.l, palette.disc.c, palette.disc.hueDegrees)
+        }
+        pressingSummary = text + " · texture \(pixels) px in \(String(format: "%.0f", milliseconds)) ms"
+    }
+
+    // MARK: 60 s test
+
+    var isTestRunning: Bool { testStartedAt != nil }
+
+    /// Seconds left in the running test.
+    var testRemaining: Int? {
+        guard let start = testStartedAt else { return nil }
+        return max(0, Self.testDuration - Int(Date.now.timeIntervalSince(start)))
+    }
+
+    func startTest() {
+        guard testStartedAt == nil else { return }
+        testCounts = TestCounts()
+        resetMeasurements()
+        testStartedAt = .now
+        DiagLog.log("vinyl: test 60 s start")
+        testTask?.cancel()
+        testTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.testDuration))
+            guard !Task.isCancelled else { return }
+            self?.finishTest()
+        }
+    }
+
+    private func finishTest() {
+        guard testStartedAt != nil else { return }
+        testStartedAt = nil
+        let counts = testCounts
+        let pass = counts.reductions == 0 && counts.trackChanges == 0
+        var latency = "latenza: nessun campione"
+        if let stats = engine?.latencyStatistics, stats.count > 0 {
+            let verdict = stats.presentP95 <= 0.015 ? "<= 15 ms OK" : "OLTRE 15 ms"
+            latency = "latenza p95 \(Self.ms(stats.presentP95)) ms (\(verdict))"
+        }
+        let outcome = pass ? "PASS" : "FAIL"
+        let time = Date.now.formatted(date: .omitted, time: .shortened)
+        lastTestResult = "\(outcome) · riduzioni \(counts.reductions) · cambi brano \(counts.trackChanges)"
+            + " · tap play/pausa \(counts.taps) · prese del disco \(counts.grabs) · \(latency) · \(time)"
+        DiagLog.log("vinyl: test 60 s \(lastTestResult)")
+    }
+
+    // MARK: Measurements
+
+    func resetMeasurements() {
+        engine?.resetLatencyStatistics()
+        touchStatistics.reset()
+        framePacing.reset()
+        grabs = 0
+        grabsNotSent = 0
+    }
+
+    /// Small monospaced HUD (polled at 4 Hz).
+    var hudText: String {
+        measurementLines(now: CACurrentMediaTime()).joined(separator: "\n")
+    }
+
+    /// One line per measurement group (HUD and report).
+    private func measurementLines(now: Double) -> [String] {
+        var lines: [String] = []
+        let latency = engine?.latencyStatistics  // read once per refresh
+        if let stats = latency, stats.count > 0 {
+            let present = "\(Self.ms(stats.presentP50))/\(Self.ms(stats.presentP95))/\(Self.ms(stats.presentMax))"
+            let negative = stats.negativeCount > 0 ? " (neg \(stats.negativeCount))" : ""
+            lines.append(
+                "LAT present \(present) ms (p50/p95/max) · drain p95 \(Self.ms(stats.drainP95))"
+                    + " · n \(stats.count)\(negative)")
+        } else {
+            lines.append("LAT nessun campione (scratch con il disco in riproduzione)")
+        }
+        if let route = currentRoute(now: now) {
+            let preferred = route.preferredIOBufferDuration.map { Self.ms($0, digits: 2) } ?? "sistema"
+            lines.append(
+                "IO \(Self.ms(route.ioBufferDuration, digits: 2)) ms (pref \(preferred)) · outLat"
+                    + " \(Self.ms(route.outputLatency)) ms · \(Int(route.sampleRate)) Hz")
+            var total = "totale stimato -"
+            if let stats = latency, stats.count > 0 {
+                total = "totale stimato \(Self.ms(stats.presentP95 + route.outputLatency)) ms (p95 + outLat)"
+            }
+            let warning = route.latencyGuaranteed ? "" : " · latenza non garantita"
+            lines.append(total + " · uscita \(Self.outputLabel(route.output))\(warning)")
+        } else {
+            lines.append("IO motore non disponibile")
+        }
+        let touch = touchStatistics.summary
+        let batch = "\(Self.ms(touch.batchIntervalP50))/\(Self.ms(touch.batchIntervalP95))"
+        let rate = Self.number(touch.sampleRateHz, digits: 0)
+        let age = "\(Self.ms(touch.ageP50))/\(Self.ms(touch.ageP95))/\(Self.ms(touch.ageMax))"
+        let size = "\(Self.number(touch.batchSizeP50, digits: 0))/\(Self.number(touch.batchSizeMax, digits: 0))"
+        lines.append("TOCCO batch \(batch) ms · coalesced \(rate) Hz · età \(age) ms · per batch \(size)")
+
+        let expected = framePacing.frames + framePacing.droppedFrames
+        let fps = Self.number(framePacing.framesPerSecond, digits: 1)
+        let dropped = Self.number(framePacing.droppedFraction * 100, digits: 2)
+        let longest = Self.ms(framePacing.maximumInterval)
+        lines.append("FPS \(fps) · persi \(framePacing.droppedFrames)/\(expected) (\(dropped)%) · frame max \(longest) ms")
+
+        if let stats = latency {
+            let callback = Self.ms(stats.scratchMaximumCallbackSeconds, digits: 2)
+            let buffer = Self.ms(stats.scratchBufferSecondsAtMaximum, digits: 2)
+            let droppedCommands = engine?.controller.droppedCommands ?? 0
+            lines.append(
+                "SCRATCH cb max \(callback) ms su \(buffer) ms · cb \(stats.scratchCallbacks)"
+                    + " · comandi persi \(droppedCommands) · prese \(grabs) (non inviate \(grabsNotSent))")
+        }
+        return lines
+    }
+
+    /// Status under the buttons: test countdown and counters.
+    var statusText: String {
+        var text = "Gesti: riduzioni \(reductionGestures) · cambi brano \(trackChangeGestures) · tap \(discTaps)"
+        if let remaining = testRemaining {
+            text += "\nTest in corso: \(remaining) s · riduzioni \(testCounts.reductions)"
+                + " · cambi brano \(testCounts.trackChanges) · tap \(testCounts.taps) · prese \(testCounts.grabs)"
+        } else {
+            text += "\nUltimo test 60 s: \(lastTestResult)"
+        }
+        return text
+    }
+
+    /// Lines for `DiagnosticsReport` (no personal data).
+    var reportLines: [String] {
+        guard engine != nil else {
+            return ["S0.3a vinile: schermo mai aperto in questa sessione", "  taratura: \(dials.summary)"]
+        }
+        var lines = ["S0.3a vinile:"]
+        lines += measurementLines(now: CACurrentMediaTime()).map { "  " + $0 }
+        let touch = touchStatistics.summary
+        lines.append("  tocchi registrati: batch \(touch.batches) · campioni \(touch.samples)")
+        lines.append(
+            "  gesti: riduzioni gesto \(reductionGestures) / pulsante \(reductionButtons)"
+                + " · cambi brano gesto \(trackChangeGestures) / pulsante \(trackChangeButtons) · tap disco \(discTaps)")
+        lines.append("  test 60 s: \(isTestRunning ? "in corso" : lastTestResult)")
+        lines.append("  taratura: \(dials.summary)")
+        lines.append("  pressing: \(pressingSummary)")
+        return lines
+    }
+
+    // MARK: Formatting
+
+    private static func ms(_ seconds: Double?, digits: Int = 1) -> String {
+        guard let seconds, seconds.isFinite else { return "-" }
+        return String(format: "%.\(digits)f", seconds * 1_000)
+    }
+
+    private static func number(_ value: Double?, digits: Int) -> String {
+        guard let value, value.isFinite else { return "-" }
+        return String(format: "%.\(digits)f", value)
+    }
+
+    private static func outputLabel(_ kind: AudioOutputKind) -> String {
+        let labels = [
+            "builtInSpeaker": "altoparlante", "wired": "cuffie con filo", "bluetooth": "Bluetooth",
+            "airPlay": "AirPlay", "other": "altro", "unknown": "sconosciuta",
+        ]
+        return labels[kind.rawValue] ?? kind.rawValue
+    }
+}

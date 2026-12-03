@@ -213,6 +213,10 @@ final class SpikePlayer {
 
     var liveActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
+    /// S0.3a: the engine with the current source loaded (created on first use, exactly as `play()`
+    /// would), for the vinyl screen. Does not start or stop playback.
+    var vinylEngine: PlaybackEngine? { preparedEngine() }
+
     // MARK: Private
 
     private var currentActivityState: PlaybackActivityAttributes.ContentState {
