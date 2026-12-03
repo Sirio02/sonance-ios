@@ -72,3 +72,11 @@ those is marked NOT CONFIRMED.
   `mach_timebase_info`, QA1643). Whether it is the output time of the buffer's first frame or the render time is NOT
   CONFIRMED: the report shows `present - drain` (about one buffer if it is the output time, about 0 otherwise).
 - `UIAccessibility.isReduceMotionEnabled` (iOS 8+) / SwiftUI `@Environment(\.accessibilityReduceMotion)`.
+- SwiftUI `accessibilityAdjustableAction(_:)` (VoiceOver swipe up/down; disc = skip +-10 s) and
+  `Text.lineLimit(_:reservesSpace:)` (iOS 16+; fixed-height status so the disc never recenters mid-gesture).
+- Drawing and layers used by the S0.3a disc (signatures checked by the CI iOS type-check, all long-standing):
+  `UIGraphicsImageRenderer` + `UIGraphicsImageRendererFormat.preferredRange`, `CGImage(width:height:...provider:...)`
+  with `CGDataProvider(data:)`, `CGContext.drawRadialGradient`, `CAGradientLayer.type = .conic` (iOS 12+),
+  `CAShapeLayer` masks, `CALayer.setAffineTransform` inside `CATransaction.setDisableActions(true)`,
+  `minificationFilter = .trilinear`. Info.plist `CADisableMinimumFrameDurationOnPhone = true` unlocks 120 Hz
+  `CADisplayLink` rates on ProMotion iPhones (no effect at 60 Hz; "not verified", ADR 0007).
