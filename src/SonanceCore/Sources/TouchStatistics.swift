@@ -135,10 +135,16 @@ public struct TouchStatistics: Sendable, Equatable {
 
 /// Display-link pacing: frame intervals and dropped frames (an interval of n expected intervals
 /// means n - 1 frames were dropped). Pauses longer than `maximumGap` are ignored.
+///
+/// `frames`, `droppedFrames` and `longestInterval` cover everything since the last reset (a whole
+/// session or a whole test window); `framesPerSecond` and `maximumInterval` only the latest 240
+/// intervals.
 public struct FramePacing: Sendable, Equatable {
     public var maximumGap: Double = 0.5
     public private(set) var frames = 0
     public private(set) var droppedFrames = 0
+    /// Longest counted interval since the last reset (not rolling).
+    public private(set) var longestInterval: Double?
     private var intervals = RollingWindow(capacity: 240)
     private var lastTimestamp: Double?
 
@@ -155,6 +161,7 @@ public struct FramePacing: Sendable, Equatable {
         guard interval > 0, interval <= maximumGap else { return }
         frames += 1
         intervals.add(interval)
+        longestInterval = max(longestInterval ?? interval, interval)
         let periods = Int((interval / expectedDuration).rounded())
         if periods > 1 { droppedFrames += periods - 1 }
     }
@@ -162,6 +169,7 @@ public struct FramePacing: Sendable, Equatable {
     /// Frames per second from the median interval.
     public var framesPerSecond: Double? { intervals.percentile(50).flatMap { $0 > 0 ? 1 / $0 : nil } }
 
+    /// Longest of the latest 240 intervals.
     public var maximumInterval: Double? { intervals.maximum }
 
     /// Dropped frames over expected frames since the last reset.
@@ -173,6 +181,7 @@ public struct FramePacing: Sendable, Equatable {
     public mutating func reset() {
         frames = 0
         droppedFrames = 0
+        longestInterval = nil
         intervals.reset()
         lastTimestamp = nil
     }

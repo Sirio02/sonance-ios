@@ -40,7 +40,11 @@ final class VinylLab {
     @ObservationIgnored private weak var player: SpikePlayer?
     @ObservationIgnored private(set) var dials = VinylDials()
     @ObservationIgnored var touchStatistics = TouchStatistics()
-    @ObservationIgnored var framePacing = FramePacing()
+    /// Session frame pacing (reset only by "Reset misure").
+    @ObservationIgnored private(set) var framePacing = FramePacing()
+    /// Frame pacing of the 60 s test window only (reset when a test starts, frozen when it ends).
+    @ObservationIgnored private(set) var testPacing = FramePacing()
+    @ObservationIgnored private var testPacingActive = false
     /// Times the hand engaged (begin), and those not sent because the motor was off.
     @ObservationIgnored private(set) var grabs = 0
     @ObservationIgnored private(set) var grabsNotSent = 0
@@ -140,7 +144,12 @@ final class VinylLab {
         }
     }
 
-    func setPressing(_ palette: PressingPalette, choice: PressingChoice, pixels: Int, milliseconds: Double) {
+    /// A pressing was applied: `renderMilliseconds` off the main thread (palette, label, texture),
+    /// `applyMilliseconds` on the main actor (layer contents swap).
+    func setPressing(
+        _ palette: PressingPalette, choice: PressingChoice, pixels: Int, renderMilliseconds: Double,
+        applyMilliseconds: Double, imageMissing: Bool
+    ) {
         var text = "\(choice.label): "
         if palette.kind == .classicBlack {
             text += "nero classico"
@@ -148,7 +157,19 @@ final class VinylLab {
             text += String(
                 format: "pressing L %.2f C %.3f h %.0f°", palette.disc.l, palette.disc.c, palette.disc.hueDegrees)
         }
-        pressingSummary = text + " · texture \(pixels) px in \(String(format: "%.0f", milliseconds)) ms"
+        text += " · texture \(pixels) px · render in background \(String(format: "%.0f", renderMilliseconds)) ms"
+            + " · applicata sul main \(String(format: "%.2f", applyMilliseconds)) ms"
+        if imageMissing { text += " · TEXTURE NON CREATA (resta la precedente)" }
+        pressingSummary = text
+        DiagLog.log("vinyl: pressing \(text)")
+    }
+
+    /// Display-link frame (main thread): session pacing always, test pacing during the 60 s test.
+    func recordFrame(timestamp: Double, targetTimestamp: Double) {
+        framePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        if testPacingActive {
+            testPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        }
     }
 
     // MARK: 60 s test
@@ -164,7 +185,14 @@ final class VinylLab {
     func startTest() {
         guard testStartedAt == nil else { return }
         testCounts = TestCounts()
-        resetMeasurements()
+        // Latency and touch statistics restart for the test; the session frame pacing does not
+        // (the test window has its own counters).
+        engine?.resetLatencyStatistics()
+        touchStatistics.reset()
+        grabs = 0
+        grabsNotSent = 0
+        testPacing.reset()
+        testPacingActive = true
         testStartedAt = .now
         DiagLog.log("vinyl: test 60 s start")
         testTask?.cancel()
@@ -178,6 +206,7 @@ final class VinylLab {
     private func finishTest() {
         guard testStartedAt != nil else { return }
         testStartedAt = nil
+        testPacingActive = false
         let counts = testCounts
         let pass = counts.reductions == 0 && counts.trackChanges == 0
         var latency = "latenza: nessun campione"
@@ -193,7 +222,8 @@ final class VinylLab {
         let outcome = pass ? "PASS" : "FAIL"
         let time = Date.now.formatted(date: .omitted, time: .shortened)
         lastTestResult = "\(outcome) · riduzioni \(counts.reductions) · cambi brano \(counts.trackChanges)"
-            + " · tap play/pausa \(counts.taps) · prese del disco \(counts.grabs) · \(latency) · \(time)"
+            + " · tap play/pausa \(counts.taps) · prese del disco \(counts.grabs) · \(latency)"
+            + " · frame persi nel test \(Self.pacingText(testPacing)) · \(time)"
         DiagLog.log("vinyl: test 60 s \(lastTestResult)")
     }
 
@@ -222,10 +252,16 @@ final class VinylLab {
                 present = "\(Self.ms(stats.presentP50))/\(Self.ms(stats.presentP95))/\(Self.ms(stats.presentMax)) ms"
             }
             let drain = stats.drainCount > 0 ? "\(Self.ms(stats.drainP95)) ms" : "n/d"
-            let negative = stats.negativeCount > 0 ? " (neg \(stats.negativeCount))" : ""
+            // Difference of the two medians: about one IO buffer if mHostTime is the output time
+            // of the buffer, about 0 if it is the render time (API_NOTES, NOT CONFIRMED).
+            var offset = "n/d"
+            if stats.presentCount > 0 && stats.drainCount > 0 {
+                offset = "\(Self.ms(stats.presentP50 - stats.drainP50)) ms"
+            }
             lines.append(
                 "LAT present \(present) (p50/p95/max) · drain p95 \(drain)"
-                    + " · n \(stats.count) (pres \(stats.presentCount), drain \(stats.drainCount))\(negative)")
+                    + " · n \(stats.count) (pres \(stats.presentCount), drain \(stats.drainCount))"
+                    + " · negativi \(stats.negativeCount) · present-drain p50 \(offset)")
         } else {
             lines.append("LAT nessun campione (scratch con il disco in riproduzione)")
         }
@@ -250,11 +286,16 @@ final class VinylLab {
         let size = "\(Self.number(touch.batchSizeP50, digits: 0))/\(Self.number(touch.batchSizeMax, digits: 0))"
         lines.append("TOCCO batch \(batch) ms · coalesced \(rate) Hz · età \(age) ms · per batch \(size)")
 
-        let expected = framePacing.frames + framePacing.droppedFrames
         let fps = Self.number(framePacing.framesPerSecond, digits: 1)
-        let dropped = Self.number(framePacing.droppedFraction * 100, digits: 2)
-        let longest = Self.ms(framePacing.maximumInterval)
-        lines.append("FPS \(fps) · persi \(framePacing.droppedFrames)/\(expected) (\(dropped)%) · frame max \(longest) ms")
+        let recent = Self.ms(framePacing.maximumInterval)
+        lines.append(
+            "FPS \(fps) · sessione persi \(Self.pacingText(framePacing))"
+                + " · frame max ultimi 240 \(recent) ms")
+        if testPacingActive {
+            lines.append("TEST frame persi nel test (in corso) \(Self.pacingText(testPacing))")
+        } else if testPacing.frames > 0 {
+            lines.append("TEST frame persi nel test (ultimo) \(Self.pacingText(testPacing))")
+        }
 
         if let stats = latency {
             let callback = Self.ms(stats.scratchMaximumCallbackSeconds, digits: 2)
@@ -298,6 +339,14 @@ final class VinylLab {
     }
 
     // MARK: Formatting
+
+    /// "X/Y (Z%) · max N ms": dropped over expected frames and the longest interval since the
+    /// pacing's last reset (whole window, not the rolling one).
+    private static func pacingText(_ pacing: FramePacing) -> String {
+        let expected = pacing.frames + pacing.droppedFrames
+        let percent = number(pacing.droppedFraction * 100, digits: 2)
+        return "\(pacing.droppedFrames)/\(expected) (\(percent)%) · max \(ms(pacing.longestInterval)) ms"
+    }
 
     private static func ms(_ seconds: Double?, digits: Int = 1) -> String {
         guard let seconds, seconds.isFinite else { return "-" }

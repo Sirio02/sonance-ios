@@ -40,7 +40,10 @@ final class ScratchTouchView: UIView {
     private var artworkDeferred = false
     private var displayLink: CADisplayLink?
     private var pressing: PressingChoice = .vivid
-    private var renderedKey = ""
+    /// Key (pressing + pixels) of the newest requested texture.
+    private var requestedKey = ""
+    /// Incremented per request: a background result whose generation is not the newest is stale.
+    private var renderGeneration = 0
     /// Drawn angle, radians, clockwise.
     private var displayedAngle: Double = 0
     /// While the disc follows the finger: drawn angle = base + finger rotation.
@@ -50,6 +53,9 @@ final class ScratchTouchView: UIView {
     private var lastFrameTime: Double = 0
 
     private static let twoPi = Double.pi * 2
+    /// The touchable area reaches this fraction of the radius beyond the rim (the rim belongs to the
+    /// record): the view is that much larger than the drawn disc.
+    static let rimHitTolerance = 0.10
 
     init(lab: VinylLab) {
         self.lab = lab
@@ -88,9 +94,14 @@ final class ScratchTouchView: UIView {
 
     // MARK: Layout and artwork
 
+    /// Drawn disc diameter: the view's square minus the rim hit margin on each side.
+    private var discDiameter: CGFloat {
+        min(bounds.width, bounds.height) / CGFloat(1 + Self.rimHitTolerance)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let diameter = min(bounds.width, bounds.height)
+        let diameter = discDiameter
         guard diameter > 0 else { return }
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         let square = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
@@ -127,28 +138,48 @@ final class ScratchTouchView: UIView {
         }
     }
 
+    /// Palette and texture are computed off the main thread (SPEC 7.2) and applied on the main
+    /// actor; the previous texture stays until the new one is ready, and a result superseded by a
+    /// newer request (pressing or size changed again) is dropped.
     private func renderArtworkIfNeeded() {
-        // Rendering takes milliseconds on the main thread: never in the middle of a gesture.
+        // The render keeps a CPU core busy for tens of ms: not started in the middle of a gesture.
         guard !interpreter.isActive else {
             artworkDeferred = true
             return
         }
-        let diameter = min(bounds.width, bounds.height)
+        let diameter = discDiameter
         guard diameter > 0 else { return }
         let scale = max(traitCollection.displayScale, 1)
         let pixels = min(1_024, max(256, Int((diameter * scale).rounded())))
-        let key = "\(pressing.rawValue)-\(pixels)"
-        guard key != renderedKey else { return }
-        renderedKey = key
+        let choice = pressing
+        let key = "\(choice.rawValue)-\(pixels)"
+        guard key != requestedKey else { return }
+        requestedKey = key
+        renderGeneration &+= 1
+        let generation = renderGeneration
+        let fixture: PressingFixture? = choice.fixture
+        Task { [weak self] in
+            let rendered: RenderedArtwork = await Task.detached(priority: .userInitiated) {
+                DiscArtwork.render(fixture: fixture, pixels: pixels)
+            }.value
+            guard let self, generation == self.renderGeneration else { return }  // stale: dropped
+            self.applyArtwork(rendered, choice: choice, pixels: pixels)
+        }
+    }
+
+    /// Main actor: only swaps the layer contents (the measured "apply" time).
+    private func applyArtwork(_ rendered: RenderedArtwork, choice: PressingChoice, pixels: Int) {
         let started = CACurrentMediaTime()
-        let palette = pressing.fixture.map { PaletteExtractor().extract($0.image(size: 64)) } ?? PressingPalette.classicBlack()
-        let label = pressing.fixture.flatMap { DiscArtwork.cgImage($0.image(size: 256)) }
-        let image = DiscArtwork.discImage(pixels: pixels, palette: palette, label: label, seed: 0x50_4E_41_4E_43_45)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        discLayer.contents = image
-        CATransaction.commit()
-        lab.setPressing(palette, choice: pressing, pixels: pixels, milliseconds: (CACurrentMediaTime() - started) * 1_000)
+        if let image = rendered.image {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            discLayer.contents = image
+            CATransaction.commit()
+        }
+        let applyMilliseconds = (CACurrentMediaTime() - started) * 1_000
+        lab.setPressing(
+            rendered.palette, choice: choice, pixels: pixels, renderMilliseconds: rendered.milliseconds,
+            applyMilliseconds: applyMilliseconds, imageMissing: rendered.image == nil)
     }
 
     // MARK: Display link
@@ -185,7 +216,7 @@ final class ScratchTouchView: UIView {
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        lab.framePacing.record(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
+        lab.recordFrame(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
         let now = CACurrentMediaTime()
         let engine = lab.engine
         abandonGestureIfEngineStopped(engine)
@@ -250,7 +281,8 @@ final class ScratchTouchView: UIView {
     // MARK: Touches
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        interpreter.tracker.contains(DiscPoint(x: Double(point.x), y: Double(point.y)), tolerance: 0.02)
+        // The rim margin is part of the record; the spindle dead zone is handled by the tracker.
+        interpreter.tracker.contains(DiscPoint(x: Double(point.x), y: Double(point.y)), tolerance: Self.rimHitTolerance)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

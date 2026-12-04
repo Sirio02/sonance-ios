@@ -1,6 +1,8 @@
 import CoreGraphics
+import CoreText
+import Foundation
+import QuartzCore
 import SonanceCore
-import UIKit
 
 /// Deterministic pseudo-random numbers for the procedural texture (same disc on every launch).
 struct SplitMix64 {
@@ -20,12 +22,38 @@ struct SplitMix64 {
     }
 }
 
-/// The disc texture (SPEC 7.2), drawn ONCE per pressing and size with CoreGraphics, then only
-/// rotated by the GPU. Concentric grooves alone are rotationally symmetric, so rotation is made
-/// readable by asymmetric detail: grain, dust specks, micro-scratches, a faint sheen wedge and a
-/// label with an off-centre mark.
-@MainActor
+/// A rendered pressing, handed from the background render to the main actor.
+///
+/// `@unchecked Sendable`: a `CGImage` is immutable once created and safe to share between
+/// threads, but whether the iOS 26 SDK marks it `Sendable` is not verified, so the box asserts it.
+/// Nothing in here is mutable.
+struct RenderedArtwork: @unchecked Sendable {
+    let image: CGImage?
+    let palette: PressingPalette
+    /// Background render time (palette + label + texture), milliseconds.
+    let milliseconds: Double
+}
+
+/// The disc texture (SPEC 7.2), drawn ONCE per pressing and size, then only rotated by the GPU.
+/// Concentric grooves alone are rotationally symmetric, so rotation is made readable by asymmetric
+/// detail: grain, dust specks, micro-scratches, a faint sheen wedge and a label with an off-centre
+/// mark.
+///
+/// Nonisolated and pure CoreGraphics / CoreText (no UIKit): it runs off the main thread
+/// (SPEC 7.2: computed off main, applied on main).
 enum DiscArtwork {
+    /// Fixed seed: the same texture on every launch.
+    static let seed: UInt64 = 0x50_4E_41_4E_43_45
+
+    /// Palette, label and texture for `fixture` (`nil` = no cover, classic black). Call off main.
+    static func render(fixture: PressingFixture?, pixels: Int) -> RenderedArtwork {
+        let started = CACurrentMediaTime()
+        let palette = fixture.map { PaletteExtractor().extract($0.image(size: 64)) } ?? PressingPalette.classicBlack()
+        let label = fixture.flatMap { cgImage($0.image(size: 256)) }
+        let image = discImage(pixels: pixels, palette: palette, label: label, seed: seed)
+        return RenderedArtwork(image: image, palette: palette, milliseconds: (CACurrentMediaTime() - started) * 1_000)
+    }
+
     /// `CGImage` of an RGBA fixture (straight alpha).
     static func cgImage(_ image: RGBAImage) -> CGImage? {
         guard image.width > 0, image.height > 0, image.pixels.count >= image.width * image.height * 4,
@@ -40,18 +68,22 @@ enum DiscArtwork {
     }
 
     /// Square image `pixels` wide: disc in the pressing colour, label = `label` cut in a circle
-    /// (or a plain label without cover), spindle hole.
+    /// (or a plain label without cover), spindle hole. 8-bit sRGB, premultiplied BGRA (the layer's
+    /// native format: no conversion when Core Animation uploads it).
     static func discImage(pixels: Int, palette: PressingPalette, label: CGImage?, seed: UInt64) -> CGImage? {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        format.preferredRange = .standard
+        guard pixels > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let cg = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: bitmapInfo)
+        else { return nil }
         let side = CGFloat(pixels)
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
-        let image = renderer.image { context in
-            DiscArtwork.draw(in: context.cgContext, side: side, palette: palette, label: label, seed: seed)
-        }
-        return image.cgImage
+        // Top-left origin, y down (the same coordinates the UIKit renderer used before).
+        cg.translateBy(x: 0, y: side)
+        cg.scaleBy(x: 1, y: -1)
+        cg.interpolationQuality = .high
+        draw(in: cg, side: side, palette: palette, label: label, seed: seed)
+        return cg.makeImage()
     }
 
     private static func color(_ c: SRGBColor, alpha: CGFloat = 1) -> CGColor {
@@ -171,7 +203,12 @@ enum DiscArtwork {
         cg.addEllipse(in: labelRect)
         cg.clip()
         if let label {
-            UIImage(cgImage: label).draw(in: labelRect)  // UIKit draw: correct orientation in this context
+            // The context is y-down: flip locally so the image is drawn upright.
+            cg.saveGState()
+            cg.translateBy(x: 0, y: labelRect.minY + labelRect.maxY)
+            cg.scaleBy(x: 1, y: -1)
+            cg.draw(label, in: labelRect)
+            cg.restoreGState()
         } else {
             cg.setFillColor(CGColor(srgbRed: 0.91, green: 0.87, blue: 0.78, alpha: 1))
             cg.fill(labelRect)
@@ -187,15 +224,7 @@ enum DiscArtwork {
         cg.fill(bar)
         cg.setFillColor(black(0.65))
         cg.fillEllipse(in: circle(CGPoint(x: center.x - labelRadius * 0.55, y: center.y + labelRadius * 0.30), labelRadius * 0.08))
-        let text = NSAttributedString(
-            string: "SONANCE",
-            attributes: [
-                .font: UIFont.systemFont(ofSize: labelRadius * 0.16, weight: .heavy),
-                .foregroundColor: UIColor(white: 1, alpha: 0.9),
-                .strokeColor: UIColor(white: 0, alpha: 0.6),
-                .strokeWidth: -2.0,
-            ])
-        text.draw(at: CGPoint(x: center.x - labelRadius * 0.45, y: center.y + labelRadius * 0.42))
+        drawName(in: cg, at: CGPoint(x: center.x - labelRadius * 0.45, y: center.y + labelRadius * 0.42), size: labelRadius * 0.16)
         cg.restoreGState()
 
         // Contrast ring between label and vinyl (first accent), spindle hole, rim.
@@ -211,5 +240,26 @@ enum DiscArtwork {
         cg.setStrokeColor(black(0.6))
         cg.setLineWidth(max(1, radius * 0.01))
         cg.strokeEllipse(in: circle(center, radius - radius * 0.005))
+    }
+
+    /// "SONANCE" with Core Text (thread-safe), top-left of the text at `origin` in the y-down context.
+    private static func drawName(in cg: CGContext, at origin: CGPoint, size: CGFloat) {
+        let created: CTFont? = CTFontCreateUIFontForLanguage(.emphasizedSystem, size, nil)
+        guard let font = created else { return }
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
+            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): white(0.9),
+            NSAttributedString.Key(rawValue: kCTStrokeColorAttributeName as String): black(0.6),
+            // Negative = fill and stroke, in percent of the font size.
+            NSAttributedString.Key(rawValue: kCTStrokeWidthAttributeName as String): NSNumber(value: -2.0),
+        ]
+        let text = NSAttributedString(string: "SONANCE", attributes: attributes)
+        let line = CTLineCreateWithAttributedString(text as CFAttributedString)
+        cg.saveGState()
+        // Glyphs are drawn y-up: flip the text matrix in the y-down context; position = baseline.
+        cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        cg.textPosition = CGPoint(x: origin.x, y: origin.y + CTFontGetAscent(font))
+        CTLineDraw(line, cg)
+        cg.restoreGState()
     }
 }

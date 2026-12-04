@@ -2,16 +2,20 @@ import SonanceCore
 
 /// Spike S0.3a dials, tuned by ear on the device and persisted with `@AppStorage` ("vinyl.*").
 
+/// Persisted by raw value: existing raw values ("ms5", "ms10", "system") must never change, so
+/// values stored by older builds still decode; new choices get new raw values.
 enum IOBufferChoice: String, CaseIterable, Identifiable, Sendable {
-    case ms5
-    case ms10
-    case system
+    case ms2_5 = "ms2.5"
+    case ms5 = "ms5"
+    case ms10 = "ms10"
+    case system = "system"
 
     var id: String { rawValue }
 
     /// Preferred IO buffer duration in seconds; `nil` = system default.
     var seconds: Double? {
         switch self {
+        case .ms2_5: 0.0025
         case .ms5: 0.005
         case .ms10: 0.010
         case .system: nil
@@ -20,6 +24,7 @@ enum IOBufferChoice: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
+        case .ms2_5: "2,5 ms"
         case .ms5: "5 ms"
         case .ms10: "10 ms"
         case .system: "sistema"

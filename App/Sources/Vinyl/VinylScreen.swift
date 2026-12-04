@@ -28,11 +28,20 @@ struct VinylScreen: View {
             discFollows: discFollows, pressing: pressing)
     }
 
+    /// Neutral gap between the disc's touchable square (rim + 10% of the radius) and the title band:
+    /// a scratch that slips off the bottom edge is a horizontal motion and must not reach the band.
+    private static let bandGap: CGFloat = 28
+    /// Gap between the top bar and the disc's square: with the rim margin (~16 pt) the rim sits
+    /// about 28 pt below the buttons.
+    private static let topGap: CGFloat = 12
+
     var body: some View {
         VStack(spacing: 0) {
             handleZone
             topBar
+            neutralGap(Self.topGap)
             disc
+            neutralGap(Self.bandGap)
             titleBand
             controls
             status
@@ -65,7 +74,7 @@ struct VinylScreen: View {
                 .font(.caption2)
                 .foregroundStyle(Color.white.opacity(0.6))
         }
-        .frame(maxWidth: .infinity, minHeight: 52)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 12).onEnded { value in
@@ -96,7 +105,19 @@ struct VinylScreen: View {
         .padding(.horizontal, 12)
     }
 
-    /// The disc: only the hand and the scratch (a short tap = play/pause, SPEC 7.3).
+    /// No gestures, not hit-testable: touches here reach neither the disc nor the zones around it.
+    private func neutralGap(_ height: CGFloat) -> some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// The disc: only the hand and the scratch (a short tap = play/pause, SPEC 7.3). The square is
+    /// the touchable area: the drawn disc is `1 / (1 + rimHitTolerance)` of it, centred, so the
+    /// rim margin is inside the view (no padding: on a 393 pt wide screen the square may span the
+    /// full width, the drawn disc keeps ~18 pt side margins).
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
@@ -120,10 +141,10 @@ struct VinylScreen: View {
                 }
         }
         .overlay(alignment: .topLeading) {
-            if showHUD { hud }
+            if showHUD {
+                hud.padding(.leading, 8)
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
     }
 
     /// Title band, outside the disc: horizontal swipe = "cambio brano" (spike: counter + flash only).
@@ -188,7 +209,8 @@ struct VinylScreen: View {
                 .lineLimit(5, reservesSpace: true)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
-                .padding(8)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
         }
     }
 

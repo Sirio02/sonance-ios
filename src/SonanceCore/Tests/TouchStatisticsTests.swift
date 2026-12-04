@@ -73,6 +73,30 @@ final class TouchStatisticsTests: XCTestCase {
         XCTAssertEqual(pacing.droppedFrames, 2)
     }
 
+    func testLongestIntervalCoversTheWholeWindowNotOnlyTheRollingOne() {
+        var pacing = FramePacing()
+        XCTAssertNil(pacing.longestInterval)
+        let frame = 1.0 / 60
+        var t = 40.0
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
+        t += 3 * frame  // two frames dropped, then 300 clean frames push it out of the rolling 240
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
+        for _ in 0..<300 {
+            t += frame
+            pacing.record(timestamp: t, targetTimestamp: t + frame)
+        }
+        XCTAssertEqual(pacing.maximumInterval ?? 0, frame, accuracy: 1e-9)
+        XCTAssertEqual(pacing.longestInterval ?? 0, 3 * frame, accuracy: 1e-9)
+        XCTAssertEqual(pacing.droppedFrames, 2)
+        XCTAssertEqual(pacing.frames, 301)
+        t += 2  // a pause is not an interval
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
+        XCTAssertEqual(pacing.longestInterval ?? 0, 3 * frame, accuracy: 1e-9)
+        pacing.reset()
+        XCTAssertNil(pacing.longestInterval)
+        XCTAssertEqual(pacing.frames, 0)
+    }
+
     func testFramePacingUsesTheTargetIntervalAtOneTwentyHertz() {
         // A 120 Hz link: `duration` would be 1/120 too, but the paced interval is what counts,
         // e.g. a 120 Hz display paced at 60 Hz must not report every other frame as dropped.

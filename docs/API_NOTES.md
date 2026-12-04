@@ -80,3 +80,7 @@ those is marked NOT CONFIRMED.
   `CAShapeLayer` masks, `CALayer.setAffineTransform` inside `CATransaction.setDisableActions(true)`,
   `minificationFilter = .trilinear`. Info.plist `CADisableMinimumFrameDurationOnPhone = true` unlocks 120 Hz
   `CADisplayLink` rates on ProMotion iPhones (no effect at 60 Hz; "not verified", ADR 0007).
+- Off-main disc texture (S0.3a, build 5): `CGContext(data:width:height:bitsPerComponent:bytesPerRow:space:bitmapInfo:)`
+  + `makeImage()`, Core Text (`CTFontCreateUIFontForLanguage`, `CTLineCreateWithAttributedString`, `CTLineDraw`,
+  `CTFontGetAscent`), `Task.detached(priority:)`. CoreGraphics bitmap contexts are safe off the main thread (UIKit
+  drawing is not); the CGImage crosses actors in an `@unchecked Sendable` box. Signatures checked by CI type-check.
