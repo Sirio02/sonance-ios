@@ -1,6 +1,7 @@
 # 0007 — 60 Hz test device and definition of scratch latency
 
-Status: Accepted (Gate 0a, 2026-11-30). Recalibrates SPEC 12 and SPEC 19 #1, #2.
+Status: Accepted (Gate 0a, 2026-11-30). Recalibrates SPEC 12 and SPEC 19 #1, #2. The latency figures for 60 Hz
+devices are superseded by ADR 0017 (measured in S0.3a: software p95 <= 17 ms, total <= 32 ms on the speaker).
 
 ## Context
 The test device (iPhone 15) has a 60 Hz display, so the 120 fps criteria cannot be measured. At 60 Hz touches

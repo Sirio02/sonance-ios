@@ -90,7 +90,7 @@ struct VinylDials: Equatable, Sendable {
     var releaseTime = 0.2
     var predicted = false
     var tapStrategy: TapClassifier.Strategy = .deferred
-    var ioBuffer: IOBufferChoice = .ms5
+    var ioBuffer: IOBufferChoice = .ms2_5
     var discFollows: DiscFollow = .audio
     var pressing: PressingChoice = .vivid
 

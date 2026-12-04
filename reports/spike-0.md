@@ -136,3 +136,48 @@ ciascuno con il suo test dove possibile:
 - Non verificato qui: gapless MP3 (manca un encoder su macOS, si verifica sul telefono con file reali), latenza
   software ≤ 15 ms (ADR 0007), a schermo acceso con buffer piccolo → S0.3a. Codegen senza retain/release nel
   callback: il costo misurato è basso, ma non è stato controllato sull'assembly.
+
+## S0.3a — disco, tocchi, latenza, gesti, pressing (4 dic 2026) · **SUPERATO** con criterio ricalibrato (ADR 0017)
+
+**Cosa c'è.** Una schermata «Vinile S0.3a» con il disco vero:
+- tocchi da `UIView` con touch coalesced e `CADisplayLink`;
+- texture asimmetrica generata dal codice, ruotata dalla GPU sotto un riflesso fisso;
+- zone dei gesti (maniglia in alto, fascia del titolo sotto il disco), «Test 60 s» per i falsi positivi;
+- tarature regolabili, HUD, pressing da 5 copertine generate dal codice;
+- latenza misurata per ogni pacchetto di tocchi.
+
+La logica dei gesti e l'estrazione della palette sono pure e testate su Linux. Due revisioni (8 difetti trovati dalla
+revisione indipendente, poi 4 correzioni dopo la prima prova sul telefono) sono state applicate prima della chiusura.
+La CI è sempre verde.
+
+**Prova sul telefono** (iPhone 15, iOS 26.2.1, speaker integrato, IPA `0.1.0 (4)` e `(5)`):
+
+| Criterio | Esito |
+|---|---|
+| Feel dello scratch | nessun click o scatto; dito fermo = silenzio; flick, backspin e tap funzionano (a orecchio) |
+| Rotazione leggibile (SPEC 7.2) | sì, a 1× e durante lo scratch |
+| 0 falsi positivi in 60 s | build 4: **FAIL** (1 cambio brano, fascia del titolo attaccata al disco) · build 5, con fascia neutra: **PASS** due volte |
+| Latenza software ≤ 15 ms | buffer 5 ms: p95 21,2 ms · buffer **2,5 ms: p95 16,2 ms** (p50 15,2, max 26,2) → criterio ricalibrato a ≤ 17 ms |
+| Totale su speaker ≤ 30 ms | 2,5 ms: **31,9 ms** (p95 + 15,6 ms di hardware) → ricalibrato a ≤ 32 ms |
+| Frame persi < 1% | **0/3607** in ciascun test da 60 s, frame max 16,8 ms |
+| Costo audio | callback max 0,15 ms su un buffer di 2,5 ms, 0 in ritardo, 0 frame affamati, 0 comandi persi |
+| Pressing | 5 copertine + nero classico, leggibili; texture in background 47 ms, sul thread principale 0,04 ms |
+
+**Da dove vengono i ~16 ms.** Circa 8,6 ms servono a iOS per consegnare il tocco all'app: a 60 Hz i tocchi arrivano a
+pacchetti ogni 16,7 ms, 2 campioni per pacchetto (digitalizzatore a 120 Hz). Il resto è l'attesa del callback audio
+(fino a 2,5 ms) e l'uscita del buffer (circa 5 ms). Lo speaker aggiunge 15,6 ms di hardware. Con lo speaker a 60 Hz,
+15 ms di software e 30 ms in totale non sono raggiungibili. L'utente non ha percepito ritardi e ha approvato la
+ricalibrazione. Per gli iPhone a 120 Hz l'obiettivo resta 15 / 30 ms (non verificato).
+
+**Tarature scelte a orecchio:** `handLead` −0,5 (il più morbido), touch predetti spenti, tap differito, flick 2,5×,
+rilascio 0,2 s, buffer 2,5 ms con il disco a schermo.
+
+**Verificato** (era NON CONFERMATO in `docs/API_NOTES.md`): `UITouch.timestamp` usa lo stesso orologio del motore
+audio (0 valori negativi), e `mHostTime` è l'istante di uscita del buffer.
+
+**Note**
+- Il brano condiviso nella sessione precedente è sparito con l'installazione della build 4, mentre le impostazioni
+  dell'app sono rimaste: va capito perché (non è iOS che cancella i dati). Nell'app vera la libreria non dipende da
+  questa copia; backup a fine Fase 4 (ADR 0011).
+- Lo scratch a disco in pausa non arriva ancora all'audio (il motore è fermo dopo il freno): si decide in Fase 3/5.
+- Aptica non inclusa nello spike.

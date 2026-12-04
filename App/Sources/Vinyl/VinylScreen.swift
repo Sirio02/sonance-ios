@@ -15,7 +15,7 @@ struct VinylScreen: View {
     @AppStorage("vinyl.releaseTime") private var releaseTime = 0.2
     @AppStorage("vinyl.predicted") private var predicted = false
     @AppStorage("vinyl.tapStrategy") private var tapStrategy: TapClassifier.Strategy = .deferred
-    @AppStorage("vinyl.ioBuffer") private var ioBuffer: IOBufferChoice = .ms5
+    @AppStorage("vinyl.ioBuffer") private var ioBuffer: IOBufferChoice = .ms2_5
     @AppStorage("vinyl.discFollows") private var discFollows: DiscFollow = .audio
     @AppStorage("vinyl.pressing") private var pressing: PressingChoice = .vivid
     @AppStorage("vinyl.hud") private var showHUD = true
