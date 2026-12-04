@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-03 · Phase: **1 — Spikes** · Current task: **S0.3a** (touch → scratch, latency). S0.2 passed 2026-12-03.
+Updated: 2026-12-04 · Phase: **1 — Spikes** · Current task: **S0.3a** (touch → scratch, latency), device retest pending.
 
 ## Done
 - Phase 0A/0B: plan approved and persisted. Phase 1 s1 (opus): `gh`, noreply identity · PUBLIC repo
@@ -20,21 +20,30 @@ Updated: 2026-12-03 · Phase: **1 — Spikes** · Current task: **S0.3a** (touch
   (`packages: SonanceKit`, build 3), `src/**` (new `SonanceAudio` + tests), `App/Sources/**`, ADR 0005/0015/0016,
   `docs/design/platter-dsp.md` §10-12, `reports/spike-0.md`. All merged to `main` and pushed; `main` CI green.
 
+## S0.3a in progress (s6, 2026-12-04)
+- Branch `wip/s0.3a` pushed, CI green. Audio: per-touch-batch latency markers (`touchBatch`), drain/present histograms,
+  `setHandTuning`, IO buffer + route info. UI: `App/Sources/Vinyl/` lab screen, pure gesture logic + PaletteExtractor in
+  SonanceCore. Independent review: 8 findings, all fixed. Agent file `vinyl-ui-engineer` added.
+- Device test 1 (IPA build 4): feel OK, no clicks, rotation readable, flick/tap/pressing OK. User picks handLead -0.5,
+  predicted off, tap deferred (= defaults). Same clock confirmed (0 negatives); mHostTime = output time.
+  Latency present p50/p95/max 19.0/21.2/33.0 ms, drain p95 13.8, touch age p50 8.7, outLat 15.6 (speaker), total p95 ~37 ms.
+  60 s test FAIL: 1 track-change swipe (title band adjacent to the disc). Frames dropped 1.24% session-wide (texture
+  rendered on main, 55 ms). Starved frames 941 over the session (seeks/loads?, check).
+- In flight: neutral gap disc/title band, wider rim hit area, texture off main, per-test frame counters, 2.5 ms IO
+  dial, build 5 -> short retest. Then ask the user to recalibrate the latency criterion in ADR 0017 (proposal:
+  present p95 <= 22 ms, total on speaker <= 40 ms; 30 ms not reachable at 60 Hz on the speaker: ~25 ms is iOS+hardware).
+- Spike track file vanished after the build-4 install while UserDefaults survived: investigate (not iOS wiping data).
+
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Branch `wip/s0.3a`. S0.3a criteria: `reports/phase-0b.md` §1. Build a touch view (`UIView` + coalesced
-   `touchesMoved` + `CADisplayLink`, hosted in `UIViewRepresentable`, SPEC 8 hypothesis) on the spike screen that
-   drives `PlaybackEngine.controller` (`ScratchController.begin/move/end`, `src/SonanceDSP`). Add to Diagnostics:
-   touch batch interval, coalesced sample rate, touch age; software latency by the ADR 0007 definition with the
-   screen on (set and report `preferredIOBufferDuration` / actual IO buffer; budget <= 15 ms). Expose the dials
-   below as spike toggles so the user can choose by ear. Agents on opus: `audio-engineer` (controller side); for
-   the touch/UI side create a `vinyl-ui-engineer` agent file (SPEC 13) or brief a general-purpose agent.
+2. Continue S0.3a from the section above: build-5 retest (60 s test, latency 2.5 vs 5 ms IO, frames in test), then
+   the latency recalibration question, ADR 0017 (disc input + gesture arbitration), `reports/spike-0.md` S0.3a, merge.
 3. Loop: commit → push branch → watch CI. macOS runners were capacity-limited after a GitHub outage: when a job is
    "cancelled / not acquired by runner", run `gh run rerun <id> --failed` (no code fault). Then the IPA
    (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`), then the user's device test.
 4. Dials (by ear): `handLead` -0.5 (smooth, ~30 ms trail at 60 Hz) vs 0 (~25 ms, more ripple); flick 2.5x, decel 4/s.
    Still open from S0.2: MP3 gapless with real files; CPU of the 13-tap path at 6x; callback codegen check.
-5. Signing expires **2026-12-09 23:19** (in-app report). Sideloadly's "N app ids remaining, updated Nd" is the
+5. Signing expires **2026-12-11 01:11** (in-app report, build 4 install). Sideloadly's "N app ids remaining, updated Nd" is the
    free-account App ID quota, not the expiry. Remind the user to re-sign before.
 
 ## Spikes (criteria: `reports/phase-0b.md` §1)
@@ -63,7 +72,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on until the spikes end · no "Apple Devices" app · global Background
-  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-09 23:19.
+  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-11 01:11.
 
 ## NON CONFERMATO and risks
 MetricKit diagnostic payloads (crash/hang) reach a dev build · Deezer ToS for metadata (before Phase 6).
