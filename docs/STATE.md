@@ -1,6 +1,11 @@
 # STATE
 
-Updated: 2026-12-04 · Phase: **1 — Spikes** · Current task: **S0.3b** (own tab bar, root overlay, shared transition). S0.3a passed 2026-12-04.
+Updated: 2026-12-05 · Phase: **1 — Spikes** · Current task: **S0.3b** (own tab bar, root overlay, shared transition). S0.3a passed 2026-12-04.
+**S0.3b in progress (s7):** branch `wip/s0.3b` (e175eac, CI green, IPA build 6). Shared `DiscModel`/`DiscLayerView`,
+`App/Sources/Shell/` (own tab bar, mini-vinyl, variant A SwiftUI overlay, variant B UIKit `PassthroughWindow`,
+`ShellLab` measurements in the report), SonanceCore `MiniVinylLayout`, `TransitionTimer`. Review: 9 findings, 8 fixed
+(IO buffer after collapse stays open, ADR 0017 §6). Waiting for the user's device test (checklist in chat), then
+ADR 0018 + `reports/spike-0.md` S0.3b + merge. Open for the user: double tap = play/pause delays every tap-to-open.
 
 ## Done
 - Phase 0A/0B: plan approved and persisted. Phase 1 s1 (opus): `gh`, noreply identity · PUBLIC repo
