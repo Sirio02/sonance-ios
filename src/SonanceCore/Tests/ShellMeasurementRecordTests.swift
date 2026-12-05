@@ -72,4 +72,23 @@ final class ShellMeasurementRecordTests: XCTestCase {
         XCTAssertNil(PacingTotals().adding(PacingTotals()).longestInterval)
         XCTAssertEqual(PacingTotals().droppedFraction, 0)
     }
+
+    func testTheEncoderNeverWritesWhatTheDecoderRejects() {
+        // Completion before start (a clock oddity) and a first frame before the start.
+        let odd = ShellMeasurementRecord(
+            samples: [
+                TransitionSample(kind: .open, start: 5.0, firstMovingFrame: 4.9, completion: 4.8),
+                TransitionSample(kind: .close, start: 1.0, firstMovingFrame: 1.02, completion: 1.3),
+            ],
+            dragPacing: PacingTotals(frames: 10, droppedFrames: 0, longestInterval: -0.5),
+            dragSeconds: .infinity)
+        let decoded = ShellMeasurementRecord(encoded: odd.encoded())
+        XCTAssertNotNil(decoded)
+        XCTAssertEqual(decoded?.samples.count, 2)
+        XCTAssertEqual(decoded?.samples[0].totalDuration, 0)
+        XCTAssertNil(decoded?.samples[0].startDelay)
+        XCTAssertEqual(decoded?.samples[1].totalDuration ?? 0, 0.3, accuracy: 1e-9)
+        XCTAssertNil(decoded?.dragPacing.longestInterval)
+        XCTAssertEqual(decoded?.dragSeconds, 0)
+    }
 }

@@ -391,7 +391,10 @@ private struct ScratchDiscSlot: View {
 
     var body: some View {
         let hidden = hooks?.scratchDiscHidden ?? false
-        ScratchDiscView(lab: lab, model: model, suspended: hidden)
+        // The link stops only when the player is not the active screen (end of a close, or during
+        // an open): it runs through the whole close, so a deferred hand `end` is flushed.
+        let linkPaused = !(hooks?.isActive ?? true)
+        ScratchDiscView(lab: lab, model: model, suspended: hidden, linkPaused: linkPaused)
             .opacity(hidden ? 0 : 1)
             .allowsHitTesting(!hidden)
     }

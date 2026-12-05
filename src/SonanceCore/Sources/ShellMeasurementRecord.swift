@@ -73,13 +73,15 @@ public struct ShellMeasurementRecord: Sendable, Equatable {
     }
 
     /// `[version, n, (kind, delay | -1, total) x n, 3 x (frames, dropped, longest | -1),
-    /// dragSessions, dragSeconds, interrupted]`. Non-finite durations are written as -1 / 0.
+    /// dragSessions, dragSeconds, interrupted]`. Never writes what `init?(encoded:)` rejects:
+    /// a negative or non-finite total is written as 0, a negative or missing delay / longest
+    /// interval as -1 (= none).
     public func encoded() -> [Double] {
         var values: [Double] = [Self.version, Double(samples.count)]
         for sample in samples {
             values.append(sample.kind == .open ? 0 : 1)
             values.append(Self.optional(sample.startDelay))
-            values.append(sample.totalDuration.isFinite ? sample.totalDuration : 0)
+            values.append(sample.totalDuration.isFinite ? max(0, sample.totalDuration) : 0)
         }
         for pacing in [dragPacing, transitionPacing, idlePacing] {
             values.append(Double(pacing.frames))

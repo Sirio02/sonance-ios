@@ -7,12 +7,15 @@ import UIKit
 /// SwiftUI host of the scratchable disc (SPEC 8 hypothesis: `UIView` touches + `CADisplayLink`).
 /// The pressing reaches the disc through `DiscModel` (set by the screen), not through this view.
 /// `suspended` (S0.3b: the player is collapsed or in a transition, the flying disc stands in): a
-/// scratch in progress is cancelled, new touches are ignored and the display link is paused (no
-/// frames counted in the S0.3a pacing, no work while the mounted player is invisible).
+/// scratch in progress is cancelled and new touches are ignored. `linkPaused` (S0.3b: the player
+/// is fully collapsed, or opening): the display link stops (no S0.3a frames counted, no work
+/// while the mounted player is invisible). The link keeps running through a close, so a hand
+/// `end` deferred by a full ring is still retried by `step` before it stops.
 struct ScratchDiscView: UIViewRepresentable {
     let lab: VinylLab
     let model: DiscModel
     var suspended = false
+    var linkPaused = false
 
     func makeUIView(context: Context) -> ScratchTouchView {
         ScratchTouchView(lab: lab, model: model)
@@ -20,6 +23,7 @@ struct ScratchDiscView: UIViewRepresentable {
 
     func updateUIView(_ uiView: ScratchTouchView, context: Context) {
         uiView.setSuspended(suspended)
+        uiView.setLinkPaused(linkPaused)
     }
 }
 
@@ -35,6 +39,7 @@ final class ScratchTouchView: UIView {
     private var observingTexture = false
     /// No touches are taken while suspended (the player is collapsing).
     private var suspended = false
+    private var linkPaused = false
     private var interpreter = ScratchGestureInterpreter()
     private var activeTouch: UITouch?
     /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
@@ -83,20 +88,32 @@ final class ScratchTouchView: UIView {
     }
 
     /// Suspending cancels a gesture in progress through the same path as a teardown (velocity 0,
-    /// no latency marker, never a tap), so the hand leaves the audio at once, and pauses the
-    /// display link. Resuming draws the current angle at once (the disc becomes visible in this
-    /// same update, it must not show the angle of the moment it was suspended).
+    /// no latency marker, never a tap), so the hand leaves the audio at once, and flushes the
+    /// controller (a deferred `end` is retried now, and by `step` while the link still runs).
+    /// Suspend and resume both drop the finger / release state, and resuming draws the current
+    /// audio angle at once (the disc becomes visible in this same update: no stale angle, no spin
+    /// back to the audio).
     func setSuspended(_ value: Bool) {
         guard value != suspended else { return }
         suspended = value
-        displayLink?.isPaused = value
         if value {
             cancelActiveGesture()
-        } else {
+            lab.engine?.controller.flush()
+        }
+        fingerBase = nil
+        releaseOffset = 0
+        if !value {
             lastFrameTime = 0
             let now = CACurrentMediaTime()
             updateAngle(engine: lab.engine, at: now, now: now)
         }
+    }
+
+    func setLinkPaused(_ value: Bool) {
+        guard value != linkPaused else { return }
+        linkPaused = value
+        if value { lab.engine?.controller.flush() }
+        displayLink?.isPaused = value
     }
 
     // MARK: Layout and artwork
@@ -163,7 +180,7 @@ final class ScratchTouchView: UIView {
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         // 120 Hz is requested but "not verified" (ADR 0007): the test iPhone is 60 Hz.
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.isPaused = suspended
+        link.isPaused = linkPaused
         link.add(to: .main, forMode: .common)
         displayLink = link
         lastFrameTime = 0
