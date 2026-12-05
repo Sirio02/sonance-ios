@@ -2,9 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Root of the app (spike S0.3b): 4 tabs + our tab bar, the player layer (`VinylScreen` driven by
-/// `ShellModel`) and the mini-vinyl, hosted by the overlay variant chosen in Impostazioni
-/// (`@AppStorage("shell.overlay")`, switched live). Z-order: tabs < player < SwiftUI mini < HUD;
-/// the UIKit variant's window sits above the whole main window.
+/// `ShellModel`) and the mini-vinyl as a SwiftUI overlay (ADR 0018). Z-order: tabs < player <
+/// mini < HUD.
 ///
 /// This body reads only state that changes at the END of a transition (`playerHooks.isActive`),
 /// never `phase`: a transition start must not re-evaluate the root.
@@ -14,7 +13,6 @@ struct ShellRoot: View {
     let discModel: DiscModel
     let shell: ShellModel
 
-    @AppStorage("shell.overlay") private var variant: OverlayVariant = .swiftUI
     @AppStorage("shell.hud") private var showHUD = false
     @State private var tab: ShellTab = .home
     @Environment(\.scenePhase) private var scenePhase
@@ -37,10 +35,8 @@ struct ShellRoot: View {
             // Always mounted (opacity 0 while collapsed): an open only animates.
             PlayerLayer(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
                 .zIndex(1)
-            if variant == .swiftUI {
-                MiniVinylOverlay(shell: shell)
-                    .zIndex(2)
-            }
+            MiniVinylOverlay(shell: shell)
+                .zIndex(2)
             if showHUD {
                 hud
                     .zIndex(3)
@@ -54,9 +50,6 @@ struct ShellRoot: View {
         .onAppear {
             // Engine for the mini-vinyl's angle only (no IO buffer change, ADR 0017 §6).
             vinyl.attachEngine(player: player)
-        }
-        .onChange(of: variant, initial: true) { _, newVariant in
-            shell.setVariant(newVariant)
         }
         .onChange(of: scenePhase) { _, newPhase in
             // iOS may kill the app in the background: save the shell measurements first.
@@ -97,7 +90,7 @@ struct ShellRoot: View {
     /// Shell measurements, polled at 4 Hz (not per frame).
     private var hud: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            Text(shell.lab.hudText(variant: variant))
+            Text(shell.lab.hudText())
                 .font(.system(size: 9, weight: .regular, design: .monospaced))
                 .foregroundStyle(Color.green)
                 .padding(6)
@@ -169,7 +162,7 @@ struct PlaceholderTab: View {
     }
 }
 
-/// Reports the hosting window (for the safe area and the UIKit overlay's scene), asynchronously,
+/// Reports the hosting window (for the safe area), asynchronously,
 /// so the shell's state never changes inside a SwiftUI or UIKit layout pass.
 struct WindowReader: UIViewRepresentable {
     let onWindow: @MainActor (UIWindow) -> Void

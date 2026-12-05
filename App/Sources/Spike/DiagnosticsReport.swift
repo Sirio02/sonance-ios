@@ -36,7 +36,7 @@ enum DiagnosticsReport {
             "MetricKit: \(MetricsSubscriber.summary)",
         ]
         lines += vinyl.reportLines
-        if let shell { lines += shell.lab.reportLines(activeVariant: shell.variant) }
+        if let shell { lines += shell.lab.reportLines() }
         if let file = player.lastReceived { lines.append("Ultimo file ricevuto: \(file.summary)") }
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]
         return lines.joined(separator: "\n")

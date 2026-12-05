@@ -3,17 +3,19 @@ import Observation
 import QuartzCore
 import SonanceCore
 
-/// Measurements of the S0.3b shell, per overlay variant: open / close transitions
+/// Measurements of the S0.3b shell (SwiftUI overlay, ADR 0018): open / close transitions
 /// (`TransitionTimer`), frame pacing of the disc's display link split into drag, transition and
-/// idle windows, drag sessions, and (UIKit variant) tap lift -> command delay. Main thread only.
+/// idle windows, and drag sessions. Main thread only.
 ///
 /// Everything is `@ObservationIgnored`: written per frame without invalidating SwiftUI; the HUD
 /// polls `hudText` at 4 Hz.
 ///
-/// Persistence: per variant, the kept transition samples and the cumulative pacing / drag totals
-/// are written to UserDefaults (`ShellMeasurementRecord`, after each transition and drag, every
-/// 600 frames and when the app leaves the foreground) and restored at launch, so the report
-/// survives iOS killing the app in the background. "Reset misure shell" clears them.
+/// Persistence: the kept transition samples and the cumulative pacing / drag totals are written
+/// to UserDefaults (`ShellMeasurementRecord`, after each transition and drag, every 600 frames and
+/// when the app leaves the foreground) and restored at launch, so the report survives iOS killing
+/// the app in the background. "Reset misure shell" clears them. Records saved per overlay variant
+/// by builds 6-7 are migrated once (the SwiftUI one) and their keys removed; an unreadable record
+/// is ignored (the decoder returns nil).
 ///
 /// Known limit (stated in the report): a display link sees hitches of the app's main thread
 /// (late commits), not those of the render server; the user's visual judgment is part of the
@@ -27,16 +29,13 @@ final class ShellLab {
         case transition
     }
 
-    struct VariantStats {
+    struct Stats {
         var transitions = TransitionTimer(capacity: 100)
         var dragPacing = FramePacing()
         var transitionPacing = FramePacing()
         var idlePacing = FramePacing()
         var dragSessions = 0
         var dragSeconds: Double = 0
-        /// UIKit variant: tap lift (`UITouch.timestamp`) -> open command.
-        var tapToCommand = RollingWindow(capacity: 100)
-        var surface: FrameSurface?
         var frames = 0
         /// Totals restored from earlier launches (added to this session's for display and saving).
         var carried = ShellMeasurementRecord()
@@ -56,16 +55,17 @@ final class ShellLab {
         }
     }
 
-    /// UserDefaults key of a variant's record.
-    private static func storageKey(_ variant: OverlayVariant) -> String {
-        "shell.lab.\(variant.rawValue)"
-    }
+    /// UserDefaults key of the record.
+    private static let storageKey = "shell.lab"
+    /// Keys of the per-variant records of builds 6-7: the first is migrated, both are removed.
+    private static let legacySwiftUIKey = "shell.lab.swiftUI"
+    private static let legacyWindowKey = "shell.lab.uikitWindow"
 
-    @ObservationIgnored private var stats: [OverlayVariant: VariantStats] = [:]
+    @ObservationIgnored private var stats = Stats()
     @ObservationIgnored private(set) var activity: Activity = .idle
-    @ObservationIgnored private var transitionVariant: OverlayVariant?
+    @ObservationIgnored private var transitionRunning = false
     @ObservationIgnored private var movingFrameMarked = false
-    @ObservationIgnored private var dragVariant: OverlayVariant?
+    @ObservationIgnored private var dragRunning = false
     @ObservationIgnored private var dragStartedAt: Double?
     /// Pacing of the current drag session only (one log line per session).
     @ObservationIgnored private var sessionPacing = FramePacing()
@@ -78,53 +78,49 @@ final class ShellLab {
 
     private func restore() {
         let defaults = UserDefaults.standard
-        for variant in OverlayVariant.allCases {
-            guard let values = defaults.array(forKey: Self.storageKey(variant)) as? [Double],
-                  let record = ShellMeasurementRecord(encoded: values)
-            else { continue }
-            var entry = VariantStats()
-            entry.carried = record
-            for sample in record.samples {
-                entry.transitions.record(sample)
-            }
-            // The samples now live in the timer: the carried record keeps only the totals.
-            entry.carried.samples = []
-            stats[variant] = entry
+        var migrated = false
+        var values = defaults.array(forKey: Self.storageKey) as? [Double]
+        if values == nil {
+            values = defaults.array(forKey: Self.legacySwiftUIKey) as? [Double]
+            migrated = values != nil
         }
+        defaults.removeObject(forKey: Self.legacySwiftUIKey)
+        defaults.removeObject(forKey: Self.legacyWindowKey)
+        defaults.removeObject(forKey: "shell.overlay")  // the builds 6-7 overlay picker
+        guard let values, let record = ShellMeasurementRecord(encoded: values) else { return }
+        var entry = Stats()
+        entry.carried = record
+        for sample in record.samples {
+            entry.transitions.record(sample)
+        }
+        // The samples now live in the timer: the carried record keeps only the totals.
+        entry.carried.samples = []
+        stats = entry
+        if migrated { persist() }
     }
 
-    private func persist(_ variant: OverlayVariant) {
-        guard let entry = stats[variant] else { return }
-        UserDefaults.standard.set(entry.record.encoded(), forKey: Self.storageKey(variant))
+    private func persist() {
+        UserDefaults.standard.set(stats.record.encoded(), forKey: Self.storageKey)
     }
 
-    /// Saves every variant (the app leaves the foreground).
+    /// Saves the record (the app leaves the foreground).
     func persistAll() {
-        for variant in OverlayVariant.allCases {
-            persist(variant)
-        }
+        persist()
     }
 
     // MARK: Recording
 
-    /// A display-link frame of the variant's disc: recorded in the window of the current activity.
-    func recordFrame(variant: OverlayVariant, surface: FrameSurface, timestamp: Double, targetTimestamp: Double) {
-        stats[variant, default: VariantStats()].surface = surface
-        stats[variant, default: VariantStats()].frames += 1
-        if activity == .drag && variant == dragVariant {
+    /// A display-link frame of the shell's disc: recorded in the window of the current activity.
+    func recordFrame(timestamp: Double, targetTimestamp: Double) {
+        stats.frames += 1
+        if activity == .drag && dragRunning {
             sessionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
-        if stats[variant, default: VariantStats()].frames % 600 == 0 { persist(variant) }
+        if stats.frames % 600 == 0 { persist() }
         switch activity {
-        case .idle:
-            stats[variant, default: VariantStats()].idlePacing.record(
-                timestamp: timestamp, targetTimestamp: targetTimestamp)
-        case .drag:
-            stats[variant, default: VariantStats()].dragPacing.record(
-                timestamp: timestamp, targetTimestamp: targetTimestamp)
-        case .transition:
-            stats[variant, default: VariantStats()].transitionPacing.record(
-                timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .idle: stats.idlePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .drag: stats.dragPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .transition: stats.transitionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
     }
 
@@ -132,109 +128,90 @@ final class ShellLab {
         guard newActivity != activity else { return }
         activity = newActivity
         // The time spent in the other windows is not a frame interval of this one.
-        for variant in OverlayVariant.allCases {
-            switch newActivity {
-            case .idle: stats[variant, default: VariantStats()].idlePacing.breakSequence()
-            case .drag: stats[variant, default: VariantStats()].dragPacing.breakSequence()
-            case .transition: stats[variant, default: VariantStats()].transitionPacing.breakSequence()
-            }
+        switch newActivity {
+        case .idle: stats.idlePacing.breakSequence()
+        case .drag: stats.dragPacing.breakSequence()
+        case .transition: stats.transitionPacing.breakSequence()
         }
     }
 
     private func settledActivity() -> Activity {
-        if transitionVariant != nil { return .transition }
-        return dragVariant != nil ? .drag : .idle
+        if transitionRunning { return .transition }
+        return dragRunning ? .drag : .idle
     }
 
-    func beginTransition(_ kind: TransitionKind, variant: OverlayVariant, start: Double) {
-        if let previous = transitionVariant, previous != variant {
-            stats[previous, default: VariantStats()].transitions.cancel()
-        }
-        stats[variant, default: VariantStats()].transitions.begin(kind, inputTimestamp: start)
-        transitionVariant = variant
+    func beginTransition(_ kind: TransitionKind, start: Double) {
+        stats.transitions.begin(kind, inputTimestamp: start)
+        transitionRunning = true
         movingFrameMarked = false
         enter(.transition)
     }
 
     /// A transition is running and its first moving frame is not known yet.
-    var needsMovingFrame: Bool { transitionVariant != nil && !movingFrameMarked }
+    var needsMovingFrame: Bool { transitionRunning && !movingFrameMarked }
 
     func markMovingFrame(timestamp: Double) {
-        guard let variant = transitionVariant, !movingFrameMarked else { return }
-        movingFrameMarked = stats[variant, default: VariantStats()].transitions.markMovingFrame(timestamp: timestamp)
+        guard transitionRunning, !movingFrameMarked else { return }
+        movingFrameMarked = stats.transitions.markMovingFrame(timestamp: timestamp)
     }
 
     func completeTransition(timestamp: Double) {
-        guard let variant = transitionVariant else { return }
-        if let sample = stats[variant, default: VariantStats()].transitions.complete(timestamp: timestamp) {
+        guard transitionRunning else { return }
+        if let sample = stats.transitions.complete(timestamp: timestamp) {
             let delay = sample.startDelay.map { Self.ms($0) } ?? "n/d"
             DiagLog.log(
-                "shell: \(variant.rawValue) \(sample.kind.rawValue) \(Self.ms(sample.totalDuration)) ms"
+                "shell: \(sample.kind.rawValue) \(Self.ms(sample.totalDuration)) ms"
                     + " (avvio \(delay) ms)")
         }
-        transitionVariant = nil
+        transitionRunning = false
         enter(settledActivity())
-        persist(variant)
+        persist()
     }
 
     func cancelTransition() {
-        guard let variant = transitionVariant else { return }
-        stats[variant, default: VariantStats()].transitions.cancel()
-        transitionVariant = nil
+        guard transitionRunning else { return }
+        stats.transitions.cancel()
+        transitionRunning = false
         enter(settledActivity())
     }
 
-    func beginDrag(variant: OverlayVariant, at time: Double) {
-        dragVariant = variant
+    func beginDrag(at time: Double) {
+        dragRunning = true
         dragStartedAt = time
         sessionPacing.reset()
-        if transitionVariant == nil { enter(.drag) }
+        if !transitionRunning { enter(.drag) }
     }
 
     /// End of a drag session (the snap included).
     func endDrag(at time: Double) {
-        guard let variant = dragVariant else { return }
-        stats[variant, default: VariantStats()].dragSessions += 1
+        guard dragRunning else { return }
+        stats.dragSessions += 1
         var seconds: Double = 0
         if let start = dragStartedAt, time > start {
             seconds = time - start
-            stats[variant, default: VariantStats()].dragSeconds += seconds
+            stats.dragSeconds += seconds
         }
         let session = sessionPacing
         DiagLog.log(
-            "shell: drag \(variant.shortLabel) \(Self.number(seconds, digits: 1)) s · persi"
+            "shell: drag \(Self.number(seconds, digits: 1)) s · persi"
                 + " \(session.droppedFrames)/\(session.frames + session.droppedFrames)"
                 + " · max \(Self.ms(session.longestInterval)) ms")
-        dragVariant = nil
+        dragRunning = false
         dragStartedAt = nil
         enter(settledActivity())
-        persist(variant)
-    }
-
-    /// A disc surface was hidden and is shown again: its next frame starts a new sequence in the
-    /// current window (a short pause must not read as dropped frames).
-    func surfaceResumed(variant: OverlayVariant) {
-        switch activity {
-        case .idle: stats[variant, default: VariantStats()].idlePacing.breakSequence()
-        case .drag: stats[variant, default: VariantStats()].dragPacing.breakSequence()
-        case .transition: stats[variant, default: VariantStats()].transitionPacing.breakSequence()
-        }
-    }
-
-    func recordTapToCommand(variant: OverlayVariant, seconds: Double) {
-        guard seconds.isFinite, seconds >= 0, seconds < 2 else { return }
-        stats[variant, default: VariantStats()].tapToCommand.add(seconds)
+        persist()
     }
 
     func reset() {
-        stats = [:]
+        stats = Stats()
         sessionPacing.reset()
-        for variant in OverlayVariant.allCases {
-            UserDefaults.standard.removeObject(forKey: Self.storageKey(variant))
-        }
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.storageKey)
+        defaults.removeObject(forKey: Self.legacySwiftUIKey)
+        defaults.removeObject(forKey: Self.legacyWindowKey)
         movingFrameMarked = false
-        if transitionVariant != nil { transitionVariant = nil }
-        dragVariant = nil
+        transitionRunning = false
+        dragRunning = false
         dragStartedAt = nil
         activity = .idle
         DiagLog.log("shell: measurements reset")
@@ -242,29 +219,24 @@ final class ShellLab {
 
     // MARK: Text
 
-    /// HUD: the active variant first, compact.
-    func hudText(variant: OverlayVariant) -> String {
-        var lines = ["SHELL \(variant.label) · attività \(activity.rawValue)"]
-        lines += variantLines(variant, compact: true)
+    /// HUD: compact.
+    func hudText() -> String {
+        var lines = ["SHELL · attività \(activity.rawValue)"]
+        lines += statsLines(compact: true)
         return lines.joined(separator: "\n")
     }
 
     /// Lines for `DiagnosticsReport` (no personal data).
-    func reportLines(activeVariant: OverlayVariant) -> [String] {
-        var lines = ["S0.3b shell (overlay attivo: \(activeVariant.label)):"]
-        for variant in OverlayVariant.allCases {
-            guard let entry = stats[variant],
-                  entry.frames > 0 || entry.transitions.samples.count > 0 || entry.carried.idlePacing.frames > 0
-            else {
-                lines.append("  \(variant.label): nessuna misura")
-                continue
-            }
-            lines.append(
-                "  \(variant.label) · superficie \(variant.surface.label) · frame in questo avvio \(entry.frames)")
-            lines += variantLines(variant, compact: false).map { "    " + $0 }
+    func reportLines() -> [String] {
+        var lines = ["S0.3b shell:"]
+        if stats.frames > 0 || stats.transitions.samples.count > 0 || stats.carried.idlePacing.frames > 0 {
+            lines.append("  superficie finestra principale · frame in questo avvio \(stats.frames)")
+            lines += statsLines(compact: false).map { "  " + $0 }
+        } else {
+            lines.append("  nessuna misura")
         }
         lines.append(
-            "  nota: inizio transizione = CACurrentMediaTime() nel gestore del comando (uguale nelle due varianti);"
+            "  nota: inizio transizione = CACurrentMediaTime() nel gestore del comando;"
                 + " primo frame in movimento = targetTimestamp del primo frame in cui il disco risulta spostato"
                 + " (limite superiore, +-1 frame); fine = completamento dell'animazione.")
         lines.append("  nota: misure conservate tra gli avvii dell'app; \"Reset misure shell\" le azzera.")
@@ -274,8 +246,8 @@ final class ShellLab {
         return lines
     }
 
-    private func variantLines(_ variant: OverlayVariant, compact: Bool) -> [String] {
-        let entry = stats[variant] ?? VariantStats()
+    private func statsLines(compact: Bool) -> [String] {
+        let entry = stats
         let totals = entry.record
         var lines: [String] = []
         for kind in TransitionKind.allCases {
@@ -301,11 +273,6 @@ final class ShellLab {
         if !compact {
             lines.append("riposo persi \(Self.pacingText(totals.idlePacing))")
             lines.append("transizioni interrotte \(totals.interrupted)")
-        }
-        if entry.tapToCommand.count > 0 {
-            lines.append(
-                "tocco -> comando \(Self.ms(entry.tapToCommand.percentile(50)))"
-                    + "/\(Self.ms(entry.tapToCommand.percentile(95))) ms · n \(entry.tapToCommand.count)")
         }
         return lines
     }

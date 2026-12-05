@@ -2,7 +2,7 @@ import SonanceCore
 import SwiftUI
 import UIKit
 
-/// Variant A (SwiftUI overlay): the top layer of the root `ZStack`, full window, window
+/// The SwiftUI overlay (ADR 0018): the top layer of the root `ZStack`, full window, window
 /// coordinates. One disc is the mini-vinyl AND the disc that flies: a `DiscLayerView` laid out on
 /// `ShellModel.discBase` (the landing disc, re-based only while collapsed) and moved / scaled
 /// with `scaleEffect` + `offset` only, toward the mini or toward the current landing rect (no
@@ -14,7 +14,8 @@ import UIKit
 /// is continuous), added to `ShellModel.miniRestCenter` (the in-flight point when the disc is
 /// re-grabbed during a snap). A system-cancelled drag never calls `onEnded`: the `fingerDown`
 /// gesture state going back to false without a release ends the session.
-/// Tap = open the player at once (no double tap: play/pause is a VoiceOver action and in the player).
+/// Double tap = play/pause; single tap = open the player once the double tap failed (the
+/// transition is timed from the open command, so that wait is not part of it). VoiceOver: actions.
 struct MiniVinylOverlay: View {
     let shell: ShellModel
 
@@ -75,6 +76,7 @@ struct MiniVinylOverlay: View {
         .frame(width: Self.targetSide, height: Self.targetSide)
         .contentShape(Circle())
         .gesture(dragGesture)
+        .onTapGesture(count: 2) { shell.togglePlayback() }
         .onTapGesture { shell.openPlayer() }
         .onChange(of: fingerDown) { _, down in
             // After a normal release `onEnded` already cleared the finger: no-op.
@@ -115,7 +117,7 @@ struct MiniVinylOverlay: View {
     }
 }
 
-/// The variant A disc: a `DiscLayerView` (not hit-testable) whose frames go to the shell with the
+/// The shell's disc: a `DiscLayerView` (not hit-testable) whose frames go to the shell with the
 /// view itself (to detect the first moving frame of a transition).
 struct FlyingDiscRepresentable: UIViewRepresentable {
     let model: DiscModel

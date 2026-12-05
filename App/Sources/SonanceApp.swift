@@ -3,7 +3,7 @@ import UIKit
 
 /// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
 /// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency)
-/// and S0.3b (shell: own tab bar, mini-vinyl, shared transition, two overlay variants).
+/// and S0.3b (shell: own tab bar, mini-vinyl, shared transition, SwiftUI overlay).
 @main
 struct SonanceApp: App {
     @State private var player: SpikePlayer
@@ -60,7 +60,6 @@ struct SpikeView: View {
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
-    @AppStorage("shell.overlay") private var overlayVariant: OverlayVariant = .swiftUI
     @AppStorage("shell.hud") private var showShellHUD = false
     @State private var report = ""
     @State private var showVinyl = false
@@ -92,19 +91,14 @@ struct SpikeView: View {
                     }
                 }
                 Section("Shell S0.3b") {
-                    Picker("Overlay", selection: $overlayVariant) {
-                        ForEach(OverlayVariant.allCases) { choice in
-                            Text(choice.label).tag(choice)
-                        }
-                    }
                     Toggle("HUD shell", isOn: $showShellHUD)
                     Button("Reset misure shell", systemImage: "arrow.counterclockwise") {
                         shell.lab.reset()
                         refresh()
                     }
                     Text(
-                        "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player"
-                            + " (play o pausa: nel player o con VoiceOver)."
+                        "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player,"
+                            + " doppio tocco per play o pausa."
                     )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
