@@ -222,3 +222,56 @@ reintrodotto (comodo; il tap singolo attende che il doppio tap fallisca, attesa 
   a ritorno in primo piano e avvio/pausa della musica: non è un criterio, da capire in Fase 3.
 - Il buffer audio da 2,5 ms resta attivo dopo aver ridotto il player (ADR 0017 §6, Fase 3/5).
 - Restano per la Fase 3: azioni rapide, parcheggio, trasparenza durante lo scroll, swipe tra le tab, «Barra classica».
+## S0.5 — tag e formati (5 dic 2026) · **SUPERATO** (ADR 0019)
+
+**Cosa c'è.** Una sezione «Tag S0.5» nell'app confronta tre lettori di tag:
+- AVFoundation;
+- AudioToolbox;
+- i nostri parser puri in `SonanceCore`: ID3v2.3/2.4, FLAC Vorbis comment + PICTURE, RIFF LIST/INFO + `id3 `,
+  MP4 `ilst`, ReplayGain e iTunNORM.
+
+Le prove usano 12 file generati dal codice nel nuovo target `SonanceFixtures`, con valori inventati, Unicode non
+ASCII e un file senza tag per formato. «Analizza ultimo file ricevuto» funziona anche su un file vero condiviso:
+riporta solo sì/no, mai valori né nomi. Una revisione indipendente ha trovato 10 difetti, tutti corretti, ad
+esempio:
+- mappatura di TRACKTOTAL;
+- traccia senza totale contata come errore;
+- lettura a salti invece di 64 MiB in memoria;
+- estensione del file non ripulita nel report.
+
+Il controllo «campioni identici prima e dopo l'iniezione» ha trovato un bug nostro, ora corretto: l'iniettore M4A
+cancellava l'`iTunSMPB` dell'encoder, cioè le informazioni gapless.
+
+**Prova sul telefono** (iPhone 15, iOS 26.2.1, IPA `0.1.0 (9)`). Tag letto sì/no; `~` = numero giusto ma totale
+mancante; `-` = campo che il formato non porta.
+
+| Campo | AVFoundation | AudioToolbox | Parser nostro |
+|---|---|---|---|
+| Titolo, artista, album | sì in tutti (WAV INFO: **no**) | sì (WAV INFO: solo titolo/artista ASCII, artista con accenti sbagliato) | sì in tutti |
+| Album artist, disco | sì | **no** | sì |
+| Traccia | sì (WAV INFO: no) | sì; FLAC `~`; WAV INFO no | sì |
+| Anno | sì (WAV INFO: no) | sì, tranne ID3v2.4 (TDRC) e WAV INFO | sì |
+| Genere | sì (WAV INFO: no) | sì | sì |
+| Copertina | sì | solo FLAC e M4A | sì |
+| ReplayGain traccia/album | sì | **no** | sì |
+| SoundCheck (iTunNORM) | sì (MP3, WAV-ID3, M4A) | **no** | sì |
+
+In sintesi, per formato:
+- **MP3** (ID3v2.3 e v2.4), **M4A** (AAC e ALAC), **FLAC** e **WAV con ID3**: AVFoundation legge tutti i 12 campi.
+- **FLAC**: iOS espone i Vorbis comment (`vorb/…`, copertina come `METADATA_BLOCK_PICTURE`). Il parser FLAC
+  nostro non serve come lettore primario.
+- **WAV con LIST/INFO**: su iOS AVFoundation non legge nulla; solo il nostro parser legge tutto.
+- **Falsi positivi** sui 4 file senza tag: 0 per tutti i lettori.
+- **Decodifica**: 12/12; FLAC, WAV e ALAC identici bit per bit, AAC esatto a 44.100 frame grazie a `iTunSMPB`.
+
+**File veri.** 4 brani .m4a (155-186 s) senza alcun tag: i tre lettori concordano. L'utente conferma che la sua
+libreria è in gran parte così. Il riconoscimento da nome file e online (SPEC §9.2, passi 2-3) diventa quindi il
+percorso principale.
+
+**Note**
+- Il Mac non è un buon proxy: lì AVFoundation leggeva artista e genere dei WAV INFO, su iOS niente. Fa fede il
+  telefono.
+- AudioToolbox non espone la copertina per MP3/WAV (`pty?`).
+- ID3v2.2 non è supportato dal nostro parser (lo segnala nel report). Limite accettato: AVFoundation resta il
+  primario.
+- Il codice delle fixture è nel binario dell'app finché resta il laboratorio spike: da togliere in Fase 2.
