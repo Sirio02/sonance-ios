@@ -2,7 +2,8 @@
 
 Status: Accepted (S0.3b, 2026-12-05; variant judged by the user). Settles SPEC 7.6 "Architettura" (SwiftUI overlay vs
 dedicated UIKit window) and ADR 0004's tab bar test. Evidence: `reports/spike-0.md` S0.3b (iPhone 15, iOS 26.2.1,
-IPA 0.1.0 (6) and (7)).
+IPA 0.1.0 (6), (7) and (8)). Build 8 (final: double tap back, variant B removed): open/close p95 349.4/349.8 ms
+(n 17 each, cumulative), drag 0/2186, transitions 0/694 dropped frames.
 
 ## Context
 Both variants were built over the same shared disc (`DiscModel` texture + audio angle, `DiscLayerView` layers):
@@ -34,7 +35,7 @@ in 33 s of drag** (24 sessions), S0.3a 60 s test still PASS with 0/3607 dropped 
 - SPEC 19 #15 transition criterion passes **at the edge** (p95 349.8 <= 350 ms, upper-bound measurement). Phase 3
   tunes the spring (e.g. 0.27-0.28 s) for margin and re-measures; the perceived tap-to-open also includes the
   double-tap wait.
-- Idle pacing showed 10/3390 dropped frames (max 74.5 ms) around playback start/pause and player mount: not a
-  criterion, watched in Phase 3.
+- Idle pacing showed 10/3390 (build 7) and 32/5454 cumulative (build 8, max 153.8 ms) dropped frames around
+  foreground return and playback start/pause: not a criterion, investigated in Phase 3.
 - The 2.5 ms IO buffer stays after a collapse (ADR 0017 §6, Phase 3/5).
 - Still for Phase 3: quick actions (long press), parking, scroll transparency, swipe between tabs, "Barra classica".

@@ -207,6 +207,7 @@ CI sempre verde.
 | Sotto un modale | SwiftUI: naturale · UIKit: la finestra va nascosta a mano (funziona, ma è codice in più) |
 | Regressione S0.3a | test 60 s **PASS**, latenza p95 16,2 ms, 0/3607 frame persi |
 | Giudizio a occhio | SwiftUI più fluida; trascinamento e presa al volo senza salti |
+| Build 8 (finale: doppio tap, variante UIKit rimossa) | apertura p95 349,4 ms, chiusura p95 349,8 ms (n 17 + 17 cumulati); trascinamento **0/2186**; transizioni 0/694; doppio tap = pausa/play funziona |
 
 **Da dove vengono i ~350 ms.** L'animazione dura circa 0,28 s. Il resto è l'avvio: ~70 ms in mediana, di cui circa
 3 frame dipendono dal metodo di misura (il primo movimento si vede un frame dopo e la misura è un limite superiore).
@@ -217,6 +218,7 @@ Per avere margine, in Fase 3 si accorcia la molla (0,27–0,28 s) e si rimisura.
 reintrodotto (comodo; il tap singolo attende che il doppio tap fallisca, attesa fuori dalla misura).
 
 **Note**
-- A riposo 10/3390 frame persi (max 74,5 ms) intorno ad avvio/pausa della musica: non è un criterio, da seguire.
+- A riposo 10/3390 frame persi nella build 7 (max 74,5 ms) e 32/5454 cumulati nella build 8 (max 153,8 ms), intorno
+  a ritorno in primo piano e avvio/pausa della musica: non è un criterio, da capire in Fase 3.
 - Il buffer audio da 2,5 ms resta attivo dopo aver ridotto il player (ADR 0017 §6, Fase 3/5).
 - Restano per la Fase 3: azioni rapide, parcheggio, trasparenza durante lo scroll, swipe tra le tab, «Barra classica».
