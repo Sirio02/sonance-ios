@@ -5,6 +5,9 @@ import UIKit
 /// `ShellModel`) and the mini-vinyl, hosted by the overlay variant chosen in Impostazioni
 /// (`@AppStorage("shell.overlay")`, switched live). Z-order: tabs < player < SwiftUI mini < HUD;
 /// the UIKit variant's window sits above the whole main window.
+///
+/// This body reads only state that changes at the END of a transition (`playerHooks.isActive`),
+/// never `phase`: a transition start must not re-evaluate the root.
 struct ShellRoot: View {
     let player: SpikePlayer
     let vinyl: VinylLab
@@ -14,6 +17,7 @@ struct ShellRoot: View {
     @AppStorage("shell.overlay") private var variant: OverlayVariant = .swiftUI
     @AppStorage("shell.hud") private var showHUD = false
     @State private var tab: ShellTab = .home
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -27,13 +31,12 @@ struct ShellRoot: View {
                         shell.setTabBarTop(top)
                     }
             }
-            // Covered by the player: out of the accessibility tree.
-            .accessibilityHidden(shell.phase != .collapsed)
+            // Covered by the player: out of the accessibility tree (changes at transition ends).
+            .accessibilityHidden(shell.playerHooks.isActive)
 
-            if shell.isPlayerLayerPresent {
-                playerLayer
-                    .zIndex(1)
-            }
+            // Always mounted (opacity 0 while collapsed): an open only animates.
+            PlayerLayer(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
+                .zIndex(1)
             if variant == .swiftUI {
                 MiniVinylOverlay(shell: shell)
                     .zIndex(2)
@@ -54,6 +57,10 @@ struct ShellRoot: View {
         }
         .onChange(of: variant, initial: true) { _, newVariant in
             shell.setVariant(newVariant)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            // iOS may kill the app in the background: save the shell measurements first.
+            if newPhase != .active { shell.lab.persistAll() }
         }
     }
 
@@ -86,17 +93,6 @@ struct ShellRoot: View {
             .zIndex(selected ? 1 : 0)
     }
 
-    /// The player: chrome fades with the flight, scratch disc hidden until the flight lands.
-    private var playerLayer: some View {
-        VinylScreen(
-            player: player, lab: vinyl, discModel: discModel, discHidden: shell.isScratchDiscHidden,
-            onReduce: { shell.closePlayer() },
-            onDiscSquare: { square in shell.setDiscSquare(square) }
-        )
-        .opacity(shell.chromeOpacity)
-        .allowsHitTesting(shell.phase == .expanded)
-        .transition(.identity)
-    }
 
     /// Shell measurements, polled at 4 Hz (not per frame).
     private var hud: some View {
@@ -112,6 +108,22 @@ struct ShellRoot: View {
         .padding(.top, 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The player layer: its own view, so the phase and chrome opacity are read here and not by the
+/// root; `VinylScreen` gets references only (its body is skipped when they did not change).
+private struct PlayerLayer: View {
+    let player: SpikePlayer
+    let vinyl: VinylLab
+    let discModel: DiscModel
+    let shell: ShellModel
+
+    var body: some View {
+        VinylScreen(player: player, lab: vinyl, discModel: discModel, hooks: shell.playerHooks)
+            .opacity(shell.chromeOpacity)
+            .allowsHitTesting(shell.phase == .expanded)
+            .accessibilityHidden(!shell.playerHooks.isActive)
     }
 }
 

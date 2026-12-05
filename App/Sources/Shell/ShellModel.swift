@@ -23,6 +23,14 @@ enum OverlayVariant: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// For compact log lines.
+    var shortLabel: String {
+        switch self {
+        case .swiftUI: "SwiftUI"
+        case .uikitWindow: "UIKit"
+        }
+    }
+
     /// The display link that measures this variant's disc.
     var surface: FrameSurface {
         switch self {
@@ -59,11 +67,19 @@ enum PlayerPhase: String, Sendable {
 /// Coordinates are those of the main window (SwiftUI `.global` in the root hosting controller);
 /// the UIKit variant converts them into its own window.
 ///
-/// - Open: `phase = .expanding` inserts the player (chrome at opacity 0, scratch disc hidden); the
-///   flight starts as soon as the landing rect is known (first layout of the player, or the one
-///   reported earlier). Completion: `.expanded`, the scratch disc shows, the flying disc hides.
+/// The player (`VinylScreen`) stays mounted at opacity 0 while collapsed: its disc reports the
+/// landing rect at launch and an open only animates (no view tree to build in the open's first
+/// frame). Everything costly or system-wide is driven by `playerHooks` and changes only when a
+/// transition ENDS (`playerHooks.isActive` = `coversContent`, from `.expanded` until
+/// `.collapsed`): engine attach + dials / IO buffer (rising edge), player HUD and status timers,
+/// status bar / home indicator / deferred gestures, the tabs' accessibility. A transition start
+/// changes only the animated values and the scratch disc visibility, in one update.
+///
+/// - Open: `.expanding`, the flight starts in the command handler toward the cached landing rect
+///   (or the estimate); a landing rect reported mid-flight retargets with the same spring.
+///   Completion of the latest animation: `.expanded`, the scratch disc shows, the flying disc hides.
 /// - Close: `.collapsing` hides the scratch disc and shows the flying disc on the landing rect,
-///   then flies it to the mini; completion: `.collapsed`, the player is removed.
+///   then flies it to the mini; completion: `.collapsed`.
 /// - Transition start = `CACurrentMediaTime()` in the handler that issues the command (the same
 ///   for both variants; the UIKit variant also records tap lift -> command).
 @MainActor
@@ -87,6 +103,9 @@ final class ShellModel {
     private(set) var chromeOpacity: Double = 0
     /// The player's drawn disc in global coordinates (`nil` until the player was laid out once).
     private(set) var landingRect: CGRect?
+    /// SwiftUI variant: where the flying disc view is laid out (its frame). Changed only while
+    /// collapsed (never during a flight): the flight itself is scale + offset from this base.
+    private(set) var discBase: CGRect = .zero
     /// Where the mini-vinyl may live: below the top safe inset, above the tab bar.
     private(set) var safeRect: CGRect = .zero
     /// Mini-vinyl position, 0...1 over the free area (`MiniVinylLayout`), persisted.
@@ -99,6 +118,8 @@ final class ShellModel {
     let vinyl: VinylLab
     let disc: DiscModel
     let lab: ShellLab
+    /// What the player screen needs from the shell (read by `VinylScreen` in small observed slots).
+    let playerHooks: VinylScreenHooks
 
     @ObservationIgnored private weak var mainWindow: UIWindow?
     @ObservationIgnored private var windowSize: CGSize = .zero
@@ -121,12 +142,16 @@ final class ShellModel {
     /// differs from it by more than `movingTolerance` (the same rule as the UIKit variant).
     @ObservationIgnored private var flightStartRect: CGRect?
     static let movingTolerance: CGFloat = 0.5
+    /// SwiftUI variant: token of the newest open animation (initial flight or a retarget); only its
+    /// completion finishes the open.
+    @ObservationIgnored private var openAnimationToken = 0
 
     init(player: SpikePlayer, vinyl: VinylLab, disc: DiscModel) {
         self.player = player
         self.vinyl = vinyl
         self.disc = disc
         lab = ShellLab()
+        playerHooks = VinylScreenHooks()
         haptics = UIImpactFeedbackGenerator(style: .light)
         let defaults = UserDefaults.standard
         if defaults.object(forKey: Self.miniXKey) != nil, defaults.object(forKey: Self.miniYKey) != nil {
@@ -135,12 +160,30 @@ final class ShellModel {
         } else {
             miniNormalized = MiniVinylAnchor.bottomTrailing.normalized
         }
+        playerHooks.onReduce = { [weak self] in self?.closePlayer() }
+        playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
+        applyHooks()
+    }
+
+    /// The single place the phase changes: the hooks follow it.
+    private func setPhase(_ newPhase: PlayerPhase) {
+        guard newPhase != phase else { return }
+        phase = newPhase
+        applyHooks()
+    }
+
+    private func applyHooks() {
+        let hooks = playerHooks
+        let expanded = phase == .expanded
+        if hooks.scratchDiscHidden == expanded { hooks.scratchDiscHidden = !expanded }
+        if hooks.isActive != coversContent { hooks.isActive = coversContent }
     }
 
     // MARK: Derived state
 
-    var isPlayerLayerPresent: Bool { phase != .collapsed }
-    var isScratchDiscHidden: Bool { phase != .expanded }
+    /// The player covers the tabs (from the end of an open to the end of a close): tabs out of the
+    /// accessibility tree, status bar and home indicator hidden.
+    var coversContent: Bool { phase == .expanded || phase == .collapsing }
     var isPlaying: Bool { player.isPlaying }
 
     var miniLayout: MiniVinylLayout {
@@ -212,7 +255,17 @@ final class ShellModel {
             height: max(0, bottom - top))
         guard rect != safeRect else { return }
         safeRect = rect
+        refreshDiscBase()
         overlay?.layoutChanged()
+    }
+
+    /// SwiftUI variant: re-bases the flying disc on the current flight rect, only while collapsed
+    /// and still (the visual does not change: offset and scale are relative to the base).
+    private func refreshDiscBase() {
+        guard phase == .collapsed, !miniFingerDown else { return }
+        let target = flightRect
+        guard target != discBase else { return }
+        discBase = target
     }
 
     /// The player's disc touch square (global): landing rect = the drawn disc inside it.
@@ -222,10 +275,27 @@ final class ShellModel {
         let rect = CGRect(
             x: square.midX - diameter / 2, y: square.midY - diameter / 2, width: diameter, height: diameter)
         if rect != landingRect {
-            landingRect = rect
-            overlay?.layoutChanged()
+            if phase == .expanding && variant == .swiftUI {
+                retargetOpenFlight(to: rect)
+            } else {
+                landingRect = rect
+                refreshDiscBase()
+                overlay?.layoutChanged()
+            }
         }
         if pendingFlight { startOpenFlight() }
+    }
+
+    /// SwiftUI variant: the landing rect moved during the open: the flight bends toward it with
+    /// the same spring (SwiftUI merges the animations, keeping the velocity).
+    private func retargetOpenFlight(to rect: CGRect) {
+        openAnimationToken &+= 1
+        let token = openAnimationToken
+        withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
+            landingRect = rect
+        } completion: { [weak self] in
+            MainActor.assumeIsolated { self?.openAnimationFinished(token: token) }
+        }
     }
 
     // MARK: Variant
@@ -258,9 +328,10 @@ final class ShellModel {
         abortMiniDrag()
         lab.cancelTransition()
         pendingFlight = false
-        phase = .collapsed
+        setPhase(.collapsed)
         discAtPlayer = false
         chromeOpacity = 0
+        refreshDiscBase()
     }
 
     // MARK: Transitions
@@ -272,9 +343,10 @@ final class ShellModel {
         if miniDragActive || miniFingerDown { abortMiniDrag() }
         lab.beginTransition(.open, variant: variant, start: start)
         flightStartRect = miniRect(center: miniCenter)
-        phase = .expanding
+        setPhase(.expanding)
         overlay?.phaseChanged()
-        if landingRect != nil {
+        // SwiftUI: always at once (cached landing rect, else the estimate, retargeted later).
+        if landingRect != nil || variant == .swiftUI {
             startOpenFlight()
         } else {
             // First open: the player reports its disc after its first layout (normally the next
@@ -294,11 +366,13 @@ final class ShellModel {
         guard phase == .expanding else { return }
         switch variant {
         case .swiftUI:
+            openAnimationToken &+= 1
+            let token = openAnimationToken
             withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
                 discAtPlayer = true
                 chromeOpacity = 1
             } completion: { [weak self] in
-                MainActor.assumeIsolated { self?.finishOpen() }
+                MainActor.assumeIsolated { self?.openAnimationFinished(token: token) }
             }
         case .uikitWindow:
             withAnimation(Self.flightAnimation) {
@@ -312,9 +386,14 @@ final class ShellModel {
         }
     }
 
+    private func openAnimationFinished(token: Int) {
+        guard token == openAnimationToken else { return }  // a retarget is still running
+        finishOpen()
+    }
+
     private func finishOpen() {
         guard phase == .expanding else { return }
-        phase = .expanded
+        setPhase(.expanded)
         lab.completeTransition(timestamp: CACurrentMediaTime())
         overlay?.handOffToPlayer()
     }
@@ -325,7 +404,7 @@ final class ShellModel {
         let start = CACurrentMediaTime()
         lab.beginTransition(.close, variant: variant, start: start)
         flightStartRect = flightRect
-        phase = .collapsing
+        setPhase(.collapsing)
         switch variant {
         case .swiftUI:
             withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
@@ -348,8 +427,9 @@ final class ShellModel {
 
     private func finishClose() {
         guard phase == .collapsing else { return }
-        phase = .collapsed
+        setPhase(.collapsed)
         lab.completeTransition(timestamp: CACurrentMediaTime())
+        refreshDiscBase()
         overlay?.phaseChanged()
     }
 

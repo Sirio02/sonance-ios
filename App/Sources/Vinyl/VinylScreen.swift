@@ -5,19 +5,21 @@ import SwiftUI
 /// title band (horizontal swipe = track change), buttons for every gesture, the 60 s
 /// false-positive test, a live HUD and the dials ("Taratura").
 ///
-/// S0.3b: also the player of the shell. With `onReduce` set, the handle drag, "Riduci" and
-/// "Chiudi" collapse the player (the counting for the 60 s test is unchanged; a reduction GESTURE
-/// during the test is only counted, it does not collapse), `onDiscSquare` receives the disc's
-/// touch square in global coordinates (landing rect of the flying disc) and `discHidden` hides
-/// the scratch disc while the flying disc stands in for it.
+/// S0.3b: also the player of the shell, through `hooks` (nil = the stand-alone full-screen
+/// cover, always active). The shell keeps this screen mounted while collapsed, so its inputs are
+/// references only (SwiftUI skips its body when they are the same) and the shell's state is read
+/// in small observed places: `hooks.isActive` (engine attach + dials, HUD, status, system chrome:
+/// changes at the END of transitions) and `ScratchDiscSlot` (`hooks.scratchDiscHidden`, the only
+/// thing that changes when a transition starts). With `hooks.onReduce` set, the handle drag,
+/// "Riduci" and "Chiudi" collapse the player (a reduction GESTURE during the 60 s test is only
+/// counted, it does not collapse); `hooks.onDiscSquare` receives the disc's touch square in
+/// global coordinates (landing rect of the flying disc).
 struct VinylScreen: View {
     let player: SpikePlayer
     let lab: VinylLab
     /// The shared disc (texture + angle); the pressing picked in "Taratura" is pushed into it.
     let discModel: DiscModel
-    let discHidden: Bool
-    let onReduce: (() -> Void)?
-    let onDiscSquare: ((CGRect) -> Void)?
+    let hooks: VinylScreenHooks?
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("vinyl.handLead") private var handLead = -0.5
@@ -32,17 +34,15 @@ struct VinylScreen: View {
     @AppStorage("vinyl.hud") private var showHUD = true
     @State private var showTuning = false
 
-    init(
-        player: SpikePlayer, lab: VinylLab, discModel: DiscModel, discHidden: Bool = false,
-        onReduce: (() -> Void)? = nil, onDiscSquare: ((CGRect) -> Void)? = nil
-    ) {
+    init(player: SpikePlayer, lab: VinylLab, discModel: DiscModel, hooks: VinylScreenHooks? = nil) {
         self.player = player
         self.lab = lab
         self.discModel = discModel
-        self.discHidden = discHidden
-        self.onReduce = onReduce
-        self.onDiscSquare = onDiscSquare
+        self.hooks = hooks
     }
+
+    /// The player is the active screen (stand-alone: always).
+    private var isActive: Bool { hooks?.isActive ?? true }
 
     private var dials: VinylDials {
         VinylDials(
@@ -73,19 +73,22 @@ struct VinylScreen: View {
         .background(Color.black.ignoresSafeArea())
         .overlay { flash }
         .sheet(isPresented: $showTuning) { tuning }
-        .onAppear {
+        // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
+        // in the shell, after the open transition completed (never during the flight).
+        .onChange(of: isActive, initial: true) { _, active in
+            guard active else { return }
             lab.attach(player: player)
             lab.apply(dials)
         }
         .onChange(of: dials) { _, newDials in
-            lab.apply(newDials)
+            if isActive { lab.apply(newDials) }
         }
         .onChange(of: pressing, initial: true) { _, newPressing in
             discModel.setPressing(newPressing)
         }
-        .defersSystemGestures(on: .vertical)
-        .persistentSystemOverlays(.hidden)
-        .statusBarHidden(true)
+        .defersSystemGestures(on: isActive ? .vertical : [])
+        .persistentSystemOverlays(isActive ? .hidden : .automatic)
+        .statusBarHidden(isActive)
     }
 
     // MARK: Zones
@@ -109,7 +112,7 @@ struct VinylScreen: View {
                     let testRunning = lab.isTestRunning
                     lab.register(.reduction, fromButton: false)
                     // During the 60 s test a reduction gesture is a false positive: counted only.
-                    if !testRunning { onReduce?() }
+                    if !testRunning { hooks?.onReduce?() }
                 }
             }
         )
@@ -119,7 +122,7 @@ struct VinylScreen: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button("Chiudi", systemImage: "xmark") {
-                if let onReduce { onReduce() } else { dismiss() }
+                if let reduce = hooks?.onReduce { reduce() } else { dismiss() }
             }
             Spacer()
             Button(showHUD ? "Nascondi HUD" : "Mostra HUD", systemImage: "gauge.with.dots.needle.33percent") {
@@ -152,15 +155,13 @@ struct VinylScreen: View {
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
-            ScratchDiscView(lab: lab, model: discModel, suspended: discHidden)
+            ScratchDiscSlot(lab: lab, model: discModel, hooks: hooks)
                 .frame(width: side, height: side)
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)
                 } action: { square in
-                    onDiscSquare?(square)
+                    hooks?.onDiscSquare?(square)
                 }
-                .opacity(discHidden ? 0 : 1)
-                .allowsHitTesting(!discHidden)
                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 .accessibilityElement()
                 .accessibilityLabel(Text("Vinile"))
@@ -179,7 +180,8 @@ struct VinylScreen: View {
                 }
         }
         .overlay(alignment: .topLeading) {
-            if showHUD {
+            // Not built while the player is mounted but collapsed (no route reads, no 4 Hz timer).
+            if showHUD && isActive {
                 hud.padding(.leading, 8)
             }
         }
@@ -224,7 +226,7 @@ struct VinylScreen: View {
             HStack(spacing: 8) {
                 Button("Riduci", systemImage: "chevron.down") {
                     lab.register(.reduction, fromButton: true)
-                    onReduce?()
+                    hooks?.onReduce?()
                 }
                 Button("Brano successivo", systemImage: "forward.fill") {
                     lab.register(.trackChange, fromButton: true)
@@ -241,18 +243,28 @@ struct VinylScreen: View {
 
     /// Fixed height (5 lines reserved): the disc's GeometryReader takes the leftover height, so a
     /// reflowing status (e.g. the 60 s result appearing mid-scratch) must not move the disc.
+    /// While collapsed (mounted, inactive) the same reserved height without the 2 Hz timer.
+    @ViewBuilder
     private var status: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-            Text(lab.statusText)
-                .font(.caption2.monospaced())
-                .foregroundStyle(Color.white.opacity(0.8))
-                .multilineTextAlignment(.center)
-                .lineLimit(5, reservesSpace: true)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+        if isActive {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                statusText(lab.statusText)
+            }
+        } else {
+            statusText("")
         }
+    }
+
+    private func statusText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.monospaced())
+            .foregroundStyle(Color.white.opacity(0.8))
+            .multilineTextAlignment(.center)
+            .lineLimit(5, reservesSpace: true)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
     }
 
     /// Live measurements, polled at 4 Hz (not per frame).
@@ -352,5 +364,35 @@ struct VinylScreen: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// What the shell gives the player screen (S0.3b). Observed fields are read in small places only,
+/// so a change re-renders those, not the whole screen.
+@MainActor
+@Observable
+final class VinylScreenHooks {
+    /// The player is the active screen: from the end of an open to the end of a close.
+    var isActive = false
+    /// The scratch disc is hidden and suspended (the flying disc stands in for it).
+    var scratchDiscHidden = true
+    @ObservationIgnored var onReduce: (@MainActor () -> Void)?
+    @ObservationIgnored var onDiscSquare: (@MainActor (CGRect) -> Void)?
+
+    init() {}
+}
+
+/// The scratch disc with its visibility: the only view that reads `scratchDiscHidden`, so hiding
+/// / showing it at a transition start does not re-evaluate `VinylScreen`'s body.
+private struct ScratchDiscSlot: View {
+    let lab: VinylLab
+    let model: DiscModel
+    let hooks: VinylScreenHooks?
+
+    var body: some View {
+        let hidden = hooks?.scratchDiscHidden ?? false
+        ScratchDiscView(lab: lab, model: model, suspended: hidden)
+            .opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden)
     }
 }

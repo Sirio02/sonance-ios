@@ -10,6 +10,11 @@ import SonanceCore
 /// Everything is `@ObservationIgnored`: written per frame without invalidating SwiftUI; the HUD
 /// polls `hudText` at 4 Hz.
 ///
+/// Persistence: per variant, the kept transition samples and the cumulative pacing / drag totals
+/// are written to UserDefaults (`ShellMeasurementRecord`, after each transition and drag, every
+/// 600 frames and when the app leaves the foreground) and restored at launch, so the report
+/// survives iOS killing the app in the background. "Reset misure shell" clears them.
+///
 /// Known limit (stated in the report): a display link sees hitches of the app's main thread
 /// (late commits), not those of the render server; the user's visual judgment is part of the
 /// evidence.
@@ -29,12 +34,31 @@ final class ShellLab {
         var idlePacing = FramePacing()
         var dragSessions = 0
         var dragSeconds: Double = 0
-        /// UIKit variant: tap lift (`UITouch.timestamp`) -> open command (includes the double-tap wait).
+        /// UIKit variant: tap lift (`UITouch.timestamp`) -> open command.
         var tapToCommand = RollingWindow(capacity: 100)
         var surface: FrameSurface?
         var frames = 0
+        /// Totals restored from earlier launches (added to this session's for display and saving).
+        var carried = ShellMeasurementRecord()
 
         init() {}
+
+        /// Carried + live, ready to save.
+        var record: ShellMeasurementRecord {
+            ShellMeasurementRecord(
+                samples: transitions.samples,
+                dragPacing: carried.dragPacing.adding(PacingTotals(dragPacing)),
+                transitionPacing: carried.transitionPacing.adding(PacingTotals(transitionPacing)),
+                idlePacing: carried.idlePacing.adding(PacingTotals(idlePacing)),
+                dragSessions: carried.dragSessions + dragSessions,
+                dragSeconds: carried.dragSeconds + dragSeconds,
+                interrupted: carried.interrupted + transitions.interrupted)
+        }
+    }
+
+    /// UserDefaults key of a variant's record.
+    private static func storageKey(_ variant: OverlayVariant) -> String {
+        "shell.lab.\(variant.rawValue)"
     }
 
     @ObservationIgnored private var stats: [OverlayVariant: VariantStats] = [:]
@@ -43,8 +67,43 @@ final class ShellLab {
     @ObservationIgnored private var movingFrameMarked = false
     @ObservationIgnored private var dragVariant: OverlayVariant?
     @ObservationIgnored private var dragStartedAt: Double?
+    /// Pacing of the current drag session only (one log line per session).
+    @ObservationIgnored private var sessionPacing = FramePacing()
 
-    init() {}
+    init() {
+        restore()
+    }
+
+    // MARK: Persistence
+
+    private func restore() {
+        let defaults = UserDefaults.standard
+        for variant in OverlayVariant.allCases {
+            guard let values = defaults.array(forKey: Self.storageKey(variant)) as? [Double],
+                  let record = ShellMeasurementRecord(encoded: values)
+            else { continue }
+            var entry = VariantStats()
+            entry.carried = record
+            for sample in record.samples {
+                entry.transitions.record(sample)
+            }
+            // The samples now live in the timer: the carried record keeps only the totals.
+            entry.carried.samples = []
+            stats[variant] = entry
+        }
+    }
+
+    private func persist(_ variant: OverlayVariant) {
+        guard let entry = stats[variant] else { return }
+        UserDefaults.standard.set(entry.record.encoded(), forKey: Self.storageKey(variant))
+    }
+
+    /// Saves every variant (the app leaves the foreground).
+    func persistAll() {
+        for variant in OverlayVariant.allCases {
+            persist(variant)
+        }
+    }
 
     // MARK: Recording
 
@@ -52,6 +111,10 @@ final class ShellLab {
     func recordFrame(variant: OverlayVariant, surface: FrameSurface, timestamp: Double, targetTimestamp: Double) {
         stats[variant, default: VariantStats()].surface = surface
         stats[variant, default: VariantStats()].frames += 1
+        if activity == .drag && variant == dragVariant {
+            sessionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        }
+        if stats[variant, default: VariantStats()].frames % 600 == 0 { persist(variant) }
         switch activity {
         case .idle:
             stats[variant, default: VariantStats()].idlePacing.record(
@@ -111,6 +174,7 @@ final class ShellLab {
         }
         transitionVariant = nil
         enter(settledActivity())
+        persist(variant)
     }
 
     func cancelTransition() {
@@ -123,6 +187,7 @@ final class ShellLab {
     func beginDrag(variant: OverlayVariant, at time: Double) {
         dragVariant = variant
         dragStartedAt = time
+        sessionPacing.reset()
         if transitionVariant == nil { enter(.drag) }
     }
 
@@ -130,12 +195,20 @@ final class ShellLab {
     func endDrag(at time: Double) {
         guard let variant = dragVariant else { return }
         stats[variant, default: VariantStats()].dragSessions += 1
+        var seconds: Double = 0
         if let start = dragStartedAt, time > start {
-            stats[variant, default: VariantStats()].dragSeconds += time - start
+            seconds = time - start
+            stats[variant, default: VariantStats()].dragSeconds += seconds
         }
+        let session = sessionPacing
+        DiagLog.log(
+            "shell: drag \(variant.shortLabel) \(Self.number(seconds, digits: 1)) s · persi"
+                + " \(session.droppedFrames)/\(session.frames + session.droppedFrames)"
+                + " · max \(Self.ms(session.longestInterval)) ms")
         dragVariant = nil
         dragStartedAt = nil
         enter(settledActivity())
+        persist(variant)
     }
 
     /// A disc surface was hidden and is shown again: its next frame starts a new sequence in the
@@ -155,6 +228,10 @@ final class ShellLab {
 
     func reset() {
         stats = [:]
+        sessionPacing.reset()
+        for variant in OverlayVariant.allCases {
+            UserDefaults.standard.removeObject(forKey: Self.storageKey(variant))
+        }
         movingFrameMarked = false
         if transitionVariant != nil { transitionVariant = nil }
         dragVariant = nil
@@ -176,17 +253,21 @@ final class ShellLab {
     func reportLines(activeVariant: OverlayVariant) -> [String] {
         var lines = ["S0.3b shell (overlay attivo: \(activeVariant.label)):"]
         for variant in OverlayVariant.allCases {
-            guard let entry = stats[variant], entry.frames > 0 || entry.transitions.samples.count > 0 else {
+            guard let entry = stats[variant],
+                  entry.frames > 0 || entry.transitions.samples.count > 0 || entry.carried.idlePacing.frames > 0
+            else {
                 lines.append("  \(variant.label): nessuna misura")
                 continue
             }
-            lines.append("  \(variant.label) · superficie \(entry.surface?.label ?? "-") · frame \(entry.frames)")
+            lines.append(
+                "  \(variant.label) · superficie \(variant.surface.label) · frame in questo avvio \(entry.frames)")
             lines += variantLines(variant, compact: false).map { "    " + $0 }
         }
         lines.append(
             "  nota: inizio transizione = CACurrentMediaTime() nel gestore del comando (uguale nelle due varianti);"
                 + " primo frame in movimento = targetTimestamp del primo frame in cui il disco risulta spostato"
                 + " (limite superiore, +-1 frame); fine = completamento dell'animazione.")
+        lines.append("  nota: misure conservate tra gli avvii dell'app; \"Reset misure shell\" le azzera.")
         lines.append(
             "  nota: un display link vede i ritardi dell'app (commit tardivi), non quelli del render server:"
                 + " conta anche il giudizio a occhio.")
@@ -195,6 +276,7 @@ final class ShellLab {
 
     private func variantLines(_ variant: OverlayVariant, compact: Bool) -> [String] {
         let entry = stats[variant] ?? VariantStats()
+        let totals = entry.record
         var lines: [String] = []
         for kind in TransitionKind.allCases {
             let summary = entry.transitions.summary(for: kind)
@@ -211,18 +293,18 @@ final class ShellLab {
             }
             lines.append(line)
         }
-        let dragVerdict = entry.dragPacing.droppedFrames == 0 ? "OK" : "PERSI"
+        let dragVerdict = totals.dragPacing.droppedFrames == 0 ? "OK" : "PERSI"
         lines.append(
-            "trascinamento n \(entry.dragSessions) · \(Self.number(entry.dragSeconds, digits: 1)) s"
-                + " · persi \(Self.pacingText(entry.dragPacing)) (\(dragVerdict))")
-        lines.append("transizioni persi \(Self.pacingText(entry.transitionPacing))")
+            "trascinamento n \(totals.dragSessions) · \(Self.number(totals.dragSeconds, digits: 1)) s"
+                + " · persi \(Self.pacingText(totals.dragPacing)) (\(dragVerdict))")
+        lines.append("transizioni persi \(Self.pacingText(totals.transitionPacing))")
         if !compact {
-            lines.append("riposo persi \(Self.pacingText(entry.idlePacing))")
-            lines.append("transizioni interrotte \(entry.transitions.interrupted)")
+            lines.append("riposo persi \(Self.pacingText(totals.idlePacing))")
+            lines.append("transizioni interrotte \(totals.interrupted)")
         }
         if entry.tapToCommand.count > 0 {
             lines.append(
-                "tocco -> comando (attesa doppio tocco inclusa) \(Self.ms(entry.tapToCommand.percentile(50)))"
+                "tocco -> comando \(Self.ms(entry.tapToCommand.percentile(50)))"
                     + "/\(Self.ms(entry.tapToCommand.percentile(95))) ms · n \(entry.tapToCommand.count)")
         }
         return lines
@@ -230,8 +312,8 @@ final class ShellLab {
 
     // MARK: Formatting
 
-    private static func pacingText(_ pacing: FramePacing) -> String {
-        let expected = pacing.frames + pacing.droppedFrames
+    private static func pacingText(_ pacing: PacingTotals) -> String {
+        let expected = pacing.expectedFrames
         let percent = number(pacing.droppedFraction * 100, digits: 2)
         return "\(pacing.droppedFrames)/\(expected) (\(percent)%) · max \(ms(pacing.longestInterval)) ms"
     }

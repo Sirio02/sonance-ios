@@ -159,3 +159,13 @@ Review fixes (S0.3b):
   from the transaction time is NOT CONFIRMED (error expected below one frame of motion).
 - `withTransaction(_:_:)` with `Transaction.disablesAnimations = true`: the grab point replaces the running snap
   animation without animating.
+Round 2 (after device test 1):
+- SwiftUI skips a child's `body` when its stored inputs compare equal; references compare by identity and closures
+  never compare equal (observed behaviour of SwiftUI's diffing, NOT CONFIRMED by Apple text). The player therefore
+  gets references only (`VinylScreenHooks`), and the values that change at a transition start are read in a small
+  child view (`ScratchDiscSlot`).
+- `UserDefaults.set([Double], forKey:)` / `array(forKey:) as? [Double]`: the shell measurements
+  (`ShellMeasurementRecord.encoded()`), saved after each transition / drag, every 600 frames and when
+  `scenePhase` leaves `.active` (the app can be killed in the background without further callbacks).
+- `statusBarHidden(_:)`, `persistentSystemOverlays(_:)`, `defersSystemGestures(on:)` with values that change at the
+  END of a transition (the mounted, collapsed player must not hide the status bar).

@@ -3,16 +3,18 @@ import SwiftUI
 import UIKit
 
 /// Variant A (SwiftUI overlay): the top layer of the root `ZStack`, full window, window
-/// coordinates. One disc is the mini-vinyl AND the disc that flies: a `DiscLayerView` sized as the
-/// player's landing disc, placed on it, and moved / shrunk with `scaleEffect` + `offset` only (no
-/// frame or bounds animation, no layout per frame, no texture work). The ring and the touch
-/// target exist only while collapsed.
+/// coordinates. One disc is the mini-vinyl AND the disc that flies: a `DiscLayerView` laid out on
+/// `ShellModel.discBase` (the landing disc, re-based only while collapsed) and moved / scaled
+/// with `scaleEffect` + `offset` only, toward the mini or toward the current landing rect (no
+/// frame or bounds animation, no layout per frame, no texture work; a landing rect that moves
+/// mid-flight only changes the target transform). The ring and the touch target exist only while
+/// collapsed.
 ///
 /// Drag: `DragGesture` + `@GestureState` offset (reset with the snap spring, so release -> anchor
 /// is continuous), added to `ShellModel.miniRestCenter` (the in-flight point when the disc is
 /// re-grabbed during a snap). A system-cancelled drag never calls `onEnded`: the `fingerDown`
 /// gesture state going back to false without a release ends the session.
-/// Tap = open the player (after the double-tap wait), double tap = play/pause.
+/// Tap = open the player at once (no double tap: play/pause is a VoiceOver action and in the player).
 struct MiniVinylOverlay: View {
     let shell: ShellModel
 
@@ -24,12 +26,15 @@ struct MiniVinylOverlay: View {
     private static let targetSide: CGFloat = 80
 
     var body: some View {
-        let base = shell.flightRect
+        let landing = shell.flightRect
+        let storedBase = shell.discBase
+        let base = storedBase.width > 0 ? storedBase : landing
         let baseCenter = CGPoint(x: base.midX, y: base.midY)
         let center = shell.miniRestCenter
         let side = max(base.width, 1)
         let miniOffset = CGSize(
             width: center.x - baseCenter.x + drag.width, height: center.y - baseCenter.y + drag.height)
+        let playerOffset = CGSize(width: landing.midX - baseCenter.x, height: landing.midY - baseCenter.y)
         let atPlayer = shell.discAtPlayer
         let model = shell
         ZStack {
@@ -39,8 +44,8 @@ struct MiniVinylOverlay: View {
                 model.flyingDiscFrame(view: view, timestamp: timestamp, targetTimestamp: target)
             }
             .frame(width: side, height: side)
-            .scaleEffect(atPlayer ? 1 : ShellModel.miniDiameter / side)
-            .offset(atPlayer ? .zero : miniOffset)
+            .scaleEffect(atPlayer ? landing.width / side : ShellModel.miniDiameter / side)
+            .offset(atPlayer ? playerOffset : miniOffset)
             .position(baseCenter)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -70,12 +75,11 @@ struct MiniVinylOverlay: View {
         .frame(width: Self.targetSide, height: Self.targetSide)
         .contentShape(Circle())
         .gesture(dragGesture)
+        .onTapGesture { shell.openPlayer() }
         .onChange(of: fingerDown) { _, down in
             // After a normal release `onEnded` already cleared the finger: no-op.
             if !down { shell.miniDragCancelled() }
         }
-        .onTapGesture(count: 2) { shell.togglePlayback() }
-        .onTapGesture { shell.openPlayer() }
         .accessibilityElement()
         .accessibilityLabel(Text("Mini-player"))
         .accessibilityValue(Text(shell.isPlaying ? "in riproduzione" : "in pausa"))

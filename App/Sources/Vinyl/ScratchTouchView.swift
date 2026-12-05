@@ -6,8 +6,9 @@ import UIKit
 
 /// SwiftUI host of the scratchable disc (SPEC 8 hypothesis: `UIView` touches + `CADisplayLink`).
 /// The pressing reaches the disc through `DiscModel` (set by the screen), not through this view.
-/// `suspended` (S0.3b: the player is collapsing, the flying disc stands in): a scratch in
-/// progress is cancelled and new touches are ignored.
+/// `suspended` (S0.3b: the player is collapsed or in a transition, the flying disc stands in): a
+/// scratch in progress is cancelled, new touches are ignored and the display link is paused (no
+/// frames counted in the S0.3a pacing, no work while the mounted player is invisible).
 struct ScratchDiscView: UIViewRepresentable {
     let lab: VinylLab
     let model: DiscModel
@@ -82,11 +83,20 @@ final class ScratchTouchView: UIView {
     }
 
     /// Suspending cancels a gesture in progress through the same path as a teardown (velocity 0,
-    /// no latency marker, never a tap), so the hand leaves the audio at once.
+    /// no latency marker, never a tap), so the hand leaves the audio at once, and pauses the
+    /// display link. Resuming draws the current angle at once (the disc becomes visible in this
+    /// same update, it must not show the angle of the moment it was suspended).
     func setSuspended(_ value: Bool) {
         guard value != suspended else { return }
         suspended = value
-        if value { cancelActiveGesture() }
+        displayLink?.isPaused = value
+        if value {
+            cancelActiveGesture()
+        } else {
+            lastFrameTime = 0
+            let now = CACurrentMediaTime()
+            updateAngle(engine: lab.engine, at: now, now: now)
+        }
     }
 
     // MARK: Layout and artwork
@@ -153,6 +163,7 @@ final class ScratchTouchView: UIView {
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         // 120 Hz is requested but "not verified" (ADR 0007): the test iPhone is 60 Hz.
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.isPaused = suspended
         link.add(to: .main, forMode: .common)
         displayLink = link
         lastFrameTime = 0

@@ -227,7 +227,8 @@ final class VinylLab {
         if let stats = engine?.latencyStatistics {
             // The verdict needs real present samples: drained markers alone prove nothing.
             if stats.presentCount > 0 {
-                let verdict = stats.presentP95 <= 0.015 ? "<= 15 ms OK" : "OLTRE 15 ms"
+                // ADR 0017 (60 Hz device): present p95 <= 17 ms.
+                let verdict = stats.presentP95 <= 0.017 ? "<= 17 ms OK" : "OLTRE 17 ms"
                 latency = "latenza p95 \(Self.ms(stats.presentP95)) ms (\(verdict), n \(stats.presentCount))"
             } else if stats.count > 0 {
                 latency = "latenza n/d (nessun campione present su \(stats.count) batch)"

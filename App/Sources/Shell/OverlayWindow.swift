@@ -208,17 +208,12 @@ final class OverlayWindowController: NSObject {
 
     private func configureGestures() {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        let double = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
-        double.numberOfTapsRequired = 2
+        // Single tap opens at once (no double tap, decided by the user after device test 1).
         let single = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
-        single.require(toFail: double)
         // The view still sees touchesEnded at the lift (for the tap -> command delay).
-        for tap in [single, double] {
-            tap.cancelsTouchesInView = false
-            tap.delaysTouchesEnded = false
-        }
+        single.cancelsTouchesInView = false
+        single.delaysTouchesEnded = false
         container.addGestureRecognizer(pan)
-        container.addGestureRecognizer(double)
         container.addGestureRecognizer(single)
     }
 
@@ -462,10 +457,6 @@ final class OverlayWindowController: NSObject {
             shell.lab.recordTapToCommand(variant: .uikitWindow, seconds: CACurrentMediaTime() - lift)
         }
         shell.openPlayer()
-    }
-
-    @objc private func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
-        shell?.togglePlayback()
     }
 
     // MARK: Frames, visibility, modals

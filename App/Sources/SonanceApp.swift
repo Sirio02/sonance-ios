@@ -103,8 +103,8 @@ struct SpikeView: View {
                         refresh()
                     }
                     Text(
-                        "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player,"
-                            + " doppio tocco per play o pausa."
+                        "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player"
+                            + " (play o pausa: nel player o con VoiceOver)."
                     )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
