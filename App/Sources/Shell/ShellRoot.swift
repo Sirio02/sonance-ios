@@ -73,7 +73,7 @@ struct ShellRoot: View {
                 PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
             }
             tabPage(.settings) {
-                SpikeView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
+                SettingsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
             }
         }
     }

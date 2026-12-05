@@ -20,6 +20,8 @@ enum DiagnosticsReport {
             "",
         ]
         lines.append(contentsOf: signingLines())
+        lines += DiagnosticsCenter.shared.reportLines(now: .now)
+        lines.append("")
         lines += [
             "App Group: container \(yesNo(probe.container)) · scrittura/lettura \(yesNo(probe.readWrite))",
             keychainLine(),

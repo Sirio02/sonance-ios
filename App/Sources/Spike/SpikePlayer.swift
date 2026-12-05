@@ -41,14 +41,22 @@ enum SpikeStorage {
         // Only a-z0-9 up to 8 characters ever reaches the summary, the log and the stored name (public repo).
         let ext = TagProbe.sanitizedExtension(url)
         let storedExt = ext == "?" ? "audio" : ext
+        // C4 (ADR 0020): the old track used to be deleted before the copy, so a failed copy left nothing.
+        // Now the new file is copied aside first and the old one goes only after the copy succeeded.
+        let staging = directory.appending(path: "incoming.\(storedExt)")
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            if let old = currentTrack { try fm.removeItem(at: old) }
-            try fm.copyItem(at: url, to: directory.appending(path: "current.\(storedExt)"))
+            try? fm.removeItem(at: staging)
+            try fm.copyItem(at: url, to: staging)
+            let old = currentTrack
+            if let old { try fm.removeItem(at: old) }
+            try fm.moveItem(at: staging, to: directory.appending(path: "current.\(storedExt)"))
             if url.path(percentEncoded: false).contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
-            DiagLog.log("share: received .\(ext), copied")
+            DiagLog.log("share: received .\(ext), stored (replaced \(old == nil ? "nothing" : "previous"))")
         } catch {
-            DiagLog.log("share: received .\(ext), copy FAILED (\((error as NSError).code))")
+            try? fm.removeItem(at: staging)
+            let kept = currentTrack == nil ? "no track kept" : "previous track kept"
+            DiagLog.log("share: received .\(ext), store FAILED (\((error as NSError).code)), \(kept)")
         }
         return ReceivedFile(fileExtension: ext, byteCount: size, readable: readable, arrivedAt: .now)
     }
