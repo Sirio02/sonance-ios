@@ -85,5 +85,6 @@ personal data in a public repo · the user's device-test time · macOS runner qu
 - 2026-12-02 · s5 (opus): no Fable. Start of session: weekly 18%, Fable 8%.
 - 2026-12-04 · s6 (opus, S0.3a): no Fable. Start of session: weekly 1%, Fable 8%.
 - 2026-12-05 · s7 (opus, S0.3b): no Fable. Start of session: session 9%, Fable 8%.
+- 2026-12-05 · s8 (opus, S0.5): no Fable. Start of session: session 15%, Fable 8%.
 
 Budget (ADR 0010): Phase 1 has 1 invocation left (Gate 0b). Amber at 70%, red at 90% of the Fable bar.
