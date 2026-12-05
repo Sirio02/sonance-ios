@@ -97,3 +97,7 @@ jobs:
 
       - name: Test
         run: swift test --skip-build --parallel
+
+      - name: S0.5 tag probe report (printed, not parallel)
+        if: always()
+        run: swift test --skip-build --filter 'TagProbeTests/(testProbeDecodesEveryFixtureAndOurParserIsExact|testAnalyzeReportsPresenceAndNeverAValue)'

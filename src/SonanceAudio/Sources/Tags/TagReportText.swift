@@ -60,7 +60,7 @@ enum TagReportText {
         var atStart = true
         for item in items {
             let piece: String = atStart ? item : ", " + item
-            if !atStart && current.count + piece.count > width {
+            if !atStart && current.count + piece.count + 1 > width {  // +1 for the trailing comma
                 lines.append(current + ",")
                 current = "  " + item
             } else {
