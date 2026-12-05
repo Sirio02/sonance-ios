@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 
 /// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
-/// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency)
-/// and S0.3b (shell: own tab bar, mini-vinyl, shared transition, SwiftUI overlay).
+/// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency),
+/// S0.3b (shell: own tab bar, mini-vinyl, shared transition, SwiftUI overlay) and S0.5 (tag readers).
 @main
 struct SonanceApp: App {
     @State private var player: SpikePlayer
     @State private var vinyl: VinylLab
+    @State private var tagLab: TagLab
     /// The one disc (S0.3b): texture and angle shared by every disc surface.
     @State private var disc: DiscModel
     @State private var shell: ShellModel
@@ -21,6 +22,7 @@ struct SonanceApp: App {
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)
         _shell = State(initialValue: ShellModel(player: spikePlayer, vinyl: lab, disc: discModel))
+        _tagLab = State(initialValue: TagLab())
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
         DiagLog.log("launch state=\(Self.launchState)")
@@ -38,7 +40,7 @@ struct SonanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell)
+            ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell, tagLab: tagLab)
                 .onOpenURL { url in
                     player.received(SpikeStorage.receive(url))
                 }
@@ -60,6 +62,7 @@ struct SpikeView: View {
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
+    let tagLab: TagLab
     @AppStorage("shell.hud") private var showShellHUD = false
     @State private var report = ""
     @State private var showVinyl = false
@@ -71,7 +74,7 @@ struct SpikeView: View {
                 Section {
                     Label("Hello Sonance", systemImage: "opticaldisc")
                         .font(.title2.bold())
-                    Text("Spike S0.1b · S0.2 · S0.3a · S0.3b")
+                    Text("Spike S0.1b · S0.2 · S0.3a · S0.3b · S0.5")
                         .foregroundStyle(.secondary)
                 }
                 Section("Riproduzione (motore S0.2)") {
@@ -102,6 +105,24 @@ struct SpikeView: View {
                     )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                Section("Tag S0.5") {
+                    Button("Esegui prova tag", systemImage: "tag") { tagLab.runProbe() }
+                        .disabled(tagLab.isBusy)
+                    Button("Analizza ultimo file ricevuto", systemImage: "doc.text.magnifyingglass") {
+                        tagLab.analyzeReceived(receivedAt: player.lastReceived?.arrivedAt)
+                    }
+                    .disabled(tagLab.isBusy)
+                    Text(
+                        "La prova usa file sintetici. L'analisi mostra solo sì/no per campo, mai valori né nomi."
+                            + " Condividi un file, premi Analizza, poi il successivo: si tengono gli ultimi 6."
+                            + " Il testo finisce anche nel report."
+                    )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(tagLab.displayText)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
                 }
                 Section("Vinile S0.3a") {
                     Button("Apri il vinile", systemImage: "opticaldisc") { showVinyl = true }
@@ -146,7 +167,7 @@ struct SpikeView: View {
     }
 
     private func refresh() {
-        report = DiagnosticsReport.make(player: player, vinyl: vinyl, shell: shell)
+        report = DiagnosticsReport.make(player: player, vinyl: vinyl, shell: shell, tagLab: tagLab)
         bgSummary = MaintenanceTask.summary
     }
 }

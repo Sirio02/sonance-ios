@@ -13,7 +13,7 @@ settings:
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 8
+    CURRENT_PROJECT_VERSION: 9
     GENERATE_INFOPLIST_FILE: "NO"
 packages:
   SonanceKit:
@@ -32,6 +32,8 @@ targets:
         product: SonanceAudio
       - package: SonanceKit
         product: SonanceCore
+      - package: SonanceKit
+        product: SonanceFixtures  # S0.5 tag probe (synthetic fixtures)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
