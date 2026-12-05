@@ -37,7 +37,7 @@ ADR 0018 + `reports/spike-0.md` S0.3b + merge. Open for the user: double tap = p
 4. Still open: MP3 gapless with real files; callback codegen check; why the spike track vanished on the build-4
    install (UserDefaults survived); scratching a paused record (engine stopped after the brake); IO buffer policy
    off the player screen (ADR 0017 §6).
-5. Signing expires **2026-12-11 01:46** (in-app report). Sideloadly's "N app ids remaining" is the App ID quota.
+5. Signing expires **2026-12-12 11:52** (re-signed 12-05, in-app report). Sideloadly's "N app ids remaining" is the App ID quota.
 
 ## Spikes (criteria: `reports/phase-0b.md` §1)
 S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 ✅ -> S0.3a ✅ -> S0.3b -> S0.5.
@@ -58,6 +58,8 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-05: S0.3b test 1: SwiftUI overlay judged smoother (ADR 0018 to come); mini-vinyl single tap opens at once,
+  double tap = play/pause dropped (deviation from SPEC 7.6).
 - 12-04: latency criterion recalibrated for 60 Hz (ADR 0017); dials handLead -0.5, predicted off, tap deferred.
 - 12-02: Smart App Control stays on, Linux CI for `src/` (ADR 0015), Windows toolchain uninstalled.
   12-01: dedicated free Apple ID only in Sideloadly (ADR 0006); SideStore not evaluated (ADR 0014).
@@ -68,7 +70,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on until the spikes end · no "Apple Devices" app · global Background
-  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-11 01:46.
+  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-12 11:52.
 
 ## NON CONFERMATO and risks
 MetricKit diagnostic payloads (crash/hang) reach a dev build · Deezer ToS for metadata (before Phase 6).
