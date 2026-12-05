@@ -4,11 +4,20 @@ import SwiftUI
 /// Spike S0.3a screen: handle zone (drag down = reduction), the disc (hand and scratch only),
 /// title band (horizontal swipe = track change), buttons for every gesture, the 60 s
 /// false-positive test, a live HUD and the dials ("Taratura").
+///
+/// S0.3b: also the player of the shell. With `onReduce` set, the handle drag, "Riduci" and
+/// "Chiudi" collapse the player (the counting for the 60 s test is unchanged; a reduction GESTURE
+/// during the test is only counted, it does not collapse), `onDiscSquare` receives the disc's
+/// touch square in global coordinates (landing rect of the flying disc) and `discHidden` hides
+/// the scratch disc while the flying disc stands in for it.
 struct VinylScreen: View {
     let player: SpikePlayer
     let lab: VinylLab
     /// The shared disc (texture + angle); the pressing picked in "Taratura" is pushed into it.
-    let disc: DiscModel
+    let discModel: DiscModel
+    let discHidden: Bool
+    let onReduce: (() -> Void)?
+    let onDiscSquare: ((CGRect) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("vinyl.handLead") private var handLead = -0.5
@@ -22,6 +31,18 @@ struct VinylScreen: View {
     @AppStorage("vinyl.pressing") private var pressing: PressingChoice = .vivid
     @AppStorage("vinyl.hud") private var showHUD = true
     @State private var showTuning = false
+
+    init(
+        player: SpikePlayer, lab: VinylLab, discModel: DiscModel, discHidden: Bool = false,
+        onReduce: (() -> Void)? = nil, onDiscSquare: ((CGRect) -> Void)? = nil
+    ) {
+        self.player = player
+        self.lab = lab
+        self.discModel = discModel
+        self.discHidden = discHidden
+        self.onReduce = onReduce
+        self.onDiscSquare = onDiscSquare
+    }
 
     private var dials: VinylDials {
         VinylDials(
@@ -60,7 +81,7 @@ struct VinylScreen: View {
             lab.apply(newDials)
         }
         .onChange(of: pressing, initial: true) { _, newPressing in
-            disc.setPressing(newPressing)
+            discModel.setPressing(newPressing)
         }
         .defersSystemGestures(on: .vertical)
         .persistentSystemOverlays(.hidden)
@@ -85,7 +106,10 @@ struct VinylScreen: View {
             DragGesture(minimumDistance: 12).onEnded { value in
                 let translation = value.translation
                 if translation.height > 50 && translation.height > abs(translation.width) {
+                    let testRunning = lab.isTestRunning
                     lab.register(.reduction, fromButton: false)
+                    // During the 60 s test a reduction gesture is a false positive: counted only.
+                    if !testRunning { onReduce?() }
                 }
             }
         )
@@ -94,7 +118,9 @@ struct VinylScreen: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            Button("Chiudi", systemImage: "xmark") { dismiss() }
+            Button("Chiudi", systemImage: "xmark") {
+                if let onReduce { onReduce() } else { dismiss() }
+            }
             Spacer()
             Button(showHUD ? "Nascondi HUD" : "Mostra HUD", systemImage: "gauge.with.dots.needle.33percent") {
                 showHUD.toggle()
@@ -126,8 +152,15 @@ struct VinylScreen: View {
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
-            ScratchDiscView(lab: lab, model: disc)
+            ScratchDiscView(lab: lab, model: discModel)
                 .frame(width: side, height: side)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { square in
+                    onDiscSquare?(square)
+                }
+                .opacity(discHidden ? 0 : 1)
+                .allowsHitTesting(!discHidden)
                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 .accessibilityElement()
                 .accessibilityLabel(Text("Vinile"))
@@ -189,7 +222,10 @@ struct VinylScreen: View {
                 Button("Reset misure", systemImage: "arrow.counterclockwise") { lab.resetMeasurements() }
             }
             HStack(spacing: 8) {
-                Button("Riduci", systemImage: "chevron.down") { lab.register(.reduction, fromButton: true) }
+                Button("Riduci", systemImage: "chevron.down") {
+                    lab.register(.reduction, fromButton: true)
+                    onReduce?()
+                }
                 Button("Brano successivo", systemImage: "forward.fill") {
                     lab.register(.trackChange, fromButton: true)
                 }

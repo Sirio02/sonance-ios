@@ -178,6 +178,13 @@ public struct FramePacing: Sendable, Equatable {
         return expected > 0 ? Double(droppedFrames) / Double(expected) : 0
     }
 
+    /// The next frame starts a new sequence (its interval to the previous frame is not counted):
+    /// for a window that records only during some activity (drag, transition), so the time spent
+    /// outside it is not read as dropped frames. Counters are kept.
+    public mutating func breakSequence() {
+        lastTimestamp = nil
+    }
+
     public mutating func reset() {
         frames = 0
         droppedFrames = 0

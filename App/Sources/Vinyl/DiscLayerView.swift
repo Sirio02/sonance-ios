@@ -154,8 +154,13 @@ final class DiscLayerView: UIView {
         }
     }
 
+    /// Hidden = display link paused. Shown again: the angle is brought up to date at once, so the
+    /// first visible frame is not the angle of the moment it was hidden.
     override var isHidden: Bool {
-        didSet { displayLink?.isPaused = isHidden }
+        didSet {
+            displayLink?.isPaused = isHidden
+            if oldValue && !isHidden { updateAngle(at: CACurrentMediaTime()) }
+        }
     }
 
     private func startDisplayLink() {

@@ -124,4 +124,24 @@ final class TouchStatisticsTests: XCTestCase {
         XCTAssertEqual(paced.droppedFrames, 0)
         XCTAssertEqual(paced.framesPerSecond ?? 0, 60, accuracy: 1e-6)
     }
+
+    func testBreakSequenceDoesNotCountTheGapAsDroppedFrames() {
+        var pacing = FramePacing()
+        let frame = 1.0 / 60
+        var t = 50.0
+        for _ in 0..<10 {
+            pacing.record(timestamp: t, targetTimestamp: t + frame)
+            t += frame
+        }
+        XCTAssertEqual(pacing.frames, 9)
+        t += 0.3  // 18 frames spent outside the window (shorter than maximumGap)
+        pacing.breakSequence()
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
+        XCTAssertEqual(pacing.droppedFrames, 0)
+        XCTAssertEqual(pacing.frames, 9)
+        t += frame
+        pacing.record(timestamp: t, targetTimestamp: t + frame)
+        XCTAssertEqual(pacing.frames, 10)
+        XCTAssertEqual(pacing.droppedFrames, 0)
+    }
 }

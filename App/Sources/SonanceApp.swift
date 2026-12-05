@@ -2,19 +2,25 @@ import SwiftUI
 import UIKit
 
 /// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
-/// (playback through the scratch engine, EQ, soak counters) and S0.3a (vinyl screen: touches, latency).
+/// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency)
+/// and S0.3b (shell: own tab bar, mini-vinyl, shared transition, two overlay variants).
 @main
 struct SonanceApp: App {
-    @State private var player = SpikePlayer()
+    @State private var player: SpikePlayer
     @State private var vinyl: VinylLab
     /// The one disc (S0.3b): texture and angle shared by every disc surface.
     @State private var disc: DiscModel
+    @State private var shell: ShellModel
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let spikePlayer = SpikePlayer()
         let lab = VinylLab()
+        let discModel = DiscModel(lab: lab)
+        _player = State(initialValue: spikePlayer)
         _vinyl = State(initialValue: lab)
-        _disc = State(initialValue: DiscModel(lab: lab))
+        _disc = State(initialValue: discModel)
+        _shell = State(initialValue: ShellModel(player: spikePlayer, vinyl: lab, disc: discModel))
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
         DiagLog.log("launch state=\(Self.launchState)")
@@ -32,7 +38,7 @@ struct SonanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SpikeView(player: player, vinyl: vinyl, disc: disc)
+            ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell)
                 .onOpenURL { url in
                     player.received(SpikeStorage.receive(url))
                 }
@@ -47,10 +53,15 @@ struct SonanceApp: App {
     }
 }
 
+/// The Impostazioni tab: the spike form (playback, soak, vinyl, Live Activity, background task,
+/// Diagnostics) plus the S0.3b shell controls.
 struct SpikeView: View {
     let player: SpikePlayer
     let vinyl: VinylLab
-    let disc: DiscModel
+    let discModel: DiscModel
+    let shell: ShellModel
+    @AppStorage("shell.overlay") private var overlayVariant: OverlayVariant = .swiftUI
+    @AppStorage("shell.hud") private var showShellHUD = false
     @State private var report = ""
     @State private var showVinyl = false
     @State private var bgSummary = MaintenanceTask.summary
@@ -61,7 +72,7 @@ struct SpikeView: View {
                 Section {
                     Label("Hello Sonance", systemImage: "opticaldisc")
                         .font(.title2.bold())
-                    Text("Spike S0.1b · S0.2 · S0.3a")
+                    Text("Spike S0.1b · S0.2 · S0.3a · S0.3b")
                         .foregroundStyle(.secondary)
                 }
                 Section("Riproduzione (motore S0.2)") {
@@ -79,6 +90,24 @@ struct SpikeView: View {
                         Text(player.soakSummary)
                             .font(.caption.monospaced())
                     }
+                }
+                Section("Shell S0.3b") {
+                    Picker("Overlay", selection: $overlayVariant) {
+                        ForEach(OverlayVariant.allCases) { choice in
+                            Text(choice.label).tag(choice)
+                        }
+                    }
+                    Toggle("HUD shell", isOn: $showShellHUD)
+                    Button("Reset misure shell", systemImage: "arrow.counterclockwise") {
+                        shell.lab.reset()
+                        refresh()
+                    }
+                    Text(
+                        "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player,"
+                            + " doppio tocco per play o pausa."
+                    )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Section("Vinile S0.3a") {
                     Button("Apri il vinile", systemImage: "opticaldisc") { showVinyl = true }
@@ -117,13 +146,13 @@ struct SpikeView: View {
             .navigationTitle("Sonance")
             .onAppear { refresh() }
             .fullScreenCover(isPresented: $showVinyl, onDismiss: { refresh() }) {
-                VinylScreen(player: player, lab: vinyl, disc: disc)
+                VinylScreen(player: player, lab: vinyl, discModel: discModel)
             }
         }
     }
 
     private func refresh() {
-        report = DiagnosticsReport.make(player: player, vinyl: vinyl)
+        report = DiagnosticsReport.make(player: player, vinyl: vinyl, shell: shell)
         bgSummary = MaintenanceTask.summary
     }
 }

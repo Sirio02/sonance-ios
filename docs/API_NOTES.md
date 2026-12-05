@@ -106,3 +106,46 @@ by the CI iOS type-check, behaviour by the device report; anything else is NOT C
   the final size; animating `transform` (UIKit) or `scaleEffect` (SwiftUI) scales the layer tree on the GPU with no
   layout and no texture work. How SwiftUI animates the frame of a `UIViewRepresentable` (one final-size layout
   vs per-frame frames) is NOT CONFIRMED: brief B animates scale/position, not size.
+Brief B (shell, both overlay variants), same sourcing:
+- SwiftUI `onGeometryChange(for:of:action:)` (iOS 16+ back-deployed from the iOS 18 SDK): the player reports its
+  disc square with `frame(in: .global)`, the tab bar its top edge. `.global` = the main window's coordinates for
+  views of the root hosting controller (not inside sheets/covers).
+- `withAnimation(_:completionCriteria:_:completion:)` + `AnimationCompletionCriteria.logicallyComplete` (iOS 17):
+  the completion is called when the animation is logically done (for a spring, before the last sub-pixel
+  settling). Whether the completion closure is `@MainActor` / `@Sendable` in the Swift 6 SDK: NOT CONFIRMED, so
+  it hops with `MainActor.assumeIsolated` (runtime check; it is called on main). Same for
+  `UIViewPropertyAnimator.addCompletion` and `UIAccessibilityCustomAction(name:actionHandler:)` handlers.
+- `Animation.spring(duration:bounce:)` (iOS 17): `duration` is perceptual, the motion settles later; UIKit
+  `UIViewPropertyAnimator(duration:dampingRatio:animations:)` fits the curve into `duration`. The two variants'
+  0.3 s are therefore not the same curve: compare the measured totals, not the nominal duration.
+- `@GestureState(resetTransaction:)`, `DragGesture(minimumDistance:coordinateSpace:)`, `DragGesture.Value.velocity`
+  (CGSize, iOS 17): the gesture-state reset uses the snap spring, so release -> anchor is continuous.
+  `onTapGesture(count: 2)` declared before `onTapGesture`: the single tap waits for the double tap to fail (a
+  system delay, not measured by the transition timer; the UIKit variant measures tap lift -> command).
+- Whether SwiftUI animates `scaleEffect` / `offset` of a `UIViewRepresentable` by updating the hosting layer every
+  frame or with Core Animation animations: NOT CONFIRMED. The first-moving-frame probe reads
+  `UIView.convert(_:to: nil)` at each display-link frame (exact if per frame, otherwise the commit frame).
+- `UIWindow(windowScene:)`, `windowLevel = UIWindow.Level(rawValue: .normal + 1)`, `isHidden = false` without
+  `makeKeyAndVisible()` (the window never becomes key). A window whose `hitTest(_:with:)` returns `nil` lets UIKit
+  offer the touch to the window below: widely used, NOT CONFIRMED by Apple text.
+- Status bar / home indicator with two full-screen windows: which window's root controller decides is NOT
+  CONFIRMED; the overlay root forwards `prefersStatusBarHidden`, `preferredStatusBarStyle`,
+  `prefersHomeIndicatorAutoHidden`, `preferredScreenEdgesDeferringSystemGestures` (via `childFor...`) to the main
+  window's topmost controller and calls `setNeedsStatusBarAppearanceUpdate()` /
+  `setNeedsUpdateOfHomeIndicatorAutoHidden()` / `setNeedsUpdateOfScreenEdgesDeferringSystemGestures()`.
+- `UIWindow.convert(_:from:)` / `convert(_:to:)` with another `UIWindow` (rects and points between windows).
+- `UIViewPropertyAnimator.stopAnimation(true)` leaves the views at their current on-screen values and does NOT call
+  the completions; `CALayer.presentation()` gives the in-flight values (first moving frame of the UIKit flight).
+- Modal detection: `UIViewController.presentedViewController` searched in the main window's controller tree
+  (`children`). That SwiftUI presents `.sheet` / `.fullScreenCover` / alerts / `ShareLink` as UIKit modal
+  presentations from its hosting controllers is observed behaviour, NOT CONFIRMED by Apple text; the device test
+  (Taratura sheet, "Apri il vinile" cover, share sheet) checks it.
+- `UIPanGestureRecognizer` (`translation(in:)`, `velocity(in:)`), `UITapGestureRecognizer.numberOfTapsRequired`,
+  `require(toFail:)`, `cancelsTouchesInView = false` + `delaysTouchesEnded = false` (the view still gets
+  `touchesEnded` at the lift, whose `UITouch.timestamp` starts the tap -> command measurement).
+- Accessibility: `accessibilityActivate()` override, `accessibilityCustomActions`, SwiftUI
+  `accessibilityAction(named:_:)` / `accessibilityAction(_:)`. VoiceOver reaching elements of a second window above
+  the main one: NOT CONFIRMED (device test); the overlay window hides under modals so it never competes with one.
+- `UIImpactFeedbackGenerator(style: .light)`, `prepare()`, `impactOccurred()`: snap tick.
+- `ContentUnavailableView(_:systemImage:description:)` (iOS 17), `View.dynamicTypeSize(_:)` with a range,
+  `background(_:ignoresSafeAreaEdges:)`, `accessibilityAddTraits(.isSelected)` on the tab bar buttons.

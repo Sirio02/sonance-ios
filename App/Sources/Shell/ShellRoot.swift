@@ -1,0 +1,187 @@
+import SwiftUI
+import UIKit
+
+/// Root of the app (spike S0.3b): 4 tabs + our tab bar, the player layer (`VinylScreen` driven by
+/// `ShellModel`) and the mini-vinyl, hosted by the overlay variant chosen in Impostazioni
+/// (`@AppStorage("shell.overlay")`, switched live). Z-order: tabs < player < SwiftUI mini < HUD;
+/// the UIKit variant's window sits above the whole main window.
+struct ShellRoot: View {
+    let player: SpikePlayer
+    let vinyl: VinylLab
+    let discModel: DiscModel
+    let shell: ShellModel
+
+    @AppStorage("shell.overlay") private var variant: OverlayVariant = .swiftUI
+    @AppStorage("shell.hud") private var showHUD = false
+    @State private var tab: ShellTab = .home
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                tabContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SonanceTabBar(selection: $tab)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .global).minY
+                    } action: { top in
+                        shell.setTabBarTop(top)
+                    }
+            }
+            // Covered by the player: out of the accessibility tree.
+            .accessibilityHidden(shell.phase != .collapsed)
+
+            if shell.isPlayerLayerPresent {
+                playerLayer
+                    .zIndex(1)
+            }
+            if variant == .swiftUI {
+                MiniVinylOverlay(shell: shell)
+                    .zIndex(2)
+            }
+            if showHUD {
+                hud
+                    .zIndex(3)
+            }
+        }
+        .background {
+            WindowReader { window in
+                shell.mainWindowChanged(window)
+            }
+        }
+        .onAppear {
+            // Engine for the mini-vinyl's angle only (no IO buffer change, ADR 0017 §6).
+            vinyl.attachEngine(player: player)
+        }
+        .onChange(of: variant, initial: true) { _, newVariant in
+            shell.setVariant(newVariant)
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch tab {
+        case .home:
+            HomeTab()
+        case .library:
+            PlaceholderTab(
+                title: "Libreria", symbol: "square.stack", message: "La libreria arriverà in una fase successiva.")
+        case .discover:
+            PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
+        case .settings:
+            SpikeView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
+        }
+    }
+
+    /// The player: chrome fades with the flight, scratch disc hidden until the flight lands.
+    private var playerLayer: some View {
+        VinylScreen(
+            player: player, lab: vinyl, discModel: discModel, discHidden: shell.isScratchDiscHidden,
+            onReduce: { shell.closePlayer() },
+            onDiscSquare: { square in shell.setDiscSquare(square) }
+        )
+        .opacity(shell.chromeOpacity)
+        .allowsHitTesting(shell.phase == .expanded)
+        .transition(.identity)
+    }
+
+    /// Shell measurements, polled at 4 Hz (not per frame).
+    private var hud: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            Text(shell.lab.hudText(variant: variant))
+                .font(.system(size: 9, weight: .regular, design: .monospaced))
+                .foregroundStyle(Color.green)
+                .padding(6)
+                .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, 8)
+        .padding(.top, 4)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Home: 500 synthetic rows to scroll and drag the mini-vinyl over (no real names).
+struct HomeTab: View {
+    var body: some View {
+        NavigationStack {
+            List(1...500, id: \.self) { index in
+                HStack(spacing: 12) {
+                    Image(systemName: "music.note")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.title(index))
+                        Text("Artista di prova")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+            .listStyle(.plain)
+            .navigationTitle("Home")
+        }
+    }
+
+    static func title(_ index: Int) -> String {
+        "Brano " + String(format: "%03d", index)
+    }
+}
+
+/// Libreria and Scopri for now.
+struct PlaceholderTab: View {
+    let title: String
+    let symbol: String
+    let message: String
+
+    var body: some View {
+        NavigationStack {
+            ContentUnavailableView(title, systemImage: symbol, description: Text(message))
+                .navigationTitle(title)
+        }
+    }
+}
+
+/// Reports the hosting window (for the safe area and the UIKit overlay's scene), asynchronously,
+/// so the shell's state never changes inside a SwiftUI or UIKit layout pass.
+struct WindowReader: UIViewRepresentable {
+    let onWindow: @MainActor (UIWindow) -> Void
+
+    func makeUIView(context: Context) -> WindowReaderView {
+        let view = WindowReaderView()
+        view.isUserInteractionEnabled = false
+        view.onWindow = onWindow
+        return view
+    }
+
+    func updateUIView(_ uiView: WindowReaderView, context: Context) {
+        uiView.onWindow = onWindow
+    }
+}
+
+final class WindowReaderView: UIView {
+    var onWindow: (@MainActor (UIWindow) -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        scheduleReport()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        scheduleReport()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        scheduleReport()
+    }
+
+    private func scheduleReport() {
+        Task { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.onWindow?(window)
+        }
+    }
+}
