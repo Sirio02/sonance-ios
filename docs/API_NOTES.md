@@ -174,3 +174,45 @@ Round 2 (after device test 1):
   `scenePhase` leaves `.active` (the app can be killed in the background without further callbacks).
 - `statusBarHidden(_:)`, `persistentSystemOverlays(_:)`, `defersSystemGestures(on:)` with values that change at the
   END of a transition (the mounted, collapsed player must not hide the status bar).
+
+## S0.6 recognition services (checked 2026-12-05, scout, official pages unless noted)
+Common rules from the S0.4 section apply (generic User-Agent with the repo URL, one limiter per host, backoff).
+
+### MusicBrainz (usable with conditions)
+- About 1 request/s per IP; over-rate answers HTTP 503 (musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting).
+- User-Agent `App/<ver> ( contact-url )` is accepted: the repo URL is enough, no email.
+- Recording search fields: `recording`, `artist`, `dur` (milliseconds), `status`, `primarytype`, `secondarytype`
+  (musicbrainz.org/doc/MusicBrainz_API/Search). Lucene range syntax `dur:[a TO b]` NOT CONFIRMED (verify in the
+  probe).
+- Lookup `inc=`: releases, release-groups, isrcs, artist-credits, media, tags; `fmt=json`.
+- License: core data CC0, supplementary data CC BY-NC-SA 3.0 (musicbrainz.org/doc/MusicBrainz_License).
+- Cover Art Archive: no key, no published limit, 503 when overused; image license NOT CONFIRMED.
+
+### iTunes Search (matching yes, artwork display no)
+- About 20 calls/min, "subject to change" (performance-partners.apple.com/search-api).
+- Fielded: `entity=song`, `attribute=songTerm|artistTerm`, `limit` default 50 max 200, `country` default US.
+- Terms: content is promotional, shown next to a store badge, not for entertainment; no caching of previews.
+  **Consequence:** use it only as a matching witness (title/artist/duration), never as the artwork source.
+- `trackTimeMillis` was seen in S0.4 responses; not restated on the terms page. Personal-use clause NOT CONFIRMED.
+
+### AcoustID (usable with conditions)
+- Free for non-commercial use; application key from acoustid.org/new-application, meant to ship with the app
+  (acoustid.org/webservice). Still kept out of the public repo (CI secret or local build setting).
+- 3 requests/s per user; HTTP 429 with error 14. Lookup: `fingerprint`, `duration` (seconds),
+  `meta=recordings+releasegroups+compress`.
+- **From 2027-01-01 lookups need a per-user user key** (error 21 otherwise): each user registers once and types it
+  into Settings. Data license NOT CONFIRMED.
+- Chromaprint: library LGPL 2.1, parts MIT (github.com/acoustid/chromaprint LICENSE.md). Obligations for a
+  privately sideloaded static build NOT CONFIRMED. Algorithm (non-official blog oxygene.sk, 2011): 11025 Hz mono,
+  4096-sample frames, 2/3 overlap, 12 chroma bins, 16 filters, 32-bit subfingerprints. A clean-room Swift port
+  needs the official source as reference for exact compatibility.
+
+### ShazamKit (device test decides)
+- Catalog matching needs the ShazamKit App Service on the App ID
+  (developer.apple.com/help/account/configure-app-services/shazamkit). Whether a Personal Team (free signing,
+  ADR 0014) can enable it: NOT CONFIRMED; the membership comparison page does not mention App Services.
+- File matching is documented: `SHSignatureGenerator.append(_:at:)` with `AVAudioPCMBuffer`, `signature()`;
+  also `SHSignatureGenerator.generateSignature(from: AVAsset)`; iOS 15+.
+- `SHError` codes include matchAttemptFailed, signatureInvalid, signatureDurationInvalid, invalidAudioFormat,
+  internalError, audioDiscontinuity; **no throttle code**. Limits unpublished and "constantly revised"
+  (Apple forums 694291, 860174). Display terms NOT CONFIRMED.
