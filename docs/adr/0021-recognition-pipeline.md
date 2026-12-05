@@ -8,14 +8,16 @@ criteria of ADR 0020. Evidence: `reports/spike-0.md` S0.6; probe `tools/api-prob
 The library is mostly untagged (ADR 0019), so recognition is the main import path. The user's names look like
 video rips: channel prefixes ("… OFFICIAL", "… Tv"), underscores, dropped apostrophes and accents, "(Visual)",
 "(Testo)", "(2)", producer credits, feat lists, covers and remixes. Corpus: 100 real M4A files from the user,
-97 unique, 0 with title/artist tags. Real names stayed on the PC; only counts are recorded.
+97 unique, 0 with title/artist tags. Real names stayed on the PC; only counts are recorded. The ADR 0020
+criterion asks for >= 100 real files: 100 files were run, but 3 are exact copies, so 97 distinct cases were
+measured, 3 under the letter of the criterion. Rate and error count meet it.
 
 Half A (PC, file name + exact `mvhd` duration):
 
 | Pipeline (threshold 0.6, margin 0.1) | Accepted of 97 | Wrong song |
 |---|---|---|
-| MusicBrainz split-free (all tokens on both fields, duration ±5 s) | 53 | 0 |
-| MusicBrainz fielded ("artist - title" split candidates) | 63 | 0 |
+| MusicBrainz split-free (all tokens on both fields, duration ±5 s) | 55 | 0 |
+| MusicBrainz fielded ("artist - title" split candidates) | 65 | 0 |
 | MusicBrainz, both queries | 70 (72%) | 0 |
 | iTunes Search alone | 31 | 0 |
 | **MusicBrainz or iTunes, no conflict** | **74 (76%)** | **0** (1 version doubt) |
@@ -23,7 +25,7 @@ Half A (PC, file name + exact `mvhd` duration):
 The version doubt is a "(… Mix)" recording whose length matches the file within 2 s, so the file is
 probably that version. Rejections are mostly right: covers by other artists, YouTube remixes, a whole live
 concert, versions 50-90 s longer or shorter than any catalog recording, two names with no title left.
-Six MusicBrainz queries still failed after 10 retries: search was shedding load all evening (503,
+One MusicBrainz query still failed after the last run (six before): search was shedding load all evening (503,
 `X-RateLimit-Who: search-shed`, `Retry-After: 1`, even under 1 request/s).
 
 Half B (device): ShazamKit returned `com.apple.ShazamKit` error 202 for 50 of 50 requests (43 files, cycled).

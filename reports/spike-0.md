@@ -294,13 +294,15 @@ di canale, underscore, apostrofi e accenti persi, "(Visual)", "(Testo)", crediti
 
 | Pipeline | Accettati su 97 | Brani sbagliati |
 |---|---|---|
-| MusicBrainz senza split (durata ±5 s) | 53 | 0 |
-| MusicBrainz per campi | 63 | 0 |
+| MusicBrainz senza split (durata ±5 s) | 55 | 0 |
+| MusicBrainz per campi | 65 | 0 |
 | MusicBrainz, entrambe | 70 (72%) | 0 |
 | Solo iTunes | 31 | 0 |
 | **MusicBrainz o iTunes, senza conflitto** | **74 (76%)** | **0** (1 dubbio di versione) |
 
-Il criterio dell'ADR 0020 (≥ 70% accettati, ≤ 1 errore, ≥ 100 file) è rispettato. Il dubbio è una
+Criterio dell'ADR 0020 (≥ 70% accettati, ≤ 1 errore, ≥ 100 file reali): percentuale ed errori rispettati.
+Sul numero di file: sono 100 file reali, ma 3 sono copie esatte, quindi i casi distinti misurati sono 97,
+3 sotto la soglia letterale. Il dubbio è una
 "(… Mix)" con la durata uguale al file entro 2 s: probabilmente il file è proprio quella versione. Gli
 accettati li ha controllati l'agente confrontando nome del file e brano trovato.
 
@@ -311,7 +313,7 @@ I rifiuti sono quasi tutti giusti:
 - versioni più lunghe o più corte di 50-90 s rispetto a qualsiasi registrazione in catalogo;
 - nomi senza titolo.
 
-Sei ricerche sono fallite anche dopo 10 tentativi.
+Alla fine una sola ricerca è rimasta fallita anche dopo tutti i tentativi.
 
 **Cosa ha corretto la prova** (bug del primo giro):
 - uno split "artista - titolo" unico veniva srotolato da PowerShell in lettere singole;

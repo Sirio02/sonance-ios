@@ -3,7 +3,7 @@
   Spike S0.6 half A: recognize audio files from their file name + exact duration with MusicBrainz and iTunes.
 
 .DESCRIPTION
-  For every MP4/M4A file under -Path:
+  For every MP4/M4A file directly in -Path (subfolders are not read):
     1. reads the exact duration (mvhd) and any title/artist tags (ilst), on the PC, no decoding;
     2. cleans the file name (noise, duplicates, prod credits, feat markers; versions kept as attributes);
     3. queries MusicBrainz with two strategies:
@@ -13,7 +13,8 @@
     4. scores every returned recording with the same function: title coverage x artist coverage x explained
        share of the name x duration closeness x release-type prior; accepts only above a threshold AND with a
        margin over the best competing song (different title/artist key).
-  Real names never leave the local output folder (default tmp/probe-out, git-ignored). The console prints counts
+  Real names never leave the local output folder (default tmp/probe-out, git-ignored; any other -OutDir must
+  stay outside the repo or under tmp/, the repo is public). The console prints counts
   only. Raw responses are cached there, so re-scoring with other -Threshold/-Margin values costs no network.
   Windows PowerShell 5.1 and pwsh 7.
 
@@ -84,10 +85,14 @@ function Invoke-Json([string]$Url) {
             $retryAfter = $null
             if ($null -ne $_.Exception.Response) {
                 $status = [int]$_.Exception.Response.StatusCode
-                $retryAfter = $_.Exception.Response.Headers['Retry-After']
+                # Windows PowerShell 5.1: WebHeaderCollection; pwsh 7: HttpResponseHeaders (no string indexer).
+                try { $retryAfter = $_.Exception.Response.Headers['Retry-After'] } catch {
+                    try { $retryAfter = [string][int]$_.Exception.Response.Headers.RetryAfter.Delta.TotalSeconds } catch { }
+                }
             }
             if ($status -eq 503) { $script:Stats.Busy++ }
-            if (($status -eq 429 -or $status -eq 503 -or $status -eq 403) -and $attempt -lt $MaxRetries) {
+            # 403 means the client is refused: never retried.
+            if (($status -eq 429 -or $status -eq 503) -and $attempt -lt $MaxRetries) {
                 # MusicBrainz sheds search load with 503 + Retry-After: 1 (X-RateLimit-Who: search-shed), so
                 # honour short Retry-After values and grow the wait slowly.
                 $delay = [math]::Min(30, [math]::Max(2, $attempt * 2))
@@ -155,6 +160,8 @@ function Get-Mp4Info([string]$File) {
         $fs.Position = $mvhd.Data + 4
         if ($version -eq 1) { $fs.Position += 16; $scale = Read-BE $br 4; $dur = Read-BE $br 8 }
         else { $fs.Position += 8; $scale = Read-BE $br 4; $dur = Read-BE $br 4 }
+        if ($scale -eq 0) { return $null }
+        # Duration 0 (fragmented MP4): unknown, scored as such.
         $info = @{ DurMs = [long]([double]$dur * 1000 / $scale); Title = $null; Artist = $null }
         $udta = Find-Atom $fs $br $moov.Data $moov.End 'udta'
         if ($null -ne $udta) {
@@ -285,7 +292,7 @@ function Get-MainTitle([string]$Title) { ($Title -replace '[\(\[][^\)\]]*[\)\]]'
 function Get-DurFactor($CandMs, [long]$FileMs) {
     # Asymmetric: video rips are often longer than the studio track (intro, outro, skit); a file shorter than
     # the candidate is more likely a different edit.
-    if ($null -eq $CandMs -or $CandMs -le 0) { return 0.6 }
+    if ($null -eq $CandMs -or $CandMs -le 0 -or $FileMs -le 0) { return 0.6 }
     $d = ([double]$FileMs - $CandMs) / 1000
     $a = [math]::Abs($d)
     if ($a -le 2) { return 1.0 }
@@ -421,6 +428,7 @@ function Get-SplitCandidates([string]$Clean) {
 
 function Get-ITunesCandidates($File) {
     $term = ($File.Tokens | Where-Object { $VersionTokens -notcontains $_ }) -join ' '
+    if ($term -eq '') { return @() }
     $url = 'https://itunes.apple.com/search?media=music&entity=song&limit=25&term=' + [Uri]::EscapeDataString($term)
     $json = Invoke-Json $url
     $out = @()
@@ -438,7 +446,7 @@ function Get-ITunesCandidates($File) {
 
 # ---------------------------------------------------------------- main
 
-$files = @(Get-ChildItem -LiteralPath $Path -File | Where-Object { @('.m4a', '.mp4', '.aac') -contains $_.Extension.ToLowerInvariant() })
+$files = @(Get-ChildItem -LiteralPath $Path -File | Where-Object { @('.m4a', '.mp4') -contains $_.Extension.ToLowerInvariant() })
 $skipped = @(Get-ChildItem -LiteralPath $Path -File).Count - $files.Count
 $rows = New-Object System.Collections.Generic.List[object]
 $seen = @{}
@@ -446,12 +454,15 @@ $idx = 0
 foreach ($fi in $files) {
     $idx++
     Write-Progress -Activity 'S0.6 probe' -Status "$idx / $($files.Count)" -PercentComplete (100 * $idx / $files.Count)
-    $info = Get-Mp4Info $fi.FullName
+    # A truncated or foreign file is skipped, never fatal: the rows already computed must reach the CSV.
+    $info = $null
+    try { $info = Get-Mp4Info $fi.FullName } catch { Write-Verbose "unreadable: $($_.Exception.Message)" }
     if ($null -eq $info) { $skipped++; continue }
     $clean = Get-CleanName $fi.BaseName
     $tokens = Get-NameTokens $clean
     $file = @{ DurMs = $info.DurMs; Tokens = $tokens; Live = ($tokens -contains 'live' -or $tokens -contains 'unplugged') }
     $dupKey = ($tokens -join ' ') + '|' + [math]::Round($info.DurMs / 1000)
+    if ($info.DurMs -le 0) { $dupKey += '|' + $fi.Name }
     $dupOf = $null
     if ($seen.ContainsKey($dupKey)) { $dupOf = $seen[$dupKey] } else { $seen[$dupKey] = $idx }
 
@@ -459,7 +470,11 @@ foreach ($fi in $files) {
     if ($tokens.Count -gt 0) {
         $tq = ($tokens | Where-Object { $_.Length -ge 2 -or $_ -match '\d' }) -join ' '
         $lo = [math]::Max(0, $info.DurMs - $DurWindowMs); $hi = $info.DurMs + $DurWindowMs
-        $sCands = @(Get-MbCandidates "recording:($tq) AND artist:($tq) AND dur:[$lo TO $hi]" 'S' $file 50)
+        if ($tq -ne '' -and $info.DurMs -gt 0) {
+            $sCands = @(Get-MbCandidates "recording:($tq) AND artist:($tq) AND dur:[$lo TO $hi]" 'S' $file 50)
+        }
+        # Only the "artist - title" order is queried; "title - artist" names rely on S and iTunes (not
+        # measured: none in the corpus looked swapped).
         foreach ($pair in (Get-SplitCandidates $clean)) {
             $a = (Get-NameTokens $pair[0]) -join ' '; $t = (Get-NameTokens $pair[1]) -join ' '
             if ($a -eq '' -or $t -eq '') { continue }
