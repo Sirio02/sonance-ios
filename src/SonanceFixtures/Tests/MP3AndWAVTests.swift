@@ -96,6 +96,18 @@ final class WAVRoundTripTests: XCTestCase {
         XCTAssertEqual(parsed.chunkIDs, ["fmt ", "data", "LIST"])
     }
 
+    func testPlainInfoFixtureIsAsciiAndUTF8VariantIsNot() throws {
+        for value in [FixtureTags.wavInfo.title, FixtureTags.wavInfo.artist, FixtureTags.wavInfo.album, FixtureTags.wavInfo.genre] {
+            let text = try XCTUnwrap(value)
+            for byte in text.utf8 { XCTAssertLessThan(byte, 0x80, text) }
+        }
+        let utf8 = try XCTUnwrap(FixtureTags.wavInfoUTF8.artist)
+        XCTAssertTrue(utf8.utf8.contains(where: { $0 >= 0x80 }))
+        let bytes = try XCTUnwrap(WAVWriter.build(channels: FixtureSignal.channels(channelCount: 2), info: FixtureTags.wavInfoUTF8))
+        let parsed = try XCTUnwrap(RIFFTags.parse(bytes))
+        assertTags(parsed.merged, FixtureTags.wavInfoUTF8, "INFO utf8")
+    }
+
     func testInfoRoundTrip() throws {
         let bytes = try XCTUnwrap(WAVWriter.build(channels: FixtureSignal.channels(channelCount: 2), info: FixtureTags.wavInfo))
         let parsed = try XCTUnwrap(RIFFTags.parse(bytes))

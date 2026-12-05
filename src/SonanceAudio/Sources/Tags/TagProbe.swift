@@ -42,6 +42,8 @@ public struct RealFileReport: Sendable {
     public let decodeOpens: Bool
     /// Whole seconds (rounded), when the file opened.
     public let durationSeconds: Int?
+    /// Our reader stopped early (size cap, or the file ends inside a metadata block).
+    public let capped: Bool
 
     public func isPresent(_ kind: TagReaderKind, _ field: TagField) -> Bool {
         present[kind]?[field] ?? false
@@ -72,18 +74,22 @@ public enum TagProbe {
     // MARK: Fixtures
 
     /// Writes the fixtures to `directory`, reads each with the three readers and grades them.
-    public static func run(directory: URL) async -> TagProbeReport {
-        let written: [(FixtureSpec, URL)]
+    @concurrent public static func run(directory: URL) async -> TagProbeReport {
+        let written: [WrittenFixture]
         do {
-            written = try TagFixtureFactory.writeAll(to: directory)
+            written = try TagFixtureFactory.writeAllDetailed(to: directory)
         } catch {
             let nsError = error as NSError
             return TagProbeReport(
                 results: [], errors: ["scrittura fixture: \(nsError.domain)#\(nsError.code)"])
         }
         var results: [FixtureResult] = []
-        for (spec, url) in written {
-            let decode: DecodeCheck = decodeCheck(url: url, spec: spec)
+        for fixture in written {
+            let spec: FixtureSpec = fixture.spec
+            let url: URL = fixture.url
+            let decode: DecodeCheck = decodeCheck(
+                url: url, spec: spec, digestBeforeInjection: fixture.digestBeforeInjection,
+                injected: fixture.injected)
             let av: TagReadResult = await SystemTagReader.avFoundation(url)
             let at: TagReadResult = SystemTagReader.audioToolbox(url)
             let own: TagReadResult = SystemTagReader.own(url)
@@ -97,21 +103,54 @@ public enum TagProbe {
         return TagProbeReport(results: results, errors: [])
     }
 
+    /// FNV-1a style digest over the bit patterns of every decoded Float32 sample (all channels), plus the
+    /// number of frames; nil when the file does not open or decode. Used to prove that injecting tags into
+    /// an M4A (which shifts the chunk offsets) leaves the decoded audio identical.
+    static func decodeDigest(url: URL) -> (frames: Int64, digest: UInt64)? {
+        guard let file = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        else { return nil }
+        let length: Int64 = file.length
+        guard length > 0, length <= 10_000_000, let frameCount = AVAudioFrameCount(exactly: length),
+            let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frameCount),
+            let data = buffer.floatChannelData
+        else { return nil }
+        do { try file.read(into: buffer) } catch { return nil }
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+        let channels: Int = Int(buffer.format.channelCount)
+        let frames: Int = Int(buffer.frameLength)
+        hash = (hash ^ UInt64(channels)) &* 0x0000_0100_0000_01B3
+        hash = (hash ^ UInt64(frames)) &* 0x0000_0100_0000_01B3
+        for channel in 0 ..< channels {
+            for index in 0 ..< frames {
+                hash = (hash ^ UInt64(data[channel][index].bitPattern)) &* 0x0000_0100_0000_01B3
+            }
+        }
+        return (Int64(frames), hash)
+    }
+
     /// Opens the fixture with `AVAudioFile`, compares the frame length with the expected one and, for
-    /// FLAC and WAV, every sample with `FixtureSignal` (Int16 / 32768, bit for bit).
-    static func decodeCheck(url: URL, spec: FixtureSpec) -> DecodeCheck {
+    /// FLAC, WAV and ALAC, every sample with `FixtureSignal` (Int16 / 32768, bit for bit). A tagged M4A
+    /// must decode to the same samples as the encoder's file before the injection.
+    static func decodeCheck(
+        url: URL, spec: FixtureSpec, digestBeforeInjection: UInt64? = nil, injected: Bool = false
+    ) -> DecodeCheck {
         var check = DecodeCheck()
         switch spec.kind {
-        case .flac, .wav:
+        case .flac, .wav, .m4aALAC:
             check.expectedFrames = signalFrames
             check.tolerance = 0
             check.bitExactRequired = true
         case .mp3:
             check.expectedFrames = mp3Frames
             check.tolerance = mp3Tolerance
-        case .m4aAAC, .m4aALAC:
+        case .m4aAAC:
             check.expectedFrames = signalFrames
             check.tolerance = m4aTolerance
+        }
+        if injected {
+            check.injectionChecked = true
+            check.digestBeforeInjection = digestBeforeInjection
+            check.digestAfterInjection = decodeDigest(url: url)?.digest
         }
         do {
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -151,7 +190,7 @@ public enum TagProbe {
 
     /// Reads a real file with the three readers and reports yes/no per field. Never returns a value, a key
     /// name or the file name.
-    public static func analyze(url: URL) async -> RealFileReport {
+    @concurrent public static func analyze(url: URL) async -> RealFileReport {
         let own: TagReadResult = SystemTagReader.own(url)
         let av: TagReadResult = await SystemTagReader.avFoundation(url)
         let at: TagReadResult = SystemTagReader.audioToolbox(url)
@@ -190,7 +229,8 @@ public enum TagProbe {
             present: present,
             agreement: agreement,
             decodeOpens: decodeOpens,
-            durationSeconds: seconds)
+            durationSeconds: seconds,
+            capped: own.capped)
     }
 
     static func presence(_ tags: TagSet) -> [TagField: Bool] {
@@ -208,7 +248,15 @@ public enum TagProbe {
             if !ours && !theirs {
                 map[field] = .bothMissing
             } else if ours && theirs {
-                map[field] = field.matches(other, expected: reference) ? .same : .different
+                if field.matches(other, expected: reference) {
+                    map[field] = .same
+                } else if FieldGrade.isNumberOnlyMatch(field, actual: other, expected: reference)
+                    || FieldGrade.isNumberOnlyMatch(field, actual: reference, expected: other)
+                {
+                    map[field] = .partial
+                } else {
+                    map[field] = .different
+                }
             } else {
                 map[field] = .oneMissing
             }
@@ -216,7 +264,9 @@ public enum TagProbe {
         return map
     }
 
-    static func sanitizedExtension(_ url: URL) -> String {
+    /// Lowercased extension limited to a-z0-9 and 8 characters, "?" otherwise (also used for the received-file
+    /// summary, log line and stored copy name, so an odd extension never reaches a report).
+    public static func sanitizedExtension(_ url: URL) -> String {
         let raw: String = url.pathExtension.lowercased()
         if raw.isEmpty || raw.count > 8 { return "?" }
         for scalar in raw.unicodeScalars {

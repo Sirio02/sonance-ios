@@ -38,11 +38,13 @@ enum SpikeStorage {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
         let readable = fm.isReadableFile(atPath: url.path(percentEncoded: false))
-        let ext = url.pathExtension.lowercased()
+        // Only a-z0-9 up to 8 characters ever reaches the summary, the log and the stored name (public repo).
+        let ext = TagProbe.sanitizedExtension(url)
+        let storedExt = ext == "?" ? "audio" : ext
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
             if let old = currentTrack { try fm.removeItem(at: old) }
-            try fm.copyItem(at: url, to: directory.appending(path: "current.\(ext.isEmpty ? "audio" : ext)"))
+            try fm.copyItem(at: url, to: directory.appending(path: "current.\(storedExt)"))
             if url.path(percentEncoded: false).contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
             DiagLog.log("share: received .\(ext), copied")
         } catch {

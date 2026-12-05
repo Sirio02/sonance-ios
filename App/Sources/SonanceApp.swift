@@ -110,7 +110,7 @@ struct SpikeView: View {
                     Button("Esegui prova tag", systemImage: "tag") { tagLab.runProbe() }
                         .disabled(tagLab.isBusy)
                     Button("Analizza ultimo file ricevuto", systemImage: "doc.text.magnifyingglass") {
-                        tagLab.analyzeReceived(receivedAt: player.lastReceived?.arrivedAt)
+                        tagLab.analyzeReceived()
                     }
                     .disabled(tagLab.isBusy)
                     Text(

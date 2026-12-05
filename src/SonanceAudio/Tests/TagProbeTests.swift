@@ -23,6 +23,9 @@ final class TagProbeTests: XCTestCase {
             XCTAssertTrue(result.decode.opens, "\(id): AVAudioFile opens (\(result.decode.note))")
             XCTAssertTrue(result.decode.lengthOK, "\(id): frame length \(String(describing: result.decode.frames))")
             XCTAssertTrue(
+                result.decode.injectionOK,
+                "\(id): tag injection left the decoded samples identical (\(String(describing: result.decode.injectionIdentical)))")
+            XCTAssertTrue(
                 result.decode.bitExactOK,
                 "\(id): samples bit-exact (\(String(describing: result.decode.mismatches)) differ)")
 
@@ -133,7 +136,8 @@ final class TagProbeTests: XCTestCase {
             if let value = value { strings.append(value) }
         }
         // Pieces of the invented values, so that a partial leak is caught too.
-        strings.append(contentsOf: ["Citt", "Banda", "Sintetic", "Vari Artisti", "Elettronica", "-6.54", "0.988"])
+        strings.append(
+            contentsOf: ["Citt", "Banda", "Sintetic", "Vari Artisti", "Elettronica", "-6.54", "0.988", "City of Glass"])
         return strings
     }
 
@@ -145,7 +149,7 @@ final class TagProbeTests: XCTestCase {
         let expectedContainers: [String: OwnContainer] = [
             "mp3-id3v23": .id3Mpeg, "mp3-id3v24": .id3Mpeg, "mp3-untagged": .mpegSync,
             "flac-tagged": .flac, "flac-untagged": .flac,
-            "wav-info": .riffWave, "wav-id3": .riffWave, "wav-untagged": .riffWave,
+            "wav-info": .riffWave, "wav-info-utf8": .riffWave, "wav-id3": .riffWave, "wav-untagged": .riffWave,
             "m4a-aac": .mp4, "m4a-alac": .mp4, "m4a-untagged": .mp4,
         ]
         for (spec, url) in written {
@@ -211,7 +215,199 @@ final class TagProbeTests: XCTestCase {
         }
     }
 
+    // MARK: Own reader on disk: seeking, caps, versions
+
+    private func box(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+        let size: Int = payload.count + 8
+        var out: [UInt8] = [
+            UInt8((size >> 24) & 0xFF), UInt8((size >> 16) & 0xFF), UInt8((size >> 8) & 0xFF), UInt8(size & 0xFF),
+        ]
+        out.append(contentsOf: Array(type.utf8))
+        out.append(contentsOf: payload)
+        return out
+    }
+
+    func testOwnReaderDoesNotReadAudioDataOfAWAV() throws {
+        // About 1.6 MB of audio in front of the INFO chunk: only headers and the INFO body may be read.
+        let channels: [[Int16]] = FixtureSignal.channels(sampleCount: 400_000, channelCount: 2)
+        let bytes: [UInt8] = try XCTUnwrap(WAVWriter.build(channels: channels, info: FixtureTags.wavInfo))
+        XCTAssertGreaterThan(bytes.count, 1_500_000)
+        let result: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(bytes))
+        XCTAssertEqual(result.container, .riffWave)
+        XCTAssertFalse(result.capped)
+        XCTAssertLessThan(result.bytesRead, 2_048, "bytes read")
+        for field in TagField.allCases {
+            XCTAssertTrue(field.matches(result.tags, expected: FixtureTags.wavInfo), field.rawValue)
+        }
+
+        // The same through a real file handle.
+        let directory = try FixtureDirectory()
+        let url: URL = directory.file("long.wav")
+        try Data(bytes).write(to: url)
+        let fromDisk: TagReadResult = SystemTagReader.own(url)
+        XCTAssertLessThan(fromDisk.bytesRead, 2_048)
+        XCTAssertEqual(fromDisk.tags, result.tags)
+    }
+
+    func testOwnReaderSkipsFlacPaddingAndSeekTable() throws {
+        let metadata = FLACWriter.Metadata(
+            comments: FLACWriter.vorbisComments(from: FixtureTags.flac), picture: FixtureTags.flac.artwork,
+            paddingBytes: 1_000_000)
+        let bytes: [UInt8] = try XCTUnwrap(
+            FLACWriter.build(channels: FixtureSignal.channels(channelCount: 2), metadata: metadata))
+        let result: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(bytes))
+        XCTAssertEqual(result.container, .flac)
+        XCTAssertFalse(result.capped)
+        XCTAssertLessThan(result.bytesRead, 100_000, "the 1 MB padding block is stepped over")
+        for field in TagField.allCases {
+            XCTAssertTrue(field.matches(result.tags, expected: FixtureTags.flac), field.rawValue)
+        }
+    }
+
+    func testOwnReaderFindsMoovBehindALargeMdat() throws {
+        let table: [UInt8] = box("stco", [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 40])
+        let moov: [UInt8] = box("moov", box("trak", box("mdia", box("minf", box("stbl", table)))))
+        let ftyp: [UInt8] = box("ftyp", Array("M4A ".utf8) + [0, 0, 0, 0])
+        let mdat: [UInt8] = box("mdat", [UInt8](repeating: 7, count: 1_000_000))
+        let injected: [UInt8] = try XCTUnwrap(
+            MP4MetadataInjector.inject(
+                into: ftyp + mdat + moov, tags: FixtureTags.full, iTunNORM: FixtureTags.iTunNORMString))
+        let result: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(injected))
+        XCTAssertEqual(result.container, .mp4)
+        XCTAssertTrue(result.opened)
+        XCTAssertLessThan(result.bytesRead, 100_000, "mdat is stepped over")
+        for field in TagField.allCases {
+            XCTAssertTrue(field.matches(result.tags, expected: FixtureTags.full), field.rawValue)
+        }
+    }
+
+    func testOwnReaderFlagsTruncatedMetadataAsCapped() throws {
+        let flac: [UInt8] = try XCTUnwrap(FixtureCatalog.bytes(for: try XCTUnwrap(FixtureCatalog.spec(id: "flac-tagged"))))
+        let cutFlac: [UInt8] = Array(flac[0 ..< 120])
+        let flacResult: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(cutFlac))
+        XCTAssertTrue(flacResult.capped)
+
+        let mp3: [UInt8] = try XCTUnwrap(FixtureCatalog.bytes(for: try XCTUnwrap(FixtureCatalog.spec(id: "mp3-id3v23"))))
+        let cutMP3: [UInt8] = Array(mp3[0 ..< 80])
+        let mp3Result: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(cutMP3))
+        XCTAssertTrue(mp3Result.capped)
+
+        // An ID3 tag that declares more than the cap is not read at all.
+        let huge: [UInt8] = Array("ID3".utf8) + [3, 0, 0, 0x7F, 0x7F, 0x7F, 0x7F] + [UInt8](repeating: 0, count: 64)
+        let hugeResult: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(huge))
+        XCTAssertTrue(hugeResult.capped)
+        XCTAssertLessThan(hugeResult.bytesRead, 100)
+
+        // A complete file is not flagged.
+        let complete: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(flac))
+        XCTAssertFalse(complete.capped)
+    }
+
+    func testOwnReaderNamesUnsupportedID3Versions() {
+        for major in [2, 5] {
+            let bytes: [UInt8] = Array("ID3".utf8) + [UInt8(major), 0, 0, 0, 0, 0, 10] + [UInt8](repeating: 0, count: 10)
+                + [0xFF, 0xFB, 0x90, 0xC0]
+            let result: TagReadResult = OwnTagFileReader.read(TagByteSource.memory(bytes))
+            XCTAssertEqual(result.container, .id3Unsupported(major: major))
+            XCTAssertFalse(result.opened)
+            XCTAssertEqual(result.container?.label, "ID3v2.\(major) non supportato")
+        }
+        XCTAssertEqual(OwnContainer.id3Mpeg.label, "MPEG con ID3v2")
+    }
+
+    func testOwnReaderFuzzOnTheSeekingWalkers() {
+        var sources: [[UInt8]] = []
+        for spec in FixtureCatalog.all {
+            if let bytes = FixtureCatalog.bytes(for: spec) { sources.append(bytes) }
+        }
+        var state: UInt64 = 0x0BAD_5EED_1234_5678
+        for source in sources {
+            for _ in 0 ..< 60 {
+                var mutated: [UInt8] = source
+                for _ in 0 ..< 3 {
+                    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                    let position: Int = Int((state >> 33) % UInt64(min(mutated.count, 400)))
+                    mutated[position] = UInt8(truncatingIfNeeded: state >> 20)
+                }
+                _ = OwnTagFileReader.read(TagByteSource.memory(mutated))
+            }
+        }
+    }
+
+    // MARK: Grades: number and total apart
+
+    func testGradeSeparatesNumberFromTotal() {
+        let expected: TagSet = FixtureTags.full  // track 3/12, disc 1/2
+        var actual = TagSet(trackNumber: 3, discNumber: 1)
+        XCTAssertEqual(FieldGrade.grade(.track, actual: actual, expected: expected), .partial)
+        XCTAssertEqual(FieldGrade.grade(.disc, actual: actual, expected: expected), .partial)
+        actual.trackTotal = 12
+        actual.discTotal = 2
+        XCTAssertEqual(FieldGrade.grade(.track, actual: actual, expected: expected), .correct)
+        XCTAssertEqual(FieldGrade.grade(.disc, actual: actual, expected: expected), .correct)
+        actual.trackTotal = 9
+        XCTAssertEqual(FieldGrade.grade(.track, actual: actual, expected: expected), .wrong)
+        actual.trackNumber = 4
+        actual.trackTotal = nil
+        XCTAssertEqual(FieldGrade.grade(.track, actual: actual, expected: expected), .wrong)
+        XCTAssertEqual(FieldGrade.grade(.track, actual: TagSet(), expected: expected), .missing)
+        XCTAssertEqual(FieldGrade.grade(.track, actual: TagSet(), expected: TagSet()), .notApplicable)
+        XCTAssertEqual(FieldGrade.grade(.track, actual: TagSet(trackNumber: 1), expected: TagSet()), .falsePositive)
+        XCTAssertEqual(FieldGrade.partial.symbol, "~")
+    }
+
+    func testRealFileAgreementCallsAMissingTotalPartial() {
+        let ours = TagSet(trackNumber: 3, trackTotal: 12)
+        let theirs = TagSet(trackNumber: 3)
+        XCTAssertEqual(TagProbe.compare(ours, with: theirs)[.track], .partial)
+        XCTAssertEqual(TagProbe.compare(theirs, with: ours)[.track], .partial)
+        XCTAssertEqual(TagProbe.compare(ours, with: TagSet(trackNumber: 4, trackTotal: 12))[.track], .different)
+        XCTAssertEqual(TagProbe.compare(ours, with: ours)[.track], .same)
+        XCTAssertEqual(TagProbe.compare(ours, with: TagSet())[.track], .oneMissing)
+        XCTAssertEqual(TagProbe.compare(TagSet(), with: TagSet())[.track], .bothMissing)
+    }
+
+    func testSanitizedExtensionIsAlwaysSafe() {
+        XCTAssertEqual(TagProbe.sanitizedExtension(URL(fileURLWithPath: "/x/a.MP3")), "mp3")
+        XCTAssertEqual(TagProbe.sanitizedExtension(URL(fileURLWithPath: "/x/a.my song")), "?")
+        XCTAssertEqual(TagProbe.sanitizedExtension(URL(fileURLWithPath: "/x/a.waytoolongext")), "?")
+        XCTAssertEqual(TagProbe.sanitizedExtension(URL(fileURLWithPath: "/x/a")), "?")
+    }
+
     // MARK: AVFoundation item mapping
+
+    func testMapperReadsVorbisTotalsAndInfoKeysFromAnyKeySpace() {
+        var tags = TagSet()
+        let items: [MetadataItemInfo] = [
+            MetadataItemInfo(identifier: "vorb/TRACKNUMBER", keySpace: "vorb", key: "TRACKNUMBER", stringValue: "3"),
+            MetadataItemInfo(identifier: "vorb/TRACKTOTAL", keySpace: "vorb", key: "TRACKTOTAL", stringValue: "12"),
+            MetadataItemInfo(identifier: "vorb/DISCNUMBER", keySpace: "vorb", key: "DISCNUMBER", stringValue: "1"),
+            MetadataItemInfo(identifier: "vorb/DISCTOTAL", keySpace: "vorb", key: "DISCTOTAL", stringValue: "2"),
+            MetadataItemInfo(identifier: "vorb/TOTALTRACKS", keySpace: "vorb", key: "TOTALTRACKS", stringValue: "99"),
+            MetadataItemInfo(identifier: "caaf/info-genre", keySpace: "caaf", key: "info-genre", stringValue: "g"),
+            MetadataItemInfo(identifier: "caaf/info-artist", keySpace: "caaf", key: "info-artist", stringValue: "a"),
+            MetadataItemInfo(identifier: "caaf/info-title", keySpace: "caaf", key: "info-title", stringValue: "t"),
+            MetadataItemInfo(identifier: "caaf/info-album", keySpace: "caaf", key: "info-album", stringValue: "b"),
+            MetadataItemInfo(identifier: "info/recorded date", keySpace: "info", key: "recorded date", stringValue: "2019"),
+        ]
+        for item in items { AVTagMapper.apply(item, to: &tags) }
+        XCTAssertEqual(tags.trackNumber, 3)
+        XCTAssertEqual(tags.trackTotal, 12, "first total wins")
+        XCTAssertEqual(tags.discNumber, 1)
+        XCTAssertEqual(tags.discTotal, 2)
+        XCTAssertEqual(tags.genre, "g")
+        XCTAssertEqual(tags.artist, "a")
+        XCTAssertEqual(tags.title, "t")
+        XCTAssertEqual(tags.album, "b")
+        XCTAssertEqual(tags.year, 2019)
+
+        // Total before number also merges.
+        var reversed = TagSet()
+        AVTagMapper.apply(items[1], to: &reversed)
+        AVTagMapper.apply(items[0], to: &reversed)
+        XCTAssertEqual(reversed.trackNumber, 3)
+        XCTAssertEqual(reversed.trackTotal, 12)
+    }
 
     func testMapperReadsID3Items() {
         var tags = TagSet()

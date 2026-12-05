@@ -17,10 +17,10 @@ final class FixtureCatalogTests: XCTestCase {
         }
     }
 
-    func testCatalogListsTheElevenFixtures() {
+    func testCatalogListsTheTwelveFixtures() {
         XCTAssertEqual(
             FixtureCatalog.all.map { $0.id },
-            ["mp3-id3v23", "mp3-id3v24", "mp3-untagged", "flac-tagged", "flac-untagged", "wav-info", "wav-id3",
+            ["mp3-id3v23", "mp3-id3v24", "mp3-untagged", "flac-tagged", "flac-untagged", "wav-info", "wav-info-utf8", "wav-id3",
              "wav-untagged", "m4a-aac", "m4a-alac", "m4a-untagged"])
         XCTAssertEqual(Set(FixtureCatalog.all.map { $0.id }).count, FixtureCatalog.all.count)
         XCTAssertEqual(FixtureCatalog.spec(id: "flac-tagged")?.fileExtension, "flac")
@@ -40,7 +40,7 @@ final class FixtureCatalogTests: XCTestCase {
             }
             checked += 1
         }
-        XCTAssertEqual(checked, 8)
+        XCTAssertEqual(checked, 9)
     }
 
     func testAppleEncoderFixturesHaveNoPureBytes() {
@@ -224,9 +224,42 @@ final class ParserRobustnessTests: XCTestCase {
         let hugeData: [UInt8] = [0x40, 0, 0, 0] + asciiBytes("data") + [0, 0, 0, 1, 0, 0, 0, 0, 65, 66]
         let item = box("aART", hugeData)
         let ilst = box("ilst", item)
-        let meta = box("meta", [0, 0, 0, 0] + ilst)
+        let meta = box("meta", [0, 0, 0, 0] + handler("mdir") + ilst)
         let moov = box("moov", box("udta", meta))
         let parsed = try XCTUnwrap(MP4Tags.parse(moov))
         XCTAssertNil(parsed.albumArtist, "the oversized item is skipped")
+    }
+
+    /// hdlr box: version/flags, pre_defined, handler type, manufacturer + flags + name (24 bytes of payload at least).
+    private func handler(_ type: String) -> [UInt8] {
+        box("hdlr", [0, 0, 0, 0, 0, 0, 0, 0] + asciiBytes(type) + [UInt8](repeating: 0, count: 13))
+    }
+
+    private func textItem(_ type: [UInt8], _ text: String) -> [UInt8] {
+        let data = box("data", [0, 0, 0, 1, 0, 0, 0, 0] + asciiBytes(text))
+        var out: [UInt8] = [0, 0, 0, UInt8(data.count + 8)]
+        out += type
+        return out + data
+    }
+
+    func testMetaWithoutMdirHandlerIsSkippedAndTheNextOneWins() throws {
+        let title: [UInt8] = [0xA9, 0x6E, 0x61, 0x6D]  // (c)nam
+        // QuickTime-style moov > meta with handler "mdta" comes first and must be ignored.
+        let quickTime = box("meta", [0, 0, 0, 0] + handler("mdta") + box("ilst", textItem(title, "wrong")))
+        let itunes = box("udta", box("meta", [0, 0, 0, 0] + handler("mdir") + box("ilst", textItem(title, "right"))))
+        let moov = box("moov", quickTime + itunes)
+        XCTAssertEqual(try XCTUnwrap(MP4Tags.parse(moov)).title, "right")
+
+        // Without any mdir meta the file has no readable tags (empty set, not nil).
+        let onlyQuickTime = box("moov", quickTime)
+        XCTAssertEqual(MP4Tags.parse(onlyQuickTime), TagSet())
+
+        // A meta without an hdlr box is not an iTunes meta either.
+        let noHandler = box("moov", box("udta", box("meta", [0, 0, 0, 0] + box("ilst", textItem(title, "x")))))
+        XCTAssertEqual(MP4Tags.parse(noHandler), TagSet())
+
+        // A truncated hdlr does not trap.
+        let shortHandler = box("moov", box("udta", box("meta", [0, 0, 0, 0] + box("hdlr", [0, 0, 0, 0]) + box("ilst", []))))
+        XCTAssertEqual(MP4Tags.parse(shortHandler), TagSet())
     }
 }

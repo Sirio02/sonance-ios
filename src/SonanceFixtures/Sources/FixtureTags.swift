@@ -45,8 +45,19 @@ public enum FixtureTags {
         return tags
     }()
 
-    /// What a LIST/INFO chunk can carry: title, artist, album, year, genre, track number.
+    /// What a LIST/INFO chunk can carry (title, artist, album, year, genre, track number), ASCII only:
+    /// INFO has no charset field, so the plain case must not depend on how a reader guesses the encoding.
     public static let wavInfo = TagSet(
+        title: "City of Glass",
+        artist: "Banda Unicode",
+        album: "Sintetico Vol. 1",
+        trackNumber: 3,
+        year: 2019,
+        genre: "Elettronica")
+
+    /// The same INFO fields with the non-ASCII values of `full` (written as UTF-8): measures the
+    /// encoding question separately from `wavInfo`.
+    public static let wavInfoUTF8 = TagSet(
         title: full.title,
         artist: full.artist,
         album: full.album,

@@ -8,7 +8,7 @@ import Foundation
 import SonanceCore
 
 public enum SystemTagReader {
-    /// Largest number of bytes our reader loads (`ParserLimits.maxElementBytes`, 64 MiB).
+    /// Largest piece of metadata our reader loads in one go (`ParserLimits.maxElementBytes`, 64 MiB).
     public static let ownReadCap: Int = ParserLimits.maxElementBytes
 
     // MARK: AVFoundation
@@ -16,7 +16,7 @@ public enum SystemTagReader {
     /// Tags as AVFoundation exposes them: the unified `metadata` plus every available format
     /// (`availableMetadataFormats` + `loadMetadata(for:)`). Item values are copied inside this function
     /// (`AVMetadataItem` is not Sendable).
-    public static func avFoundation(_ url: URL) async -> TagReadResult {
+    @concurrent public static func avFoundation(_ url: URL) async -> TagReadResult {
         var result = TagReadResult()
         let asset = AVURLAsset(url: url)
         var infos: [MetadataItemInfo] = []
@@ -183,82 +183,24 @@ public enum SystemTagReader {
 
     // MARK: Own parsers
 
-    /// Our parsers, chosen by the magic bytes and never by the extension: "ID3" (+ "fLaC" after the tag
-    /// = FLAC), "fLaC", "RIFF"/"WAVE", an "ftyp" box at offset 4; a bare MPEG frame sync is MPEG audio
-    /// without a leading ID3v2 tag. Reads at most `ownReadCap` bytes.
+    /// Our parsers, chosen by the magic bytes and never by the extension (see `OwnTagFileReader`): ID3v2
+    /// (+ "fLaC" after the tag = FLAC), "fLaC", "RIFF"/"WAVE", an "ftyp" box at offset 4; a bare MPEG
+    /// frame sync is MPEG audio without a leading ID3v2 tag. The file is read by seeking, never whole.
     public static func own(_ url: URL) -> TagReadResult {
-        var result = TagReadResult()
-        let bytes: [UInt8]
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            let data: Data = try handle.read(upToCount: ownReadCap) ?? Data()
-            let extra: Data = try handle.read(upToCount: 1) ?? Data()
-            if !extra.isEmpty { result.diagnostics.append("file oltre il limite di lettura, troncato") }
-            bytes = [UInt8](data)
+            let source: TagByteSource = try TagByteSource.file(handle)
+            return OwnTagFileReader.read(source)
         } catch {
+            var result = TagReadResult()
             result.diagnostics.append("lettura file errore \(errorCode(error))")
             return result
         }
-        parseOwn(bytes: bytes, into: &result)
-        return result
     }
 
-    /// The dispatch of `own`, on bytes already in memory.
+    /// The dispatch of `own`, on bytes already in memory (tests, fuzzing).
     static func parseOwn(bytes: [UInt8], into result: inout TagReadResult) {
-        let fLaC: [UInt8] = [0x66, 0x4C, 0x61, 0x43]
-        if hasBytes(bytes, at: 0, fLaC) {
-            result.container = .flac
-            if let metadata = FLACMetadata.parse(bytes) {
-                result.opened = true
-                result.tags = metadata.tags
-            }
-            return
-        }
-        if hasBytes(bytes, at: 0, [0x49, 0x44, 0x33]) {
-            if let size = ID3v2.leadingTagSize(in: bytes), hasBytes(bytes, at: size, fLaC) {
-                result.container = .flacWithID3
-                if let metadata = FLACMetadata.parse(bytes) {
-                    result.opened = true
-                    result.tags = metadata.tags
-                }
-                return
-            }
-            result.container = .id3Mpeg
-            if let tag = ID3v2.parse(bytes) {
-                result.opened = true
-                result.tags = tag.tags
-            }
-            return
-        }
-        if hasBytes(bytes, at: 0, [0x52, 0x49, 0x46, 0x46]) && hasBytes(bytes, at: 8, [0x57, 0x41, 0x56, 0x45]) {
-            result.container = .riffWave
-            if let riff = RIFFTags.parse(bytes) {
-                result.opened = true
-                result.tags = riff.merged
-            }
-            return
-        }
-        if hasBytes(bytes, at: 4, [0x66, 0x74, 0x79, 0x70]) {
-            result.container = .mp4
-            if let tags = MP4Tags.parse(bytes) {
-                result.opened = true
-                result.tags = tags
-            }
-            return
-        }
-        if bytes.count >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0 {
-            result.container = .mpegSync
-            result.opened = true
-            result.diagnostics.append("MPEG senza ID3v2 iniziale: nessun tag letto")
-            return
-        }
-        result.container = .unknown
-    }
-
-    private static func hasBytes(_ bytes: [UInt8], at offset: Int, _ expected: [UInt8]) -> Bool {
-        guard offset >= 0, offset <= bytes.count, expected.count <= bytes.count - offset else { return false }
-        for index in 0 ..< expected.count where bytes[offset + index] != expected[index] { return false }
-        return true
+        result = OwnTagFileReader.read(TagByteSource.memory(bytes))
     }
 }

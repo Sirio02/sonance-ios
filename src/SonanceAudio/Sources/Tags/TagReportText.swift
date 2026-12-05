@@ -76,6 +76,7 @@ enum TagReportText {
         var lines: [String] = [
             "Simboli: \u{2713} giusto  \u{2717} sbagliato  \u{00B7} manca",
             "         ! falso positivo  - niente da leggere",
+            "         ~ numero giusto, totale mancante",
         ]
         var fields: [String] = []
         for field in TagField.allCases { fields.append("\(field.letter) \(field.italianLabel)") }
@@ -95,6 +96,7 @@ enum TagReportText {
         case "mp3-id3v24": return "M24"
         case "flac-tagged": return "FLC"
         case "wav-info": return "WVI"
+        case "wav-info-utf8": return "WVU"
         case "wav-id3": return "WV3"
         case "m4a-aac": return "AAC"
         case "m4a-alac": return "ALC"
@@ -120,6 +122,9 @@ enum TagReportText {
                 text += " bit NO"
             }
         }
+        if check.injectionChecked {
+            text += check.injectionIdentical == true ? " inj =" : " inj DIVERSO"
+        }
         if !check.note.isEmpty { text += " (\(check.note))" }
         return text
     }
@@ -134,6 +139,7 @@ enum TagReportText {
     static func cell(_ grade: FieldGrade) -> String {
         switch grade {
         case .correct: return "s\u{00EC}"
+        case .partial: return "~"
         case .wrong: return "ERR"
         case .missing: return "no"
         case .falsePositive: return "!"
@@ -203,7 +209,7 @@ enum TagReportText {
         let controls: [FixtureResult] = report.results.filter { $0.isControl }
         var out: [String] = []
         out.append("Tag letto s\u{00EC}/no (s\u{00EC} = valore giusto,")
-        out.append("ERR = valore diverso, - = non nel file)")
+        out.append("ERR = diverso, ~ = manca il totale, - = non nel file)")
         var codes: [String] = []
         for result in tagged { codes.append("\(shortCode(result.spec.id)) \(result.spec.id)") }
         out.append(contentsOf: wrap(prefix: "Colonne: ", items: codes))
@@ -248,6 +254,7 @@ enum TagReportText {
             opened.append("\(kind.shortLabel) \(yesNo(report.opened[kind] ?? false))")
         }
         out.append("Aperto: " + opened.joined(separator: " \u{00B7} ") + " \u{00B7} decode " + yesNo(report.decodeOpens))
+        if report.capped { out.append("Lettura nostra limitata (tetto o file troncato): s\u{00EC}") }
         out.append(
             padded("campo", 12) + padded("AV", 4) + padded("AT", 4) + padded("own", 4)
                 + padded("AV~o", 6) + "AT~o")
@@ -261,6 +268,7 @@ enum TagReportText {
             out.append(row)
         }
         out.append("= uguale \u{2260} diverso ? solo uno - nessuno")
+        out.append("~ numero uguale, totale solo in uno")
         return out
     }
 }

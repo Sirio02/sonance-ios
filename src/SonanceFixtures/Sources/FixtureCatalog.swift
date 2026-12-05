@@ -49,7 +49,11 @@ public enum FixtureCatalog {
         FixtureSpec(
             id: "wav-info", kind: .wav, fileExtension: "wav",
             expected: FixtureTags.wavInfo, iTunNORM: nil, needsAppleEncoder: false,
-            note: "LIST/INFO only: no album artist, disc, artwork or ReplayGain fields exist in INFO."),
+            note: "LIST/INFO only, ASCII values: no album artist, disc, artwork or ReplayGain fields exist in INFO."),
+        FixtureSpec(
+            id: "wav-info-utf8", kind: .wav, fileExtension: "wav",
+            expected: FixtureTags.wavInfoUTF8, iTunNORM: nil, needsAppleEncoder: false,
+            note: "LIST/INFO with non-ASCII values written as UTF-8 (INFO has no charset)."),
         FixtureSpec(
             id: "wav-id3", kind: .wav, fileExtension: "wav",
             expected: FixtureTags.full, iTunNORM: FixtureTags.iTunNORMString, needsAppleEncoder: false,
@@ -99,7 +103,7 @@ public enum FixtureCatalog {
             return FLACWriter.build(channels: FixtureSignal.channels(channelCount: 2), metadata: metadata)
         case "flac-untagged":
             return FLACWriter.build(channels: FixtureSignal.channels(channelCount: 2))
-        case "wav-info":
+        case "wav-info", "wav-info-utf8":
             return WAVWriter.build(channels: FixtureSignal.channels(channelCount: 2), info: spec.expected)
         case "wav-id3":
             let tag = ID3v2Writer.build(

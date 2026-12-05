@@ -52,7 +52,9 @@ enum AVTagMapper {
         case album
         case albumArtist
         case track
+        case trackTotal
         case disc
+        case discTotal
         case year
         case genre
         case artwork
@@ -63,19 +65,33 @@ enum AVTagMapper {
         case iTunNorm
     }
 
-    /// The tag field a key name stands for (ID3v2.2/2.3/2.4, iTunes, Vorbis comment, RIFF INFO, AV common
-    /// keys), or nil. `token` is lowercased.
+    /// Lowercased key name without its "info-" / "info/" prefix (CAF and AudioFile info keys) and without
+    /// spaces, hyphens and underscores, so "track number", "TRACK_NUMBER" and "info-tracknumber" agree.
+    static func normalizedName(_ token: String) -> String {
+        var name: String = token.lowercased()
+        for prefix in ["info-", "info/"] where name.hasPrefix(prefix) {
+            name = String(name.dropFirst(prefix.count))
+            break
+        }
+        return name.filter { $0 != " " && $0 != "-" && $0 != "_" }
+    }
+
+    /// The tag field a key name stands for (ID3v2.2/2.3/2.4, iTunes, Vorbis comment, RIFF INFO, CAF info,
+    /// AudioFile info, AV common keys), or nil. Any key space is accepted: only the normalized name counts.
     static func slot(forToken token: String) -> Slot? {
-        switch token {
-        case "tit2", "tt2", "\u{A9}nam", "title", "inam": return .title
+        switch normalizedName(token) {
+        case "tit2", "tt2", "\u{A9}nam", "title", "name", "inam": return .title
         case "tpe1", "tp1", "\u{A9}art", "artist", "iart": return .artist
         case "talb", "tal", "\u{A9}alb", "album", "albumname", "iprd": return .album
-        case "tpe2", "tp2", "aart", "albumartist", "album artist": return .albumArtist
-        case "trck", "trk", "trkn", "tracknumber", "track number", "itrk": return .track
-        case "tpos", "tpa", "disk", "discnumber", "disc number": return .disc
-        case "tyer", "tye", "tdrc", "\u{A9}day", "date", "year", "icrd", "creationdate": return .year
+        case "tpe2", "tp2", "aart", "albumartist": return .albumArtist
+        case "trck", "trk", "trkn", "tracknumber", "track", "itrk": return .track
+        case "tracktotal", "totaltracks", "tracks": return .trackTotal
+        case "tpos", "tpa", "disk", "discnumber", "disc": return .disc
+        case "disctotal", "totaldiscs", "discs": return .discTotal
+        case "tyer", "tye", "tdrc", "\u{A9}day", "date", "year", "icrd", "creationdate", "recordeddate":
+            return .year
         case "tcon", "tco", "\u{A9}gen", "genre", "ignr", "type": return .genre
-        case "apic", "pic", "covr", "metadata_block_picture", "artwork": return .artwork
+        case "apic", "pic", "covr", "metadatablockpicture", "artwork": return .artwork
         default: return nil
         }
     }
@@ -142,15 +158,19 @@ enum AVTagMapper {
         case .year:
             if tags.year == nil, let text = text, let year = year(from: text) { tags.year = year }
         case .track:
-            if tags.trackNumber == nil, let pair = numberPair(info) {
-                tags.trackNumber = pair.number
-                tags.trackTotal = pair.total
+            if let pair = numberPair(info) {
+                if tags.trackNumber == nil { tags.trackNumber = pair.number }
+                if tags.trackTotal == nil { tags.trackTotal = pair.total }
             }
+        case .trackTotal:
+            if tags.trackTotal == nil, let text = text, let total = positiveInt(text) { tags.trackTotal = total }
         case .disc:
-            if tags.discNumber == nil, let pair = numberPair(info) {
-                tags.discNumber = pair.number
-                tags.discTotal = pair.total
+            if let pair = numberPair(info) {
+                if tags.discNumber == nil { tags.discNumber = pair.number }
+                if tags.discTotal == nil { tags.discTotal = pair.total }
             }
+        case .discTotal:
+            if tags.discTotal == nil, let text = text, let total = positiveInt(text) { tags.discTotal = total }
         case .artwork:
             if tags.artwork == nil, let data = info.dataValue, !data.isEmpty {
                 tags.artwork = TagArtwork(bytes: data, mimeType: imageMimeType(data), pictureType: nil)
@@ -215,6 +235,11 @@ enum AVTagMapper {
         guard prefix.count == 4 else { return nil }
         for scalar in prefix.unicodeScalars where scalar.value < 0x30 || scalar.value > 0x39 { return nil }
         return Int(prefix)
+    }
+
+    static func positiveInt(_ text: String) -> Int? {
+        guard let value = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), value > 0 else { return nil }
+        return value
     }
 
     /// "3", "3/12", " 3 / 12 " -> (3, 12).

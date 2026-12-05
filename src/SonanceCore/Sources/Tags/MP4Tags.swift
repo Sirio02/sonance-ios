@@ -86,12 +86,27 @@ public enum MP4Tags {
             guard isAcceptable(meta) else { return nil }
             let contentStart = metaContentStart(bytes, meta)
             guard contentStart <= meta.end else { continue }
-            for child in MP4Boxes.children(in: bytes, range: contentStart ..< meta.end) where child.type == "ilst" {
+            let children = MP4Boxes.children(in: bytes, range: contentStart ..< meta.end)
+            // Only an iTunes-style `meta` (handler "mdir") holds the items we read; a QuickTime `meta` with
+            // handler "mdta" (keys + ilst of indices) or a `meta` without hdlr is skipped, the next one wins.
+            guard hasMetadataDirectoryHandler(bytes, children) else { continue }
+            for child in children where child.type == "ilst" {
                 guard isAcceptable(child) else { return nil }
                 return parseItems(bytes, ilst: child)
             }
         }
         return TagSet()
+    }
+
+    /// `hdlr` payload: version + flags (4), pre_defined (4), handler_type (4) = "mdir".
+    private static func hasMetadataDirectoryHandler(_ bytes: [UInt8], _ children: [MP4Box]) -> Bool {
+        for child in children where child.type == "hdlr" {
+            let start = child.payloadStart
+            guard child.end - start >= 12, start + 12 <= bytes.count else { return false }
+            return bytes[start + 8] == 0x6D && bytes[start + 9] == 0x64 && bytes[start + 10] == 0x69
+                && bytes[start + 11] == 0x72
+        }
+        return false
     }
 
     /// `meta` is a full box (4 bytes of version and flags) except in old QuickTime files, where the

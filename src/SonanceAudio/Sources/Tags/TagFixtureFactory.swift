@@ -13,31 +13,53 @@ public enum TagFixtureError: Error, Sendable, Equatable {
     case injectionFailed(String)
 }
 
+/// One written fixture.
+public struct WrittenFixture: Sendable {
+    public let spec: FixtureSpec
+    public let url: URL
+    /// Tagged M4A: digest of the samples AVAudioFile decodes from the encoder's file before the tags were
+    /// injected (see `TagProbe.decodeDigest`); nil otherwise or when that decode failed.
+    public let digestBeforeInjection: UInt64?
+    /// The file was rewritten by `MP4MetadataInjector`.
+    public let injected: Bool
+}
+
 public enum TagFixtureFactory {
     /// Writes all fixtures of `FixtureCatalog.all` to `directory` (created if needed), file names =
     /// spec id + extension, and returns each spec with the file it was written to.
     public static func writeAll(to directory: URL) throws -> [(FixtureSpec, URL)] {
+        try writeAllDetailed(to: directory).map { ($0.spec, $0.url) }
+    }
+
+    /// Like `writeAll`, plus what the decode check needs to prove the M4A injection left the audio intact.
+    public static func writeAllDetailed(to directory: URL) throws -> [WrittenFixture] {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var written: [(FixtureSpec, URL)] = []
+        var written: [WrittenFixture] = []
         for spec in FixtureCatalog.all {
             let url: URL = directory.appendingPathComponent(spec.id + "." + spec.fileExtension)
             try? FileManager.default.removeItem(at: url)
+            var digest: UInt64?
+            var injected = false
             if spec.needsAppleEncoder {
-                try writeM4A(spec, to: url)
+                let outcome: (digest: UInt64?, injected: Bool) = try writeM4A(spec, to: url)
+                digest = outcome.digest
+                injected = outcome.injected
             } else {
                 guard let bytes = FixtureCatalog.bytes(for: spec) else {
                     throw TagFixtureError.unknownFixture(spec.id)
                 }
                 try Data(bytes).write(to: url, options: .atomic)
             }
-            written.append((spec, url))
+            written.append(
+                WrittenFixture(spec: spec, url: url, digestBeforeInjection: digest, injected: injected))
         }
         return written
     }
 
     // MARK: M4A
 
-    private static func writeM4A(_ spec: FixtureSpec, to url: URL) throws {
+    @discardableResult
+    private static func writeM4A(_ spec: FixtureSpec, to url: URL) throws -> (digest: UInt64?, injected: Bool) {
         let source: [[Int16]] = FixtureSignal.channels(channelCount: 2)
         let channels: [[Float]] = source.map { channel in channel.map { Float($0) / 32768.0 } }
         let settings: [String: Any]
@@ -60,13 +82,17 @@ public enum TagFixtureFactory {
         try encode(channels, settings: settings, to: url)
 
         // Tagged specs: read the encoder's file back and inject the iTunes metadata into moov.
+        // The samples AVAudioFile decodes are digested first, so the probe can show they are unchanged.
         if !spec.expected.isEmpty {
+            let digest: UInt64? = TagProbe.decodeDigest(url: url)?.digest
             let original: [UInt8] = [UInt8](try Data(contentsOf: url))
             guard let tagged = MP4MetadataInjector.inject(
                 into: original, tags: spec.expected, iTunNORM: spec.iTunNORM)
             else { throw TagFixtureError.injectionFailed(spec.id) }
             try Data(tagged).write(to: url, options: .atomic)
+            return (digest, true)
         }
+        return (nil, false)
     }
 
     /// Encodes non-interleaved Float32 PCM with AVAudioFile; the file is closed before returning so the
