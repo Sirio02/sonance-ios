@@ -17,6 +17,7 @@ DerivedData/
 
 # Private fixtures: real file names stay local only (SPEC 9.2, 14)
 tests/fixtures/private/
+/tmp/
 
 # Local Claude Code state
 .claude/settings.local.json
