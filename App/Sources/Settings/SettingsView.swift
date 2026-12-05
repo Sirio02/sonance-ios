@@ -96,6 +96,7 @@ struct AdvancedView: View {
     let tagLab: TagLab
     @Bindable private var diagnostics = DiagnosticsCenter.shared
     @State private var report = ""
+    @State private var confirmCrash = false
 
     var body: some View {
         Form {
@@ -111,6 +112,17 @@ struct AdvancedView: View {
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
             }
+            Section("Prova uscita anomala") {
+                Button(
+                    "Chiudi l'app come un crash", systemImage: "bolt.trianglebadge.exclamationmark", role: .destructive
+                ) {
+                    confirmCrash = true
+                }
+                Text("Serve a verificare il marcatore (al prossimo avvio il report dice «ANOMALA») e se MetricKit"
+                    + " consegna il report del crash. Riapri l'app subito dopo.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Section("Laboratori") {
                 NavigationLink("Laboratori degli spike") {
                     LabsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
@@ -122,6 +134,13 @@ struct AdvancedView: View {
         }
         .navigationTitle("Avanzate")
         .onAppear { refresh() }
+        .confirmationDialog("Chiudere l'app come un crash?", isPresented: $confirmCrash, titleVisibility: .visible) {
+            Button("Chiudi ora", role: .destructive) {
+                DiagLog.log("diag: deliberate crash test")
+                DiagLog.flush()
+                fatalError("Deliberate crash test (Impostazioni → Avanzate)")
+            }
+        }
     }
 
     private func refresh() {

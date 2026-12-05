@@ -227,3 +227,18 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
 - Measured 2026-12-05 (probe run): MusicBrainz search answers 503 `{"error": "...currently busy..."}` with
   `Retry-After: 1`, `X-RateLimit-Who: search-shed`, `X-RateLimit-Zone: search` even at < 1 req/s: global load
   shedding, not our quota. The app must queue and retry later, never fail an import on it.
+
+## Slice 2.2 diagnostics (checked 2026-12-06 by the CI build, Xcode 26.6 / Swift 6 strict, target iOS 26.0)
+- `task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), …)` → `task_vm_info_data_t.phys_footprint` (bytes, what
+  Jetsam counts). `mach_task_self_` compiles in Swift 6 language mode without an isolation error (CI 12-06).
+- `CADisplayLink(target:selector:)` + `timestamp` / `targetTimestamp` (`DiagnosticsHUD.FrameSampler`): a frame is
+  dropped when its interval exceeds 1.5 × (`targetTimestamp` − `timestamp`). The link retains its target until
+  `invalidate()`.
+- `UNUserNotificationCenter.requestAuthorization(options:) async throws -> Bool`, `notificationSettings() async`,
+  `add(_:) async throws`, `removePendingNotificationRequests(withIdentifiers:)`,
+  `UNCalendarNotificationTrigger(dateMatching:repeats:)` (signing reminder 24 h before expiry). Local
+  notifications need no entitlement; delivery on a free-signed build NOT CONFIRMED until the device check.
+- `SecItemCopyMatching` / `SecItemUpdate` / `SecItemAdd`, `kSecClassGenericPassword`,
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, app keychain without an access group (the profile has
+  `keychain-access-groups` with a wildcard; the shared group fails with -34018, ADR 0014).
+- SwiftUI `ShareLink(_:item:)` with a file `URL` (the log file) and with a `String` (the report).

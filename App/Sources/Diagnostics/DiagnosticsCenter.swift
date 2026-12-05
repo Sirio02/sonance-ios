@@ -196,13 +196,16 @@ final class DiagnosticsCenter {
     /// Touches one sentinel per storage place. Runs off the main actor (file and keychain I/O).
     private nonisolated static func touchSentinels(build: String, now: Date) -> [Place] {
         let appSupport = PersistenceProbe.touch(
-            fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/sentinel.json"), build: build, now: now
+            fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/sentinel.json"),
+            build: build, now: now
         )
         let documents = PersistenceProbe.touch(
             fileURL: URL.documentsDirectory.appending(path: "Diagnostics/sentinel.json"), build: build, now: now
         )
         let defaults = UserDefaults.standard
-        let fromDefaults = PersistenceProbe.touch(stored: defaults.data(forKey: sentinelDefaultsKey), build: build, now: now)
+        let fromDefaults = PersistenceProbe.touch(
+            stored: defaults.data(forKey: sentinelDefaultsKey), build: build, now: now
+        )
         defaults.set(fromDefaults.encoded, forKey: sentinelDefaultsKey)
         let keychain = SentinelKeychain.touch(build: build, now: now)
         return [
