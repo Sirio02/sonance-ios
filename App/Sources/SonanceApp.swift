@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
 /// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency),
@@ -66,6 +67,8 @@ struct SpikeView: View {
     @AppStorage("shell.hud") private var showShellHUD = false
     @State private var report = ""
     @State private var showVinyl = false
+    @State private var pickAudio = false
+    private let shazamLab = ShazamLab.shared
     @State private var bgSummary = MaintenanceTask.summary
 
     var body: some View {
@@ -124,6 +127,20 @@ struct SpikeView: View {
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                 }
+                Section("Riconoscimento S0.6") {
+                    Button("Scegli file audio e riconosci", systemImage: "shazam.logo") { pickAudio = true }
+                        .disabled(shazamLab.isBusy)
+                    Text(
+                        "Scegli più file (anche una cartella intera). Si fanno almeno \(ShazamLab.minimumRequests)"
+                            + " richieste, ripetendo i file a punti diversi se sono meno. I nomi restano qui;"
+                            + " nel report vanno solo i conteggi."
+                    )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(shazamLab.displayText)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                }
                 Section("Vinile S0.3a") {
                     Button("Apri il vinile", systemImage: "opticaldisc") { showVinyl = true }
                     Text("Tocchi, latenza, gesti, pressing. Le misure finiscono nel report.")
@@ -160,6 +177,9 @@ struct SpikeView: View {
             }
             .navigationTitle("Sonance")
             .onAppear { refresh() }
+            .fileImporter(isPresented: $pickAudio, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { shazamLab.run(urls: urls) }
+            }
             .fullScreenCover(isPresented: $showVinyl, onDismiss: { refresh() }) {
                 VinylScreen(player: player, lab: vinyl, discModel: discModel)
             }

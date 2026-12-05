@@ -76,5 +76,6 @@ personal data in a public repo · the user's device-test time · macOS runner qu
   s7 session 9% / Fable 8% · s8 (S0.5) session 15% / Fable 8% · s9 (Gate 0b) session 17% / Fable 8%.
 - 2026-12-05 · s9: **Fable use 2/2 of Phase 1**, general-purpose acting as `principal-engineer` (agent file not yet
   loaded) · Gate 0b review, read-only · user approved the plan and the prompt · start: Fable 8% weekly.
+- s10 (opus, 12-05, slice 2.1): no Fable. Start: session 20% / Fable 9% (reset 12-06 01:00).
 
 Budget (ADR 0010): Phase 1 used 2/2. Phases 2-4: escalation only after 2 failed attempts with other models. Amber at 70%, red at 90% of the Fable bar.

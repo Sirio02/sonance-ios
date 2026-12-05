@@ -15,7 +15,7 @@ enum DiagnosticsReport {
         let backgroundModes = (bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []).joined(separator: ",")
 
         var lines = [
-            "Sonance · report S0.1b/S0.2/S0.3a/S0.3b/S0.5 · \(Date.now.formatted(date: .abbreviated, time: .standard))",
+            "Sonance · report S0.1b/S0.2/S0.3a/S0.3b/S0.5/S0.6 · \(Date.now.formatted(date: .abbreviated, time: .standard))",
             "App \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · \(modelIdentifier)",
             "",
         ]
@@ -38,6 +38,7 @@ enum DiagnosticsReport {
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }
         if let tagLab { lines += tagLab.reportLines }
+        lines += ShazamLab.shared.reportLines
         if let file = player.lastReceived { lines.append("Ultimo file ricevuto: \(file.summary)") }
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]
         return lines.joined(separator: "\n")
