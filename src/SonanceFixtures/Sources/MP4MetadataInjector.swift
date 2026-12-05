@@ -1,7 +1,8 @@
 // Writes iTunes-style tags (moov > udta > meta > ilst) into an existing M4A (spike S0.5). Pure, no Foundation.
 //
 // The M4A itself (AAC or ALAC) is produced later by an Apple encoder; this only rewrites the `moov` box:
-// an existing `meta` under `udta` is replaced (other udta children are kept), a missing `udta` is added at
+// an existing `meta` under `udta` is replaced, keeping its ilst items we do not write (e.g. iTunSMPB) and the
+// other udta children; a missing `udta` is added at
 // the end of `moov`. When the size of `moov` changes, every stco / co64 chunk offset that points behind the
 // old `moov` (mdat after moov) is shifted by the difference; files with mdat before moov need no shift.
 
@@ -20,7 +21,13 @@ public enum MP4MetadataInjector {
         let moovChildren = MP4Boxes.children(in: file, range: moov.payloadRange)
         for child in moovChildren where child.isTruncated { return nil }
 
-        let meta = metaBox(tags: tags, iTunNORM: iTunNORM)
+        // Items of an existing iTunes meta that we do not write (e.g. the encoder's iTunSMPB gapless info,
+        // which the decoder needs to trim priming) are kept verbatim.
+        var preserved: [UInt8] = []
+        if let udta = moovChildren.first(where: { $0.type == "udta" }) {
+            preserved = preservedItems(in: file, udta: udta)
+        }
+        let meta = metaBox(tags: tags, iTunNORM: iTunNORM, preserved: preserved)
 
         // New moov payload.
         var payload: [UInt8] = []
@@ -75,7 +82,49 @@ public enum MP4MetadataInjector {
         return Array(out.prefix(4))
     }
 
-    private static func metaBox(tags: TagSet, iTunNORM: String?) -> [UInt8] {
+    /// Item types this injector writes (freeform items are matched by their `name` instead).
+    private static let writtenTypes: Set<String> = [
+        "\u{A9}nam", "\u{A9}ART", "\u{A9}alb", "aART", "\u{A9}gen", "\u{A9}day", "trkn", "disk", "covr",
+    ]
+    private static let writtenFreeformNames: Set<String> = [
+        "replaygain_track_gain", "replaygain_track_peak", "replaygain_album_gain", "replaygain_album_peak",
+        "iTunNORM",
+    ]
+
+    /// ilst items under `udta > meta` (any meta) that `metaBox` will not write again, as raw bytes.
+    static func preservedItems(in file: [UInt8], udta: MP4Box) -> [UInt8] {
+        var out: [UInt8] = []
+        for meta in MP4Boxes.children(in: file, range: udta.payloadRange)
+        where meta.type == "meta" && !meta.isTruncated {
+            let start = meta.payloadStart + 4  // full box: version and flags
+            guard start <= meta.end else { continue }
+            for ilst in MP4Boxes.children(in: file, range: start ..< meta.end)
+            where ilst.type == "ilst" && !ilst.isTruncated {
+                for item in MP4Boxes.children(in: file, range: ilst.payloadRange) where !item.isTruncated {
+                    let keep: Bool
+                    if item.type == "----" {
+                        keep = !writtenFreeformNames.contains(freeformName(in: file, item: item) ?? "")
+                    } else {
+                        keep = !writtenTypes.contains(item.type)
+                    }
+                    if keep { out.append(contentsOf: file[item.start ..< item.end]) }
+                }
+            }
+        }
+        return out
+    }
+
+    /// The `name` of a freeform (`----`) item: a full box whose payload follows 4 bytes of version/flags.
+    private static func freeformName(in file: [UInt8], item: MP4Box) -> String? {
+        for child in MP4Boxes.children(in: file, range: item.payloadRange) where child.type == "name" && !child.isTruncated {
+            let start = child.payloadStart + 4
+            guard start <= child.end else { return nil }
+            return String(decoding: file[start ..< child.end], as: UTF8.self)
+        }
+        return nil
+    }
+
+    private static func metaBox(tags: TagSet, iTunNORM: String?, preserved: [UInt8] = []) -> [UInt8] {
         var content: [UInt8] = [0, 0, 0, 0]  // version and flags
 
         // hdlr: handler type "mdir", manufacturer "appl", one NUL name byte (33 bytes in total).
@@ -130,6 +179,7 @@ public enum MP4MetadataInjector {
         if let value = gain.albumGainDB { freeform("replaygain_album_gain", ID3v2Writer.gainText(value)) }
         if let value = gain.albumPeak { freeform("replaygain_album_peak", ID3v2Writer.peakText(value)) }
         if let norm = iTunNORM { freeform("iTunNORM", norm) }
+        items.append(contentsOf: preserved)
 
         content.append(contentsOf: box("ilst", items))
         return box("meta", content)

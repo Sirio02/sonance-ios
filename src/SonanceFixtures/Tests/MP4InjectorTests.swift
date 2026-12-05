@@ -47,7 +47,14 @@ final class MP4InjectorTests: XCTestCase {
             var payload = box("mvhd", [UInt8](repeating: 0, count: 100)) + trak + trak
             if oldUdta {
                 let oldTitle = box("\u{A9}nam", box("data", [0, 0, 0, 1, 0, 0, 0, 0] + asciiBytes("Old")))
-                let meta = box("meta", [0, 0, 0, 0] + box("hdlr", [UInt8](repeating: 0, count: 25)) + box("ilst", oldTitle))
+                // An encoder-style meta: hdlr "mdir", an old title (replaced) and iTunSMPB (must survive).
+                let hdlr = box("hdlr", [UInt8](repeating: 0, count: 8) + asciiBytes("mdir") + [UInt8](repeating: 0, count: 13))
+                let smpb = box(
+                    "----",
+                    box("mean", [0, 0, 0, 0] + asciiBytes("com.apple.iTunes"))
+                        + box("name", [0, 0, 0, 0] + asciiBytes("iTunSMPB"))
+                        + box("data", [0, 0, 0, 1, 0, 0, 0, 0] + asciiBytes(" 00000000 00000840")))
+                let meta = box("meta", [0, 0, 0, 0] + hdlr + box("ilst", oldTitle + smpb))
                 payload += box("udta", box("free", [0, 0, 0, 0, 0]) + meta)
             }
             return box("moov", payload)
@@ -152,6 +159,14 @@ final class MP4InjectorTests: XCTestCase {
         XCTAssertEqual(parts.udtaChildren.map { $0.type }, ["free", "meta"])
         XCTAssertEqual(MP4Tags.parse(result)?.title, full.title)
         assertChunksResolve(result, use64: false, "old udta")
+        // Exactly one title survives (ours) and the encoder's iTunSMPB item is kept.
+        let ilst = try XCTUnwrap(parts.children.first(where: { $0.type == "ilst" }))
+        let itemTypes = MP4Boxes.children(in: result, range: ilst.payloadRange).map { $0.type }
+        XCTAssertEqual(itemTypes.filter { $0 == "\u{A9}nam" }.count, 1)
+        XCTAssertEqual(itemTypes.filter { $0 == "----" }.count, 6)  // 4 ReplayGain + iTunNORM + iTunSMPB
+        let smpbName = asciiBytes("iTunSMPB")
+        let found = result.indices.dropLast(smpbName.count).contains { Array(result[$0 ..< $0 + smpbName.count]) == smpbName }
+        XCTAssertTrue(found, "iTunSMPB preserved")
     }
 
     func testInjectingTwiceReplacesAndCanShrink() throws {
