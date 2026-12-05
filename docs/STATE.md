@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**. Slice 2.1 done 2026-12-05 (not pushed to `main` yet).
+Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**. Slice 2.1 done 2026-12-05, on `main`.
 
 ## Done
 - **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
@@ -19,8 +19,8 @@ Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh: enabled 12-05; ask whether the expiry in Sideloadly moved past 12-12 21:42 without a
    manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Record the result in both.
-3. Slice 2.1 is on branch `slice-2.1` (local commits pushed for the build-10 IPA). Before merging to `main`:
-   `/code-review` + `.claude/rules/review-checklist.md` on the slice diff, then push. Then **slice 2.2**
+3. Slice 2.1 is merged (review done: 4 important + 5 nits on the probe and the report, all fixed except the
+   swapped "title - artist" fielded query, noted in the probe). **Slice 2.2**
    (ADR 0020 table): `SonanceDiagnostics`, labs behind Settings → Advanced (ShazamLab included), `SonanceFixtures`
    out of the app, signing countdown, unclean-exit marker, storage-root ADR, C3 + C4 checklist.
    Then 2.3 CI complete → 2.4 close (ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`).
