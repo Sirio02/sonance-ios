@@ -22,6 +22,9 @@ enum CoreMath {
 
     static func power(_ x: Double, _ y: Double) -> Double { pow(x, y) }
 
+    /// Base-10 logarithm (ReplayGain / iTunNORM conversions).
+    static func decimalLogarithm(_ x: Double) -> Double { log10(x) }
+
     static func sine(_ x: Double) -> Double { sin(x) }
 
     static func cosine(_ x: Double) -> Double { cos(x) }

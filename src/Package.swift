@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// Sonance packages (ADR 0016). `SonanceCore` and `SonanceDSP` are pure and platform-independent:
+// Sonance packages (ADR 0016). `SonanceCore`, `SonanceDSP` and `SonanceFixtures` (synthetic tag fixtures, S0.5) are pure and platform-independent:
 // built and tested with `swift build && swift test` from this directory on Linux, Windows and macOS
 // (Swift 6.3, ADR 0002 / 0005). `SonanceAudio` (AVFoundation) is Apple-only and is tested on macOS
 // CI with the engine's manual rendering mode. No dependencies.
@@ -8,12 +8,19 @@ import PackageDescription
 var products: [Product] = [
     .library(name: "SonanceCore", targets: ["SonanceCore"]),
     .library(name: "SonanceDSP", targets: ["SonanceDSP"]),
+    .library(name: "SonanceFixtures", targets: ["SonanceFixtures"]),
 ]
 
 var targets: [Target] = [
     .target(name: "SonanceCore", path: "SonanceCore/Sources"),
     .target(name: "SonanceDSP", dependencies: ["SonanceCore"], path: "SonanceDSP/Sources"),
+    .target(name: "SonanceFixtures", dependencies: ["SonanceCore"], path: "SonanceFixtures/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
+    .testTarget(
+        name: "SonanceFixturesTests",
+        dependencies: ["SonanceFixtures", "SonanceCore"],
+        path: "SonanceFixtures/Tests"
+    ),
     .testTarget(
         name: "SonanceDSPTests",
         dependencies: ["SonanceDSP", "SonanceCore"],
