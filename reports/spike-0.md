@@ -181,3 +181,42 @@ audio (0 valori negativi), e `mHostTime` è l'istante di uscita del buffer.
   questa copia; backup a fine Fase 4 (ADR 0011).
 - Lo scratch a disco in pausa non arriva ancora all'audio (il motore è fermo dopo il freno): si decide in Fase 3/5.
 - Aptica non inclusa nello spike.
+
+## S0.3b — tab bar propria, mini-vinile, transizione condivisa (5 dic 2026) · **SUPERATO** (ADR 0018)
+
+**Cosa c'è.** L'app ora si apre su una shell con:
+- tab bar nostra (Home, Libreria, Scopri, Impostazioni), le 4 tab restano vive (lo scroll non si perde);
+- mini-vinile da 72 pt: lo *stesso* disco del player (stessa texture, stesso angolo dal playhead), trascinabile,
+  aggancio a bordi e angoli con un tick aptico, posizione salvata;
+- transizione condivisa: il disco vola dal mini-vinile al piatto del player e torna indietro;
+- misure per transizioni, trascinamento e riposo, salvate anche se iOS chiude l'app.
+
+Costruite due varianti: overlay SwiftUI e finestra UIKit dedicata. La logica di aggancio e il cronometro delle
+transizioni sono puri e testati su Linux. Due revisioni indipendenti (9 e 6 difetti; corretti tutti tranne quelli della variante UIKit poi rimossa e del
+buffer audio, rimandato),
+CI sempre verde.
+
+**Prova sul telefono** (iPhone 15, iOS 26.2.1, IPA `0.1.0 (6)` e `(7)`):
+
+| Criterio | Esito |
+|---|---|
+| Transizione ≤ 350 ms | build 6: SwiftUI apertura 364 / 381 ms, chiusura 332 ms · UIKit apertura 347 ms, chiusura 334 ms → build 7 (SwiftUI, player pre-montato): **apertura p95 349,4 ms, chiusura p95 349,8 ms** (n 12 + 12) · **PASS al limite** |
+| 0 frame persi in trascinamento | **0/1981** in 33 s (24 trascinamenti), frame max 16,6 ms · **PASS** |
+| Frame persi nelle transizioni | 0/489 |
+| VoiceOver sul mini-vinile | azioni trovate ed eseguite (apri, play/pausa, sposta negli angoli) |
+| Sotto un modale | SwiftUI: naturale · UIKit: la finestra va nascosta a mano (funziona, ma è codice in più) |
+| Regressione S0.3a | test 60 s **PASS**, latenza p95 16,2 ms, 0/3607 frame persi |
+| Giudizio a occhio | SwiftUI più fluida; trascinamento e presa al volo senza salti |
+
+**Da dove vengono i ~350 ms.** L'animazione dura circa 0,28 s. Il resto è l'avvio: ~70 ms in mediana, di cui circa
+3 frame dipendono dal metodo di misura (il primo movimento si vede un frame dopo e la misura è un limite superiore).
+Nella build 6 l'apertura costruiva il player e toccava la sessione audio nello stesso frame: tolto nella build 7.
+Per avere margine, in Fase 3 si accorcia la molla (0,27–0,28 s) e si rimisura.
+
+**Decisioni dell'utente.** Variante SwiftUI. Doppio tap = play/pausa sul mini-vinile: tolto nella build 7, poi
+reintrodotto (comodo; il tap singolo attende che il doppio tap fallisca, attesa fuori dalla misura).
+
+**Note**
+- A riposo 10/3390 frame persi (max 74,5 ms) intorno ad avvio/pausa della musica: non è un criterio, da seguire.
+- Il buffer audio da 2,5 ms resta attivo dopo aver ridotto il player (ADR 0017 §6, Fase 3/5).
+- Restano per la Fase 3: azioni rapide, parcheggio, trasparenza durante lo scroll, swipe tra le tab, «Barra classica».
