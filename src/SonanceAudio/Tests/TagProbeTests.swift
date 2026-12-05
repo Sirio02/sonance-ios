@@ -13,7 +13,7 @@ final class TagProbeTests: XCTestCase {
 
     func testProbeDecodesEveryFixtureAndOurParserIsExact() async throws {
         let directory = try FixtureDirectory()
-        let report: TagProbeReport = await TagProbe.run(directory: directory.url)
+        let report: TagProbeReport = await FixtureProbe.run(directory: directory.url)
 
         XCTAssertEqual(report.errors, [])
         XCTAssertEqual(report.results.count, FixtureCatalog.all.count)
@@ -61,20 +61,20 @@ final class TagProbeTests: XCTestCase {
 
     func testReportRendersAtMost60ColumnsForTheFixedParts() async throws {
         let directory = try FixtureDirectory()
-        let report: TagProbeReport = await TagProbe.run(directory: directory.url)
+        let report: TagProbeReport = await FixtureProbe.run(directory: directory.url)
         let lines: [String] = report.lines()
         XCTAssertFalse(lines.isEmpty)
         // Grade lines and summary tables are ours; key-name lines wrap but a single long key may exceed.
-        for line in TagReportText.legendLines() { XCTAssertLessThanOrEqual(line.count, 60, line) }
+        for line in FixtureReportText.legendLines() { XCTAssertLessThanOrEqual(line.count, 60, line) }
         for result in report.results {
             for reading in result.readings {
-                let gradeLine: String = TagReportText.padded(result.spec.id, 14)
-                    + TagReportText.padded(reading.kind.shortLabel, 4) + TagReportText.gradeString(reading)
+                let gradeLine: String = FixtureReportText.padded(result.spec.id, 14)
+                    + FixtureReportText.padded(reading.kind.shortLabel, 4) + FixtureReportText.gradeString(reading)
                 XCTAssertLessThanOrEqual(gradeLine.count, 60, gradeLine)
-                XCTAssertEqual(TagReportText.gradeString(reading).count, TagField.allCases.count)
+                XCTAssertEqual(FixtureReportText.gradeString(reading).count, TagField.allCases.count)
             }
         }
-        for line in TagReportText.summaryLines(report) { XCTAssertLessThanOrEqual(line.count, 60, line) }
+        for line in FixtureReportText.summaryLines(report) { XCTAssertLessThanOrEqual(line.count, 60, line) }
     }
 
     // MARK: Real-file analysis
