@@ -2,25 +2,30 @@
 // Sonance packages (ADR 0016). `SonanceCore`, `SonanceDSP` and `SonanceFixtures` (synthetic tag fixtures, S0.5) are pure and platform-independent:
 // built and tested with `swift build && swift test` from this directory on Linux, Windows and macOS
 // (Swift 6.3, ADR 0002 / 0005). `SonanceAudio` (AVFoundation) is Apple-only and is tested on macOS
-// CI with the engine's manual rendering mode (it also hosts the S0.5 tag probe and uses SonanceFixtures). No dependencies.
+// CI with the engine's manual rendering mode (it also hosts the real-file tag readers of S0.5; the synthetic
+// fixtures are used by its tests only, never by the library). No dependencies.
 import PackageDescription
 
 var products: [Product] = [
     .library(name: "SonanceCore", targets: ["SonanceCore"]),
     .library(name: "SonanceDSP", targets: ["SonanceDSP"]),
     .library(name: "SonanceFixtures", targets: ["SonanceFixtures"]),
+    .library(name: "SonanceDiagnostics", targets: ["SonanceDiagnostics"]),
 ]
 
 var targets: [Target] = [
     .target(name: "SonanceCore", path: "SonanceCore/Sources"),
     .target(name: "SonanceDSP", dependencies: ["SonanceCore"], path: "SonanceDSP/Sources"),
     .target(name: "SonanceFixtures", dependencies: ["SonanceCore"], path: "SonanceFixtures/Sources"),
+    // SPEC 16.1 diagnostics: file log, signing countdown, exit marker, persistence probe (pure Foundation).
+    .target(name: "SonanceDiagnostics", path: "SonanceDiagnostics/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
     .testTarget(
         name: "SonanceFixturesTests",
         dependencies: ["SonanceFixtures", "SonanceCore"],
         path: "SonanceFixtures/Tests"
     ),
+    .testTarget(name: "SonanceDiagnosticsTests", dependencies: ["SonanceDiagnostics"], path: "SonanceDiagnostics/Tests"),
     .testTarget(
         name: "SonanceDSPTests",
         dependencies: ["SonanceDSP", "SonanceCore"],
@@ -34,7 +39,7 @@ products.append(.library(name: "SonanceAudio", targets: ["SonanceAudio"]))
 targets.append(
     .target(
         name: "SonanceAudio",
-        dependencies: ["SonanceDSP", "SonanceCore", "SonanceFixtures"],
+        dependencies: ["SonanceDSP", "SonanceCore"],
         path: "SonanceAudio/Sources"
     )
 )
