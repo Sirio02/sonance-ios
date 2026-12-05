@@ -1,0 +1,60 @@
+---
+paths:
+  - "src/SonanceDSP/**"
+  - "src/SonanceAudio/Sources/*.swift"
+  - "src/SonanceCore/Sources/Platter*.swift"
+---
+# Audio render path: real-time rules (ADR 0008, 0016, 0020 C2)
+
+## What counts as the render path
+These run on the audio thread:
+- The `AVAudioSourceNode` block in `AudioGraph`.
+- `RenderState.render`, and everything it reaches: `ScratchKernel`, `VariableRateReader`, `PCMWindow`, the
+  `PlatterModel`/`PlatterMath` step, `ScratchCommandRing.pop`, `PlatterStateMailbox.publish`, the consumer side
+  of `FeedExchange`, and `LatencyHistogram` recording.
+
+Every function on that path starts with a `// REAL-TIME:` comment. Add one when you add or reach a new function.
+
+## Forbidden on the render path
+- **Allocation:**
+  - `Array`, `String`, `Dictionary` or `Set` creation, growth or copy-on-write;
+  - class `init`, escaping closures, boxing into `any`/`Any`;
+  - `throws` (error boxes), string interpolation.
+- **Reference counting and dynamic checks:**
+  - strong class references in captured or stored render state;
+  - Objective-C messaging, so no AVFoundation calls;
+  - dynamic casts, unspecialized generics, existentials;
+  - exclusivity checks on class stored properties or globals;
+  - lazy `static let` or globals of non-trivial type (`swift_once`).
+- **Waiting:** locks, `Mutex`, semaphores, `DispatchQueue`, `Task`, `async`/`await`, actors, `@MainActor`,
+  sleeping, and any loop not bounded by `frameCount`.
+- **I/O and logging:** `print`, `os_log`, `DiagLog`, files, network, and Foundation in general. The only clock
+  is `mach_absolute_time`.
+
+## How state crosses threads
+| Direction | Channel |
+|---|---|
+| UI → render | `ScratchCommandRing` (SPSC) |
+| render → UI | `PlatterStateMailbox`, single writer, sequence-checked |
+| decoder ↔ render | `FeedExchange` `published` / `acknowledged` slots |
+
+- Atomics come only from `Synchronization` (`Atomic`), with explicit orderings.
+- The non-audio side may allocate, but it never waits for the audio thread.
+- `RenderState` lives in an `UnsafeMutablePointer` that is allocated once.
+- Class instances inside it are `unowned(unsafe)`: their owner (`AudioGraph`) outlives every callback.
+- Teardown: stop and detach the node before `deinitialize`/`deallocate`.
+- Buffers are preallocated by the caller; the kernel works on `Unsafe*BufferPointer` and value types.
+
+## Package and build
+- `SonanceCore` and `SonanceDSP` stay pure: no Foundation behaviour that differs by platform, and they build and
+  test on Linux CI (ADR 0015).
+- Only optimized builds are real-time safe. Measure on the Release IPA, never on Debug.
+
+## Verification (none of these is optional for a change on this path)
+- Linux unit tests for kernel and model behaviour (`src/SonanceDSP/Tests`, `src/SonanceCore/Tests`).
+- On the device, Diagnostics must show 0 starved frames and a callback max well under the IO buffer
+  (2.5 ms buffer: S0.3a measured 0.15 ms).
+- A Release codegen check in CI (slice 2.3) fails on `swift_retain`, `swift_release`, `swift_allocObject`,
+  `swift_beginAccess`, `swift_once`, `objc_msgSend` and `malloc` reachable from the render entry point.
+- Candidate, NOT CONFIRMED: the `@_noLocks` / `@_noAllocation` performance annotations as a compile-time
+  guard. Evaluate them in slice 2.3 before relying on them.

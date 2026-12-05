@@ -1,6 +1,10 @@
 # 0006 — Signing: Sideloadly first, one fixed Apple ID, SideStore time-boxed
 
-Status: Accepted (Gate 0a, 2026-11-30)
+Status: Accepted (Gate 0a, 2026-11-30). Updated by later evidence:
+- S0.1b validated the widget extension (ADR 0014).
+- The user chose not to evaluate SideStore (`reports/spike-0.md` S0.1a).
+- Sideloadly's background re-signing is its own claim, not yet observed. It is verified in slice 2.0
+  (`docs/SIDELOAD_WINDOWS.md` §4).
 
 ## Context
 Free signing: 7-day validity, 3 apps per device, 10 App IDs, extensions consume extra App IDs. Verified

@@ -23,6 +23,8 @@ personal use · legality/ToS · no secrets or personal data in the repo (it is P
 - Public repo: no Windows user path, Apple ID, UDID, real file names or real covers in files, logs or artifacts.
 - Fable only where the table in ADR 0010 allows it; log every Fable use in `docs/STATE.md`. Never `claude -p` with Fable.
 - Commit often locally, push only at the end of a slice. Do not paste whole logs; summarize.
+- Review before the end-of-slice push: `/code-review` + `.claude/rules/review-checklist.md`. Render path:
+  `.claude/rules/audio.md`. Sideload procedure for the user: `docs/SIDELOAD_WINDOWS.md`.
 - Do not advise `/clear` unless the handoff in SPEC 14 is complete.
 
 ## Language policy

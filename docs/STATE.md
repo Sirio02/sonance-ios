@@ -1,37 +1,31 @@
 # STATE
 
-Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.0**. Gate 0b passed 2026-12-05 (ADR 0020).
+Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.1 (S0.6 recognition)**. Slice 2.0 done 2026-12-05.
 
-## Done (details per spike: `reports/spike-0.md`; decisions: ADRs)
-- Phase 0A/0B plan approved. s1: `gh`, noreply identity, PUBLIC repo `github.com/Sirio02/sonance-ios` (the user's
-  repo `sonance` is an unrelated PWA: read-only, never modify), secret scanning + push protection, skill `handoff`,
-  agents `scout`, `ci-release-engineer` · **S0.4**. s2: Sideloadly, dedicated Apple ID, CI + IPA workflows ·
-  **S0.1a** (ADR 0013). s3: **S0.1b** (ADR 0014). s4 (Fable): PlatterModel + SonanceDSP.
-- s5: Linux CI for `src/` (ADR 0015) · **S0.2** (ADR 0016). s6: agent `vinyl-ui-engineer`, `App/Sources/Vinyl` ·
-  **S0.3a** (ADR 0017, 60 Hz criterion). s7: `App/Sources/Shell` · **S0.3b** (ADR 0018, open/close p95 349.4/349.8 ms).
-- s8 (opus, 12-05): **S0.5 passed** (ADR 0019): on iOS AVFoundation reads all 12 fields of MP3/FLAC/WAV-ID3/M4A,
-  nothing of WAV LIST/INFO; AudioToolbox basic only; own parsers correct everywhere, 0 false positives. New: agent
-  `data-engineer`, `SonanceCore/Sources/Tags`, target `SonanceFixtures`, `SonanceAudio/Sources/Tags` (`TagProbe`),
-  `App/Sources/Spike/TagLab.swift`, CI step printing the probe, `docs/design/recognition-notes.md` (read-only look
-  at the PWA). Review: 10 findings fixed; iTunSMPB injector bug caught by CI. Build 9; `main` = merge of `wip/s0.5`.
-- s9 (opus, 12-05): **Gate 0b: GO with conditions** (ADR 0020, `reports/phase-1.md`). Agent file
-  `principal-engineer` created (loaded only from the next session; this run used general-purpose + fable override).
+## Done
+- **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
+  `reports/phase-1.md`; per-spike details `reports/spike-0.md`; decisions ADR 0013-0020. PUBLIC repo
+  `github.com/Sirio02/sonance-ios` (the user's repo `sonance` is an unrelated PWA: read-only, never modify).
+  Build 9 on the device; `main` is the reference branch.
+- **Slice 2.0** (s9, 12-05): `.claude/rules/audio.md` (render path, path-scoped), `.claude/rules/review-checklist.md`
+  (SPEC 16, with `/code-review`), `docs/SIDELOAD_WINDOWS.md` (Italian), ADR 0006 status note, CLAUDE.md pointer,
+  agent `principal-engineer` (loads from the next session). Pending on the user: Sideloadly auto-refresh check.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **Slice 2.0** (ADR 0020): `.claude/rules/audio.md` (real-time rules for the render callback); review checklist
-   from SPEC 16 used by `/code-review`; Italian sideload guide (`ci-release-engineer`). Remind the user to enable
-   and verify Sideloadly auto-refresh before 12-12 19:09.
-3. Then 2.1 S0.6 recognition → 2.2 Diagnostics/de-spike → 2.3 CI complete → 2.4 close (table in ADR 0020).
+2. Ask the user the result of the Sideloadly auto-refresh check (`docs/SIDELOAD_WINDOWS.md` §4 box); record it in
+   ADR 0006 and the guide. If not done and expiry is near, remind: manual re-sign by 12-12 19:09.
+3. **Slice 2.1 S0.6** (ADR 0020 criteria; `docs/design/recognition-notes.md`): `scout` reads ToS/limits of
+   MusicBrainz, iTunes Search, AcoustID, ShazamKit first. Half A on the PC: PowerShell prototype in
+   `tools/api-probe` (fielded MusicBrainz + iTunes with duration), real names stay local, counts only. Half B on
+   the device: ShazamKit lab (+ fingerprint if cheap). Output: ADR 0021 + paragraph in `reports/spike-0.md`.
+   Then 2.2 Diagnostics/de-spike → 2.3 CI complete → 2.4 close (table in ADR 0020).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 9).
 5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items: callback codegen check (2.3), vanished
    track (2.2; hypothesis `SpikePlayer` deletes before copy), `SonanceFixtures` out of the app (2.2), runner queue
    speed (2.3), 10 min soak at 2.5 ms scratching (2.2).
 6. Signing expires **2026-12-12 19:09** (re-signed 12-05 with build 9). Sideloadly's "N app ids remaining" is the App ID quota.
-
-## Spikes (criteria: `reports/phase-0b.md` §1)
-S0.4 ✅ -> S0.1a ✅ -> S0.1b ✅ -> S0.2 ✅ -> S0.3a ✅ -> S0.3b ✅ -> S0.5 ✅ -> Gate 0b ✅ (GO with conditions). S0.6 recognition = Phase 2 slice 2.1.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -57,8 +51,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
   proposals from the review discarded.
 - 12-05: S0.5 closed; the library is **mostly untagged** → recognition (SPEC 9.2 steps 2-3) is the main path.
   The user's PWA repo `sonance` may be read (never modified) for its recognition attempt ("works rather badly").
-- 12-05: S0.3b: SwiftUI overlay (judged smoother, ADR 0018); double tap = play/pause on the mini-vinyl kept (dropped in
-  build 7, reintroduced in build 8 by the user's choice).
+- 12-05: S0.3b: SwiftUI overlay (ADR 0018); double tap = play/pause on the mini-vinyl kept (user's choice, build 8).
 - 12-04: latency criterion recalibrated for 60 Hz (ADR 0017); dials handLead -0.5, predicted off, tap deferred.
 - 12-02: Smart App Control on, Linux CI (ADR 0015). 12-01: dedicated free Apple ID in Sideloadly (ADR 0006, 0014).
 
