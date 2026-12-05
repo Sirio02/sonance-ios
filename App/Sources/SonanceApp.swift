@@ -6,10 +6,15 @@ import UIKit
 @main
 struct SonanceApp: App {
     @State private var player = SpikePlayer()
-    @State private var vinyl = VinylLab()
+    @State private var vinyl: VinylLab
+    /// The one disc (S0.3b): texture and angle shared by every disc surface.
+    @State private var disc: DiscModel
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let lab = VinylLab()
+        _vinyl = State(initialValue: lab)
+        _disc = State(initialValue: DiscModel(lab: lab))
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
         DiagLog.log("launch state=\(Self.launchState)")
@@ -27,7 +32,7 @@ struct SonanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SpikeView(player: player, vinyl: vinyl)
+            SpikeView(player: player, vinyl: vinyl, disc: disc)
                 .onOpenURL { url in
                     player.received(SpikeStorage.receive(url))
                 }
@@ -45,6 +50,7 @@ struct SonanceApp: App {
 struct SpikeView: View {
     let player: SpikePlayer
     let vinyl: VinylLab
+    let disc: DiscModel
     @State private var report = ""
     @State private var showVinyl = false
     @State private var bgSummary = MaintenanceTask.summary
@@ -111,7 +117,7 @@ struct SpikeView: View {
             .navigationTitle("Sonance")
             .onAppear { refresh() }
             .fullScreenCover(isPresented: $showVinyl, onDismiss: { refresh() }) {
-                VinylScreen(player: player, lab: vinyl)
+                VinylScreen(player: player, lab: vinyl, disc: disc)
             }
         }
     }

@@ -84,3 +84,25 @@ those is marked NOT CONFIRMED.
   + `makeImage()`, Core Text (`CTFontCreateUIFontForLanguage`, `CTLineCreateWithAttributedString`, `CTLineDraw`,
   `CTFontGetAscent`), `Task.detached(priority:)`. CoreGraphics bitmap contexts are safe off the main thread (UIKit
   drawing is not); the CGImage crosses actors in an `@unchecked Sendable` box. Signatures checked by CI type-check.
+
+## Root overlay and shared transition (spike S0.3b, 2026-12-05)
+Brief A (shared disc). Same sourcing as the S0.3a section: architect/agent knowledge of the SDK, signatures checked
+by the CI iOS type-check, behaviour by the device report; anything else is NOT CONFIRMED.
+- `CALayer.shadowPath` (+ `shadowColor`, `shadowOpacity`, `shadowRadius`, `shadowOffset`): with an explicit path
+  Core Animation does not derive the shadow from the layer's alpha, which avoids an offscreen pass (Apple's
+  `shadowPath` documentation recommends it for performance). The mini / flying disc uses a layer with no contents
+  and an oval `CGPath(ellipseIn:transform:)`; that a contents-less layer draws its shadow from `shadowPath` alone is
+  long-standing behaviour, NOT CONFIRMED by Apple text.
+- `CADisplayLink.isPaused`: a paused link does not call its target; it stays on its run loop (still `invalidate()`
+  it to break the target retain). `DiscLayerView` pauses its link while `isHidden` (overriding `UIView.isHidden`
+  with `didSet`). SwiftUI `.opacity(0)` / `.hidden()` on a representable do NOT set `isHidden`: NOT CONFIRMED.
+- `UIView.didMoveToWindow()`: start / stop per-view display links (as in S0.3a); `window` is `nil` after removal.
+- SwiftUI `onChange(of:initial:_:)` (iOS 17+): `initial: true` also runs the action when the view appears; used to
+  push the persisted pressing into `DiscModel` (never from `updateUIView`, so no state changes during a view update).
+- `UserDefaults.standard.string(forKey:)`: `DiscModel` reads `vinyl.pressing`, the key `@AppStorage` writes for a
+  `String`-raw-value enum (stored as its raw value string: `@AppStorage` documented behaviour for `RawRepresentable`).
+- Animating a disc between sizes: a `UIView` bounds change inside a `UIView` / `UIViewPropertyAnimator` animation
+  calls `layoutSubviews` once with the final bounds, and sublayer changes made there with actions disabled jump to
+  the final size; animating `transform` (UIKit) or `scaleEffect` (SwiftUI) scales the layer tree on the GPU with no
+  layout and no texture work. How SwiftUI animates the frame of a `UIViewRepresentable` (one final-size layout
+  vs per-frame frames) is NOT CONFIRMED: brief B animates scale/position, not size.

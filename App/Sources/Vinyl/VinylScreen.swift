@@ -7,6 +7,8 @@ import SwiftUI
 struct VinylScreen: View {
     let player: SpikePlayer
     let lab: VinylLab
+    /// The shared disc (texture + angle); the pressing picked in "Taratura" is pushed into it.
+    let disc: DiscModel
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("vinyl.handLead") private var handLead = -0.5
@@ -56,6 +58,9 @@ struct VinylScreen: View {
         }
         .onChange(of: dials) { _, newDials in
             lab.apply(newDials)
+        }
+        .onChange(of: pressing, initial: true) { _, newPressing in
+            disc.setPressing(newPressing)
         }
         .defersSystemGestures(on: .vertical)
         .persistentSystemOverlays(.hidden)
@@ -121,7 +126,7 @@ struct VinylScreen: View {
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
-            ScratchDiscView(lab: lab, pressing: pressing)
+            ScratchDiscView(lab: lab, model: disc)
                 .frame(width: side, height: side)
                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 .accessibilityElement()

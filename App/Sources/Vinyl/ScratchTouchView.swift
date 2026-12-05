@@ -5,27 +5,28 @@ import SwiftUI
 import UIKit
 
 /// SwiftUI host of the scratchable disc (SPEC 8 hypothesis: `UIView` touches + `CADisplayLink`).
+/// The pressing reaches the disc through `DiscModel` (set by the screen), not through this view.
 struct ScratchDiscView: UIViewRepresentable {
     let lab: VinylLab
-    let pressing: PressingChoice
+    let model: DiscModel
 
     func makeUIView(context: Context) -> ScratchTouchView {
-        ScratchTouchView(lab: lab)
+        ScratchTouchView(lab: lab, model: model)
     }
 
-    func updateUIView(_ uiView: ScratchTouchView, context: Context) {
-        uiView.setPressing(pressing)
-    }
+    func updateUIView(_ uiView: ScratchTouchView, context: Context) {}
 }
 
 /// The disc: touch input (coalesced, optionally predicted) -> `ScratchGestureInterpreter` ->
 /// `ScratchController`; a display link flushes the controller and rotates a pre-rendered layer.
-/// Nothing is redrawn per frame and implicit animations are off.
+/// Nothing is redrawn per frame and implicit animations are off. Texture and audio angle come
+/// from the shared `DiscModel` (the same disc as the mini-vinyl, S0.3b).
 final class ScratchTouchView: UIView {
     private let lab: VinylLab
-    private let discLayer = CALayer()
-    private let highlightLayer = CAGradientLayer()
-    private let highlightMask = CAShapeLayer()
+    private let model: DiscModel
+    private let layers: DiscLayers
+    /// The texture observer is registered after the first layout requested the player size.
+    private var observingTexture = false
     private var interpreter = ScratchGestureInterpreter()
     private var activeTouch: UITouch?
     /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
@@ -36,49 +37,36 @@ final class ScratchTouchView: UIView {
     /// Layout that arrived during a gesture: moving the tracker's center mid-gesture would read as
     /// rotation, so it is applied when the gesture ends.
     private var pendingGeometry: (center: DiscPoint, radius: Double)?
-    /// An artwork re-render was requested during a gesture (done when the gesture ends).
-    private var artworkDeferred = false
     private var displayLink: CADisplayLink?
-    private var pressing: PressingChoice = .vivid
-    /// Key (pressing + pixels) of the newest requested texture.
-    private var requestedKey = ""
-    /// Incremented per request: a background result whose generation is not the newest is stale.
-    private var renderGeneration = 0
-    /// Drawn angle, radians, clockwise.
-    private var displayedAngle: Double = 0
+    /// Drawn angle, radians, clockwise (mirrored into `DiscModel.drawnAngle` every frame).
+    private var displayedAngle: Double
     /// While the disc follows the finger: drawn angle = base + finger rotation.
     private var fingerBase: Double?
     /// After the finger lets go: offset to the audio angle, decaying to 0 (no visible jump).
     private var releaseOffset: Double = 0
     private var lastFrameTime: Double = 0
 
-    private static let twoPi = Double.pi * 2
     /// The touchable area reaches this fraction of the radius beyond the rim (the rim belongs to the
     /// record): the view is that much larger than the drawn disc.
     static let rimHitTolerance = 0.10
 
-    init(lab: VinylLab) {
+    /// Diameter of the drawn disc in a touch square of side `side` (the landing size of a disc
+    /// that flies into this view).
+    static func drawnDiscDiameter(forSide side: CGFloat) -> CGFloat {
+        side / CGFloat(1 + rimHitTolerance)
+    }
+
+    init(lab: VinylLab, model: DiscModel) {
         self.lab = lab
+        self.model = model
+        layers = DiscLayers()
+        displayedAngle = model.drawnAngle
         super.init(frame: .zero)
         isMultipleTouchEnabled = false  // single finger: extra fingers are not delivered
         backgroundColor = .clear
-        discLayer.contentsGravity = .resizeAspect
-        discLayer.minificationFilter = .trilinear
-        discLayer.magnificationFilter = .linear
-        layer.addSublayer(discLayer)
-
-        // Fixed reflection: does not rotate (SPEC 7.2).
-        highlightLayer.type = .conic
-        highlightLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        highlightLayer.endPoint = CGPoint(x: 0.5, y: 0)
-        let clear = UIColor(white: 1, alpha: 0).cgColor
-        highlightLayer.colors = [
-            clear, UIColor(white: 1, alpha: 0.11).cgColor, clear, clear,
-            UIColor(white: 1, alpha: 0.07).cgColor, clear, clear,
-        ]
-        highlightLayer.locations = [0, 0.09, 0.2, 0.5, 0.6, 0.71, 1]
-        highlightLayer.mask = highlightMask
-        layer.addSublayer(highlightLayer)
+        // Disc and fixed reflection (does not rotate, SPEC 7.2).
+        layers.install(in: layer)
+        layers.setAngle(displayedAngle)
     }
 
     @available(*, unavailable)
@@ -86,17 +74,11 @@ final class ScratchTouchView: UIView {
         fatalError("init(coder:) is not used")
     }
 
-    func setPressing(_ choice: PressingChoice) {
-        guard choice != pressing else { return }
-        pressing = choice
-        renderArtworkIfNeeded()
-    }
-
     // MARK: Layout and artwork
 
     /// Drawn disc diameter: the view's square minus the rim hit margin on each side.
     private var discDiameter: CGFloat {
-        min(bounds.width, bounds.height) / CGFloat(1 + Self.rimHitTolerance)
+        Self.drawnDiscDiameter(forSide: min(bounds.width, bounds.height))
     }
 
     override func layoutSubviews() {
@@ -104,15 +86,7 @@ final class ScratchTouchView: UIView {
         let diameter = discDiameter
         guard diameter > 0 else { return }
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let square = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        discLayer.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
-        discLayer.position = center
-        highlightLayer.frame = square
-        highlightMask.frame = highlightLayer.bounds
-        highlightMask.path = UIBezierPath(ovalIn: highlightLayer.bounds).cgPath
-        CATransaction.commit()
+        layers.layout(center: center, diameter: diameter)
         let trackerCenter = DiscPoint(x: Double(center.x), y: Double(center.y))
         let trackerRadius = Double(diameter / 2)
         if interpreter.isActive {
@@ -121,7 +95,7 @@ final class ScratchTouchView: UIView {
             interpreter.tracker.center = trackerCenter
             interpreter.tracker.radius = trackerRadius
         }
-        renderArtworkIfNeeded()
+        requestArtwork(diameter: diameter)
     }
 
     /// Applies what was deferred during the gesture (call after the interpreter went inactive).
@@ -132,54 +106,20 @@ final class ScratchTouchView: UIView {
             interpreter.tracker.center = geometry.center
             interpreter.tracker.radius = geometry.radius
         }
-        if artworkDeferred {
-            artworkDeferred = false
-            renderArtworkIfNeeded()
-        }
+        // A render requested during the gesture starts now (if no other surface holds one).
+        model.setGestureActive(false, for: self)
     }
 
-    /// Palette and texture are computed off the main thread (SPEC 7.2) and applied on the main
-    /// actor; the previous texture stays until the new one is ready, and a result superseded by a
-    /// newer request (pressing or size changed again) is dropped.
-    private func renderArtworkIfNeeded() {
-        // The render keeps a CPU core busy for tens of ms: not started in the middle of a gesture.
-        guard !interpreter.isActive else {
-            artworkDeferred = true
-            return
-        }
-        let diameter = discDiameter
-        guard diameter > 0 else { return }
+    /// The player-sized texture: `DiscModel` renders it off the main thread (deferred while a
+    /// gesture is active) and only a larger size than the current one renders again.
+    private func requestArtwork(diameter: CGFloat) {
         let scale = max(traitCollection.displayScale, 1)
-        let pixels = min(1_024, max(256, Int((diameter * scale).rounded())))
-        let choice = pressing
-        let key = "\(choice.rawValue)-\(pixels)"
-        guard key != requestedKey else { return }
-        requestedKey = key
-        renderGeneration &+= 1
-        let generation = renderGeneration
-        let fixture: PressingFixture? = choice.fixture
-        Task { [weak self] in
-            let rendered: RenderedArtwork = await Task.detached(priority: .userInitiated) {
-                DiscArtwork.render(fixture: fixture, pixels: pixels)
-            }.value
-            guard let self, generation == self.renderGeneration else { return }  // stale: dropped
-            self.applyArtwork(rendered, choice: choice, pixels: pixels)
+        model.requestTexture(pixels: Int((diameter * scale).rounded()))
+        guard !observingTexture else { return }
+        observingTexture = true
+        model.addTextureObserver(self) { [weak self] image in
+            self?.layers.setImage(image)
         }
-    }
-
-    /// Main actor: only swaps the layer contents (the measured "apply" time).
-    private func applyArtwork(_ rendered: RenderedArtwork, choice: PressingChoice, pixels: Int) {
-        let started = CACurrentMediaTime()
-        if let image = rendered.image {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            discLayer.contents = image
-            CATransaction.commit()
-        }
-        let applyMilliseconds = (CACurrentMediaTime() - started) * 1_000
-        lab.setPressing(
-            rendered.palette, choice: choice, pixels: pixels, renderMilliseconds: rendered.milliseconds,
-            applyMilliseconds: applyMilliseconds, imageMissing: rendered.image == nil)
     }
 
     // MARK: Display link
@@ -226,21 +166,6 @@ final class ScratchTouchView: UIView {
         updateAngle(engine: engine, at: link.targetTimestamp, now: now)
     }
 
-    /// Angle of the audio playhead heard at `time` (host clock, seconds): the published platter
-    /// state extrapolated with its rate, minus the output latency (what reaches the ear).
-    private func audioAngle(engine: PlaybackEngine?, at time: Double) -> Double? {
-        guard let engine else { return nil }
-        let state = engine.platterState
-        guard state.generation > 0 else { return nil }
-        let sampleRate = engine.currentTrack?.sampleRate ?? engine.sampleRate
-        guard sampleRate > 0 else { return nil }
-        // Clamped: a stopped engine leaves a stale host time; the disc must not run away.
-        let elapsed = min(max(time - state.hostTime - lab.outputLatency(now: time), -0.05), 0.25)
-        let frames = state.platter.playhead + state.platter.rate * elapsed * sampleRate
-        let degrees = PlatterMath.angleDegrees(playheadSeconds: frames / sampleRate, rpm: PlatterMath.rpm33)
-        return degrees * Double.pi / 180
-    }
-
     private func updateAngle(engine: PlaybackEngine?, at target: Double, now: Double) {
         let frameDelta = lastFrameTime > 0 ? min(max(now - lastFrameTime, 0), 0.1) : 0
         lastFrameTime = now
@@ -252,7 +177,7 @@ final class ScratchTouchView: UIView {
             fingerBase = base
             angle = base + interpreter.visualRotation
         } else {
-            let audio = reduceMotion ? nil : audioAngle(engine: engine, at: target)
+            let audio = reduceMotion ? nil : model.audioAngle(engine: engine, at: target)
             if fingerBase != nil {
                 fingerBase = nil
                 if let audio { releaseOffset = Self.wrap(displayedAngle - audio) }
@@ -265,17 +190,12 @@ final class ScratchTouchView: UIView {
             }
         }
         displayedAngle = Self.wrap(angle)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        discLayer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(displayedAngle)))
-        CATransaction.commit()
+        model.drawnAngle = displayedAngle
+        layers.setAngle(displayedAngle)
     }
 
     private static func wrap(_ angle: Double) -> Double {
-        guard angle.isFinite else { return 0 }
-        var value = angle.truncatingRemainder(dividingBy: twoPi)
-        if value > Double.pi { value -= twoPi } else if value <= -Double.pi { value += twoPi }
-        return value
+        DiscModel.wrap(angle)
     }
 
     // MARK: Touches
@@ -289,6 +209,8 @@ final class ScratchTouchView: UIView {
         guard activeTouch == nil, let touch = touches.first else { return }
         let handlerTime = CACurrentMediaTime()
         activeTouch = touch
+        // `touchDown` below always makes the interpreter active: no texture render until it ends.
+        model.setGestureActive(true, for: self)
         gestureLive = false
         interpreter.classifier.strategy = lab.dials.tapStrategy
         interpreter.predictionEnabled = lab.dials.predicted

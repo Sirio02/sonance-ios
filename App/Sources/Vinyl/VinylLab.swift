@@ -145,10 +145,11 @@ final class VinylLab {
     }
 
     /// A pressing was applied: `renderMilliseconds` off the main thread (palette, label, texture),
-    /// `applyMilliseconds` on the main actor (layer contents swap).
+    /// `applyMilliseconds` on the main actor (layer contents swap on every disc surface).
+    /// `cached`: the texture came from `DiscModel`'s cache (rendered earlier, nothing re-rendered).
     func setPressing(
         _ palette: PressingPalette, choice: PressingChoice, pixels: Int, renderMilliseconds: Double,
-        applyMilliseconds: Double, imageMissing: Bool
+        applyMilliseconds: Double, imageMissing: Bool, cached: Bool = false
     ) {
         var text = "\(choice.label): "
         if palette.kind == .classicBlack {
@@ -159,6 +160,7 @@ final class VinylLab {
         }
         text += " · texture \(pixels) px · render in background \(String(format: "%.0f", renderMilliseconds)) ms"
             + " · applicata sul main \(String(format: "%.2f", applyMilliseconds)) ms"
+        if cached { text += " · dalla cache (render precedente)" }
         if imageMissing { text += " · TEXTURE NON CREATA (resta la precedente)" }
         pressingSummary = text
         DiagLog.log("vinyl: pressing \(text)")

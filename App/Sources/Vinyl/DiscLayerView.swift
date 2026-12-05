@@ -1,0 +1,212 @@
+import QuartzCore
+import SwiftUI
+import UIKit
+
+/// The disc's layers, shared by every disc surface (scratch view, mini-vinyl, flying disc): the
+/// pressing texture, rotated by the GPU, and a fixed conic highlight that does not rotate
+/// (SPEC 7.2). Nothing is redrawn per frame; every change runs with implicit animations off.
+@MainActor
+final class DiscLayers {
+    /// The texture; rotated with `setAngle`.
+    let disc = CALayer()
+    /// Fixed reflection over the disc.
+    let highlight = CAGradientLayer()
+    private let highlightMask = CAShapeLayer()
+
+    init() {
+        disc.contentsGravity = .resizeAspect
+        disc.minificationFilter = .trilinear
+        disc.magnificationFilter = .linear
+
+        highlight.type = .conic
+        highlight.startPoint = CGPoint(x: 0.5, y: 0.5)
+        highlight.endPoint = CGPoint(x: 0.5, y: 0)
+        let clear = UIColor(white: 1, alpha: 0).cgColor
+        highlight.colors = [
+            clear, UIColor(white: 1, alpha: 0.11).cgColor, clear, clear,
+            UIColor(white: 1, alpha: 0.07).cgColor, clear, clear,
+        ]
+        highlight.locations = [0, 0.09, 0.2, 0.5, 0.6, 0.71, 1]
+        highlight.mask = highlightMask
+    }
+
+    /// Adds the disc and, above it, the highlight to `host`.
+    func install(in host: CALayer) {
+        host.addSublayer(disc)
+        host.addSublayer(highlight)
+    }
+
+    /// Places the drawn disc (`diameter` points) around `center`. Only bounds and position change:
+    /// the texture is scaled by the layer, never re-rendered.
+    func layout(center: CGPoint, diameter: CGFloat) {
+        let square = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        disc.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        disc.position = center
+        highlight.frame = square
+        highlightMask.frame = highlight.bounds
+        highlightMask.path = UIBezierPath(ovalIn: highlight.bounds).cgPath
+        CATransaction.commit()
+    }
+
+    func setImage(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        disc.contents = image
+        CATransaction.commit()
+    }
+
+    /// Radians, clockwise.
+    func setAngle(_ radians: Double) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        disc.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(radians)))
+        CATransaction.commit()
+    }
+}
+
+/// A disc that only shows: the mini-vinyl and the disc that flies between mini and player
+/// (spike S0.3b). No touch handling (`isUserInteractionEnabled` is left to the caller). The disc
+/// fills the view's square (no rim margin, unlike `ScratchTouchView`).
+///
+/// - Texture and angle come from `DiscModel`: the same `CGImage` and the same audio angle as the
+///   player's scratch disc. Reduce Motion: no autonomous rotation, the disc rests at the angle
+///   the scratch view last drew.
+/// - Resizing changes only layer bounds; it never asks for a new texture. For a transition,
+///   animate the view's `transform` / SwiftUI `scaleEffect` (the layers scale with the view and
+///   no layout pass runs) rather than its bounds: a bounds change lays the layers out once, at
+///   the final size.
+/// - Own `CADisplayLink` while in a window and not hidden; `onFrame` receives each frame's
+///   `timestamp` and `targetTimestamp` (per-surface frame counters).
+final class DiscLayerView: UIView {
+    let model: DiscModel
+    /// Called first in every display-link frame with `link.timestamp, link.targetTimestamp`.
+    var onFrame: (@MainActor (Double, Double) -> Void)?
+    /// Soft drop shadow drawn from an explicit `shadowPath` (no offscreen pass, no blur view).
+    var showsShadow = false {
+        didSet {
+            if showsShadow != oldValue { updateShadow() }
+        }
+    }
+
+    private let layers: DiscLayers
+    private let shadowLayer = CALayer()
+    private var displayLink: CADisplayLink?
+    /// Drawn angle, radians, clockwise.
+    private(set) var displayedAngle: Double
+
+    init(model: DiscModel) {
+        self.model = model
+        layers = DiscLayers()
+        displayedAngle = model.drawnAngle
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isOpaque = false
+        shadowLayer.shadowColor = UIColor.black.cgColor
+        shadowLayer.shadowOpacity = 0
+        shadowLayer.shadowRadius = 6
+        shadowLayer.shadowOffset = CGSize(width: 0, height: 3)
+        layer.addSublayer(shadowLayer)
+        layers.install(in: layer)
+        layers.setAngle(displayedAngle)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    // MARK: Layout
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let diameter = min(bounds.width, bounds.height)
+        guard diameter > 0 else { return }
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        layers.layout(center: center, diameter: diameter)
+        let square = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shadowLayer.frame = bounds
+        shadowLayer.shadowPath = CGPath(ellipseIn: square, transform: nil)
+        CATransaction.commit()
+    }
+
+    private func updateShadow() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shadowLayer.shadowOpacity = showsShadow ? 0.35 : 0
+        CATransaction.commit()
+    }
+
+    // MARK: Display link
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            model.addTextureObserver(self) { [weak self] image in
+                self?.layers.setImage(image)
+            }
+            startDisplayLink()
+        } else {
+            stopDisplayLink()
+        }
+    }
+
+    override var isHidden: Bool {
+        didSet { displayLink?.isPaused = isHidden }
+    }
+
+    private func startDisplayLink() {
+        guard displayLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        // 120 Hz is requested but "not verified" (ADR 0007): the test iPhone is 60 Hz.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.isPaused = isHidden
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    /// Also breaks the retain cycle (the link retains its target).
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        onFrame?(link.timestamp, link.targetTimestamp)
+        updateAngle(at: link.targetTimestamp)
+    }
+
+    /// The audio angle at the frame's target time; with Reduce Motion (or no playing source) the
+    /// angle the scratch view last drew.
+    private func updateAngle(at target: Double) {
+        var angle = model.drawnAngle
+        if !UIAccessibility.isReduceMotionEnabled, let audio = model.audioAngle(engine: model.engine, at: target) {
+            angle = audio
+        }
+        angle = DiscModel.wrap(angle)
+        guard angle != displayedAngle else { return }
+        displayedAngle = angle
+        layers.setAngle(angle)
+    }
+}
+
+/// SwiftUI host of a `DiscLayerView` (not hit-testable: the caller adds gestures around it).
+struct DiscLayerRepresentable: UIViewRepresentable {
+    let model: DiscModel
+    var showsShadow = false
+    var onFrame: (@MainActor (Double, Double) -> Void)?
+
+    func makeUIView(context: Context) -> DiscLayerView {
+        let view = DiscLayerView(model: model)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: DiscLayerView, context: Context) {
+        uiView.showsShadow = showsShadow
+        uiView.onFrame = onFrame
+    }
+}
