@@ -42,7 +42,7 @@ extension Array where Element == UInt8 {
 
     /// ID3v2 sync-safe integer (four bytes of seven bits). The value is clamped to 28 bits.
     mutating func appendSyncSafe32(_ value: Int) {
-        let clamped = UInt32(truncatingIfNeeded: max(0, min(value, 0x0FFF_FFFF)))
+        let clamped = UInt32(truncatingIfNeeded: Swift.max(0, Swift.min(value, 0x0FFF_FFFF)))
         append(UInt8(truncatingIfNeeded: (clamped >> 21) & 0x7F))
         append(UInt8(truncatingIfNeeded: (clamped >> 14) & 0x7F))
         append(UInt8(truncatingIfNeeded: (clamped >> 7) & 0x7F))
