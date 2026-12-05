@@ -1,6 +1,7 @@
 # STATE
 
-Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**. Slice 2.1 done 2026-12-05, on `main`.
+Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**, code on branch `wip/slice-2.2` (build 11 IPA ready), waiting
+for the device checklist `docs/checklist-2.2.md`. Slice 2.1 done 2026-12-05, on `main`.
 
 ## Done
 - **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
@@ -19,13 +20,23 @@ Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh: enabled 12-05; ask whether the expiry in Sideloadly moved past 12-12 21:42 without a
    manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Record the result in both.
-3. Slice 2.1 is merged (review done: 4 important + 5 nits on the probe and the report, all fixed except the
-   swapped "title - artist" fielded query, noted in the probe). **Slice 2.2**
+3. **Slice 2.2 state (branch `wip/slice-2.2`, CI green, IPA build 11):** done in code:
+   - `SonanceDiagnostics` (LogRing, SigningCountdown, ExitMarker, PersistenceProbe, Linux tests);
+   - app glue in `App/Sources/Diagnostics` (HUD, sentinels in 4 places, reminder, crash-test button);
+   - Settings → Avanzate → Laboratori (`App/Sources/Settings`);
+   - fixtures moved to SonanceAudioTests;
+   - copy-then-replace for shared tracks (C4 vanished-track cause);
+   - ADR 0022 storage root **Proposed**; checklist `docs/checklist-2.2.md` (Italian).
+   Next: the user runs checklist points 1-8 and pastes the report. Then: ADR 0022 survival table → Accepted;
+   C3 result in ADR 0020 / spike report; `/code-review` + checklist; merge to `main`. Point 9 (expiry) comes
+   after the auto-refresh check. Not done: Files visibility of `Documents/Logs` (needs
+   `LSSupportsOpeningDocumentsInPlace`, deferred to Phase 4 with the inbox, ADR 0022; the log is shared from
+   Avanzate instead). Original plan of the slice:
    (ADR 0020 table): `SonanceDiagnostics`, labs behind Settings → Advanced (ShazamLab included), `SonanceFixtures`
    out of the app, signing countdown, unclean-exit marker, storage-root ADR, C3 + C4 checklist.
    Then 2.3 CI complete → 2.4 close (ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
-   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 10).
+   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 11).
 5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items: callback codegen check (2.3), vanished
    track (2.2; hypothesis `SpikePlayer` deletes before copy), `SonanceFixtures` out of the app (2.2), runner queue
    speed (2.3), 10 min soak at 2.5 ms scratching (2.2).
@@ -43,7 +54,8 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 0018 SwiftUI root overlay + own tab bar, one shared disc, transform-only flight, tap = open / double tap = play-pause ·
 0019 tags: AVFoundation primary, own parsers fallback + only reader for WAV INFO, AudioToolbox unused ·
 0020 Gate 0b: stack A GO with conditions C1-C4, Phase 2 in 5 slices, no new agents, reviewer = /code-review + checklist ·
-0021 recognition: name + duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet
+0021 recognition: name + duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet ·
+0022 storage root (Proposed): library in Application Support, audio out of backups, Documents inbox in Phase 4
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats are mixed MP3/M4A/FLAC (the 4 real files tried were M4A). Parser corpus synthetic until the user
