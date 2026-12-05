@@ -4,8 +4,8 @@ Status: Accepted (Gate 0a, 2026-11-30). Updated by later evidence:
 - S0.1b validated the widget extension (ADR 0014).
 - The user chose not to evaluate SideStore (`reports/spike-0.md` S0.1a).
 - Sideloadly's background re-signing is its own claim, not yet observed. 2026-12-05: the user enabled
-  auto-refresh; the check is whether the expiry shown in Sideloadly moves past 2026-12-12 19:09 without a manual
-  re-sign (`docs/SIDELOAD_WINDOWS.md` §4). Result pending.
+  auto-refresh; the check is whether the expiry shown in Sideloadly moves past 2026-12-12 21:42 (re-signed
+  with build 10) without a manual re-sign (`docs/SIDELOAD_WINDOWS.md` §4). Result pending.
 
 ## Context
 Free signing: 7-day validity, 3 apps per device, 10 App IDs, extensions consume extra App IDs. Verified

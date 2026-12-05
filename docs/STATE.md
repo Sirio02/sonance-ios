@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.1 (S0.6 recognition)**. Slice 2.0 done 2026-12-05.
+Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**. Slice 2.1 done 2026-12-05 (not pushed to `main` yet).
 
 ## Done
 - **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
@@ -9,23 +9,27 @@ Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.1
   Build 9 on the device; `main` is the reference branch.
 - **Slice 2.0** (s9, 12-05): `.claude/rules/audio.md` (render path, path-scoped), `.claude/rules/review-checklist.md`
   (SPEC 16, with `/code-review`), `docs/SIDELOAD_WINDOWS.md` (Italian), ADR 0006 status note, CLAUDE.md pointer,
-  agent `principal-engineer` (loads from the next session). Pending on the user: Sideloadly auto-refresh check.
+  agent `principal-engineer` (loads from the next session).
+- **Slice 2.1 S0.6** (s10, 12-05, branch `slice-2.1`, build 10 on the device): ADR 0021. Name + duration pipeline
+  (MusicBrainz split-free + fielded, iTunes witness) auto-accepts 74/97 real files, 0 wrong songs; ShazamKit
+  error 202 on 50/50 (free signing); no fingerprint for now (user). Probe `tools/api-probe/Invoke-RecognitionProbe.ps1`
+  (real names only in git-ignored `tmp/`), `ShazamLab` in the spike app, `docs/API_NOTES.md` S0.6 section.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Ask the user the result of the Sideloadly auto-refresh check (`docs/SIDELOAD_WINDOWS.md` §4 box); record it in
-   ADR 0006 and the guide. If not done and expiry is near, remind: manual re-sign by 12-12 19:09.
-3. **Slice 2.1 S0.6** (ADR 0020 criteria; `docs/design/recognition-notes.md`): `scout` reads ToS/limits of
-   MusicBrainz, iTunes Search, AcoustID, ShazamKit first. Half A on the PC: PowerShell prototype in
-   `tools/api-probe` (fielded MusicBrainz + iTunes with duration), real names stay local, counts only. Half B on
-   the device: ShazamKit lab (+ fingerprint if cheap). Output: ADR 0021 + paragraph in `reports/spike-0.md`.
-   Then 2.2 Diagnostics/de-spike → 2.3 CI complete → 2.4 close (table in ADR 0020).
+2. Sideloadly auto-refresh: enabled 12-05; ask whether the expiry in Sideloadly moved past 12-12 21:42 without a
+   manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Record the result in both.
+3. Slice 2.1 is on branch `slice-2.1` (local commits pushed for the build-10 IPA). Before merging to `main`:
+   `/code-review` + `.claude/rules/review-checklist.md` on the slice diff, then push. Then **slice 2.2**
+   (ADR 0020 table): `SonanceDiagnostics`, labs behind Settings → Advanced (ShazamLab included), `SonanceFixtures`
+   out of the app, signing countdown, unclean-exit marker, storage-root ADR, C3 + C4 checklist.
+   Then 2.3 CI complete → 2.4 close (ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
-   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 9).
+   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 10).
 5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items: callback codegen check (2.3), vanished
    track (2.2; hypothesis `SpikePlayer` deletes before copy), `SonanceFixtures` out of the app (2.2), runner queue
    speed (2.3), 10 min soak at 2.5 ms scratching (2.2).
-6. Signing expires **2026-12-12 19:09** (re-signed 12-05 with build 9). Sideloadly's "N app ids remaining" is the App ID quota.
+6. Signing expires **2026-12-12 21:42** (re-signed 12-05 with build 10). Sideloadly's "N app ids remaining" is the App ID quota.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -38,7 +42,8 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 0017 disc input (UIView + coalesced, no predicted), gesture zones + gap, 60 Hz latency <= 17 / 32 ms, IO 2.5 ms ·
 0018 SwiftUI root overlay + own tab bar, one shared disc, transform-only flight, tap = open / double tap = play-pause ·
 0019 tags: AVFoundation primary, own parsers fallback + only reader for WAV INFO, AudioToolbox unused ·
-0020 Gate 0b: stack A GO with conditions C1-C4, Phase 2 in 5 slices, no new agents, reviewer = /code-review + checklist
+0020 Gate 0b: stack A GO with conditions C1-C4, Phase 2 in 5 slices, no new agents, reviewer = /code-review + checklist ·
+0021 recognition: name + duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats are mixed MP3/M4A/FLAC (the 4 real files tried were M4A). Parser corpus synthetic until the user
@@ -47,6 +52,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
 - 12-05: Gate 0b GO with conditions; S0.6 as Phase 2 slice 2.1; Phase 2 plan approved as is; the 2 Idea Lab
   proposals from the review discarded.
 - 12-05: S0.5 closed; the library is **mostly untagged** → recognition (SPEC 9.2 steps 2-3) is the main path.
@@ -61,7 +67,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on until the spikes end · no "Apple Devices" app · global Background
-  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-12 19:09.
+  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-12 21:42.
 
 ## NON CONFERMATO and risks
 MetricKit diagnostic payloads (crash/hang) reach a dev build · Deezer ToS for metadata (before Phase 6).

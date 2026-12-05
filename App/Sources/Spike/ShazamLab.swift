@@ -144,7 +144,7 @@ final class ShazamLab {
             let buffer = try readSegment(url: url, position: position, seconds: segmentSeconds)
             let generator = SHSignatureGenerator()
             try generator.append(buffer, at: nil)
-            signature = try generator.signature()
+            signature = generator.signature()
         } catch {
             let ns = error as NSError
             return Outcome(kind: .readFailed, text: "lettura fallita (\(ns.domain) \(ns.code))", code: "", ms: 0)
@@ -174,7 +174,9 @@ final class ShazamLab {
 
     /// Reads `seconds` of audio starting at `position` (0...1) of the file and converts it to 44.1 kHz mono
     /// Float32, a format SHSignatureGenerator accepts.
-    private nonisolated static func readSegment(url: URL, position: Double, seconds: Double) throws -> AVAudioPCMBuffer {
+    private nonisolated static func readSegment(
+        url: URL, position: Double, seconds: Double
+    ) throws -> AVAudioPCMBuffer {
         let file = try AVAudioFile(forReading: url)
         let inFormat = file.processingFormat
         let wanted = AVAudioFrameCount(inFormat.sampleRate * seconds)

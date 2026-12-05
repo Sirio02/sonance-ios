@@ -220,8 +220,8 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
   `signature()`; `SHSession().result(from:) async -> SHSession.Result` (`.match(SHMatch)`, `.noMatch`,
   `.error(Error, SHSignature)`, iOS 17+); `SHMatch.mediaItems.first?.title/.artist`. Input: 12 s read with
   `AVAudioFile`, converted by `AVAudioConverter` (`downmix = true`) to 44.1 kHz mono Float32. Accepted buffer
-  formats (sample rates, channel count) NOT CONFIRMED; whether `signature()` throws NOT CONFIRMED (called with
-  `try`). No entitlement key is added: the App Service is server-side per App ID (NOT CONFIRMED).
+  formats (sample rates, channel count) NOT CONFIRMED; `signature()` does not throw (Xcode 26.6 build, 12-05).
+  No entitlement key is added: the App Service is server-side per App ID (NOT CONFIRMED).
 - Picking: SwiftUI `fileImporter(isPresented:allowedContentTypes:allowsMultipleSelection:onCompletion:)` with
   `[.audio]`; URLs are security-scoped (`startAccessingSecurityScopedResource()` for the whole run).
 - Measured 2026-12-05 (probe run): MusicBrainz search answers 503 `{"error": "...currently busy..."}` with

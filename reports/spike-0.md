@@ -275,3 +275,66 @@ percorso principale.
 - ID3v2.2 non è supportato dal nostro parser (lo segnala nel report). Limite accettato: AVFoundation resta il
   primario.
 - Il codice delle fixture è nel binario dell'app finché resta il laboratorio spike: da togliere in Fase 2.
+
+## S0.6 — riconoscimento (5 dic 2026, Fase 2 slice 2.1) · **SUPERATO** sul nome file; ShazamKit **NO** (ADR 0021)
+
+**Cosa c'è.**
+- Parte A, sul PC: `tools/api-probe/Invoke-RecognitionProbe.ps1` legge la durata esatta dei file e pulisce il
+  nome. Poi interroga MusicBrainz (ricerca senza split con filtro di durata, più ricerca per campi
+  "artista - titolo") e usa iTunes come secondo testimone. Assegna a ogni candidato un punteggio unico e
+  accetta solo con soglia e margine sul secondo brano diverso. I nomi reali e le risposte restano in `tmp/`
+  (ignorata da git).
+- Parte B, sul telefono: sezione «Riconoscimento S0.6» nell'app (build 10). Si scelgono più file, l'app fa
+  almeno 50 richieste a ShazamKit e nel report finiscono solo conteggi e codici di errore.
+
+**File veri.** 100 file M4A dell'utente, 97 unici, nessuno con tag titolo/artista. Sono nomi da video: prefissi
+di canale, underscore, apostrofi e accenti persi, "(Visual)", "(Testo)", crediti di produzione, cover e remix.
+
+**Parte A (soglia 0,6, margine 0,1).**
+
+| Pipeline | Accettati su 97 | Brani sbagliati |
+|---|---|---|
+| MusicBrainz senza split (durata ±5 s) | 53 | 0 |
+| MusicBrainz per campi | 63 | 0 |
+| MusicBrainz, entrambe | 70 (72%) | 0 |
+| Solo iTunes | 31 | 0 |
+| **MusicBrainz o iTunes, senza conflitto** | **74 (76%)** | **0** (1 dubbio di versione) |
+
+Il criterio dell'ADR 0020 (≥ 70% accettati, ≤ 1 errore, ≥ 100 file) è rispettato. Il dubbio è una
+"(… Mix)" con la durata uguale al file entro 2 s: probabilmente il file è proprio quella versione. Gli
+accettati li ha controllati l'agente confrontando nome del file e brano trovato.
+
+I rifiuti sono quasi tutti giusti:
+- cover di altri artisti;
+- remix da YouTube;
+- un concerto intero;
+- versioni più lunghe o più corte di 50-90 s rispetto a qualsiasi registrazione in catalogo;
+- nomi senza titolo.
+
+Sei ricerche sono fallite anche dopo 10 tentativi.
+
+**Cosa ha corretto la prova** (bug del primo giro):
+- uno split "artista - titolo" unico veniva srotolato da PowerShell in lettere singole;
+- uno stesso token valeva sia per il titolo sia per l'artista (un brano intitolato come il suo artista, "X - X");
+- il confronto sulle parole unite trovava sottostringhe a caso;
+- mancavano gli alias degli artisti (nome d'arte nuovo e vecchio);
+- la durata non era asimmetrica: i video sono più lunghi;
+- le versioni (remix, mix) non richieste dal nome non erano penalizzate.
+
+**MusicBrainz sotto carico.** Tutta la sera la ricerca ha risposto 503 «server busy»
+(`X-RateLimit-Who: search-shed`, `Retry-After: 1`), anche sotto 1 richiesta al secondo: in un giro, 346 risposte
+503 su circa 470 richieste. Non è il nostro limite: è il servizio che scarta richieste. L'app dovrà mettere in
+coda e riprovare, senza mai far fallire un import.
+
+**Parte B: ShazamKit.** 43 file, 50 richieste: **50 errori `com.apple.ShazamKit 202`**, 0 match, 0 letture
+fallite, circa 30 s in tutto. La firma audio dal file si genera, ma il catalogo rifiuta la richiesta: con la firma
+gratuita il servizio ShazamKit non si può attivare sull'App ID.
+
+**Decisione dell'utente.** Niente impronta audio per ora. I nomi inutilizzabili vanno nella Inbox
+«Da rivedere»; AcoustID con Chromaprint si rivaluta nella Fase 4 sui numeri della libreria vera.
+
+**Note**
+- iTunes serve solo a confermare titolo, artista e durata: i suoi termini non permettono di usarne le
+  copertine. Le copertine verranno da Cover Art Archive.
+- Non misurati: i segnali di contesto (cartella, file vicini, artisti già in libreria), perché tutti i file
+  erano in una sola cartella.

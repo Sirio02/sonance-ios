@@ -1,6 +1,7 @@
 # Recognition notes (input for SPEC 9.2, Phase 2/4)
 
-Status: notes, not a decision. Written 2026-12-05 after S0.5 (ADR 0019): the user's library is mostly untagged,
+Status: notes, not a decision; the decision is ADR 0021 (S0.6, 2026-12-05), which keeps steps 1-3, 5, 6
+and drops step 4 for now (ShazamKit fails on free signing; no fingerprint until Phase 4). Written 2026-12-05 after S0.5 (ADR 0019): the user's library is mostly untagged,
 so recognition is the main import path, not a fallback.
 
 ## Lessons from the user's earlier PWA attempt (read-only look, no code copied)
