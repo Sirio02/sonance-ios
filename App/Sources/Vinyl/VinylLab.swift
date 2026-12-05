@@ -70,9 +70,10 @@ final class VinylLab {
     }
 
     /// S0.3b, shell launch: takes the prepared engine only so the mini-vinyl can read the audio
-    /// angle. Applies no dials and no IO buffer (ADR 0017 §6: 2.5 ms only while the player disc is
-    /// on screen; `attach` + `apply` still run in `VinylScreen.onAppear`). Without a prepared
-    /// engine the mini disc simply stays still.
+    /// angle. Applies no dials and no IO buffer: those are applied by `attach` + `apply` in
+    /// `VinylScreen.onAppear` when the player first opens, and the 2.5 ms buffer then STAYS after
+    /// the player collapses (nothing resets it; the policy off the player is open, ADR 0017 §6).
+    /// Without a prepared engine the mini disc simply stays still.
     func attachEngine(player: SpikePlayer) {
         guard engine == nil else { return }
         self.player = player

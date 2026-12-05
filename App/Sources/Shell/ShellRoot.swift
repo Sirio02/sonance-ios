@@ -57,19 +57,33 @@ struct ShellRoot: View {
         }
     }
 
-    @ViewBuilder
+    /// All four tabs stay alive (scroll position and state survive a tab switch, as with a system
+    /// tab bar); only the selected one is visible, hit-testable and in the accessibility tree.
     private var tabContent: some View {
-        switch tab {
-        case .home:
-            HomeTab()
-        case .library:
-            PlaceholderTab(
-                title: "Libreria", symbol: "square.stack", message: "La libreria arriverà in una fase successiva.")
-        case .discover:
-            PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
-        case .settings:
-            SpikeView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
+        ZStack {
+            tabPage(.home) {
+                HomeTab()
+            }
+            tabPage(.library) {
+                PlaceholderTab(
+                    title: "Libreria", symbol: "square.stack", message: "La libreria arriverà in una fase successiva.")
+            }
+            tabPage(.discover) {
+                PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
+            }
+            tabPage(.settings) {
+                SpikeView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
+            }
         }
+    }
+
+    private func tabPage<Content: View>(_ page: ShellTab, @ViewBuilder content: () -> Content) -> some View {
+        let selected = tab == page
+        return content()
+            .opacity(selected ? 1 : 0)
+            .allowsHitTesting(selected)
+            .accessibilityHidden(!selected)
+            .zIndex(selected ? 1 : 0)
     }
 
     /// The player: chrome fades with the flight, scratch disc hidden until the flight lands.

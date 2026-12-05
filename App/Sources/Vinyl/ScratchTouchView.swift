@@ -6,15 +6,20 @@ import UIKit
 
 /// SwiftUI host of the scratchable disc (SPEC 8 hypothesis: `UIView` touches + `CADisplayLink`).
 /// The pressing reaches the disc through `DiscModel` (set by the screen), not through this view.
+/// `suspended` (S0.3b: the player is collapsing, the flying disc stands in): a scratch in
+/// progress is cancelled and new touches are ignored.
 struct ScratchDiscView: UIViewRepresentable {
     let lab: VinylLab
     let model: DiscModel
+    var suspended = false
 
     func makeUIView(context: Context) -> ScratchTouchView {
         ScratchTouchView(lab: lab, model: model)
     }
 
-    func updateUIView(_ uiView: ScratchTouchView, context: Context) {}
+    func updateUIView(_ uiView: ScratchTouchView, context: Context) {
+        uiView.setSuspended(suspended)
+    }
 }
 
 /// The disc: touch input (coalesced, optionally predicted) -> `ScratchGestureInterpreter` ->
@@ -27,6 +32,8 @@ final class ScratchTouchView: UIView {
     private let layers: DiscLayers
     /// The texture observer is registered after the first layout requested the player size.
     private var observingTexture = false
+    /// No touches are taken while suspended (the player is collapsing).
+    private var suspended = false
     private var interpreter = ScratchGestureInterpreter()
     private var activeTouch: UITouch?
     /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
@@ -72,6 +79,14 @@ final class ScratchTouchView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    /// Suspending cancels a gesture in progress through the same path as a teardown (velocity 0,
+    /// no latency marker, never a tap), so the hand leaves the audio at once.
+    func setSuspended(_ value: Bool) {
+        guard value != suspended else { return }
+        suspended = value
+        if value { cancelActiveGesture() }
     }
 
     // MARK: Layout and artwork
@@ -147,12 +162,15 @@ final class ScratchTouchView: UIView {
     private func stopDisplayLink() {
         displayLink?.invalidate()
         displayLink = nil
-        if interpreter.isActive {
-            // Not a touch batch: no latency marker.
-            execute(interpreter.touchCancelled(timestamp: CACurrentMediaTime()))
-            activeTouch = nil
-            gestureFinished()
-        }
+        cancelActiveGesture()
+    }
+
+    /// Closes a gesture in progress (teardown, suspension). Not a touch batch: no latency marker.
+    private func cancelActiveGesture() {
+        guard interpreter.isActive else { return }
+        execute(interpreter.touchCancelled(timestamp: CACurrentMediaTime()))
+        activeTouch = nil
+        gestureFinished()
     }
 
     @objc private func step(_ link: CADisplayLink) {
@@ -206,7 +224,7 @@ final class ScratchTouchView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard activeTouch == nil, let touch = touches.first else { return }
+        guard !suspended, activeTouch == nil, let touch = touches.first else { return }
         let handlerTime = CACurrentMediaTime()
         activeTouch = touch
         // `touchDown` below always makes the interpreter active: no texture render until it ends.

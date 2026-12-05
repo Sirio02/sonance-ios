@@ -138,6 +138,16 @@ final class ShellLab {
         enter(settledActivity())
     }
 
+    /// A disc surface was hidden and is shown again: its next frame starts a new sequence in the
+    /// current window (a short pause must not read as dropped frames).
+    func surfaceResumed(variant: OverlayVariant) {
+        switch activity {
+        case .idle: stats[variant, default: VariantStats()].idlePacing.breakSequence()
+        case .drag: stats[variant, default: VariantStats()].dragPacing.breakSequence()
+        case .transition: stats[variant, default: VariantStats()].transitionPacing.breakSequence()
+        }
+    }
+
     func recordTapToCommand(variant: OverlayVariant, seconds: Double) {
         guard seconds.isFinite, seconds >= 0, seconds < 2 else { return }
         stats[variant, default: VariantStats()].tapToCommand.add(seconds)

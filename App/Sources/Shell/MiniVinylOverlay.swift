@@ -9,12 +9,16 @@ import UIKit
 /// target exist only while collapsed.
 ///
 /// Drag: `DragGesture` + `@GestureState` offset (reset with the snap spring, so release -> anchor
-/// is continuous). Tap = open the player (after the double-tap wait), double tap = play/pause.
+/// is continuous), added to `ShellModel.miniRestCenter` (the in-flight point when the disc is
+/// re-grabbed during a snap). A system-cancelled drag never calls `onEnded`: the `fingerDown`
+/// gesture state going back to false without a release ends the session.
+/// Tap = open the player (after the double-tap wait), double tap = play/pause.
 struct MiniVinylOverlay: View {
     let shell: ShellModel
 
     @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.3, bounce: 0)))
     private var drag: CGSize = .zero
+    @GestureState private var fingerDown = false
 
     /// Touch target and ring: >= 44 pt, a little larger than the 72 pt disc.
     private static let targetSide: CGFloat = 80
@@ -22,7 +26,7 @@ struct MiniVinylOverlay: View {
     var body: some View {
         let base = shell.flightRect
         let baseCenter = CGPoint(x: base.midX, y: base.midY)
-        let center = shell.miniCenter
+        let center = shell.miniRestCenter
         let side = max(base.width, 1)
         let miniOffset = CGSize(
             width: center.x - baseCenter.x + drag.width, height: center.y - baseCenter.y + drag.height)
@@ -66,6 +70,10 @@ struct MiniVinylOverlay: View {
         .frame(width: Self.targetSide, height: Self.targetSide)
         .contentShape(Circle())
         .gesture(dragGesture)
+        .onChange(of: fingerDown) { _, down in
+            // After a normal release `onEnded` already cleared the finger: no-op.
+            if !down { shell.miniDragCancelled() }
+        }
         .onTapGesture(count: 2) { shell.togglePlayback() }
         .onTapGesture { shell.openPlayer() }
         .accessibilityElement()
@@ -87,12 +95,15 @@ struct MiniVinylOverlay: View {
             .updating($drag) { value, state, _ in
                 state = shell.clampedDrag(value.translation)
             }
+            .updating($fingerDown) { _, state, _ in
+                state = true
+            }
             .onChanged { _ in
                 shell.miniDragBegan()  // no-op after the first event of the drag
             }
             .onEnded { value in
                 let offset = shell.clampedDrag(value.translation)
-                let center = shell.miniCenter
+                let center = shell.miniRestCenter
                 let released = CGPoint(x: center.x + offset.width, y: center.y + offset.height)
                 let velocity = CGVector(dx: value.velocity.width, dy: value.velocity.height)
                 shell.settleMini(releasedAt: released, velocity: velocity)

@@ -149,3 +149,13 @@ Brief B (shell, both overlay variants), same sourcing:
 - `UIImpactFeedbackGenerator(style: .light)`, `prepare()`, `impactOccurred()`: snap tick.
 - `ContentUnavailableView(_:systemImage:description:)` (iOS 17), `View.dynamicTypeSize(_:)` with a range,
   `background(_:ignoresSafeAreaEdges:)`, `accessibilityAddTraits(.isSelected)` on the tab bar buttons.
+Review fixes (S0.3b):
+- A system-cancelled SwiftUI gesture (call, Control Center, backgrounding) resets its `@GestureState` but does not
+  call `onEnded` (documented `GestureState` behaviour: reset when the gesture ends or is cancelled). The mini uses a
+  `fingerDown` `@GestureState` + `onChange(of:)` to end the session; the order of `onEnded` vs that `onChange` on
+  a normal release is NOT CONFIRMED (both orders are handled).
+- SwiftUI `Spring(duration:bounce:)` + `value(target:initialVelocity:time:)` (iOS 17): the in-flight position of
+  the snap when the disc is re-grabbed. That `Animation.spring(duration:bounce:)` renders exactly this `Spring`
+  from the transaction time is NOT CONFIRMED (error expected below one frame of motion).
+- `withTransaction(_:_:)` with `Transaction.disablesAnimations = true`: the grab point replaces the running snap
+  animation without animating.

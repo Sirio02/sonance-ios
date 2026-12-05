@@ -91,6 +91,9 @@ final class ShellModel {
     private(set) var safeRect: CGRect = .zero
     /// Mini-vinyl position, 0...1 over the free area (`MiniVinylLayout`), persisted.
     private(set) var miniNormalized: DiscPoint
+    /// SwiftUI variant: where the disc was caught when grabbed during a snap (the in-flight
+    /// position); the drag offset is added to it, so the disc stays under the finger.
+    private(set) var miniGrabCenter: CGPoint?
 
     let player: SpikePlayer
     let vinyl: VinylLab
@@ -104,13 +107,20 @@ final class ShellModel {
     @ObservationIgnored private var overlay: OverlayWindowController?
     @ObservationIgnored private var pendingFlight = false
     @ObservationIgnored private let haptics: UIImpactFeedbackGenerator
-    /// A mini drag (or its snap) is in progress; the generation tells a stale snap completion.
+    /// A mini drag session (gesture + its snap) is in progress; the generation tells a stale snap
+    /// completion. `miniFingerDown`: the gesture itself (finger on the mini).
     @ObservationIgnored private(set) var miniDragActive = false
+    @ObservationIgnored private(set) var miniFingerDown = false
     @ObservationIgnored private var dragGeneration = 0
-    /// SwiftUI variant: window rect of the flying disc at the latest frame and at the start of the
-    /// running transition (first-moving-frame detection).
-    @ObservationIgnored private var flyingRectAtFrame: CGRect?
-    @ObservationIgnored private var flyingRectAtStart: CGRect?
+    /// SwiftUI variant: the running snap (from, to, start), to compute the in-flight position.
+    @ObservationIgnored private var snapFrom: CGPoint?
+    @ObservationIgnored private var snapTo: CGPoint?
+    @ObservationIgnored private var snapStartedAt: Double = 0
+    /// SwiftUI variant: where the flying disc must be at the start of the running transition
+    /// (mini rect for an open, landing rect for a close): first moving frame = first frame that
+    /// differs from it by more than `movingTolerance` (the same rule as the UIKit variant).
+    @ObservationIgnored private var flightStartRect: CGRect?
+    static let movingTolerance: CGFloat = 0.5
 
     init(player: SpikePlayer, vinyl: VinylLab, disc: DiscModel) {
         self.player = player
@@ -141,10 +151,19 @@ final class ShellModel {
             diameter: Double(Self.miniDiameter), margin: Double(Self.miniMargin))
     }
 
-    /// Mini-vinyl center (global coordinates).
+    /// Mini-vinyl resting center (global coordinates).
     var miniCenter: CGPoint {
         let point = miniLayout.position(normalized: miniNormalized)
         return CGPoint(x: point.x, y: point.y)
+    }
+
+    /// SwiftUI variant: the base the drag offset is added to (the grab point during a re-grab).
+    var miniRestCenter: CGPoint { miniGrabCenter ?? miniCenter }
+
+    /// The mini disc's square around `center` (global).
+    private func miniRect(center: CGPoint) -> CGRect {
+        let side = Self.miniDiameter
+        return CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
     }
 
     /// Landing rect, or an estimate before the player was ever laid out (only used if the player
@@ -212,8 +231,11 @@ final class ShellModel {
     // MARK: Variant
 
     func setVariant(_ newVariant: OverlayVariant) {
-        if newVariant != variant && phase != .collapsed { forceCollapsed() }
-        if newVariant != variant { DiagLog.log("shell: overlay \(newVariant.rawValue)") }
+        if newVariant != variant {
+            if phase != .collapsed { forceCollapsed() }
+            abortMiniDrag()
+            DiagLog.log("shell: overlay \(newVariant.rawValue)")
+        }
         variant = newVariant
         applyOverlay()
     }
@@ -233,6 +255,7 @@ final class ShellModel {
     }
 
     private func forceCollapsed() {
+        abortMiniDrag()
         lab.cancelTransition()
         pendingFlight = false
         phase = .collapsed
@@ -246,9 +269,9 @@ final class ShellModel {
     func openPlayer() {
         guard phase == .collapsed else { return }
         let start = CACurrentMediaTime()
-        if miniDragActive { endMiniDrag() }
+        if miniDragActive || miniFingerDown { abortMiniDrag() }
         lab.beginTransition(.open, variant: variant, start: start)
-        flyingRectAtStart = flyingRectAtFrame
+        flightStartRect = miniRect(center: miniCenter)
         phase = .expanding
         overlay?.phaseChanged()
         if landingRect != nil {
@@ -301,7 +324,7 @@ final class ShellModel {
         guard phase == .expanded else { return }
         let start = CACurrentMediaTime()
         lab.beginTransition(.close, variant: variant, start: start)
-        flyingRectAtStart = flyingRectAtFrame
+        flightStartRect = flightRect
         phase = .collapsing
         switch variant {
         case .swiftUI:
@@ -336,9 +359,9 @@ final class ShellModel {
 
     // MARK: Mini-vinyl drag and snap
 
-    /// The drag offset that keeps the whole disc inside the safe rect.
+    /// The drag offset (from `miniRestCenter`) that keeps the whole disc inside the safe rect.
     func clampedDrag(_ translation: CGSize) -> CGSize {
-        let center = miniCenter
+        let center = miniRestCenter
         let point = miniLayout.clamp(position: DiscPoint(
             x: Double(center.x + translation.width), y: Double(center.y + translation.height)))
         return CGSize(width: CGFloat(point.x) - center.x, height: CGFloat(point.y) - center.y)
@@ -350,12 +373,67 @@ final class ShellModel {
         return CGPoint(x: clamped.x, y: clamped.y)
     }
 
+    /// A new drag gesture on the mini (idempotent while the finger stays down). Every gesture is
+    /// a new session: a re-grab during the snap ends the previous session there and bumps the
+    /// generation, so the old snap's completion does nothing.
     func miniDragBegan() {
-        guard !miniDragActive else { return }
+        guard !miniFingerDown else { return }
+        let now = CACurrentMediaTime()
+        miniFingerDown = true
+        if miniDragActive { lab.endDrag(at: now) }
         miniDragActive = true
         dragGeneration &+= 1
         haptics.prepare()
-        lab.beginDrag(variant: variant, at: CACurrentMediaTime())
+        lab.beginDrag(variant: variant, at: now)
+        if variant == .swiftUI { catchSnapInFlight(now: now) }
+    }
+
+    /// SwiftUI variant: if a snap is still moving, the disc is frozen where it is on screen (the
+    /// snap's spring evaluated at `now`, the same `Spring` the animation uses), without animation,
+    /// so the new drag starts under the finger. Otherwise the grab point is the resting center.
+    private func catchSnapInFlight(now: Double) {
+        let elapsed = now - snapStartedAt
+        guard let from = snapFrom, let to = snapTo, elapsed >= 0, elapsed < 1.0 else {
+            snapFrom = nil
+            snapTo = nil
+            if miniGrabCenter != nil { withoutAnimation { miniGrabCenter = nil } }
+            return
+        }
+        let spring = Spring(duration: Self.flightDuration, bounce: 0)
+        let progress: Double = spring.value(target: 1.0, initialVelocity: 0.0, time: elapsed)
+        let point = CGPoint(
+            x: from.x + (to.x - from.x) * CGFloat(progress), y: from.y + (to.y - from.y) * CGFloat(progress))
+        snapFrom = nil
+        snapTo = nil
+        withoutAnimation { miniGrabCenter = point }
+    }
+
+    private func withoutAnimation(_ body: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
+    }
+
+    /// SwiftUI variant: the drag gesture ended without `onEnded` (system cancel: call, Control
+    /// Center, backgrounding): the @GestureState offset springs back to the resting center and
+    /// the session ends without a snap tick.
+    func miniDragCancelled() {
+        guard miniFingerDown else { return }
+        miniFingerDown = false
+        if miniGrabCenter != nil {
+            withAnimation(Self.flightAnimation) { miniGrabCenter = nil }
+        }
+        if miniDragActive { endMiniDrag() }
+    }
+
+    /// Clears any drag session (variant switch, forced collapse, overlay removal).
+    func abortMiniDrag() {
+        miniFingerDown = false
+        snapFrom = nil
+        snapTo = nil
+        miniGrabCenter = nil
+        dragGeneration &+= 1
+        if miniDragActive { endMiniDrag() }
     }
 
     /// Release at `center` (global) with `velocity` (pt/s): the anchor to snap to, already stored
@@ -365,6 +443,7 @@ final class ShellModel {
         let anchor = miniLayout.nearestAnchor(
             position: DiscPoint(x: Double(center.x), y: Double(center.y)),
             velocity: DiscPoint(x: Double(velocity.dx), y: Double(velocity.dy)))
+        miniFingerDown = false
         setMiniNormalized(anchor.normalized)
         return dragGeneration
     }
@@ -375,8 +454,13 @@ final class ShellModel {
         let anchor = miniLayout.nearestAnchor(
             position: DiscPoint(x: Double(center.x), y: Double(center.y)),
             velocity: DiscPoint(x: Double(velocity.dx), y: Double(velocity.dy)))
+        miniFingerDown = false
         let generation = dragGeneration
+        snapFrom = center
+        snapTo = miniLayout.position(of: anchor).cgPoint
+        snapStartedAt = CACurrentMediaTime()
         withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
+            miniGrabCenter = nil
             setMiniNormalized(anchor.normalized)
         } completion: { [weak self] in
             MainActor.assumeIsolated { self?.snapFinished(generation: generation) }
@@ -400,7 +484,10 @@ final class ShellModel {
         guard phase == .collapsed else { return }
         switch variant {
         case .swiftUI:
-            withAnimation(Self.flightAnimation) { setMiniNormalized(anchor.normalized) }
+            withAnimation(Self.flightAnimation) {
+                miniGrabCenter = nil
+                setMiniNormalized(anchor.normalized)
+            }
         case .uikitWindow:
             setMiniNormalized(anchor.normalized)
             overlay?.animateMiniToRest()
@@ -418,10 +505,16 @@ final class ShellModel {
     /// SwiftUI variant: a frame of the flying / mini disc (main window display link).
     func flyingDiscFrame(view: UIView, timestamp: Double, targetTimestamp: Double) {
         lab.recordFrame(variant: .swiftUI, surface: .mainWindow, timestamp: timestamp, targetTimestamp: targetTimestamp)
+        guard lab.needsMovingFrame, let start = flightStartRect else { return }
         let rect = view.convert(view.bounds, to: nil)
-        if lab.needsMovingFrame, let start = flyingRectAtStart, rect != start {
+        let tolerance = Self.movingTolerance
+        if abs(rect.midX - start.midX) > tolerance || abs(rect.midY - start.midY) > tolerance
+            || abs(rect.width - start.width) > tolerance {
             lab.markMovingFrame(timestamp: targetTimestamp)
         }
-        flyingRectAtFrame = rect
     }
+}
+
+private extension DiscPoint {
+    var cgPoint: CGPoint { CGPoint(x: x, y: y) }
 }

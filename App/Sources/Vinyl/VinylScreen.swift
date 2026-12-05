@@ -152,7 +152,7 @@ struct VinylScreen: View {
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
-            ScratchDiscView(lab: lab, model: discModel)
+            ScratchDiscView(lab: lab, model: discModel, suspended: discHidden)
                 .frame(width: side, height: side)
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)

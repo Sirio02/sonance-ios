@@ -111,6 +111,8 @@ final class OverlayWindowController: NSObject {
     /// Side of the container (= landing disc diameter in this window).
     private var flightSide: CGFloat = 0
     private var hiddenForModal = false
+    /// A layout change arrived during a drag, snap or flight: applied when it ends.
+    private var layoutDirty = false
     /// The scratch disc took over: the overlay disc is parked (hidden) until the next close.
     private var parked = false
     /// Frames to wait after the hand-off before hiding (the SwiftUI scratch disc shows first).
@@ -168,6 +170,7 @@ final class OverlayWindowController: NSObject {
     }
 
     func uninstall() {
+        shell?.abortMiniDrag()  // a stopped snap never calls its completion
         modalTask?.cancel()
         modalTask = nil
         animator?.stopAnimation(true)
@@ -282,12 +285,23 @@ final class OverlayWindowController: NSObject {
     /// Safe rect, landing rect or mini position changed: re-place the resting mini (not during a
     /// drag, a snap or a flight).
     func layoutChanged() {
-        guard let shell, shell.phase == .collapsed, animator == nil, !shell.miniDragActive else { return }
+        guard let shell, shell.phase == .collapsed, animator == nil, !shell.miniDragActive else {
+            layoutDirty = true
+            return
+        }
         applyRest()
+    }
+
+    /// After a drag, snap or flight: applies a layout change that arrived meanwhile.
+    private func applyPendingLayout() {
+        guard layoutDirty else { return }
+        layoutDirty = false
+        layoutChanged()
     }
 
     private func applyRest() {
         guard let shell else { return }
+        layoutDirty = false
         applyFlightSide(toOverlay(shell.flightRect).width)
         let center = toOverlay(shell.miniCenter)
         container.transform = .identity
@@ -392,6 +406,7 @@ final class OverlayWindowController: NSObject {
             MainActor.assumeIsolated {
                 if let self, let finished = newAnimator, self.animator === finished { self.animator = nil }
                 completion()
+                self?.applyPendingLayout()
             }
         }
         newAnimator.startAnimation()
@@ -461,7 +476,11 @@ final class OverlayWindowController: NSObject {
             variant: .uikitWindow, surface: .overlayWindow, timestamp: timestamp, targetTimestamp: targetTimestamp)
         if shell.lab.needsMovingFrame, let probe = flightProbe {
             let layer: CALayer = container.layer.presentation() ?? container.layer
-            if layer.position != probe.position || layer.affineTransform().a != probe.scale {
+            let tolerance = ShellModel.movingTolerance
+            let moved = abs(layer.position.x - probe.position.x) > tolerance
+                || abs(layer.position.y - probe.position.y) > tolerance
+                || abs(layer.affineTransform().a - probe.scale) * max(flightSide, 1) > tolerance
+            if moved {
                 shell.lab.markMovingFrame(timestamp: targetTimestamp)
                 flightProbe = nil
             }
@@ -492,6 +511,10 @@ final class OverlayWindowController: NSObject {
         guard let shell else { return }
         if shell.phase == .collapsing || shell.phase == .collapsed { parked = false }
         let discHidden = hiddenForModal || parked
+        if container.isHidden && !discHidden {
+            // Shown again (after a modal or a parked phase): the pause is not a frame interval.
+            shell.lab.surfaceResumed(variant: .uikitWindow)
+        }
         container.isHidden = discHidden
         disc?.isHidden = discHidden  // pauses its display link
         ringView.isHidden = discHidden || shell.phase != .collapsed
