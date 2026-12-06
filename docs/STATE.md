@@ -27,7 +27,7 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Sideloadly auto-refresh (enabled 12-05): around 12-10/11 ask whether the expiry moved past 12-12 21:42 without
+2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then checklist point 9 (let it expire once,
    re-sign, read the sentinels) → ADR 0022 Accepted.
 3. **Start slice 2.4 (close Phase 2, ADR 0020)** on a new `wip/slice-2.4` branch from `main`: ADR 0012 with
@@ -36,8 +36,8 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`.
-5. C1-C4: ADR 0020; C2 is now a CI gate (ADR 0023). Signing was due to expire **12-12 21:42** before the build 19 install
-   (12-06 ~13:43): ask the user for the new expiry shown in Impostazioni → Firma and update it here.
+5. C1-C4: ADR 0020; C2 is now a CI gate (ADR 0023). Signing expires **12-13 13:43** (renewed by the build 19
+   install on 12-06, read in Impostazioni → Firma).
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -79,7 +79,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
-  usage credits off, advisor off · re-sign by 12-12 21:42 (Sideloadly "N app ids remaining" = App ID quota).
+  usage credits off, advisor off · re-sign by 12-13 13:43 (Sideloadly "N app ids remaining" = App ID quota).
 
 ## NON CONFERMATO and risks
 Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).
