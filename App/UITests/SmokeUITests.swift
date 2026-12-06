@@ -13,6 +13,12 @@ final class SmokeUITests: XCTestCase {
         return app
     }
 
+    /// The `.isSelected` trait follows SwiftUI state on the next render pass: wait for it.
+    private func waitSelected(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, "not selected", file: file, line: line)
+    }
+
     private func keepScreenshot(_ name: String, of app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -28,11 +34,11 @@ final class SmokeUITests: XCTestCase {
         keepScreenshot("01-home", of: app)
 
         app.buttons["tab.settings"].tap()
-        XCTAssertTrue(app.buttons["tab.settings"].isSelected)
+        waitSelected(app.buttons["tab.settings"])
         keepScreenshot("02-impostazioni", of: app)
 
         app.buttons["tab.home"].tap()
-        XCTAssertTrue(app.buttons["tab.home"].isSelected)
+        waitSelected(app.buttons["tab.home"])
     }
 
     func testMiniVinylOpensThePlayer() {

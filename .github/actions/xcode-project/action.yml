@@ -39,7 +39,7 @@ runs:
         SIM_ID=$(xcrun simctl list devices available -j | jq -r '
           .devices | to_entries
           | map(select(.key | test("SimRuntime\\.iOS-26")))
-          | sort_by(.key) | reverse
+          | sort_by(.key | capture("iOS-26-(?<m>[0-9]+)").m | tonumber) | reverse
           | map(.value[] | select(.name | startswith("iPhone"))) | .[0].udid // empty')
         test -n "$SIM_ID" || { echo "No iPhone Simulator on an iOS 26 runtime"; xcrun simctl list runtimes; exit 1; }
         echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"

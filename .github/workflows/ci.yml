@@ -34,7 +34,7 @@ jobs:
           $env:GITHUB_STEP_SUMMARY = ''   # fixtures stay out of the job summary
           ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile tools/ci/fixtures/codegen-clean.txt | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'the clean fixture must pass' }
-          foreach ($bad in 'retain', 'indirect') {
+          foreach ($bad in 'retain', 'indirect', 'external', 'tailcall', 'condbranch') {
             ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile "tools/ci/fixtures/codegen-$bad.txt" | Out-Null
             if ($LASTEXITCODE -eq 0) { throw "the $bad fixture must fail" }
           }

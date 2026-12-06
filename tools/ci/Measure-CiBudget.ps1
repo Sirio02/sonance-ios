@@ -8,7 +8,7 @@
   calls) and prints Markdown:
     - runs per workflow and conclusion;
     - job minutes per runner OS (each job rounded up to the minute, as GitHub counts them);
-    - push-to-green for successful CI push runs (run created -> last job completed): median, p90, max;
+    - push-to-green for successful CI push runs (latest attempt started -> last job completed): median, p90, max;
     - queue wait per job (job created -> started), by OS: median, p90, max;
     - cancelled runs (superseded or runner capacity).
   Nothing is written to the repo; redirect the output if needed.
@@ -44,7 +44,7 @@ function Get-Stats([double[]]$values) {
 }
 
 # Windows PowerShell 5.1 emits a JSON array as one object: parse first, then enumerate.
-$parsed = (& gh run list --repo $Repo --limit $Limit --json databaseId,workflowName,event,status,conclusion,createdAt,headBranch) -join "`n" |
+$parsed = (& gh run list --repo $Repo --limit $Limit --json databaseId,workflowName,event,status,conclusion,createdAt,startedAt,headBranch) -join "`n" |
     ConvertFrom-Json
 $runs = @($parsed) | Where-Object { (ConvertTo-Time $_.createdAt) -ge $sinceDate -and $_.status -eq 'completed' }
 
@@ -74,7 +74,8 @@ foreach ($run in $runs) {
         if ($null -eq $lastCompleted -or $completed -gt $lastCompleted) { $lastCompleted = $completed }
     }
     if ($run.workflowName -eq 'CI' -and $run.event -eq 'push' -and $run.conclusion -eq 'success' -and $null -ne $lastCompleted) {
-        $pushToGreen.Add(($lastCompleted - (ConvertTo-Time $run.createdAt)).TotalMinutes)
+        # From the start of the latest attempt: a re-run must not count the wait before it.
+        $pushToGreen.Add(($lastCompleted - (ConvertTo-Time $run.startedAt)).TotalMinutes)
     }
 }
 

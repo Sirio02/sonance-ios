@@ -28,6 +28,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# git writes UTF-8; Windows PowerShell 5.1 would decode it with the OEM code page and garble accented file
+# names (then skipped as missing) and commit text.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
 $root = (& git rev-parse --show-toplevel).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Not inside a git repository.' }
 Set-Location -LiteralPath $root
@@ -82,6 +86,8 @@ $files = @(& git -c core.quotepath=off ls-files)
 if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
 $scanned = 0
 foreach ($f in $files) {
+    # The file name first, for every file, binaries included (real music file names must never be committed).
+    Test-Line "${f}:path" $f
     if ($binaryExt -contains [IO.Path]::GetExtension($f).ToLowerInvariant()) { continue }
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }   # deleted in the working tree
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $f))
@@ -89,8 +95,6 @@ foreach ($f in $files) {
     $scanned++
     $lines = [Text.Encoding]::UTF8.GetString($bytes) -split "`r?`n"
     for ($i = 0; $i -lt $lines.Length; $i++) { Test-Line "${f}:$($i + 1)" $lines[$i] }
-    # The file name itself (real music file names must never be committed).
-    Test-Line "${f}:path" $f
 }
 
 # ---- Commit history --------------------------------------------------------------------------------

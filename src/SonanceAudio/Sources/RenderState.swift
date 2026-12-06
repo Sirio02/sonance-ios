@@ -10,7 +10,6 @@
 // accessor, `_read` coroutine): both are gone from this file.
 
 import AudioToolbox
-import AVFAudio  // UnsafeMutableAudioBufferListPointer on iOS (CoreAudioTypes overlay); compile-time only
 import Darwin
 import SonanceCore
 import SonanceDSP
