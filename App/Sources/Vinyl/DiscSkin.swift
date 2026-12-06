@@ -64,10 +64,10 @@ enum DiscLabelRenderer {
     static let sideScale: CGFloat = 0.78
     /// Tracking, fraction of the text size (+0.6 at 10 pt).
     static let trackingFraction: CGFloat = 0.06
-    /// Largest arc of the title and artist lines (130 degrees): the sides keep room for the side line.
-    static let maximumSweep = 130.0 * Double.pi / 180
+    /// Largest arc of the title and artist lines (120 degrees): the sides keep room for the side line.
+    static let maximumSweep = 120.0 * Double.pi / 180
     /// Largest arc of each half of the side line, at 9 and 3 o'clock.
-    static let sideSweep = 40.0 * Double.pi / 180
+    static let sideSweep = 56.0 * Double.pi / 180  // 62-118 degrees: never meets a full title
 
     static func draw(in cg: CGContext, center: CGPoint, radius: CGFloat, cover: CGImage?,
                      colors: DiscLabelColors, text: DiscLabelText) {
