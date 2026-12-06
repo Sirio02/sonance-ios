@@ -12,9 +12,12 @@ Periodo: 2026-12-06 (slice 3.0-3.4), senza Fable (ADR 0010). Uscita richiesta da
 - **Disco v1** (3.3, ADR 0027): `DiscView` + `DiscSkin`, etichetta in curva, luce radente fluida, temi
   nell'app, mini-vinile ad anello (scelto dal mockup). Transizione sull'iPhone: p95 316 ms (limite 333), 0 frame persi.
 - **Chiusura** (3.4, ADR 0028): «Riduci movimento» = dissolvenza al posto del volo; inglese per le scritte di
-  prodotto; screenshot CI di 12 stati, ispezionati dal nuovo agente `qa-engineer`.
+  prodotto; screenshot CI di 12 stati, ispezionati dal nuovo agente `qa-engineer` (6 rilievi: tab bar tagliata col
+  testo più grande, righe sotto il mini-vinile, sezione firma mista → corretti). Review del codice: 8 rilievi,
+  tutti corretti (dissolvenza robusta se l'impostazione cambia a metà, stringhe inglesi mancanti, test più stabili).
 
 ## Debiti e rischi portati avanti
+- Mini-vinile parcheggiato in alto copre il titolo della schermata (SPEC 7.6 «come non coprire»: Fase 5).
 - Il player attorno al disco è ancora quello delle prove (Fase 5). Splash animato non ancora nell'app (Fase 5,
   insieme al player di prodotto).
 - Blocco di ~179 ms al primo play dopo l'avvio; memoria 70 → 128 MB in riproduzione (Fase 5).
