@@ -8,7 +8,9 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 3.0 (2026-1
   + Live Activity, ADR 0014), `SonanceTests`, `SonanceUITests`. iOS 26.0, Xcode 26.6 / Swift 6.3 (ADR 0002-0003).
 - `src/Package.swift` = local package **SonanceKit** (ADR 0016). Pure modules build and test on Linux CI
   (ADR 0015); Apple-only modules are added to the package only on Apple platforms.
-- CI: `.github/workflows/ci.yml` (Linux tests, C2 codegen gate, privacy gate, app tests, UI smoke on dispatch),
+- Strings: Italian source (`developmentLanguage: it`), English in `App/Resources/Localizable.xcstrings` (ADR 0028).
+- CI: `.github/workflows/ci.yml` (Linux tests, C2 codegen gate, privacy gate, app tests, UI smoke + state
+  screenshots `StatesUITests` on dispatch, inspected by the `qa-engineer` agent),
   `build-ipa.yml` (unsigned IPA; build number = run number). ADR 0023, budget in `reports/ci-budget.md`.
 
 ## Modules

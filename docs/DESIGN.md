@@ -67,7 +67,8 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
 
 - Animate transforms and opacity only; never bounds or texture renders during a flight (ADR 0018).
 - The splash never waits for loading and is skipped by a tap or when data is ready.
-- **Reduce Motion:** flights and the splash become 0.2 s cross-fades; tilt sheen (I-08) rests; the playing disc
+- **Reduce Motion:** flights and the splash become 0.2 s cross-fades (built in 3.4 for the flight: the chrome
+  fades over 0.2 s, the disc dips out in 0.1 s where it is and back in at the other end in 0.1 s; ADR 0028); tilt sheen (I-08) rests; the playing disc
   does not spin on its own (progress shows playback), but it still follows the finger 1:1. Direct response is
   never reduced.
 
@@ -99,4 +100,6 @@ was dropped (asymmetric in the left corners, little travel at 72 pt).
 
 ## Accessibility
 AA contrast by test (above) · Dynamic Type on every text role but artwork · Reduce Motion as above · VoiceOver
-baseline on the disc: label, value (position / duration), play/pause action · UI strings in Italian and English.
+baseline on the disc: label, value (position / duration), play/pause action · UI strings in Italian (source) and
+English: `App/Resources/Localizable.xcstrings` (product strings; Labs, Diagnostics and signing stay Italian,
+ADR 0028). Visual states are screenshotted by `StatesUITests` and inspected by the `qa-engineer`.
