@@ -13,7 +13,7 @@ settings:
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 13
+    CURRENT_PROJECT_VERSION: 1  # every build but the IPA, which takes the Build IPA run number (ADR 0023)
     GENERATE_INFOPLIST_FILE: "NO"
 packages:
   SonanceKit:
@@ -82,3 +82,42 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  SonanceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - App/Tests
+    dependencies:
+      - target: Sonance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+  SonanceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - App/UITests
+    dependencies:
+      - target: Sonance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  Sonance:
+    build:
+      targets:
+        Sonance: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - SonanceTests
+        - SonanceUITests
+    profile:
+      config: Release
+    archive:
+      config: Release

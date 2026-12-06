@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Scans every tracked text file and the commit history for personal data:
-    - Windows user paths (X:\Users\name, X:/Users/name) and home paths (/Users/name, /home/name),
+    - Windows user paths (X:SERS<NAME>, X:/USERS/<NAME>) AND HOME PATHS (/USERS/<NAME>, /HOME/<NAME>),
       except the CI runner and placeholders;
     - email addresses, except GitHub noreply, Anthropic noreply and example domains (files, commit
       authors/committers and commit messages);

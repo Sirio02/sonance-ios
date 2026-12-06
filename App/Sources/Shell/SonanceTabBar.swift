@@ -56,6 +56,7 @@ struct SonanceTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(tab.title))
+                .accessibilityIdentifier("tab.\(tab.rawValue)")  // UI smoke test (not shown to the user)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }

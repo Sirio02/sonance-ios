@@ -84,6 +84,7 @@ struct MiniVinylOverlay: View {
         }
         .accessibilityElement()
         .accessibilityLabel(Text("Mini-player"))
+        .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
         .accessibilityValue(Text(shell.isPlaying ? "in riproduzione" : "in pausa"))
         .accessibilityHint(Text("Apre il player"))
         .accessibilityAddTraits(.isButton)

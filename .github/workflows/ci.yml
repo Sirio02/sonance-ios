@@ -1,56 +1,155 @@
 name: CI
 
+# Every push: Release device build + render codegen check (C2), app unit tests on the Simulator,
+# SonanceKit on Linux and macOS, personal-data check. Manual dispatch (end of slice) adds the XCUITest
+# smoke with screenshots. ADR 0002, 0015, 0020, 0023.
 on:
   push:
     branches: [main, 'wip/**']
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A manual dispatch must not cancel the push run of the same branch (and vice versa).
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
-env:
-  XCODEGEN_VERSION: "2.49.0"
-  XCODEGEN_SHA256: "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
-
 jobs:
-  typecheck:
-    name: Type-check (iOS, unsigned)
+  release-codegen:
+    name: Release build (iOS) + render codegen check
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Select Xcode 26.6
+      - name: Codegen checker self-test (fixtures)
+        shell: pwsh
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          xcodebuild -version
-          swift --version
+          $env:GITHUB_STEP_SUMMARY = ''   # fixtures stay out of the job summary
+          ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile tools/ci/fixtures/codegen-clean.txt | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'the clean fixture must pass' }
+          foreach ($bad in 'retain', 'indirect') {
+            ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile "tools/ci/fixtures/codegen-$bad.txt" | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "the $bad fixture must fail" }
+          }
+          'self-test ok'
+          exit 0
 
-      - name: Install XcodeGen (pinned)
-        run: |
-          curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/xcodegen.zip" \
-            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
-          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
-          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/xcode-project
 
-      - name: Generate project
-        run: xcodegen generate --quiet
-
-      - name: Build (type-check)
+      - name: Build Release (unsigned, device)
         run: |
           xcodebuild build -quiet \
             -project Sonance.xcodeproj -scheme Sonance \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Render codegen check (ADR 0020 C2)
+        shell: pwsh
+        run: ./tools/ci/Test-RenderCodegen.ps1 -Binary "$env:RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Sonance.app/Sonance"
+
+  app-tests:
+    name: App unit tests (Simulator)
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/xcode-project
+        with:
+          simulator: "true"
+
+      - name: Unit tests
+        run: |
+          xcodebuild test -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -destination "id=$SIM_ID" \
+            -only-testing:SonanceTests \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/unit.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: unit-tests-xcresult
+          path: ${{ runner.temp }}/unit.xcresult
+          retention-days: 3
+          if-no-files-found: ignore
+
+  ui-smoke:
+    name: UI smoke test with screenshots (Simulator)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/xcode-project
+        with:
+          simulator: "true"
+
+      - name: UI smoke test
+        run: |
+          xcodebuild test -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -destination "id=$SIM_ID" \
+            -only-testing:SonanceUITests \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          test -d "$RUNNER_TEMP/ui.xcresult" || exit 0
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/shots"
+          ls -l "$RUNNER_TEMP/shots"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ui-smoke-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ui-smoke-xcresult
+          path: ${{ runner.temp }}/ui.xcresult
+          retention-days: 3
+          if-no-files-found: ignore
+
+  privacy:
+    name: Personal-data check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the commit history is checked too
+
+      - name: Personal-data check (files, history, private terms)
+        shell: pwsh
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: ./tools/ci/Test-PersonalData.ps1
 
   swift-test-linux:
     name: Build and test SonanceKit (Linux)

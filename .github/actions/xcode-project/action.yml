@@ -1,0 +1,46 @@
+name: Xcode project
+description: >
+  Selects the pinned Xcode, installs the pinned XcodeGen, generates Sonance.xcodeproj (ADR 0002) and,
+  on request, picks an available iPhone Simulator on the newest iOS 26 runtime (SIM_ID in the env).
+inputs:
+  simulator:
+    description: "'true' to pick a Simulator and export SIM_ID"
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode 26.6
+      shell: bash
+      run: |
+        sudo xcode-select -s /Applications/Xcode_26.6.app
+        xcodebuild -version
+
+    - name: Install XcodeGen (pinned)
+      shell: bash
+      env:
+        XCODEGEN_VERSION: "2.49.0"
+        XCODEGEN_SHA256: "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
+      run: |
+        curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/xcodegen.zip" \
+          "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+        echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+        unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+        echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+
+    - name: Generate project
+      shell: bash
+      run: xcodegen generate --quiet
+
+    - name: Pick a Simulator (newest iOS 26 runtime)
+      if: inputs.simulator == 'true'
+      shell: bash
+      run: |
+        SIM_ID=$(xcrun simctl list devices available -j | jq -r '
+          .devices | to_entries
+          | map(select(.key | test("SimRuntime\\.iOS-26")))
+          | sort_by(.key) | reverse
+          | map(.value[] | select(.name | startswith("iPhone"))) | .[0].udid // empty')
+        test -n "$SIM_ID" || { echo "No iPhone Simulator on an iOS 26 runtime"; xcrun simctl list runtimes; exit 1; }
+        echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+        xcrun simctl list devices available | grep "$SIM_ID"
