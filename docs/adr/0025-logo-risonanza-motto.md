@@ -3,7 +3,7 @@
 Status: **Accepted** (slice 3.1, 2026-12-06, user's choice). Implements SPEC 5 (process) on the ADR 0024 brief.
 
 ## Context
-Three concepts generated from code (`tools/brand/New-LogoConcepts.ps1`), rendered with Edge headless
+Three concepts generated from code (`tools/brand/New-LogoConcepts.ps1`, now `New-BrandAssets.ps1`), rendered with Edge headless
 (`tools/brand/Export-SvgPng.ps1`, nothing installed) and checked at 1024, 180, 120, 60, 40 and 29 px, light and
 dark: A "Risonanza" (terracotta label, rings that fade outward like resonance), B "Riflesso" (two light wedges
 twisting into an S), C "Etichetta" (label with strobe dots and the name on a curve). B and C live in git history
