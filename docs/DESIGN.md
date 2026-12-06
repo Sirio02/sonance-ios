@@ -50,10 +50,11 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
 | Wordmark, splash | Fraunces | 54-96 / 400 | fixed (artwork) |
 | Screen title (Home, Libreria…) | Fraunces | 34 / 500 | relative to `.largeTitle` |
 | Player title | Fraunces | 26 / 500 | relative to `.title2`, 2 lines max |
-| Section header | Fraunces | 22 / 500 | relative to `.title3` |
+| Section header (content: Home, Libreria) | Fraunces | 22 / 500 | relative to `.title3` |
 | Body, rows, buttons | SF Pro Rounded | system styles | native |
 | Disc label ring (I-09) | Fraunces | 9.5-11 / 600, tracking +0.6 | fixed: decorative, hidden from VoiceOver |
 
+- Settings form groups keep the system style (small header above grouped rows), not the Fraunces section header.
 - Fraunces text never below 17 pt except the label ring; numbers in rows use SF Pro Rounded monospaced digits.
 
 ## Motion

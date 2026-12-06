@@ -39,6 +39,9 @@ enum PlayerPhase: String, Sendable {
 final class ShellModel {
     static let miniDiameter: CGFloat = 72
     static let miniMargin: CGFloat = 12
+    /// Extra space at the end of scrolling content, so the last rows can scroll clear of a
+    /// mini-vinyl parked in a bottom corner (ring + margins).
+    static let scrollClearance: CGFloat = 96
     /// Flight: token `flight` (SwiftUI spring, perceptual duration 0.28 s, no bounce; DESIGN.md).
     static let flightDuration: Double = MotionToken.flight.duration
     static var flightAnimation: Animation {

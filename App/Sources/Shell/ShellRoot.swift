@@ -145,6 +145,7 @@ struct HomeTab: View {
                 .listRowSeparatorTint(theme.separator)
             }
             .listStyle(.plain)
+            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(theme.background)
             .navigationTitle("Home")

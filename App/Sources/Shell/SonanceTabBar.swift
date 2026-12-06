@@ -53,7 +53,7 @@ struct SonanceTabBar: View {
                         Text(tab.title)
                             .font(.caption2)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.5)
                     }
                     .frame(maxWidth: .infinity, minHeight: 49)
                     .contentShape(Rectangle())
@@ -67,7 +67,8 @@ struct SonanceTabBar: View {
             }
         }
         .padding(.top, 4)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // Capped like the system tab bar: the longest label ("Impostazioni") must fit a quarter of the width.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(theme.surface, ignoresSafeAreaEdges: .bottom)
         .overlay(alignment: .top) {
             Rectangle()

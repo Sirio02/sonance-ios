@@ -45,6 +45,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
