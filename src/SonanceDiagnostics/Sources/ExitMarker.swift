@@ -3,11 +3,15 @@ import Foundation
 /// Unclean-exit marker (ADR 0020, slice 2.2). The app records whether it is in the foreground or the background;
 /// at the next launch a record still saying "foreground" means the previous run ended while the user was in
 /// the app: a crash, a watchdog kill or a memory kill. iOS also ends suspended apps silently, but only in the
-/// background, so those count as clean.
+/// background, so those count as clean. A run that ended while audio played in the background is reported
+/// apart: a crash or memory kill stops the music, but so does the user closing the app from the switcher.
+/// A reinstall (re-sign or new build) while the app was open is not a crash either.
 public struct ExitMarker: Sendable {
     public enum Phase: String, Codable, Sendable {
         case foreground
         case background
+        /// In the background with audio playing (the process is not suspended).
+        case backgroundAudio
     }
 
     /// What the marker file holds.
@@ -18,6 +22,8 @@ public struct ExitMarker: Sendable {
         public var launches: Int
         public var uncleanCount: Int
         public var lastUnclean: Date?
+        /// Runs that ended during background playback (crash, memory kill or closed from the switcher).
+        public var audioEndCount: Int = 0
     }
 
     public enum PreviousExit: Equatable, Sendable {
@@ -26,6 +32,10 @@ public struct ExitMarker: Sendable {
         case clean
         /// The previous run ended in the foreground. `since` is when it last entered the foreground.
         case uncleanInForeground(since: Date, build: String)
+        /// The previous run ended while audio played in the background.
+        case endedDuringBackgroundAudio(since: Date, build: String)
+        /// The previous run ended in the foreground because the app was reinstalled (new build or re-sign).
+        case reinstalledWhileOpen(build: String)
     }
 
     public let fileURL: URL
@@ -35,8 +45,11 @@ public struct ExitMarker: Sendable {
     }
 
     /// Call once per launch, before any `setPhase`. Classifies how the previous run ended and starts a new record.
+    /// `installedAt` is when the current install was signed (the profile's creation date), if known.
     @discardableResult
-    public func launch(build: String, phase: Phase, now: Date) -> (previous: PreviousExit, record: Record) {
+    public func launch(
+        build: String, phase: Phase, now: Date, installedAt: Date? = nil
+    ) -> (previous: PreviousExit, record: Record) {
         let old = read()
         let previous: PreviousExit
         var record = Record(phase: phase, since: now, build: build, launches: 1, uncleanCount: 0, lastUnclean: nil)
@@ -44,11 +57,19 @@ public struct ExitMarker: Sendable {
             record.launches = old.launches + 1
             record.uncleanCount = old.uncleanCount
             record.lastUnclean = old.lastUnclean
-            if old.phase == .foreground {
+            record.audioEndCount = old.audioEndCount
+            let reinstalled = old.build != build || (installedAt.map { $0 > old.since } ?? false)
+            switch old.phase {
+            case .foreground where reinstalled:
+                previous = .reinstalledWhileOpen(build: old.build)
+            case .foreground:
                 previous = .uncleanInForeground(since: old.since, build: old.build)
                 record.uncleanCount += 1
                 record.lastUnclean = old.since
-            } else {
+            case .backgroundAudio where !reinstalled:
+                previous = .endedDuringBackgroundAudio(since: old.since, build: old.build)
+                record.audioEndCount += 1
+            case .backgroundAudio, .background:
                 previous = .clean
             }
         } else {
@@ -77,6 +98,20 @@ public struct ExitMarker: Sendable {
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         try? data.write(to: fileURL, options: .atomic)
+    }
+}
+
+extension ExitMarker.Record {
+    /// Explicit decoding: records written before `audioEndCount` existed (build 11) must still decode.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        phase = try container.decode(ExitMarker.Phase.self, forKey: .phase)
+        since = try container.decode(Date.self, forKey: .since)
+        build = try container.decode(String.self, forKey: .build)
+        launches = try container.decode(Int.self, forKey: .launches)
+        uncleanCount = try container.decode(Int.self, forKey: .uncleanCount)
+        lastUnclean = try container.decodeIfPresent(Date.self, forKey: .lastUnclean)
+        audioEndCount = try container.decodeIfPresent(Int.self, forKey: .audioEndCount) ?? 0
     }
 }
 

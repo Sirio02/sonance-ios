@@ -44,13 +44,21 @@ enum SpikeStorage {
         // C4 (ADR 0020): the old track used to be deleted before the copy, so a failed copy left nothing.
         // Now the new file is copied aside first and the old one goes only after the copy succeeded.
         let staging = directory.appending(path: "incoming.\(storedExt)")
+        let target = directory.appending(path: "current.\(storedExt)")
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? fm.removeItem(at: staging)
+            // Leftovers of an interrupted share, whatever their extension.
+            let items = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            for item in items where item.lastPathComponent.hasPrefix("incoming.") { try? fm.removeItem(at: item) }
             try fm.copyItem(at: url, to: staging)
             let old = currentTrack
-            if let old { try fm.removeItem(at: old) }
-            try fm.moveItem(at: staging, to: directory.appending(path: "current.\(storedExt)"))
+            // The new track is in place before the old one goes: no failure can leave nothing.
+            if let old, old.lastPathComponent == target.lastPathComponent {
+                _ = try fm.replaceItemAt(target, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: target)
+                if let old { try? fm.removeItem(at: old) }
+            }
             if url.path(percentEncoded: false).contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
             DiagLog.log("share: received .\(ext), stored (replaced \(old == nil ? "nothing" : "previous"))")
         } catch {
@@ -301,6 +309,7 @@ final class SpikePlayer {
         }
         heartbeat?.cancel()
         heartbeat = nil
+        DiagnosticsCenter.shared.audioStateChanged(playing: isPlaying)
         if isPlaying {
             heartbeat = Task { [weak self] in
                 while !Task.isCancelled {
@@ -311,7 +320,10 @@ final class SpikePlayer {
                     let position = Int(self.engine?.currentTime ?? 0)
                     DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
                     // C3: the soak result lives in memory only; log it so a relaunch cannot lose it.
-                    if self.soakStartedAt != nil { DiagLog.log(self.soakSummary) }
+                    // Only during the soak and the minute after it (the "10 min ok" line), not forever.
+                    if let start = self.soakStartedAt, Date.now.timeIntervalSince(start) < 11 * 60 {
+                        DiagLog.log(self.soakSummary)
+                    }
                 }
             }
         }

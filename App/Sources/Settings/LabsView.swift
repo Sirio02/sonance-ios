@@ -108,6 +108,8 @@ struct LabsView: View {
         }
         .fullScreenCover(isPresented: $showVinyl, onDismiss: vinylClosed) {
             VinylScreen(player: player, lab: vinyl, discModel: discModel)
+                // A full-screen cover sits above the root overlay: mount the HUD here too.
+                .overlay(alignment: .top) { DiagnosticsHUDHost(player: player) }
         }
     }
 

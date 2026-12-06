@@ -30,8 +30,9 @@ public enum PersistenceProbe {
             sentinel.launches += 1
             present = true
         } else {
-            sentinel = PersistenceSentinel(created: now, createdBuild: build, lastSeen: now, lastBuild: build, launches: 0)
-            sentinel.launches = 1
+            sentinel = PersistenceSentinel(
+                created: now, createdBuild: build, lastSeen: now, lastBuild: build, launches: 1
+            )
         }
         sentinel.lastSeen = now
         sentinel.lastBuild = build
@@ -39,9 +40,16 @@ public enum PersistenceProbe {
         return Outcome(sentinel: sentinel, wasPresent: present, encoded: encoded)
     }
 
-    /// File variant: reads, touches and atomically rewrites `fileURL`.
-    public static func touch(fileURL: URL, build: String, now: Date) -> Outcome {
-        let outcome = touch(stored: try? Data(contentsOf: fileURL), build: build, now: now)
+    /// File variant: reads, touches and atomically rewrites `fileURL`. Returns nil, writing nothing, when the
+    /// file exists but cannot be read (e.g. protected data before the first unlock): a transient failure must
+    /// never replace the sentinel with a new one.
+    public static func touch(fileURL: URL, build: String, now: Date) -> Outcome? {
+        var stored: Data?
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            guard let data = try? Data(contentsOf: fileURL) else { return nil }
+            stored = data
+        }
+        let outcome = touch(stored: stored, build: build, now: now)
         try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )

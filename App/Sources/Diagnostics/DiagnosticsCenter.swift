@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import Security
 import SonanceDiagnostics
+import UIKit
 import UserNotifications
 
 /// App side of `SonanceDiagnostics` (SPEC 16.1, ADR 0020 slice 2.2): unclean-exit marker, persistence sentinels
@@ -41,9 +42,11 @@ final class DiagnosticsCenter {
     private let marker = ExitMarker(
         fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/exit.json")
     )
-    /// Marker writes after launch run here, in order, off the main thread.
-    private let markerQueue = DispatchQueue(label: "sonance.exitmarker", qos: .utility)
     private var started = false
+    private var isForeground = true
+    private var audioPlaying = false
+    /// The sentinels wait for protected data (a background launch before the first unlock cannot read them).
+    private var sentinelsDone = false
 
     private init() {
         hudEnabled = UserDefaults.standard.bool(forKey: Self.hudKey)
@@ -54,25 +57,53 @@ final class DiagnosticsCenter {
         guard !started else { return }
         started = true
         let now = Date.now
-        let result = marker.launch(build: Self.build, phase: launchedInBackground ? .background : .foreground, now: now)
+        signing = SigningInfo.load()
+        // On the device the App initializer sees `.active` for a user launch (log "launch state=active").
+        isForeground = !launchedInBackground
+        let result = marker.launch(
+            build: Self.build, phase: launchedInBackground ? .background : .foreground, now: now,
+            installedAt: signing?.creation
+        )
         previousExit = result.previous
         markerRecord = result.record
-        signing = SigningInfo.load()
         DiagLog.log("diag: previous exit \(Self.exitText(result.previous)), launch \(result.record.launches),"
-            + " unclean total \(result.record.uncleanCount)")
+            + " unclean total \(result.record.uncleanCount), ended in background audio \(result.record.audioEndCount)")
+        touchSentinelsIfPossible()
+        Task { await refreshReminder() }
+    }
+
+    /// Scene phase changes (`.inactive` is ignored: it happens on the way in and out). The write is synchronous
+    /// (a few hundred bytes): an asynchronous one could still be pending when iOS suspends the app.
+    func setForeground(_ foreground: Bool) {
+        isForeground = foreground
+        writePhase()
+        if foreground {
+            touchSentinelsIfPossible()
+            Task { await refreshReminder() }
+        }
+    }
+
+    /// Playback started or stopped (SpikePlayer). Matters in the background: the process then stays alive.
+    func audioStateChanged(playing: Bool) {
+        guard audioPlaying != playing else { return }
+        audioPlaying = playing
+        writePhase()
+    }
+
+    private func writePhase() {
+        let phase: ExitMarker.Phase = isForeground ? .foreground : (audioPlaying ? .backgroundAudio : .background)
+        marker.setPhase(phase, now: .now)
+    }
+
+    private func touchSentinelsIfPossible() {
+        guard !sentinelsDone, UIApplication.shared.isProtectedDataAvailable else { return }
+        sentinelsDone = true
         let build = Self.build
+        let now = Date.now
         Task.detached(priority: .utility) { [self] in
             let probed = Self.touchSentinels(build: build, now: now)
             await self.publish(probed)
         }
-        Task { await refreshReminder() }
-    }
-
-    /// Scene phase changes (`.inactive` is ignored: it happens on the way in and out).
-    func setForeground(_ foreground: Bool) {
-        let marker = self.marker
-        let now = Date.now
-        markerQueue.async { marker.setPhase(foreground ? .foreground : .background, now: now) }
     }
 
     func countdown(now: Date) -> SigningCountdown {
@@ -134,10 +165,13 @@ final class DiagnosticsCenter {
         if let record = markerRecord {
             lines.append("  uscita precedente: \(Self.exitText(previousExit)) · avvii \(record.launches)"
                 + " · uscite anomale \(record.uncleanCount)"
+                + " · fine durante audio in background \(record.audioEndCount)"
                 + (record.lastUnclean.map { " (ultima \($0.formatted(date: .abbreviated, time: .shortened)))" } ?? ""))
         }
         if places.isEmpty {
-            lines.append("  persistenza: in lettura")
+            lines.append(
+                sentinelsDone ? "  persistenza: in lettura" : "  persistenza: rimandata (dati protetti non disponibili)"
+            )
         }
         for place in places {
             guard let outcome = place.outcome else {
@@ -162,6 +196,11 @@ final class DiagnosticsCenter {
         case .clean: "pulita"
         case .uncleanInForeground(let since, let build):
             "ANOMALA in primo piano (dal \(since.formatted(date: .abbreviated, time: .standard)), build \(build))"
+        case .endedDuringBackgroundAudio(let since, let build):
+            "finita durante l'audio in background (dal \(since.formatted(date: .abbreviated, time: .standard)),"
+                + " build \(build); crash, memoria o chiusa dal multitasking)"
+        case .reinstalledWhileOpen(let build):
+            "reinstallata con l'app aperta (build \(build))"
         }
     }
 
@@ -227,19 +266,17 @@ private enum SentinelKeychain {
         ]
     }
 
-    /// nil when the keychain refuses the write (the place then shows "non leggibile").
+    /// nil when the keychain cannot be read for sure or refuses the write (the place then shows "non leggibile").
+    /// Only "found" and "not found" count: any other status (e.g. locked) must not replace the sentinel.
     static func touch(build: String, now: Date) -> PersistenceProbe.Outcome? {
-        let outcome = PersistenceProbe.touch(stored: read(), build: build, now: now)
-        return write(outcome.encoded) == errSecSuccess ? outcome : nil
-    }
-
-    private static func read() -> Data? {
         var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
-        return item as? Data
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return nil }
+        let outcome = PersistenceProbe.touch(stored: item as? Data, build: build, now: now)
+        return write(outcome.encoded) == errSecSuccess ? outcome : nil
     }
 
     private static func write(_ data: Data) -> OSStatus {

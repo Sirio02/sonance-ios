@@ -134,6 +134,41 @@ final class ExitMarkerTests: XCTestCase {
         XCTAssertEqual(marker.launch(build: "10", phase: .foreground, now: t0.addingTimeInterval(5)).previous, .clean)
     }
 
+    func testReinstallWhileOpenIsNotACrash() {
+        let marker = ExitMarker(fileURL: url)
+        marker.launch(build: "11", phase: .foreground, now: t0)
+        // New build installed while the app was on screen.
+        let newBuild = marker.launch(build: "12", phase: .foreground, now: t0.addingTimeInterval(60))
+        XCTAssertEqual(newBuild.previous, .reinstalledWhileOpen(build: "11"))
+        XCTAssertEqual(newBuild.record.uncleanCount, 0)
+        // Same build re-signed (profile created after the run started) while open.
+        let resigned = marker.launch(
+            build: "12", phase: .foreground, now: t0.addingTimeInterval(200), installedAt: t0.addingTimeInterval(150)
+        )
+        XCTAssertEqual(resigned.previous, .reinstalledWhileOpen(build: "12"))
+        XCTAssertEqual(resigned.record.uncleanCount, 0)
+    }
+
+    func testEndDuringBackgroundAudioIsCountedApart() {
+        let marker = ExitMarker(fileURL: url)
+        marker.launch(build: "12", phase: .foreground, now: t0)
+        marker.setPhase(.backgroundAudio, now: t0.addingTimeInterval(10))
+        let next = marker.launch(build: "12", phase: .foreground, now: t0.addingTimeInterval(20))
+        XCTAssertEqual(next.previous, .endedDuringBackgroundAudio(since: t0.addingTimeInterval(10), build: "12"))
+        XCTAssertEqual(next.record.audioEndCount, 1)
+        XCTAssertEqual(next.record.uncleanCount, 0)
+    }
+
+    func testRecordWithoutAudioCountDecodes() throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let old = #"{"build":"11","launches":3,"phase":"background","since":2000000,"uncleanCount":1}"#
+        try Data(old.utf8).write(to: url)
+        let next = ExitMarker(fileURL: url).launch(build: "11", phase: .foreground, now: t0)
+        XCTAssertEqual(next.previous, .clean)
+        XCTAssertEqual(next.record.launches, 4)
+        XCTAssertEqual(next.record.uncleanCount, 1)
+    }
+
     func testSetPhaseWithoutRecordAndCorruptFileAreHarmless() throws {
         let marker = ExitMarker(fileURL: url)
         marker.setPhase(.background, now: t0)
@@ -170,9 +205,9 @@ final class PersistenceProbeTests: XCTestCase {
     func testFileVariantRoundTrips() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString)/s.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        XCTAssertFalse(PersistenceProbe.touch(fileURL: url, build: "10", now: t0).wasPresent)
+        XCTAssertEqual(PersistenceProbe.touch(fileURL: url, build: "10", now: t0)?.wasPresent, false)
         let again = PersistenceProbe.touch(fileURL: url, build: "10", now: t0.addingTimeInterval(1))
-        XCTAssertTrue(again.wasPresent)
-        XCTAssertEqual(again.sentinel.launches, 2)
+        XCTAssertEqual(again?.wasPresent, true)
+        XCTAssertEqual(again?.sentinel.launches, 2)
     }
 }
