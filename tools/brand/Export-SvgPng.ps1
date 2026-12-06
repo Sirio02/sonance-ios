@@ -5,7 +5,7 @@
   The PNG size is the SVG's width/height attributes times each scale (1x/2x/3x for SPEC 5 exports).
   Output: <OutDir>/<name>.png at scale 1, <name>@2x.png and <name>@3x.png above it.
 .EXAMPLE
-  powershell -File tools/brand/Export-SvgPng.ps1 -Svg assets/brand/concepts/a-sheet.svg -OutDir $env:TEMP/sonance-png
+  powershell -File tools/brand/Export-SvgPng.ps1 -Svg assets/brand/brand-sheet.svg -Opaque -OutDir $env:TEMP/sonance-png
 #>
 param(
     [Parameter(Mandatory)] [string[]] $Svg,
@@ -49,8 +49,10 @@ foreach ($file in $Svg) {
         if (Test-Path $png) { Remove-Item $png -Force }
         $url = 'file:///' + ($full -replace '\\', '/')
         # Start-Process joins arguments with spaces, so quote every value that may contain one.
-        # --allow-file-access-from-files lets the SVG load assets/fonts through @font-face.
+        # --allow-file-access-from-files lets the SVG load assets/fonts through @font-face; the virtual time
+        # budget lets that font load finish before the screenshot (otherwise a fallback serif may be drawn).
         $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files',
+            '--virtual-time-budget=3000',
             "--user-data-dir=`"$profileDir`"",
             "--window-size=$w,$h", "--force-device-scale-factor=$s", "--screenshot=`"$png`"",
             "`"$($url -replace ' ', '%20')`"")

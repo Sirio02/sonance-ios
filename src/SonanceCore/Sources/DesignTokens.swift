@@ -153,12 +153,16 @@ public enum Contrast {
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
-    /// `color` made lighter in steps of 0.01 until it reaches `minimum` against every background (dark
-    /// themes only: the backgrounds must be darker than `color`). Stops at lightness 0.98.
+    /// `color` made lighter in steps of 0.01 (hue and original chroma kept, then gamut-mapped) until it reaches
+    /// `minimum` against every background. Dark themes only: every background must be darker than `color`.
+    /// Stops at lightness 0.98; the caller's tests prove the minimum is reached (Aura sweep).
     public static func lifted(_ color: OKLCH, against backgrounds: [OKLCH], minimum: Double) -> OKLCH {
+        assert(backgrounds.allSatisfy { $0.l < color.l }, "lifted() only works on dark backgrounds")
+        var lightness = color.l
         var result = color
-        while result.l < 0.98, backgrounds.contains(where: { ratio(result, $0) < minimum }) {
-            result = ColorSpaces.gamutMapped(OKLCH(l: min(result.l + 0.01, 0.98), c: result.c, h: result.h))
+        while lightness < 0.98, backgrounds.contains(where: { ratio(result, $0) < minimum }) {
+            lightness = min(lightness + 0.01, 0.98)
+            result = ColorSpaces.gamutMapped(OKLCH(l: lightness, c: color.c, h: color.h))
         }
         return result
     }

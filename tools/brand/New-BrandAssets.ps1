@@ -25,6 +25,7 @@ function N([double] $x) { $x.ToString('0.##', $inv) }
 $palette = @{
     # Brand tokens: must equal BrandColor in src/SonanceCore/Sources/DesignTokens.swift (checked by a test).
     espresso = '#2B221D'; ink = '#18120F'; cream = '#F3ECE0'; terracotta = '#BF623D'
+    # Review sheet only, not brand colours. The tinted icon uses system grayscale (black, white, #B4B4B4).
     sheetBg = '#E6E0D6'; caption = '#6B5D52'
 }
 $fontFace = "<style>@font-face{font-family:'Fraunces';src:url('../fonts/Fraunces-Variable.ttf') format('truetype');" +
