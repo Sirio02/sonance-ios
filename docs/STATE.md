@@ -23,7 +23,7 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
-   Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`.
+   Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
 5. Signing expires **12-13 13:43** (build 19 install, 12-06, Impostazioni → Firma).
 
 ## Live decisions (ADR)
@@ -48,7 +48,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## Decided by the user
 - 12-06: Phase 2 closed, Phase 3 plan approved, `ARCHITECTURE.md`/`IDEAS.md` open slice 3.0; C4 expiry test
-  deferred to before Phase 4 (ADR 0020). Merges of slices 2.3 and 2.4 left to the agent; private terms as the
+  deferred to before Phase 4 (ADR 0020). Standing OK: the agent fast-forwards `main` at every slice end; skills
+  `ci-triage`/`adr`/`phase-report` are written on a procedure's third repeat. Private terms as the
   `PRIVATE_TERMS` secret (set by the agent on request, only the file structure shown); C2 on every push; GitHub
   native secret scanning; C3 accepted by ear (10 min soak with scratching, no re-measure).
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
@@ -60,8 +61,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 ## Open questions for the user
 - GitHub "Keep my email private" + "Block command line pushes that expose my email" on? (Commits so far all use
   the noreply address: the privacy job checks it.)
-- Standing OK to fast-forward `main` at every slice end? Skills `ci-triage`/`adr`/`phase-report` on the third
-  repeat (proposal)? Real file names export (optional). Era UI name (Phase 3+). Idea Lab: 5 proposals, none OK.
+- Real file names export (optional). Era UI name (Phase 3+). Idea Lab: 5 proposals, none approved.
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
