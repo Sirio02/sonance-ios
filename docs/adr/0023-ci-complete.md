@@ -54,11 +54,12 @@ Status: **Accepted** (slice 2.3, 2026-12-06). Implements the 2.3 row and conditi
      locally before a push.
    - It checks tracked files, file names and the commit history: authors and committers must be noreply, and
      messages carry no emails.
-   - It looks for user paths, emails, UDIDs, and private terms from the `PRIVATE_TERMS` secret (set by the
-     user, never seen by the agent) or from the git-ignored `tmp/private-terms.txt`.
+   - It looks for user paths, emails, UDIDs, and private terms from the `PRIVATE_TERMS` secret or from the
+     git-ignored `tmp/private-terms.txt`. On 12-06, at the user's request, the agent set the secret from that
+     file with `gh secret set`; only the file's structure (line count, lengths, flags) was shown in the chat.
    - It prints `file:line: category` only, never the match.
-7. **Secret scanning:** GitHub's native secret scanning and push protection, enabled by the user (free on
-   public repos). No gitleaks action (user decision 12-06).
+7. **Secret scanning:** GitHub's native secret scanning and push protection, free on public repos (both
+   `enabled` on the repo, checked through the API on 12-06). No gitleaks action (user decision 12-06).
 8. **App tests.**
    - `SonanceTests` (hosted unit tests) run on every push on the newest iOS 26 iPhone Simulator of the runner.
      They cover the Info.plist, the tabs, and a Diagnostics report with no paths, emails or identifiers.

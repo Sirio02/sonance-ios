@@ -1,7 +1,9 @@
 # Slice 2.3 — CI completa (6 dic 2026)
 
 Branch `wip/slice-2.3`, decisioni in ADR 0023. Le prove vengono dalle esecuzioni di GitHub Actions citate per
-numero. Nessuna prova sul dispositivo in questa fetta: l'IPA della build 19 è pronta per l'installazione.
+numero. Sul dispositivo (6 dic): build 19 installata sopra la build 11. Ascolto e scratch come prima, a orecchio
+dell'utente. Il log mostra riproduzione e vinile senza errori del motore e 4/4 posti conservati
+nell'aggiornamento.
 
 | Punto (ADR 0020) | Esito |
 |---|---|
@@ -39,7 +41,5 @@ numero. Nessuna prova sul dispositivo in questa fetta: l'IPA della build 19 è p
 (lista ammessa, `br`, rami condizionali, closure e thunk obbligatori) e due del controllo privacy (nomi dei file
 binari, accenti su PowerShell 5.1). Tutte corrette.
 
-**Aperti**
-- Installare la build 19. Serve anche per la riga «aggiornamento a build nuova» dell'ADR 0022, ed è una
-  verifica a orecchio che il render corretto suoni come prima.
-- Attivare Secret scanning e Push protection su GitHub e impostare il secret `PRIVATE_TERMS` (vedi STATE).
+**Chiusura:** secret `PRIVATE_TERMS` impostato con 4 termini (CI: 4 caricati, 0 risultati). Secret scanning e
+Push protection risultano attivi sul repo. Branch unito in `main` il 6 dic.

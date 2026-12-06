@@ -22,5 +22,6 @@ condiviso dall'utente. Checklist: `docs/checklist-2.2.md`.
 - Il soak era misurato solo in memoria: reinstallazione e crash di prova ne hanno azzerato i numeri. Dalla
   build 12 il soak e lo scratch finiscono nel log ogni minuto e alla chiusura del vinile.
 
-**Aperti:** la riga «aggiornamento a build nuova» (installare la build 13 e controllare che il report dica
-«presente») e il punto 9. Con entrambi l'ADR 0022 diventa Accepted.
+**Aperti:** il punto 9. La riga «aggiornamento a build nuova» è chiusa il 6 dic: la build 19 è stata installata
+sopra la build 11 e tutti e 4 i posti sono stati conservati (log del dispositivo). Con il punto 9 l'ADR 0022
+diventa Accepted.

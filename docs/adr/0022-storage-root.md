@@ -13,7 +13,7 @@ Status: **Proposed** (slice 2.2, 2026-12-06). Accepted once the C4 table below i
 | Event (iPhone 15, iOS 26.2.1) | App Support | Documents | UserDefaults | Keychain |
 |---|---|---|---|---|
 | Reinstall of the same IPA (build 11, 12-06) | kept | kept | kept | kept |
-| Update to a newer build | pending | pending | pending | pending |
+| Update to a newer build (build 11 → 19, 12-06) | kept | kept | kept | kept |
 | Signature expiry, then re-sign | pending | pending | pending | pending |
 
 ## Decision (proposed)
