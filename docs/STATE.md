@@ -1,6 +1,7 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.4**, not started (3.3 done).
+Updated: 2026-12-06 · Phase: **3 — Brand and design system**, slices done · Current task: **Phase 3 gate**
+(user approval of the identity, Idea Lab I-11..I-13, Phase 4 plan in `reports/phase-3.md`).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -18,20 +19,23 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
   flight 0.28 s (device p95 316 ms open / 316 ms close, 0 dropped), mini-vinyl ring, ADR 0027,
   `reports/slice-3.3.md`. Not from 3.3: ~179 ms main-thread stall at the first play after launch, footprint
   70 → 128 MB while playing (both to Phase 5).
+  3.4 Reduce Motion cross-fade (ADR 0028), string catalog (it source, en), `StatesUITests` (12 screenshots),
+  `qa-engineer` agent (first inspection: 6 findings, fixed), review 8 findings fixed. `reports/phase-3.md`.
+  CI flake seen once: simulator audio RPC timeout at engine start (crash, `gh run rerun --failed` passed).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 17:47 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Slice 3.4** (`reports/phase-2.md` plan): CI screenshots of the main states (the `qa-engineer` is born),
-   Reduce Motion cross-fade of the flight (DESIGN.md), string catalog with English for the new strings, Phase 3
-   report and gate.
+3. **Phase 3 gate:** the user approves the identity (or asks changes), decides I-11 Lato B, I-12 Luce della sera,
+   I-13 Solchi delle tracce, and the Phase 4 plan. Then C4 + ADR 0022 (point 2) before slice 4.0.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Installed: build **25** (12-06; sheen fluid, confirmed by the user). Signing expires **12-13 17:47**.
+5. Installed: build **25** (12-06; sheen fluid, confirmed by the user); build **27** ready (slice 3.4).
+   Signing expires **12-13 17:47**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -50,7 +54,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 0024 brand brief (living room, themes Notte/Crema/Aura/Carbone, restrained + 1 flourish), I-08 tilt sheen, I-09 ·
 0025 logo A "Risonanza", motto "Lascialo girare." / "Let it spin.", splash = rings propagate once ·
 0026 OKLCH tokens, Notte/Crema/Aura/Carbone, Fraunces + SF Pro Rounded, motion tokens, paused disc sounds under hand ·
-0027 DiscView v1: DiscSkin, I-09 label on arcs, I-08 sheen (Core Motion 30 Hz, player only), mini-vinyl ring
+0027 DiscView v1: DiscSkin, I-09 label on arcs, I-08 sheen (Core Motion 30 Hz, player only), mini-vinyl ring ·
+0028 Reduce Motion cross-fade, string catalog (it source + en), visual review loop (StatesUITests + qa-engineer)
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
