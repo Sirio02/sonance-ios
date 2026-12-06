@@ -10,24 +10,24 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
   `reports/slice-2.2.md`, `reports/slice-2.3.md`, `reports/ci-budget.md`; ADR 0012, 0021, 0022 (Proposed), 0023.
   Key facts: recognition 74/97 auto-accepted, 0 wrong (ShazamKit unusable); Diagnostics module; CI gates C2
   codegen (every push + IPA), app tests, privacy (`PRIVATE_TERMS`, 4 terms); build = Build IPA run number
-  (installed: **19**); update 11 → 19 and reinstall keep 4/4 places; C3 by ear. Closed by the user 12-06; C4
+  (installed then: 19); update 11 → 19 and reinstall keep 4/4 places; C3 by ear. Closed by the user 12-06; C4
   signature-expiry test still open, due before Phase 4 (ADR 0020 amended).
 - **Phase 3** (12-06): 3.0 `docs/ARCHITECTURE.md`, `docs/IDEAS.md`, ADR 0024; 3.1 logo + motto, ADR 0025; 3.2
   tokens + themes (AA by test), Fraunces, motion, brand assets + app icon, `docs/DESIGN.md`, ADR 0026.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
+2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 16:09 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
 3. **Slice 3.3** (`docs/DESIGN.md`, ADR 0024-0026): `DiscView` v1 + `DiscSkin` (I-09 label ring, I-08 tilt sheen),
    tokens → SwiftUI, Fraunces bundled (`UIAppFonts`), `flight` 0.28 s re-measured (p95 ≤ 333 ms), mini-vinyl
-   mockup. New APIs (Core Motion, Core Text) into `docs/API_NOTES.md` first. Build an IPA: new app icon.
+   mockup on `wip/slice-3.3` (agent `vinyl-ui-engineer`). New APIs (Core Motion, Core Text) into API_NOTES first.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Signing expires **12-13 13:43** (build 19). Build **20** (slice 3.2, new icon) ready, not yet installed.
+5. Installed: build **20** (12-06, new icon confirmed by the user). Signing expires **12-13 16:09**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -66,7 +66,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
-  usage credits off, advisor off · re-sign by 12-13 13:43 (Sideloadly "N app ids remaining" = App ID quota).
+  usage credits off, advisor off · re-sign by 12-13 16:09 (Sideloadly "N app ids remaining" = App ID quota).
 
 ## NON CONFERMATO and risks
 Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).
