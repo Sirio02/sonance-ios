@@ -64,6 +64,9 @@ enum DiscLabelRenderer {
     static let sideScale: CGFloat = 0.78
     /// Tracking, fraction of the text size (+0.6 at 10 pt).
     static let trackingFraction: CGFloat = 0.06
+    /// Size the label text is seen at on the player disc, points: Fraunces' optical size (the texture is
+    /// in pixels, ~3x larger). DESIGN.md: 9.5-11 pt.
+    static let seenTextSize: CGFloat = 10
     /// Largest arc of the title and artist lines (120 degrees): the sides keep room for the side line.
     static let maximumSweep = 120.0 * Double.pi / 180
     /// Largest arc of each half of the side line, at 9 and 3 o'clock.
@@ -101,28 +104,28 @@ enum DiscLabelRenderer {
         let size = radius * textFraction
         let middle = (coverRadius + radius * 0.965) / 2
         let capHalf = size * 0.35
-        let titleFont = BrandFont.ctFont(size: size, weight: 600)
-        let sideFont = BrandFont.ctFont(size: size * sideScale, weight: 400)
+        let titleFont = BrandFont.ctFont(size: size, weight: 600, opticalSize: seenTextSize)
+        let sideFont = BrandFont.ctFont(size: size * sideScale, weight: 400, opticalSize: seenTextSize * sideScale)
         let color = CGColor.token(colors.text)
         let tracking = size * trackingFraction
         let top = line([(text.title, titleFont)], color: color, tracking: tracking)
         let bottom = line([(text.artist, titleFont)], color: color, tracking: tracking)
         drawArc(top, in: cg, center: center, baselineRadius: middle - capHalf, side: .top, token: color,
-                font: titleFont, maximumSweep: maximumSweep)
+                font: titleFont, tracking: tracking, maximumSweep: maximumSweep)
         drawArc(bottom, in: cg, center: center, baselineRadius: middle + capHalf, side: .bottom, token: color,
-                font: titleFont, maximumSweep: maximumSweep)
+                font: titleFont, tracking: tracking, maximumSweep: maximumSweep)
         // Side line split as on a printed label: "Lato A" up the left edge, "33⅓" down the right one.
         let halves = text.side.components(separatedBy: " · ")
         let sideBaseline = middle - size * sideScale * 0.35
         if let first = halves.first, !first.isEmpty {
             drawArc(line([(first, sideFont)], color: color, tracking: tracking), in: cg, center: center,
-                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont,
+                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont, tracking: tracking,
                     maximumSweep: sideSweep, centerAngle: -Double.pi / 2)
         }
         if halves.count > 1 {
             let rest = halves.dropFirst().joined(separator: " · ")
             drawArc(line([(rest, sideFont)], color: color, tracking: tracking), in: cg, center: center,
-                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont,
+                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont, tracking: tracking,
                     maximumSweep: sideSweep, centerAngle: Double.pi / 2)
         }
     }
@@ -155,19 +158,22 @@ enum DiscLabelRenderer {
     /// Truncates `line` to the arc available at `baselineRadius` (ellipsis at the end) and draws each glyph
     /// where `ArcText` places it.
     private static func drawArc(_ line: CTLine, in cg: CGContext, center: CGPoint, baselineRadius: CGFloat,
-                                side: ArcText.Side, token: CGColor, font: CTFont, maximumSweep: Double,
-                                centerAngle: Double = 0) {
+                                side: ArcText.Side, token: CGColor, font: CTFont, tracking: CGFloat,
+                                maximumSweep: Double, centerAngle: Double = 0) {
         let available = ArcText.availableWidth(radius: Double(baselineRadius), maximumSweep: maximumSweep)
         var fitted = line
-        if CTLineGetTypographicBounds(line, nil, nil, nil) > available {
+        // Tracking (kern) follows every glyph, the last one too: not part of the visible width.
+        var trailing = Double(tracking)
+        if CTLineGetTypographicBounds(line, nil, nil, nil) - trailing > available {
             let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
                 NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
                 NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): token,
             ]) as CFAttributedString)
             guard let truncated = CTLineCreateTruncatedLine(line, available, .end, ellipsis) else { return }
             fitted = truncated
+            trailing = 0  // ends with the ellipsis, which carries no kern
         }
-        let width = CTLineGetTypographicBounds(fitted, nil, nil, nil)
+        let width = CTLineGetTypographicBounds(fitted, nil, nil, nil) - trailing
         guard width > 0, let runs = CTLineGetGlyphRuns(fitted) as? [CTRun] else { return }
         for run in runs {
             let count = CTRunGetGlyphCount(run)

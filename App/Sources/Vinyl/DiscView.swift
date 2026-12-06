@@ -127,6 +127,9 @@ final class DiscView: UIView {
     private var displayLink: CADisplayLink?
     /// Drawn angle, radians, clockwise.
     private(set) var displayedAngle: Double
+    /// Highlight pose drawn (eases from the player's pose to the source pose, rest when closed).
+    private var sheen = SheenPose.rest
+    private var lastSheenTime: Double = 0
 
     init(model: DiscModel) {
         self.model = model
@@ -191,7 +194,14 @@ final class DiscView: UIView {
     override var isHidden: Bool {
         didSet {
             displayLink?.isPaused = isHidden
-            if oldValue && !isHidden { updateAngle(at: CACurrentMediaTime()) }
+            if oldValue && !isHidden {
+                updateAngle(at: CACurrentMediaTime())
+                // Take over the player's highlight, then ease to the source pose (rest once the
+                // player is closed: the mini-vinyl itself stays static, ADR 0024).
+                sheen = model.drawnSheen
+                lastSheenTime = 0
+                layers.setSheen(sheen)
+            }
         }
     }
 
@@ -214,6 +224,11 @@ final class DiscView: UIView {
     @objc private func step(_ link: CADisplayLink) {
         onFrame?(link.timestamp, link.targetTimestamp)
         updateAngle(at: link.targetTimestamp)
+        let now = link.timestamp
+        let step = lastSheenTime > 0 ? min(max(now - lastSheenTime, 0), 0.1) : 0
+        lastSheenTime = now
+        sheen = sheen.approaching(TiltSheenSource.shared.pose, dt: step)
+        layers.setSheen(sheen)  // no-op once at rest
     }
 
     /// The audio angle at the frame's target time; with Reduce Motion (or no playing source) the

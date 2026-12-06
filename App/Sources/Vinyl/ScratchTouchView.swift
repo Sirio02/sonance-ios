@@ -115,7 +115,14 @@ final class ScratchTouchView: UIView {
     func setLinkPaused(_ value: Bool) {
         guard value != linkPaused else { return }
         linkPaused = value
-        if value { lab.engine?.controller.flush() }
+        if value {
+            lab.engine?.controller.flush()
+            // The sensors stop with the link: the next open starts at rest, like the disc flying in.
+            drawnSheen = .rest
+            lastSheenTime = 0
+            layers.setSheen(.rest)
+            model.drawnSheen = .rest
+        }
         displayLink?.isPaused = value
         updateSheenWanted()
     }
@@ -225,6 +232,7 @@ final class ScratchTouchView: UIView {
         lastSheenTime = now
         drawnSheen = drawnSheen.approaching(TiltSheenSource.shared.pose, dt: sheenStep)
         layers.setSheen(drawnSheen)  // no-op when unchanged
+        model.drawnSheen = drawnSheen
     }
 
     private func updateAngle(engine: PlaybackEngine?, at target: Double, now: Double) {

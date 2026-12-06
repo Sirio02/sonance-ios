@@ -291,3 +291,10 @@ Long-standing APIs from Apple's documentation (developer.apple.com/documentation
   UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [...]])`,
   `UIFont(descriptor:size:)`, SwiftUI `Font(UIFont)` (iOS 13+). Dynamic Type: `@ScaledMetric(relativeTo:)`
   (iOS 14+) scales the size; the font is rebuilt from the scaled size.
+- **Also new in 3.3** (UIKit / SwiftUI, long-standing): `UIAccessibility.reduceMotionStatusDidChangeNotification`
+  (iOS 8+), `UserDefaults.didChangeNotification` (posted on the thread that changed the defaults; observed with
+  `queue: .main`), `UIApplication.didBecomeActiveNotification` / `willResignActiveNotification`,
+  `UINavigationBar.appearance().largeTitleTextAttributes` / `titleTextAttributes` (iOS 11+ / 5+; honoured by
+  SwiftUI `NavigationStack` titles), `UIFontMetrics(forTextStyle:).scaledValue(for:)` (iOS 11+),
+  SwiftUI `.preferredColorScheme(_:)` (iOS 13+), `.scrollContentBackground(.hidden)` (iOS 16+),
+  `.listRowBackground(_:)` / `.listRowSeparatorTint(_:)` (iOS 13+ / 15+), `@Bindable` (iOS 17+).

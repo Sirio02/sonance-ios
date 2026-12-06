@@ -39,9 +39,11 @@ enum BrandFont {
     private static let soft = 0x534F_4654
     private static let wonk = 0x574F_4E4B
 
-    static func variations(size: CGFloat, weight: Double) -> [NSNumber: NSNumber] {
+    /// `opticalSize` = the size the text is SEEN at, in points (it may differ from `size`, e.g. text drawn
+    /// into a texture in pixels).
+    static func variations(size: CGFloat, weight: Double, opticalSize: CGFloat? = nil) -> [NSNumber: NSNumber] {
         [
-            NSNumber(value: opsz): NSNumber(value: Double(min(max(size, 9), 144))),
+            NSNumber(value: opsz): NSNumber(value: Double(min(max(opticalSize ?? size, 9), 144))),
             NSNumber(value: wght): NSNumber(value: weight),
             NSNumber(value: soft): NSNumber(value: 100),
             NSNumber(value: wonk): NSNumber(value: 0),
@@ -67,12 +69,11 @@ enum BrandFont {
     @MainActor
     static func applyNavigationBarTitles() {
         let appearance = UINavigationBar.appearance()
-        appearance.largeTitleTextAttributes = [
-            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: uiFont(size: 34, weight: 500)),
-        ]
-        appearance.titleTextAttributes = [
-            .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: uiFont(size: 17, weight: 600)),
-        ]
+        // Built at the scaled size, so the optical size follows Dynamic Type too.
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 34)
+        let inline = UIFontMetrics(forTextStyle: .headline).scaledValue(for: 17)
+        appearance.largeTitleTextAttributes = [.font: uiFont(size: large, weight: 500)]
+        appearance.titleTextAttributes = [.font: uiFont(size: inline, weight: 600)]
     }
 
     /// The font file as a descriptor, read once from the bundle (no registration needed): Core Text can use
@@ -85,10 +86,13 @@ enum BrandFont {
         return CTFontManagerCreateFontDescriptorFromData(data as CFData)
     }()
 
-    /// Core Text font for off-main drawing (the disc label). Falls back to the system serif design.
-    nonisolated static func ctFont(size: CGFloat, weight: Double) -> CTFont {
+    /// Core Text font for off-main drawing (the disc label): `size` in the context's units, `opticalSize`
+    /// in points as seen on screen. Falls back to the system font (sans) if the file is missing.
+    nonisolated static func ctFont(size: CGFloat, weight: Double, opticalSize: CGFloat) -> CTFont {
         if let base = fileDescriptor {
-            let attributes = [kCTFontVariationAttribute as String: variations(size: size, weight: weight)]
+            let attributes = [
+                kCTFontVariationAttribute as String: variations(size: size, weight: weight, opticalSize: opticalSize),
+            ]
             let descriptor = CTFontDescriptorCreateCopyWithAttributes(base, attributes as CFDictionary)
             return CTFontCreateWithFontDescriptor(descriptor, size, nil)
         }

@@ -34,6 +34,9 @@ final class DiscModel {
     /// Angle last drawn by the scratch view (radians, clockwise, wrapped). Written per frame:
     /// not observed.
     @ObservationIgnored var drawnAngle: Double = 0
+    /// Tilt sheen pose the player's disc last drew (I-08): the disc that flies out of the player
+    /// starts from it, so the highlight does not jump at the hand-off. Written per frame: not observed.
+    @ObservationIgnored var drawnSheen = SheenPose.rest
 
     private let lab: VinylLab
     /// Draws the texture (ADR 0012). Part of the cache key.

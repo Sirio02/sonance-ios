@@ -73,6 +73,8 @@ extension ThemeName {
 final class ThemeStore {
     static let shared = ThemeStore()
     static let key = "theme"
+    /// Last pressing (Aura's tint), so Aura draws its colours from the first frame after a launch.
+    static let pressingKey = "theme.pressing"
 
     var name: ThemeName {
         didSet {
@@ -91,15 +93,34 @@ final class ThemeStore {
     private init() {
         let stored = UserDefaults.standard.string(forKey: Self.key).flatMap(ThemeName.init(rawValue:))
         let initial = stored ?? .notte
+        let saved = Self.decode(UserDefaults.standard.array(forKey: Self.pressingKey) as? [Double])
         name = initial
-        colors = ThemeColors(Themes.palette(initial, pressing: nil))
+        pressing = saved
+        colors = ThemeColors(Themes.palette(initial, pressing: saved))
     }
 
-    /// The disc's pressing changed (new texture applied). Re-tints Aura only.
+    /// The disc's pressing changed (new texture applied). Re-tints Aura only; saved for the next launch.
     func setPressing(_ palette: PressingPalette) {
         guard palette != pressing else { return }
         pressing = palette
+        UserDefaults.standard.set(Self.encode(palette), forKey: Self.pressingKey)
         if name == .aura { refresh() }
+    }
+
+    /// [kind, dominant? (l, c, h), accents (l, c, h)...]: kind 1 = pressing with a dominant, 0 = classic black.
+    private static func encode(_ palette: PressingPalette) -> [Double] {
+        guard palette.kind == .pressing, let d = palette.dominant else { return [0] }
+        return [1, d.l, d.c, d.h] + palette.accents.flatMap { [$0.l, $0.c, $0.h] }
+    }
+
+    private static func decode(_ values: [Double]?) -> PressingPalette? {
+        guard let values, values.first == 1, values.count >= 4, (values.count - 4) % 3 == 0,
+              values.allSatisfy(\.isFinite)
+        else { return nil }
+        let dominant = OKLCH(l: values[1], c: values[2], h: values[3])
+        let accents = stride(from: 4, to: values.count, by: 3).map { OKLCH(l: values[$0], c: values[$0 + 1], h: values[$0 + 2]) }
+        // `disc` is not read by Aura; the dominant stands in.
+        return PressingPalette(kind: .pressing, dominant: dominant, disc: dominant, accents: accents)
     }
 
     private func refresh() {
