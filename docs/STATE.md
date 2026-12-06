@@ -27,7 +27,7 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Signing expires **12-13 13:43** (build 19 install, 12-06, Impostazioni → Firma).
+5. Signing expires **12-13 13:43** (build 19). Build **20** (slice 3.2, new icon) ready, not yet installed.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
