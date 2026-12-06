@@ -60,6 +60,7 @@ foreach ($run in $runs) {
     $jobs = @(((& gh api "repos/$Repo/actions/runs/$($run.databaseId)/jobs?per_page=100") -join "`n" | ConvertFrom-Json).jobs)
     $lastCompleted = $null
     foreach ($job in $jobs) {
+        if ($job.conclusion -eq 'skipped') { continue }   # e.g. the UI smoke on push: no runner, no minutes
         $started = ConvertTo-Time $job.started_at
         $completed = ConvertTo-Time $job.completed_at
         $created = ConvertTo-Time $job.created_at

@@ -68,8 +68,9 @@ Status: **Accepted** (slice 2.3, 2026-12-06). Implements the 2.3 row and conditi
      unchanged.
    - A composite action (`.github/actions/xcode-project`) holds the pinned Xcode, XcodeGen and Simulator
      choice.
-9. **No caches for now.** The package has no dependencies, and every macOS job takes 1.5–4 min
-   (`reports/ci-budget.md`). Revisit if the median push-to-green nears the ADR 0020 threshold (~15 min).
+9. **No caches for now.** The package has no dependencies; build jobs take under 3 min and the app unit tests
+   about 7 (Simulator boot + Debug build), so the median push-to-green is 6.4 min (`reports/ci-budget.md`). If
+   it nears the ADR 0020 threshold (~15 min), first move: `build-for-testing` with a DerivedData cache.
 
 ## Consequences
 - Every push runs 3 macOS jobs (Release + codegen, app tests, SonanceKit) and 2 Linux jobs. A dispatch adds the

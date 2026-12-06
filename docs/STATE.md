@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.3 (CI complete)**, not started.
+Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4 (close Phase 2)**, not started.
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -15,21 +15,31 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.3
   safe track replace, ADR 0022 **Proposed**, `docs/checklist-2.2.md`, `reports/slice-2.2.md`. Device (build 11):
   reinstall keeps all 4 places, crash detected, MetricKit crash payload on relaunch; C3 by ear (user).
   `/code-review`: 10 findings, all fixed.
+- **Slice 2.3** (12-06, branch `wip/slice-2.3`, IPA build 19): ADR 0023 Accepted, `reports/slice-2.3.md`,
+  `reports/ci-budget.md`. Every push: Release build + **C2 codegen check** (`tools/ci/Test-RenderCodegen.ps1`,
+  also gates the IPA), app unit tests (Simulator), SonanceKit Linux/macOS, personal-data check
+  (`tools/ci/Test-PersonalData.ps1`, secret `PRIVATE_TERMS`). Dispatch adds the UI smoke (3 screenshots).
+  Build number = Build IPA run number. C2 found and fixed 11 retain/release pairs (`unowned(unsafe)`) and a
+  non-inlined CoreAudio helper on the render path; accepted: 1 retain/release in the block thunk.
+  `@_noLocks` rejected. `/code-review`: 10 findings, all fixed.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Ask whether build 13 is installed: the report's 4 "persistenza" lines must say "presente" → fill the
-   "newer build" row of ADR 0022 and `reports/slice-2.2.md`.
-3. Sideloadly auto-refresh (enabled 12-05): around 12-10/11 ask whether the expiry moved past 12-12 21:42 without
+2. Is **build 19** installed (`Sonance-unsigned-ipa-b19`)? The report's 4 "persistenza" lines must say
+   "presente" → fill the "newer build" row of ADR 0022 and `reports/slice-2.2.md`. Ask for a short ear check:
+   the render path changed in 2.3 (Unmanaged references), playback and scratch must sound as before.
+3. Has the user set the `PRIVATE_TERMS` secret and enabled Secret scanning + Push protection (ADR 0023)? The
+   `privacy` job prints "0 private term(s) loaded" until the secret exists.
+4. Sideloadly auto-refresh (enabled 12-05): around 12-10/11 ask whether the expiry moved past 12-12 21:42 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then checklist point 9 (let it expire once,
    re-sign, read the sentinels) → ADR 0022 Accepted.
-4. **Start slice 2.3 (CI complete, ADR 0020)** on branch `wip/slice-2.3`: app unit tests + one XCUITest smoke
-   with a screenshot (dispatch / end of slice); C2 codegen check (Release render callback free of
-   retain/release/alloc); build number from the run number; personal-data grep step; `reports/ci-budget.md`.
-   Then 2.4 close: ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, checkpoint.
-5. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
-   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 13).
-6. C1-C4: ADR 0020; Phase 2 still open: codegen check, runner queue speed (2.3). Signing expires **12-12 21:42**.
+5. **Start slice 2.4 (close Phase 2, ADR 0020)**: merge `wip/slice-2.3` into `main` if not done; ADR 0012 with
+   the ADR 0021 seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, checkpoint (phase gate per ADR 0010).
+6. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
+   cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
+   `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
+   Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`.
+7. C1-C4: ADR 0020; C2 is now a CI gate (ADR 0023). Signing expires **12-12 21:42**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -44,7 +54,8 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 0019 tags: AVFoundation primary, own parsers fallback + only reader for WAV INFO, AudioToolbox unused ·
 0020 Gate 0b GO with C1-C4, Phase 2 in 5 slices, reviewer = /code-review + checklist · 0021 recognition: name +
 duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet ·
-0022 storage root (Proposed): library in Application Support, audio out of backups, Documents inbox in Phase 4
+0022 storage root (Proposed): library in Application Support, audio out of backups, Documents inbox in Phase 4 ·
+0023 CI complete: C2 codegen gate (every push + IPA), build = Build IPA run number, privacy gate, UI smoke on dispatch
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
@@ -52,6 +63,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-06: slice 2.3: private terms as a GitHub secret set by the user; C2 check on every push; GitHub native secret
+  scanning instead of gitleaks.
 - 12-06: C3 accepted by ear (no clicks/gaps in the 10 min soak with scratching), no re-measure.
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
 - 12-05: Gate 0b GO with conditions, Phase 2 plan as is, 2 Idea Lab proposals discarded. Library **mostly
@@ -60,7 +73,9 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - 12-02: Smart App Control on, Linux CI (ADR 0015). 12-01: dedicated free Apple ID in Sideloadly (ADR 0006, 0014).
 
 ## Open questions for the user
-- GitHub "Keep my email private" + "Block command line pushes that expose my email" on?
+- GitHub "Keep my email private" + "Block command line pushes that expose my email" on? Secret scanning + Push
+  protection on? `PRIVATE_TERMS` secret set (name, surname, Apple ID, Windows user name; not "sirio", which is in
+  the bundle IDs)?
 - Export of real file names (optional, local only). Era UI name (Phase 3+). Idea Lab: 5 proposals, none approved.
 
 ## Standing reminders for the user
@@ -69,12 +84,15 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## NON CONFERMATO and risks
 Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).
-Apple-side changes to free signing · library loss on Team ID change · real-time safety of the Swift kernel ·
-personal data in a public repo · the user's device-test time · macOS runner queues (CI loop speed).
+Apple-side changes to free signing · library loss on Team ID change · real-time safety of the Swift kernel
+(mitigated: C2 gate in CI; block-thunk retain/release accepted, ADR 0023) ·
+personal data in a public repo · the user's device-test time · macOS runner queues (measured 12-06: median wait
+0.1 min, push-to-green 6.4 min, `reports/ci-budget.md`).
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 2026-11-30 · architect · Phase 0B plan + persistence · Fable 1% → 2% weekly.
 - 2026-12-02 · s4 · **use 1/2 of Phase 1**, general-purpose (audio-engineer role) · PlatterModel + DSP kernel · 5%.
 - 2026-12-05 · s9 · **use 2/2 of Phase 1**, general-purpose as `principal-engineer` · Gate 0b review · 8%.
+- 2026-12-06 · s11 (slice 2.3, opus): no Fable.
 - Other sessions (opus): no Fable. Starts: s5-s9 Fable 8%; s10 (12-05..06, slices 2.1-2.2) session 20% / Fable 9%.
 - Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.
