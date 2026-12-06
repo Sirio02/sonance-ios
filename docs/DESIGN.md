@@ -94,7 +94,8 @@ was dropped (asymmetric in the left corners, little travel at 72 pt).
   counter-rotates the highlight so it stays still in the room, faded out when the phone lies flat; pitch shifts
   it up to 0.12 radius against a baseline that adapts in a few seconds). Only the full player's disc, only
   while the app is active; Reduce Motion or the Labs switch = rest. One transform of a highlight layer 1.4×
-  the disc inside a clipped host.
+  the disc inside a clipped host, eased toward the sensor pose every display frame (60 ms time constant): the
+  sensor delivers ~17 Hz on the test iPhone, so raw samples moved the highlight in visible steps.
 
 ## Accessibility
 AA contrast by test (above) · Dynamic Type on every text role but artwork · Reduce Motion as above · VoiceOver

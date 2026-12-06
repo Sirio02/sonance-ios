@@ -66,6 +66,25 @@ final class TiltSheenTests: XCTestCase {
         XCTAssertLessThan(pose.rotation, 0)
     }
 
+    /// Per-frame smoothing: moves part of the way each frame, converges, snaps at the end, takes the short way
+    /// across +-pi and ignores a bad frame time.
+    func testApproachingSmoothsBetweenSamples() {
+        let target = SheenPose(rotation: 0.5, shiftY: -0.1)
+        var pose = SheenPose.rest
+        pose = pose.approaching(target, dt: 1.0 / 60)
+        XCTAssertGreaterThan(pose.rotation, 0)
+        XCTAssertLessThan(pose.rotation, 0.5 * 0.4, "one 60 Hz frame covers less than 40 %")
+        for _ in 0..<120 { pose = pose.approaching(target, dt: 1.0 / 60) }
+        XCTAssertEqual(pose, target, "converged and snapped within two seconds")
+
+        let nearPi = SheenPose(rotation: 3.1, shiftY: 0)
+        let across = nearPi.approaching(SheenPose(rotation: -3.1, shiftY: 0), dt: 1.0 / 60)
+        XCTAssertGreaterThan(abs(across.rotation), 3.1 - 1e-9, "short way round, through pi")
+
+        XCTAssertEqual(pose.approaching(.rest, dt: .nan), pose)
+        XCTAssertEqual(pose.approaching(.rest, dt: 0), pose)
+    }
+
     func testNonFiniteSamplesAreIgnored() {
         var filter = TiltSheenFilter()
         let before = settle(&filter, x: 0.3, y: -0.9, z: -0.3, seconds: 1)

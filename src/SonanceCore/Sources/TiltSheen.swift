@@ -16,6 +16,20 @@ public struct SheenPose: Equatable, Sendable {
 
     /// Where the highlight rests (Reduce Motion, sensors off, phone flat and still).
     public static let rest = SheenPose(rotation: 0, shiftY: 0)
+
+    /// One display frame of an exponential approach toward `target` (time constant `timeConstant` seconds):
+    /// the sensor delivers ~17-30 Hz, the display 60-120 Hz, so applying samples directly moves the highlight
+    /// in steps. Rotation takes the short way round. Within `epsilon` the target is returned as is (no
+    /// endless tiny updates). Non-finite or non-positive `dt` leaves the pose unchanged.
+    public func approaching(_ target: SheenPose, dt: Double, timeConstant: Double = 0.06,
+                            epsilon: Double = 1e-4) -> SheenPose {
+        guard dt.isFinite, dt > 0, timeConstant > 0 else { return self }
+        let k = 1 - CoreMath.exponential(-dt / timeConstant)
+        let turn = CoreMath.wrapPi(target.rotation - rotation)
+        let shift = target.shiftY - shiftY
+        if abs(turn) < epsilon && abs(shift) < epsilon { return target }
+        return SheenPose(rotation: CoreMath.wrapPi(rotation + k * turn), shiftY: shiftY + k * shift)
+    }
 }
 
 /// Gravity -> highlight pose, low-pass filtered.

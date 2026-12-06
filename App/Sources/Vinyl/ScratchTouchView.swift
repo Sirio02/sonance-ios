@@ -58,6 +58,9 @@ final class ScratchTouchView: UIView {
     /// After the finger lets go: offset to the audio angle, decaying to 0 (no visible jump).
     private var releaseOffset: Double = 0
     private var lastFrameTime: Double = 0
+    /// Tilt sheen pose drawn last, eased toward the sensor pose every frame (the sensor is ~17-30 Hz).
+    private var drawnSheen = SheenPose.rest
+    private var lastSheenTime: Double = 0
 
     /// The touchable area reaches this fraction of the radius beyond the rim (the rim belongs to the
     /// record): the view is that much larger than the drawn disc.
@@ -218,7 +221,10 @@ final class ScratchTouchView: UIView {
         // A held-still grab engaged here is not a touch batch: no latency marker.
         execute(interpreter.tick(now: now))
         updateAngle(engine: engine, at: link.targetTimestamp, now: now)
-        layers.setSheen(TiltSheenSource.shared.pose)  // no-op when unchanged
+        let sheenStep = lastSheenTime > 0 ? min(max(now - lastSheenTime, 0), 0.1) : 0
+        lastSheenTime = now
+        drawnSheen = drawnSheen.approaching(TiltSheenSource.shared.pose, dt: sheenStep)
+        layers.setSheen(drawnSheen)  // no-op when unchanged
     }
 
     private func updateAngle(engine: PlaybackEngine?, at target: Double, now: Double) {
