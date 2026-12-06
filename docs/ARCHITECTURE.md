@@ -45,7 +45,10 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `MiniVinylOverlay` on top. Tap = open, double tap = play/pause.
 - Touch: `ScratchTouchView` (UIView, coalesced touches, no predicted) → `DiscTouchTracker` +
   `ScratchGestureInterpreter` + `TapClassifier` (Core) → `ScratchController`. Gesture zones with a gap.
-- Pressing: `PaletteExtractor` (Core, deterministic) → `PressingPalette` (OKLCH). `DiscSkin` arrives in 3.3.
+- Pressing: `PaletteExtractor` (Core, deterministic) → `PressingPalette` (OKLCH) → `DiscSkin` (ADR 0012;
+  v1 `StandardDiscSkin` = `DiscArtwork` grooves + `DiscLabelRenderer` I-09 label) → one texture per pressing.
+- `DiscView` (display disc: mini-vinyl, flying disc) and `ScratchTouchView` (player) share `DiscLayers`; the
+  player's highlight follows `TiltSheenSource` (I-08).
 
 ## Data and services
 - Tags: AVFoundation first, own parsers as fallback and only reader for WAV INFO (ADR 0019).
@@ -60,12 +63,14 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 
 ## Spike code still in the app
 `App/Sources/Spike/*`, `Vinyl/VinylLab.swift`, `VinylDials.swift`, `Shell/ShellLab.swift` are reachable only from
-Impostazioni → Avanzate → Laboratori. They are replaced by product code as each phase lands; slice 3.3 brings
-`DiscView` v1 with `DiscSkin`, the first product version of the disc.
+Impostazioni → Avanzate → Laboratori. They are replaced by product code as each phase lands; `DiscView` v1 with
+`DiscSkin` (3.3) is the first product version of the disc (the player screen around it is still the spike).
 
 ## Design system and brand (ADR 0024-0026, `docs/DESIGN.md`)
-Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`. Brand sources and PNG
-exports in `assets/brand/`, Fraunces in `assets/fonts/`, app icon in `App/Resources/Assets.xcassets`.
+Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`, motion in
+`MotionTokens.swift`; `App/Sources/Design/` maps them to SwiftUI (`ThemeStore` + `\.theme` environment, chosen in
+Impostazioni → Aspetto) and holds `BrandFont` (Fraunces). Brand sources and PNG exports in `assets/brand/`,
+Fraunces in `assets/fonts/` (bundled), app icon in `App/Resources/Assets.xcassets`.
 
 ## Tools
 `tools/ci/` (privacy gate `Test-PersonalData.ps1`, codegen gate, CI budget), `tools/api-probe/`, `tools/brand/`

@@ -1,7 +1,9 @@
 # Design system
 
-Sonance's visual and motion language. Decisions: ADR 0024 (brief), 0025 (mark), 0026 (this system). Code:
-`src/SonanceCore/Sources/DesignTokens.swift` (colours, contrast; Linux tests), brand sources in `tools/brand/`.
+Sonance's visual and motion language. Decisions: ADR 0024 (brief), 0025 (mark), 0026 (this system), 0027
+(disc v1, mini-vinyl ring). Code: `src/SonanceCore/Sources/DesignTokens.swift` (colours, contrast),
+`MotionTokens.swift`, `DiscLabelLayout.swift`, `TiltSheen.swift` (Linux tests); SwiftUI mapping in
+`App/Sources/Design/` (`Theme.swift`, `BrandFont.swift`); brand sources in `tools/brand/`.
 Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc, tactile, measurable fluidity.
 
 ## Brand
@@ -39,7 +41,9 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
 
 ## Typography
 - **Fraunces** (OFL, `assets/fonts/Fraunces-Variable.ttf`, axes opsz 9-144, wght, SOFT, WONK) for the brand voice
-  only: SOFT 100, WONK 0, optical size automatic. **SF Pro Rounded** (system) for everything else.
+  only: SOFT 100, WONK 0, opsz = point size. The file's default instance is 9pt Black (wght 900, WONK 1), so
+  code always sets all four axes (`BrandFont`). Bundled with `UIAppFonts`; `OFL.txt` ships beside it.
+  **SF Pro Rounded** (system) for everything else.
 
 | Role | Face | Size / weight | Dynamic Type |
 |---|---|---|---|
@@ -55,7 +59,7 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
 ## Motion
 | Token | Value | Use |
 |---|---|---|
-| `flight` | spring 0.28 s, bounce 0 (from 0.30; 3.3 re-measures, p95 ≤ 333 ms) | mini-vinyl ↔ player |
+| `flight` | spring 0.28 s, bounce 0 (from 0.30 in 3.3; p95 ≤ 333 ms on device) | mini-vinyl ↔ player |
 | `standard` | spring 0.35 s, bounce 0 | panels, sheets, tab indicator |
 | `emphasis` | spring 0.45 s, bounce 0.15 | like heart, snap of the mini-vinyl |
 | `quick` | ease-out 0.18 s | press states, small fades |
@@ -71,12 +75,26 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
 Open player: light impact · mini-vinyl snap: soft impact · scrub ticks: selection · like: soft impact ·
 hand down on the disc: none (the sound is the feedback). All respect the system Vibrations setting.
 
+## Mini-vinyl
+72 pt disc with a **progress ring** (chosen 12-06 from `docs/design/mini-vinyl-mockup.html`, ADR 0027): 3 pt
+track in textPrimary at 22 %, progress arc in the theme accent, round cap, from 12 o'clock. The tonearm variant
+was dropped (asymmetric in the left corners, little travel at 72 pt).
+
 ## The disc
 - **Hand on a paused disc** (ADR 0026): the record sounds under the hand, like a real deck with the motor off;
   on release it coasts on slipmat friction to a stop. Playback never starts by itself; play is tap-tap or the
   play control. A flick spins it and it decays. Implemented with the product scratch (Phase 5); `DiscView` v1
   (3.3) must not block it.
-- **Tilt sheen** (I-08) and **typographic label** (I-09): ADR 0024; both in `DiscView` / `DiscSkin`, slice 3.3.
+- **Typographic label** (I-09, `StandardDiscSkin`): label radius 0.335 of the disc; cover (or the Risonanza mark)
+  at 0.60 of the label radius; band in `DiscLabelColors` (pressing hue, L 0.89, text AA by test; classic black =
+  cream / espresso / terracotta); title on the top arc, artist + "Lato A · 33⅓" on the bottom arc, Fraunces 600 /
+  400 at 0.19 of the label radius (~10 pt on the player disc), tracking 0.06 em, at most 150° per line, ellipsis
+  beyond. Drawn once per pressing off the main thread; it rotates with the disc.
+- **Tilt sheen** (I-08, `TiltSheenSource`): Core Motion gravity at 30 Hz → `TiltSheenFilter` (2 Hz low-pass; roll
+  counter-rotates the highlight so it stays still in the room, faded out when the phone lies flat; pitch shifts
+  it up to 0.12 radius against a baseline that adapts in a few seconds). Only the full player's disc, only
+  while the app is active; Reduce Motion or the Labs switch = rest. One transform of a highlight layer 1.4×
+  the disc inside a clipped host.
 
 ## Accessibility
 AA contrast by test (above) · Dynamic Type on every text role but artwork · Reduce Motion as above · VoiceOver
