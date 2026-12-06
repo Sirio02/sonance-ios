@@ -246,7 +246,7 @@ struct RenderStatePointer: @unchecked Sendable {
 /// The render entry point under a fixed symbol name, so that the Release codegen check
 /// (`tools/ci/Test-RenderCodegen.ps1`, ADR 0023) finds it in the device binary and walks every call
 /// it reaches. `@inline(never)` keeps it a real function; the render block calls only this.
-@inline(never) @_silgen_name("sonance_render_entry")
+@inline(never) @_silgen_name("sonance_render_entry") @_noLocks  // slice 2.3 experiment (audio.md)
 func sonanceRenderEntry(
     _ state: UnsafeMutablePointer<RenderState>, frameCount: Int,
     bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64, hostTimeValid: Bool
