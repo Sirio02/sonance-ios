@@ -1,41 +1,35 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.3 (CI complete)**. Slice 2.2 done 2026-12-06, on `main` (build 13).
+Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.3 (CI complete)**, not started.
 
 ## Done
-- **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
-  `reports/phase-1.md`; per-spike details `reports/spike-0.md`; decisions ADR 0013-0020. PUBLIC repo
-  `github.com/Sirio02/sonance-ios` (the user's repo `sonance` is an unrelated PWA: read-only, never modify).
-  Build 9 on the device; `main` is the reference branch.
-- **Slice 2.0** (s9, 12-05): `.claude/rules/audio.md` (render path, path-scoped), `.claude/rules/review-checklist.md`
-  (SPEC 16, with `/code-review`), `docs/SIDELOAD_WINDOWS.md` (Italian), ADR 0006 status note, CLAUDE.md pointer,
-  agent `principal-engineer` (loads from the next session).
-- **Slice 2.1 S0.6** (s10, 12-05, branch `slice-2.1`, build 10 on the device): ADR 0021. Name + duration pipeline
-  (MusicBrainz split-free + fielded, iTunes witness) auto-accepts 74/97 real files, 0 wrong songs; ShazamKit
-  error 202 on 50/50 (free signing); no fingerprint for now (user). Probe `tools/api-probe/Invoke-RecognitionProbe.ps1`
-  (real names only in git-ignored `tmp/`), `ShazamLab` in the spike app, `docs/API_NOTES.md` S0.6 section.
+- **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
+  `reports/spike-0.md`, ADR 0013-0020. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` = reference (the
+  user's repo `sonance` is an unrelated PWA: read-only, never modify).
+- **Slice 2.0** (12-05): rules `audio.md` + `review-checklist.md`, `docs/SIDELOAD_WINDOWS.md`, `principal-engineer`.
+- **Slice 2.1 S0.6** (12-05, build 10): ADR 0021. 74/97 real files auto-accepted, 0 wrong; ShazamKit 202 on free
+  signing. Probe `tools/api-probe/Invoke-RecognitionProbe.ps1` (real names only in git-ignored `tmp/`).
+- **Slice 2.2** (12-06, on `main`, build 13): `SonanceDiagnostics` (LogRing, SigningCountdown, ExitMarker incl.
+  reinstall / background-audio, PersistenceProbe) + app glue (`App/Sources/Diagnostics/`, HUD also in the vinyl
+  cover, signing countdown + reminder, crash-test button), Settings → Avanzate → Laboratori, fixtures test-only,
+  safe track replace, ADR 0022 **Proposed**, `docs/checklist-2.2.md`, `reports/slice-2.2.md`. Device (build 11):
+  reinstall keeps all 4 places, crash detected, MetricKit crash payload on relaunch; C3 by ear (user).
+  `/code-review`: 10 findings, all fixed.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Sideloadly auto-refresh: enabled 12-05; ask whether the expiry in Sideloadly moved past 12-12 21:42 without a
-   manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Record the result in both.
-3. **Slice 2.2 closed 2026-12-06** (merged to `main`, CI green, build 13): `SonanceDiagnostics` + app glue
-   (HUD, exit marker incl. reinstall/background-audio cases, 4 persistence sentinels, signing countdown +
-   reminder, crash-test button), Settings → Avanzate → Laboratori, fixtures test-only, copy-then-replace for
-   shared tracks, ADR 0022 **Proposed**, `docs/checklist-2.2.md`. Device (build 11): reinstall keeps all 4 places,
-   crash test detected, MetricKit crash payload delivered on relaunch; C3 accepted by ear (user). Review: 10
-   findings, all fixed. Open: checklist point 9 (expiry; after the auto-refresh check) and the "newer build" row
-   (install build 13) → then ADR 0022 Accepted. Logs not visible in Files until Phase 4 (ADR 0022).
-   **Next: slice 2.3** (ADR 0020): app unit tests + one XCUITest smoke with a screenshot (dispatch / end of
-   slice); C2 codegen check (render callback free of retain/release/alloc in Release); build number from the
-   run number; personal-data grep step; `reports/ci-budget.md`. Then 2.4 close (ADR 0012 with the ADR 0021
-   seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, user checkpoint).
-4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
+2. Ask whether build 13 is installed: the report's 4 "persistenza" lines must say "presente" → fill the
+   "newer build" row of ADR 0022 and `reports/slice-2.2.md`.
+3. Sideloadly auto-refresh (enabled 12-05): around 12-10/11 ask whether the expiry moved past 12-12 21:42 without
+   a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then checklist point 9 (let it expire once,
+   re-sign, read the sentinels) → ADR 0022 Accepted.
+4. **Start slice 2.3 (CI complete, ADR 0020)** on branch `wip/slice-2.3`: app unit tests + one XCUITest smoke
+   with a screenshot (dispatch / end of slice); C2 codegen check (Release render callback free of
+   retain/release/alloc); build number from the run number; personal-data grep step; `reports/ci-budget.md`.
+   Then 2.4 close: ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, checkpoint.
+5. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 13).
-5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items still open: callback codegen check (2.3),
-   runner queue speed (2.3). Closed in 2.2: vanished track (delete-before-copy, fixed), fixtures out of the app,
-   C3 soak (by ear).
-6. Signing expires **2026-12-12 21:42** (re-signed 12-05 with build 10). Sideloadly's "N app ids remaining" is the App ID quota.
+6. C1-C4: ADR 0020; Phase 2 still open: codegen check, runner queue speed (2.3). Signing expires **12-12 21:42**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -48,25 +42,21 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 0017 disc input (UIView + coalesced, no predicted), gesture zones + gap, 60 Hz latency <= 17 / 32 ms, IO 2.5 ms ·
 0018 SwiftUI root overlay + own tab bar, one shared disc, transform-only flight, tap = open / double tap = play-pause ·
 0019 tags: AVFoundation primary, own parsers fallback + only reader for WAV INFO, AudioToolbox unused ·
-0020 Gate 0b: stack A GO with conditions C1-C4, Phase 2 in 5 slices, no new agents, reviewer = /code-review + checklist ·
-0021 recognition: name + duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet ·
+0020 Gate 0b GO with C1-C4, Phase 2 in 5 slices, reviewer = /code-review + checklist · 0021 recognition: name +
+duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet ·
 0022 storage root (Proposed): library in Application Support, audio out of backups, Documents inbox in Phase 4
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
-- Library formats are mixed MP3/M4A/FLAC (the 4 real files tried were M4A). Parser corpus synthetic until the user
-  exports real file names.
+- Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
 - Slip mode ships in the core, off by default. Test device is 60 Hz (iPhone 15, iOS 26.2.1): 120 Hz "not verified".
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
 - 12-06: C3 accepted by ear (no clicks/gaps in the 10 min soak with scratching), no re-measure.
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
-- 12-05: Gate 0b GO with conditions; S0.6 as Phase 2 slice 2.1; Phase 2 plan approved as is; the 2 Idea Lab
-  proposals from the review discarded.
-- 12-05: S0.5 closed; the library is **mostly untagged** → recognition (SPEC 9.2 steps 2-3) is the main path.
-  The user's PWA repo `sonance` may be read (never modified) for its recognition attempt ("works rather badly").
-- 12-05: S0.3b: SwiftUI overlay (ADR 0018); double tap = play/pause on the mini-vinyl kept (user's choice, build 8).
-- 12-04: latency criterion recalibrated for 60 Hz (ADR 0017); dials handLead -0.5, predicted off, tap deferred.
+- 12-05: Gate 0b GO with conditions, Phase 2 plan as is, 2 Idea Lab proposals discarded. Library **mostly
+  untagged** → recognition is the main path; the PWA repo `sonance` may be read, never modified.
+- 12-05: double tap = play/pause on the mini-vinyl (ADR 0018). 12-04: 60 Hz latency criterion (ADR 0017).
 - 12-02: Smart App Control on, Linux CI (ADR 0015). 12-01: dedicated free Apple ID in Sideloadly (ADR 0006, 0014).
 
 ## Open questions for the user
@@ -74,22 +64,17 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 - Export of real file names (optional, local only). Era UI name (Phase 3+). Idea Lab: 5 proposals, none approved.
 
 ## Standing reminders for the user
-- No iOS 27, auto-updates off, Developer Mode on until the spikes end · no "Apple Devices" app · global Background
-  App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-12 21:42.
+- No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
+  usage credits off, advisor off · re-sign by 12-12 21:42 (Sideloadly "N app ids remaining" = App ID quota).
 
 ## NON CONFERMATO and risks
-Hang payloads via MetricKit (crash payloads CONFIRMED on the free-signed build 11, 12-06) · Deezer ToS for metadata (before Phase 6).
+Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).
 Apple-side changes to free signing · library loss on Team ID change · real-time safety of the Swift kernel ·
 personal data in a public repo · the user's device-test time · macOS runner queues (CI loop speed).
 
 ## Fable log (date · agent · purpose · Fable bar)
-- 2026-11-30 · architect · Phase 0B plan + persistence · 1% → **2%** weekly. Phase 1 s1-s3 (opus): no Fable.
-- 2026-12-02 · s4: **Fable use 1/2 of Phase 1**, general-purpose (audio-engineer role) · PlatterModel + DSP kernel
-  (S0.2) · user approved · start: Fable 5% weekly.
-- s5-s8 (opus, 12-02..12-05): no Fable. Session starts: s5 weekly 18% / Fable 8% · s6 weekly 1% / Fable 8% ·
-  s7 session 9% / Fable 8% · s8 (S0.5) session 15% / Fable 8% · s9 (Gate 0b) session 17% / Fable 8%.
-- 2026-12-05 · s9: **Fable use 2/2 of Phase 1**, general-purpose acting as `principal-engineer` (agent file not yet
-  loaded) · Gate 0b review, read-only · user approved the plan and the prompt · start: Fable 8% weekly.
-- s10 (opus, 12-05, slice 2.1): no Fable. Start: session 20% / Fable 9% (reset 12-06 01:00).
-
-Budget (ADR 0010): Phase 1 used 2/2. Phases 2-4: escalation only after 2 failed attempts with other models. Amber at 70%, red at 90% of the Fable bar.
+- 2026-11-30 · architect · Phase 0B plan + persistence · Fable 1% → 2% weekly.
+- 2026-12-02 · s4 · **use 1/2 of Phase 1**, general-purpose (audio-engineer role) · PlatterModel + DSP kernel · 5%.
+- 2026-12-05 · s9 · **use 2/2 of Phase 1**, general-purpose as `principal-engineer` · Gate 0b review · 8%.
+- Other sessions (opus): no Fable. Starts: s5-s9 Fable 8%; s10 (12-05..06, slices 2.1-2.2) session 20% / Fable 9%.
+- Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.
