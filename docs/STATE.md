@@ -24,16 +24,14 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 17:47 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. Ask the user to confirm by eye on build 25 that the tilt sheen no longer steps (fixed after the test of 23).
-   **Slice 3.4** (`reports/phase-2.md` plan): CI screenshots of the main states (the `qa-engineer` is born),
+3. **Slice 3.4** (`reports/phase-2.md` plan): CI screenshots of the main states (the `qa-engineer` is born),
    Reduce Motion cross-fade of the flight (DESIGN.md), string catalog with English for the new strings, Phase 3
    report and gate.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Installed: build **23** (12-06, signed 17:47); build **25** ready (sheen easing + review fixes). Signing
-   expires **12-13 17:47**.
+5. Installed: build **25** (12-06; sheen fluid, confirmed by the user). Signing expires **12-13 17:47**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·

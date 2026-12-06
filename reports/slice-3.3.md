@@ -34,7 +34,7 @@ Data: 2026-12-06 · Branch `wip/slice-3.3` · Decisioni: ADR 0027 (più 0024-002
   sensore non mostra un costo misurabile in frame.
 - **Leggeri scatti del riflesso** (segnalati dall'utente): il sensore consegna ~17 Hz e ogni campione veniva
   applicato così com'era su un display a 60 Hz. Correzione dopo il test: il riflesso si avvicina alla posa del
-  sensore a ogni frame (costante 60 ms). Da riconfermare a occhio sulla build 25.
+  sensore a ogni frame (costante 60 ms). Confermato fluido dall'utente sulla build 25.
 
 ## Review (`/code-review` + checklist)
 Sette segnalazioni, tutte corrette prima della chiusura (build 25, CI #90 verde con smoke UI):
