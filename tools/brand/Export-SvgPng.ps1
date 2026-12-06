@@ -10,7 +10,9 @@
 param(
     [Parameter(Mandatory)] [string[]] $Svg,
     [Parameter(Mandatory)] [string] $OutDir,
-    [int[]] $Scale = @(1)
+    [int[]] $Scale = @(1),
+    # Keep Edge's white page behind the SVG (app icons must be opaque); otherwise the PNG is transparent.
+    [switch] $Opaque
 )
 $ErrorActionPreference = 'Stop'
 
@@ -47,9 +49,12 @@ foreach ($file in $Svg) {
         if (Test-Path $png) { Remove-Item $png -Force }
         $url = 'file:///' + ($full -replace '\\', '/')
         # Start-Process joins arguments with spaces, so quote every value that may contain one.
-        $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', "--user-data-dir=`"$profileDir`"",
+        # --allow-file-access-from-files lets the SVG load assets/fonts through @font-face.
+        $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files',
+            "--user-data-dir=`"$profileDir`"",
             "--window-size=$w,$h", "--force-device-scale-factor=$s", "--screenshot=`"$png`"",
             "`"$($url -replace ' ', '%20')`"")
+        if (-not $Opaque) { $edgeArgs = @('--default-background-color=00000000') + $edgeArgs }
         $p = Start-Process -FilePath $edge -ArgumentList $edgeArgs -Wait -PassThru -WindowStyle Hidden
         if ($p.ExitCode -ne 0 -or -not (Test-Path $png)) { throw "Edge failed on $file (exit $($p.ExitCode))." }
         Write-Output "$name$suffix.png  $($w * $s)x$($h * $s)"

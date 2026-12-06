@@ -24,6 +24,7 @@ targets:
     platform: iOS
     sources:
       - App/Sources
+      - App/Resources  # Assets.xcassets: AppIcon light/dark/tinted from tools/brand (ADR 0025)
       - Shared
     dependencies:
       - target: SonanceWidget
@@ -40,6 +41,7 @@ targets:
         # Not applied by Xcode while signing is off: build-ipa.yml embeds it with an ad-hoc codesign
         # so that Sideloadly sees it and requests it from Apple.
         CODE_SIGN_ENTITLEMENTS: App/Sonance.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/Info.plist
       properties:

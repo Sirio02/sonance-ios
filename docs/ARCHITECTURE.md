@@ -15,7 +15,7 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 3.0 (2026-1
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, tag parsers, ReplayGain | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
@@ -63,6 +63,10 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 Impostazioni → Avanzate → Laboratori. They are replaced by product code as each phase lands; slice 3.3 brings
 `DiscView` v1 with `DiscSkin`, the first product version of the disc.
 
+## Design system and brand (ADR 0024-0026, `docs/DESIGN.md`)
+Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`. Brand sources and PNG
+exports in `assets/brand/`, Fraunces in `assets/fonts/`, app icon in `App/Resources/Assets.xcassets`.
+
 ## Tools
-`tools/ci/` (privacy gate `Test-PersonalData.ps1`, codegen gate, CI budget), `tools/api-probe/`. Scripts are
-PowerShell, LF endings.
+`tools/ci/` (privacy gate `Test-PersonalData.ps1`, codegen gate, CI budget), `tools/api-probe/`, `tools/brand/`
+(brand generator, Edge headless SVG → PNG). Scripts are PowerShell, LF endings.
