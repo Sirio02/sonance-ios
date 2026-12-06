@@ -1,7 +1,6 @@
 # STATE
 
-Updated: 2026-12-05 · Phase: **2 — Foundations** · Current task: **slice 2.2 (Diagnostics / de-spike)**, code on branch `wip/slice-2.2` (build 11 IPA ready), waiting
-for the device checklist `docs/checklist-2.2.md`. Slice 2.1 done 2026-12-05, on `main`.
+Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.3 (CI complete)**. Slice 2.2 done 2026-12-06, on `main` (build 13).
 
 ## Done
 - **Phase 1 closed** (s1-s9, 11-30..12-05): all spikes passed, Gate 0b GO with conditions. Summary
@@ -20,30 +19,22 @@ for the device checklist `docs/checklist-2.2.md`. Slice 2.1 done 2026-12-05, on 
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh: enabled 12-05; ask whether the expiry in Sideloadly moved past 12-12 21:42 without a
    manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Record the result in both.
-3. **Slice 2.2 state (branch `wip/slice-2.2`, CI green, IPA build 11):** done in code:
-   - `SonanceDiagnostics` (LogRing, SigningCountdown, ExitMarker, PersistenceProbe, Linux tests);
-   - app glue in `App/Sources/Diagnostics` (HUD, sentinels in 4 places, reminder, crash-test button);
-   - Settings → Avanzate → Laboratori (`App/Sources/Settings`);
-   - fixtures moved to SonanceAudioTests;
-   - copy-then-replace for shared tracks (C4 vanished-track cause);
-   - ADR 0022 storage root **Proposed**; checklist `docs/checklist-2.2.md` (Italian).
-   Device run 12-06 (build 11, from the log): points 1, 2, 6, 7 pass; reinstall keeps all 4 places; MetricKit
-   delivered 1 diagnostic payload 3 s after the crash test (point 8 done). C3 lost: soak/scratch numbers were
-   memory-only; build 12 logs them (heartbeat, vinyl close). Next: install build 12 (= C4 'newer build' row),
-   redo point 4, share the log. **User decision 12-06: C3 not re-measured; no clicks or gaps heard in the 10 min
-   soak with scratching (build 11) → C3 passed by ear, numbers not recorded.** Future soaks are logged. Then: ADR 0022 survival table → Accepted;
-   C3 result in ADR 0020 / spike report; `/code-review` + checklist; merge to `main`. Point 9 (expiry) comes
-   after the auto-refresh check. Not done: Files visibility of `Documents/Logs` (needs
-   `LSSupportsOpeningDocumentsInPlace`, deferred to Phase 4 with the inbox, ADR 0022; the log is shared from
-   Avanzate instead). Original plan of the slice:
-   (ADR 0020 table): `SonanceDiagnostics`, labs behind Settings → Advanced (ShazamLab included), `SonanceFixtures`
-   out of the app, signing countdown, unclean-exit marker, storage-root ADR, C3 + C4 checklist.
-   Then 2.3 CI complete → 2.4 close (ADR 0012 with the ADR 0021 seams, `docs/DATA_SOURCES.md`).
+3. **Slice 2.2 closed 2026-12-06** (merged to `main`, CI green, build 13): `SonanceDiagnostics` + app glue
+   (HUD, exit marker incl. reinstall/background-audio cases, 4 persistence sentinels, signing countdown +
+   reminder, crash-test button), Settings → Avanzate → Laboratori, fixtures test-only, copy-then-replace for
+   shared tracks, ADR 0022 **Proposed**, `docs/checklist-2.2.md`. Device (build 11): reinstall keeps all 4 places,
+   crash test detected, MetricKit crash payload delivered on relaunch; C3 accepted by ear (user). Review: 10
+   findings, all fixed. Open: checklist point 9 (expiry; after the auto-refresh check) and the "newer build" row
+   (install build 13) → then ADR 0022 Accepted. Logs not visible in Files until Phase 4 (ADR 0022).
+   **Next: slice 2.3** (ADR 0020): app unit tests + one XCUITest smoke with a screenshot (dispatch / end of
+   slice); C2 codegen check (render callback free of retain/release/alloc in Release); build number from the
+   run number; personal-data grep step; `reports/ci-budget.md`. Then 2.4 close (ADR 0012 with the ADR 0021
+   seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, user checkpoint).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
-   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 11).
-5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items: callback codegen check (2.3), vanished
-   track (2.2; hypothesis `SpikePlayer` deletes before copy), `SonanceFixtures` out of the app (2.2), runner queue
-   speed (2.3), 10 min soak at 2.5 ms scratching (2.2).
+   cancellations) → IPA (`gh workflow run build-ipa.yml --ref <branch>`, bump `CURRENT_PROJECT_VERSION`, now 13).
+5. Gate conditions C1-C4 and open items by phase: ADR 0020. Phase 2 items still open: callback codegen check (2.3),
+   runner queue speed (2.3). Closed in 2.2: vanished track (delete-before-copy, fixed), fixtures out of the app,
+   C3 soak (by ear).
 6. Signing expires **2026-12-12 21:42** (re-signed 12-05 with build 10). Sideloadly's "N app ids remaining" is the App ID quota.
 
 ## Live decisions (ADR)
