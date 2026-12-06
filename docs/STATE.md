@@ -30,7 +30,8 @@ for the device checklist `docs/checklist-2.2.md`. Slice 2.1 done 2026-12-05, on 
    Device run 12-06 (build 11, from the log): points 1, 2, 6, 7 pass; reinstall keeps all 4 places; MetricKit
    delivered 1 diagnostic payload 3 s after the crash test (point 8 done). C3 lost: soak/scratch numbers were
    memory-only; build 12 logs them (heartbeat, vinyl close). Next: install build 12 (= C4 'newer build' row),
-   redo point 4, share the log. Then: ADR 0022 survival table → Accepted;
+   redo point 4, share the log. **User decision 12-06: C3 not re-measured; no clicks or gaps heard in the 10 min
+   soak with scratching (build 11) → C3 passed by ear, numbers not recorded.** Future soaks are logged. Then: ADR 0022 survival table → Accepted;
    C3 result in ADR 0020 / spike report; `/code-review` + checklist; merge to `main`. Point 9 (expiry) comes
    after the auto-refresh check. Not done: Files visibility of `Documents/Logs` (needs
    `LSSupportsOpeningDocumentsInPlace`, deferred to Phase 4 with the inbox, ADR 0022; the log is shared from
@@ -67,6 +68,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-06: C3 accepted by ear (no clicks/gaps in the 10 min soak with scratching), no re-measure.
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
 - 12-05: Gate 0b GO with conditions; S0.6 as Phase 2 slice 2.1; Phase 2 plan approved as is; the 2 Idea Lab
   proposals from the review discarded.
