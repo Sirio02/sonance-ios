@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4 (close Phase 2)**, not started.
+Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **Phase 2 checkpoint with the user** (slice 2.4 done on `wip/slice-2.4`).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -25,13 +25,18 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4
   scratch as before by ear (user); update kept all 4 places (ADR 0022 "newer build" row filled). Secret
   `PRIVATE_TERMS` set (4 terms, CI loads them, 0 findings); secret scanning + push protection enabled.
 
+- **Slice 2.4** (12-06, `wip/slice-2.4`): ADR 0012 Accepted (seams decided, coded with their first user; ADR 0021
+  seams `RecognitionProvider`, `ProviderOutcome`, `ProviderQueue`, `RecognitionScorer`, `Track.recognition`),
+  `docs/DATA_SOURCES.md`, `reports/phase-2.md` (Phase 3 plan proposed), ADR 0023 condensed to the 40-line rule.
+
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then checklist point 9 (let it expire once,
    re-sign, read the sentinels) → ADR 0022 Accepted.
-3. **Start slice 2.4 (close Phase 2, ADR 0020)** on a new `wip/slice-2.4` branch from `main`: ADR 0012 with
-   the ADR 0021 seams, `docs/DATA_SOURCES.md`, `reports/phase-2.md`, checkpoint (phase gate per ADR 0010).
+3. **Phase 2 checkpoint** (`reports/phase-2.md`): if not yet answered, ask the user to approve the closure and the
+   Phase 3 plan, and whether `ARCHITECTURE.md`/`IDEAS.md` open Phase 3. Then merge `wip/slice-2.4` into `main`
+   (fast-forward) and start slice 3.0 on `wip/slice-3.0`.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
@@ -43,7 +48,7 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **slice 2.4
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
 0005 superseded by 0015 · 0006 Sideloadly, fixed Apple ID · 0007 60 Hz device, latency definition ·
 0008 PlatterModel + pure DSP kernel · 0009 share without extension · 0010 no advisor, Fable table ·
-0011 backup in Phase 4 · 0012 extension points (draft) · 0013 bundle IDs, entitlements by ad-hoc codesign ·
+0011 backup in Phase 4 · 0012 extension points (seams decided, coded with their first user) · 0013 bundle IDs, entitlements by ad-hoc codesign ·
 0014 free-signing capabilities (Live Activity, static widget, no shared container, BGProcessingTask, MetricKit) ·
 0015 `src/` toolchain = Linux CI (Smart App Control), WSL2/Codespaces fallback · 0016 kernel always in the audio
 path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Synchronization`, XCTest ·

@@ -1,0 +1,38 @@
+# Data sources
+
+Every online service Sonance may call (SPEC 9.3, 11). A source not listed here gets no request: add it, with its
+terms checked, before its first call (ADR 0012). API details and verification dates: `docs/API_NOTES.md`.
+
+## Rules for every source
+- **Zero cost:** no paid API and no paid tier. A key, when needed, is free and per user, typed into Settings and
+  kept in the Keychain. Never in the repo, logs or CI.
+- **Minimal queries:**
+  - send only artist, title, duration or an ID;
+  - never file paths, file names as-is, or device or user identifiers;
+  - `User-Agent: Sonance/<version> ( https://github.com/Sirio02/sonance-ios )`, a URL and never an email.
+- **One `ProviderQueue` per host:**
+  - minimum spacing, honours `Retry-After`, exponential backoff on 429/503;
+  - visible items before background work;
+  - cancellable, and the app keeps working offline.
+- **Busy is not "not found":** an import never fails because a provider sheds load.
+- **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,
+  YouTube metadata at most 30 days. A recognition the user accepted is a library fact and never expires.
+- **Kill-switch:** Settings has a global "metadati online" off switch and one switch per source. A source whose
+  terms change is switched off by default in the next build, until this file is updated.
+- **Credits:** Settings → Informazioni lists every source in use, with the attribution its terms ask for.
+- **Content:** covers, images and lyrics are for personal use. They stay in the local cache and are never
+  redistributed, never in the repo, reports or screenshots.
+
+## Sources
+| Source | Use | Phase | Auth | Limits | Terms, attribution | Fallback | Status |
+|---|---|---|---|---|---|---|---|
+| MusicBrainz | recognition (recording search, lookup), album tracklists | 4, 6 | none, User-Agent | ~1 req/s per IP; 503 `search-shed` with `Retry-After` | core data CC0; credit "MusicBrainz" | iTunes witness, then the Inbox | verified (S0.4, S0.6) |
+| Cover Art Archive | album covers by MusicBrainz release-group ID | 4-6 | none | no published limit; 503 when overused; ~2 s per call | image licence NOT CONFIRMED → personal-use cache only | embedded art, then Deezer, then a generated cover | verified (S0.4) |
+| iTunes Search | **matching witness only** (title, artist, duration) | 4 | none | ~20 calls/min | promotional content: **no artwork, no previews, no caching for display** | MusicBrainz alone | verified (S0.6) |
+| Deezer | artist images; cover fallback | 6 | none | 50 req / 5 s; errors as HTTP 200 with `error` | ToS NOT CONFIRMED → first slice of Phase 6 (ADR 0020) | Wikimedia, then generated | **not before its ToS check** |
+| Wikimedia / Wikidata | artist image fallback | 6 | none, User-Agent | polite use | per-image licence (often CC BY-SA) → show attribution | generated image | to evaluate |
+| LRCLIB | synced and plain lyrics | 6 | none, User-Agent | none published, stay polite | lyrics are copyrighted → personal use, local cache | no lyrics (an instrumental is not an error) | verified (S0.4) |
+| AcoustID (+ Chromaprint port) | audio fingerprint for nameless files | 4 decision | app key + **per-user key from 2027-01-01** | 3 req/s | non-commercial; data licence NOT CONFIRMED; Chromaprint LGPL obligations NOT CONFIRMED | Inbox | deferred (ADR 0021) |
+| ShazamKit | catalog matching | — | App Service | — | error 202 on free signing | — | **not usable** (ADR 0021) |
+| YouTube Data API + IFrame Player | Discover Y1: search, visible foreground player | 8 | per-user API key | 10,000 units/day; search costs 100 | store video IDs only, metadata TTL ≤ 30 days, `Referer` header, credits link YouTube ToS and Google Privacy Policy; no background playback, no audio extraction | remove the feature (SPEC 11) | S8.0 decides |
+| Audius, Jamendo, Internet Archive | Discover Y2: full legal audio | 8 | some need a free key | to check | per-track licences (CC) | — | not approved |
