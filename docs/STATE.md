@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.1**, not started (3.0 done).
+Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.2**, not started (3.1 done).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -11,16 +11,18 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
   Key facts: recognition 74/97 auto-accepted, 0 wrong (ShazamKit unusable); Diagnostics module; CI gates C2
   codegen (every push + IPA), app tests, privacy (`PRIVATE_TERMS`, 4 terms); build = Build IPA run number
   (installed: **19**); update 11 → 19 and reinstall keep 4/4 places; C3 by ear. Closed by the user 12-06; C4
-  signature-expiry test still open, due before Phase 4 (ADR 0020 amended). **Slice 3.0** (12-06):
-  `docs/ARCHITECTURE.md`, `docs/IDEAS.md` (register), ADR 0024.
+  signature-expiry test still open, due before Phase 4 (ADR 0020 amended).
+- **Phase 3** (12-06): 3.0 `docs/ARCHITECTURE.md`, `docs/IDEAS.md`, ADR 0024; 3.1 logo + motto, ADR 0025 (SVG
+  from code, PNG via Edge headless `tools/brand/`, nothing installed).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Slice 3.1** (plan `reports/phase-2.md`, brief in ADR 0024): 3 logo concepts as code-generated SVG; PNG
-   render needs a free tool (Installation Request first, SPEC 17); render and look before showing.
+3. **Slice 3.2** (plan `reports/phase-2.md`): OKLCH tokens, pressing, Aura, themes Notte/Crema/Aura/Carbone; OFL
+   serif (ask before adding the font files; must set well on a curve, I-09); motion spec; then the SPEC 5 exports
+   with `tools/brand/*.ps1` (ADR 0025). Decide scratching a paused disc.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
@@ -41,7 +43,8 @@ entitlements · 0014 free signing: Live Activity, static widget, no shared conta
 duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no fingerprint yet ·
 0022 storage root (Proposed): library in Application Support, audio out of backups, Documents inbox in Phase 4 ·
 0023 CI complete: C2 codegen gate (every push + IPA), build = Build IPA run number, privacy gate, UI smoke on dispatch ·
-0024 brand brief (living room, themes Notte/Crema/Aura/Carbone, restrained + one flourish), I-08 tilt sheen, I-09 label
+0024 brand brief (living room, themes Notte/Crema/Aura/Carbone, restrained + 1 flourish), I-08 tilt sheen, I-09 ·
+0025 logo A "Risonanza", motto "Lascialo girare." / "Let it spin.", splash = rings propagate once
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
@@ -49,20 +52,17 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
-- 12-06: brand brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. Phase 2 closed, Phase 3 plan
-  approved; C4 expiry test before Phase 4 (ADR 0020). Standing OK: the agent fast-forwards `main` at every slice
-  end; skills `ci-triage`/`adr`/`phase-report` on a procedure's third repeat. `PRIVATE_TERMS` secret (set by the
-  agent on request, only the file structure shown); C2 on every push; native secret scanning; C3 by ear.
+- 12-06: logo A + motto (ADR 0025); brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. Phase 2
+  closed; C4 expiry test before Phase 4 (ADR 0020). Standing OK: the agent fast-forwards `main` at every slice end;
+  skills `ci-triage`/`adr`/`phase-report` on a procedure's third repeat; `PRIVATE_TERMS` secret; C3 by ear.
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
-- 12-05: Gate 0b GO with conditions, Phase 2 plan as is, 2 Idea Lab proposals discarded. Library **mostly
-  untagged** → recognition is the main path; the PWA repo `sonance` may be read, never modified.
-- 12-05: double tap = play/pause on the mini-vinyl (ADR 0018). 12-04: 60 Hz latency criterion (ADR 0017).
+- 12-05: Gate 0b GO with conditions, 2 Idea Lab proposals discarded. Library **mostly untagged** → recognition is
+  the main path. Double tap = play/pause on the mini-vinyl (ADR 0018). 12-04: 60 Hz latency criterion (ADR 0017).
 - 12-02: Smart App Control on, Linux CI (ADR 0015). 12-01: dedicated free Apple ID in Sideloadly (ADR 0006, 0014).
 
 ## Open questions for the user
-- GitHub "Keep my email private" + "Block command line pushes that expose my email" on? (Commits so far all use
-  the noreply address: the privacy job checks it.)
-- Real file names export (optional). Era UI name (Phase 3+). Scratching a paused disc: decide in Phase 3.
+- GitHub "Keep my email private" + "Block command line pushes that expose my email" on? (Privacy job checks it.)
+- Real file names export (optional). Era UI name (Phase 3+).
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
