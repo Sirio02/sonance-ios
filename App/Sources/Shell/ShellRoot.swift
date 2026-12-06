@@ -158,9 +158,9 @@ struct HomeTab: View {
 
 /// Libreria and Scopri for now.
 struct PlaceholderTab: View {
-    let title: String
+    let title: LocalizedStringKey
     let symbol: String
-    let message: String
+    let message: LocalizedStringKey
     @Environment(\.theme) private var theme
 
     var body: some View {

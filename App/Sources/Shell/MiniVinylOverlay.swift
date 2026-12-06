@@ -46,6 +46,7 @@ struct MiniVinylOverlay: View {
                 model.flyingDiscFrame(view: view, timestamp: timestamp, targetTimestamp: target)
             }
             .frame(width: side, height: side)
+            .opacity(shell.discOpacity)  // < 1 only during a Reduce Motion cross-fade
             .scaleEffect(atPlayer ? landing.width / side : ShellModel.miniDiameter / side)
             .offset(atPlayer ? playerOffset : miniOffset)
             .position(baseCenter)
@@ -87,7 +88,7 @@ struct MiniVinylOverlay: View {
         .accessibilityElement()
         .accessibilityLabel(Text("Mini-player"))
         .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
-        .accessibilityValue(Text(shell.isPlaying ? "in riproduzione" : "in pausa"))
+        .accessibilityValue(shell.isPlaying ? Text("in riproduzione") : Text("in pausa"))
         .accessibilityHint(Text("Apre il player"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { shell.openPlayer() }

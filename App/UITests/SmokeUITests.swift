@@ -46,8 +46,8 @@ final class SmokeUITests: XCTestCase {
         let mini = app.descendants(matching: .any)["miniVinyl"]
         XCTAssertTrue(mini.waitForExistence(timeout: 15), "missing mini-vinyl")
         mini.tap()
-        // The player's disc ("Vinile") enters the accessibility tree once the flight ends.
-        let disc = app.descendants(matching: .any)["Vinile"]
+        // The player's disc enters the accessibility tree once the flight ends.
+        let disc = app.descendants(matching: .any)["playerDisc"]
         XCTAssertTrue(disc.waitForExistence(timeout: 10), "the player did not open")
         keepScreenshot("03-player", of: app)
     }

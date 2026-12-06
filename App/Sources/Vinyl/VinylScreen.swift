@@ -165,7 +165,8 @@ struct VinylScreen: View {
                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 .accessibilityElement()
                 .accessibilityLabel(Text("Vinile"))
-                .accessibilityValue(Text(player.isPlaying ? "in riproduzione" : "in pausa"))
+                .accessibilityIdentifier("playerDisc")  // UI tests (not shown to the user)
+                .accessibilityValue(player.isPlaying ? Text("in riproduzione") : Text("in pausa"))
                 .accessibilityHint(Text("Trascina in cerchio per lo scratch, tocca per play o pausa"))
                 .accessibilityAction(named: Text("Play o pausa")) { lab.togglePlayback() }
                 .accessibilityAction(named: Text("Avanti 10 secondi")) { lab.skip(by: 10) }

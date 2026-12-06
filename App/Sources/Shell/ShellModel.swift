@@ -58,6 +58,9 @@ final class ShellModel {
     private(set) var discAtPlayer = false
     /// Player chrome opacity (animated with the flight).
     private(set) var chromeOpacity: Double = 0
+    /// Flying disc opacity: 1, except during a Reduce Motion cross-fade (the disc dips out at one
+    /// end and in at the other instead of flying).
+    private(set) var discOpacity: Double = 1
     /// The player's drawn disc in global coordinates (`nil` until the player was laid out once).
     private(set) var landingRect: CGRect?
     /// Where the flying disc view is laid out (its frame). Changed only while
@@ -236,6 +239,11 @@ final class ShellModel {
     /// The landing rect moved during the open: the flight bends toward it with
     /// the same spring (SwiftUI merges the animations, keeping the velocity).
     private func retargetOpenFlight(to rect: CGRect) {
+        if UIAccessibility.isReduceMotionEnabled {
+            // No flight to bend: the disc is invisible or already placed; move it at once.
+            withoutAnimation { landingRect = rect }
+            return
+        }
         openAnimationToken &+= 1
         let token = openAnimationToken
         withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
@@ -258,11 +266,38 @@ final class ShellModel {
         setPhase(.expanding)
         openAnimationToken &+= 1
         let token = openAnimationToken
+        if UIAccessibility.isReduceMotionEnabled {
+            crossFade(toPlayer: true) { [weak self] in self?.openAnimationFinished(token: token) }
+            return
+        }
         withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
             discAtPlayer = true
             chromeOpacity = 1
         } completion: { [weak self] in
             MainActor.assumeIsolated { self?.openAnimationFinished(token: token) }
+        }
+    }
+
+    /// Reduce Motion (DESIGN.md "Motion"): no flight. The chrome cross-fades over
+    /// `MotionToken.reducedCrossFade`; the disc fades out where it is, moves while invisible and
+    /// fades in at the other end (half the time each). Transforms and opacity only, as the flight.
+    private func crossFade(toPlayer: Bool, completion: @escaping @MainActor @Sendable () -> Void) {
+        let half = MotionToken.reducedCrossFade / 2
+        withAnimation(.easeInOut(duration: MotionToken.reducedCrossFade)) {
+            chromeOpacity = toPlayer ? 1 : 0
+        }
+        withAnimation(.easeIn(duration: half), completionCriteria: .logicallyComplete) {
+            discOpacity = 0
+        } completion: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.withoutAnimation { self.discAtPlayer = toPlayer }
+                withAnimation(.easeOut(duration: half), completionCriteria: .logicallyComplete) {
+                    self.discOpacity = 1
+                } completion: {
+                    MainActor.assumeIsolated { completion() }
+                }
+            }
         }
     }
 
@@ -284,6 +319,10 @@ final class ShellModel {
         lab.beginTransition(.close, start: start)
         flightStartRect = flightRect
         setPhase(.collapsing)
+        if UIAccessibility.isReduceMotionEnabled {
+            crossFade(toPlayer: false) { [weak self] in self?.finishClose() }
+            return
+        }
         withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
             discAtPlayer = false
             chromeOpacity = 0

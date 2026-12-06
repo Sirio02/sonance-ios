@@ -1,6 +1,7 @@
 name: Sonance
 options:
   bundleIdPrefix: io.github.sirio02
+  developmentLanguage: it  # source strings are Italian; English in App/Resources/Localizable.xcstrings
   deploymentTarget:
     iOS: "26.0"
 settings:
