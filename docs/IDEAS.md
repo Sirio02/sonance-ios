@@ -11,12 +11,12 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 | I-04 | **Solco chiuso:** a fine coda il disco gira nel solco finale con un «tup» sintetico; dati del brano incisi vicino all'etichetta | rituale, fine dolce | S | nessuno rilevante | ok · testo inciso anche in VoiceOver | 5/7 | proposta |
 | I-05 | **Patina:** micro-segni deterministici a ogni ascolto | i dischi amati si vedono | S | estetica «sporca» | ok · disattivabile | 7 | proposta |
 | I-06, I-07 | Due proposte della review del Gate 0b | — | — | — | — | — | scartate (12-05) |
-| I-08 | **Luce radente:** il riflesso sui solchi segue l'inclinazione del telefono | il gesto più naturale con un disco vero: inclinarlo sotto la luce | S | sensori di movimento: batteria | ok · Riduci movimento = riflesso fisso | 3 (spec) → 3.3 | proposta |
-| I-09 | **Etichetta tipografica:** intorno alla cover al centro, un anello con titolo e artista in curva, come su una stampa vera; stesso sistema per splash, etichetta predefinita e segnaposto artista | unisce brand e disco in un solo oggetto | M | testo curvo da comporre a mano (Core Text) | ok · font OFL · testo decorativo, il titolo leggibile resta altrove | 3.2-3.3 | proposta |
-| I-10 | **Disco accessibile:** con VoiceOver il disco è un elemento regolabile: su/giù = ±10 s con un breve scratch udibile; azioni «backspin», «pausa col freno» | il cuore dell'app usabile anche senza vista | S | nessuno rilevante | migliora l'accessibilità del gesto principale | 3 (spec) → 5 | proposta |
+| I-08 | **Luce radente:** il riflesso sui solchi segue l'inclinazione del telefono | il gesto più naturale con un disco vero: inclinarlo sotto la luce | S | sensori di movimento: batteria | ok · Riduci movimento = riflesso fisso | 3 (spec) → 3.3 | **approvata** (12-06, ADR 0024) |
+| I-09 | **Etichetta tipografica:** intorno alla cover al centro, un anello con titolo e artista in curva, come su una stampa vera; stesso sistema per splash, etichetta predefinita e segnaposto artista | unisce brand e disco in un solo oggetto | M | testo curvo da comporre a mano (Core Text) | ok · font OFL · testo decorativo, il titolo leggibile resta altrove | 3.2-3.3 | **approvata** (12-06, ADR 0024) |
+| I-10 | **Disco accessibile:** con VoiceOver il disco è un elemento regolabile: su/giù = ±10 s con un breve scratch udibile; azioni «backspin», «pausa col freno» | il cuore dell'app usabile anche senza vista | S | nessuno rilevante | migliora l'accessibilità del gesto principale | 3 (spec) → 5 | scartata (12-06) |
 | Era | **Era «Macchina del tempo»** (idea tua, SPEC 4.4) | — | L | — | punti di estensione in ADR 0012 | dopo 7 | principio deciso, non approvata |
 
-## Idee forti della Fase 3 (descrizione visiva, ≤ 10 righe ciascuna)
+## Idee forti della Fase 3 (descrizione visiva, ≤ 10 righe ciascuna; I-08 e I-09 approvate, I-10 scartata)
 
 **I-08 Luce radente.** Il disco ha già un cuneo di luce che non ruota col disco, come sotto una lampada vera.
 Con la luce radente quel cuneo si sposta quando inclini il telefono: lo pieghi verso di te e il riflesso
