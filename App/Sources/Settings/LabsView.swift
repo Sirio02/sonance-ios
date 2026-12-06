@@ -106,8 +106,16 @@ struct LabsView: View {
         .fileImporter(isPresented: $pickAudio, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { shazamLab.run(urls: urls) }
         }
-        .fullScreenCover(isPresented: $showVinyl, onDismiss: { bgSummary = MaintenanceTask.summary }) {
+        .fullScreenCover(isPresented: $showVinyl, onDismiss: vinylClosed) {
             VinylScreen(player: player, lab: vinyl, discModel: discModel)
         }
+    }
+
+    /// C3: the scratch, latency and frame measurements live in memory; log them when the vinyl closes.
+    private func vinylClosed() {
+        bgSummary = MaintenanceTask.summary
+        let keys = ["SCRATCH", "LAT", "FPS", "IO "]
+        let lines = vinyl.reportLines.filter { line in keys.contains { line.contains($0) } }
+        for line in lines { DiagLog.log("vinyl: close · \(line.trimmingCharacters(in: .whitespaces))") }
     }
 }

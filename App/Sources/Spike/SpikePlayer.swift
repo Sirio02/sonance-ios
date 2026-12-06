@@ -310,6 +310,8 @@ final class SpikePlayer {
                     if inBackground { self.backgroundHeartbeats += 1 }
                     let position = Int(self.engine?.currentTime ?? 0)
                     DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
+                    // C3: the soak result lives in memory only; log it so a relaunch cannot lose it.
+                    if self.soakStartedAt != nil { DiagLog.log(self.soakSummary) }
                 }
             }
         }
