@@ -1,0 +1,24 @@
+Sonance:
+(__TEXT,__text) section
+_unrelated_with_retain:
+0000000100004000	bl	0x100100020 ; symbol stub for: _swift_retain
+0000000100004004	ret
+_sonance_render_entry:
+0000000100004010	stp	x29, x30, [sp, #-0x10]!
+0000000100004014	mov	x29, sp
+0000000100004018	bl	_$s12SonanceAudio11RenderStateV6render
+000000010000401c	ldp	x29, x30, [sp], #0x10
+0000000100004020	ret
+_$s12SonanceAudio11RenderStateV6render:
+0000000100004030	bl	0x100100000 ; symbol stub for: _mach_absolute_time
+0000000100004034	cbz	x0, 0x100004040
+0000000100004038	b.ne	0x100004030
+000000010000403c	b	0x100004030
+0000000100004040	bl	0x100004050
+0000000100004044	ret
+_$s10SonanceDSP13ScratchKernelV6render:
+0000000100004050	bl	0x100100010 ; symbol stub for: _swift_bridgeObjectRetain
+0000000100004054	b	0x100004060
+_OUTLINED_FUNCTION_7:
+0000000100004060	fmul	s0, s0, s1
+0000000100004064	ret

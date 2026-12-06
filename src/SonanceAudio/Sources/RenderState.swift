@@ -225,6 +225,19 @@ struct RenderStatePointer: @unchecked Sendable {
     let pointer: UnsafeMutablePointer<RenderState>
 }
 
+/// The render entry point under a fixed symbol name, so that the Release codegen check
+/// (`tools/ci/Test-RenderCodegen.ps1`, ADR 0023) finds it in the device binary and walks every call
+/// it reaches. `@inline(never)` keeps it a real function; the render block calls only this.
+@inline(never) @_silgen_name("sonance_render_entry")
+func sonanceRenderEntry(
+    _ state: UnsafeMutablePointer<RenderState>, frameCount: Int,
+    bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64, hostTimeValid: Bool
+) {
+    // REAL-TIME: forwards to `RenderState.render`; no retain/release/alloc (checked in CI).
+    state.pointee.render(
+        frameCount: frameCount, bufferList: bufferList, hostTime: hostTime, hostTimeValid: hostTimeValid)
+}
+
 /// Seconds per `mach_absolute_time` tick (main thread, once).
 func hostSecondsPerTick() -> Double {
     var timebase = mach_timebase_info_data_t()

@@ -76,8 +76,8 @@ final class AudioGraph: @unchecked Sendable {
         let node = AVAudioSourceNode(format: Self.format(newRate)) { _, timestamp, frameCount, bufferList -> OSStatus in
             let hostTime = timestamp.pointee.mHostTime
             let hostTimeValid = timestamp.pointee.mFlags.contains(.hostTimeValid) && hostTime != 0
-            box.pointer.pointee.render(
-                frameCount: Int(frameCount), bufferList: bufferList, hostTime: hostTime,
+            sonanceRenderEntry(
+                box.pointer, frameCount: Int(frameCount), bufferList: bufferList, hostTime: hostTime,
                 hostTimeValid: hostTimeValid)
             return noErr
         }
