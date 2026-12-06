@@ -9,7 +9,7 @@ final class ShellTabTests: XCTestCase {
     }
 
     func testTitlesAreUniqueAndNotEmpty() {
-        let titles = ShellTab.allCases.map(\.title)
+        let titles = ShellTab.allCases.map(\.titleKey)
         XCTAssertFalse(titles.contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
         XCTAssertEqual(Set(titles).count, titles.count)
     }

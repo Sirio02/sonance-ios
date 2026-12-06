@@ -155,6 +155,8 @@ struct VinylScreen: View {
     private var disc: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
+            // Out of the modifier chain: keeps the type checker fast.
+            let playbackValue: Text = player.isPlaying ? Text("in riproduzione") : Text("in pausa")
             ScratchDiscSlot(lab: lab, model: discModel, hooks: hooks)
                 .frame(width: side, height: side)
                 .onGeometryChange(for: CGRect.self) { proxy in
@@ -166,7 +168,7 @@ struct VinylScreen: View {
                 .accessibilityElement()
                 .accessibilityLabel(Text("Vinile"))
                 .accessibilityIdentifier("playerDisc")  // UI tests (not shown to the user)
-                .accessibilityValue(player.isPlaying ? Text("in riproduzione") : Text("in pausa"))
+                .accessibilityValue(playbackValue)
                 .accessibilityHint(Text("Trascina in cerchio per lo scratch, tocca per play o pausa"))
                 .accessibilityAction(named: Text("Play o pausa")) { lab.togglePlayback() }
                 .accessibilityAction(named: Text("Avanti 10 secondi")) { lab.skip(by: 10) }

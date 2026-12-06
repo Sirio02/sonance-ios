@@ -9,8 +9,11 @@ enum ShellTab: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Localized (Localizable.xcstrings).
-    var title: LocalizedStringKey {
+    /// Displayed title, localized (Localizable.xcstrings).
+    var title: LocalizedStringKey { LocalizedStringKey(titleKey) }
+
+    /// Italian source string: the catalog key.
+    var titleKey: String {
         switch self {
         case .home: "Home"
         case .library: "Libreria"

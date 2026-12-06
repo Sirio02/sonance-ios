@@ -65,7 +65,9 @@ struct MiniVinylOverlay: View {
 
     /// Progress ring + hit area + the one VoiceOver element of the mini-player.
     private var target: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        // Split out of the modifier chain: the ternary inside it is too slow for the type checker.
+        let playbackValue: Text = shell.isPlaying ? Text("in riproduzione") : Text("in pausa")
+        return TimelineView(.periodic(from: .now, by: 1)) { _ in
             ZStack {
                 // Mockup A, chosen 12-06 (docs/design/mini-vinyl-mockup.html): track + accent arc.
                 Circle()
@@ -88,7 +90,7 @@ struct MiniVinylOverlay: View {
         .accessibilityElement()
         .accessibilityLabel(Text("Mini-player"))
         .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
-        .accessibilityValue(shell.isPlaying ? Text("in riproduzione") : Text("in pausa"))
+        .accessibilityValue(playbackValue)
         .accessibilityHint(Text("Apre il player"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { shell.openPlayer() }
