@@ -7,7 +7,8 @@ import SonanceCore
 struct DiscLabelText: Equatable, Sendable {
     var title: String
     var artist: String
-    /// The small line after the artist ("Lato A · 33⅓"), localized by the caller on the main actor.
+    /// The small side line ("Lato A · 33⅓"), localized by the caller on the main actor; drawn split at " · "
+    /// on the left and right edges of the ring.
     var side: String
 
     /// The brand label (no track): wordmark and motto.
@@ -63,8 +64,10 @@ enum DiscLabelRenderer {
     static let sideScale: CGFloat = 0.78
     /// Tracking, fraction of the text size (+0.6 at 10 pt).
     static let trackingFraction: CGFloat = 0.06
-    /// Largest arc a line may cover (150 degrees).
-    static let maximumSweep = 150.0 * Double.pi / 180
+    /// Largest arc of the title and artist lines (130 degrees): the sides keep room for the side line.
+    static let maximumSweep = 130.0 * Double.pi / 180
+    /// Largest arc of each half of the side line, at 9 and 3 o'clock.
+    static let sideSweep = 40.0 * Double.pi / 180
 
     static func draw(in cg: CGContext, center: CGPoint, radius: CGFloat, cover: CGImage?,
                      colors: DiscLabelColors, text: DiscLabelText) {
@@ -101,14 +104,27 @@ enum DiscLabelRenderer {
         let titleFont = BrandFont.ctFont(size: size, weight: 600)
         let sideFont = BrandFont.ctFont(size: size * sideScale, weight: 400)
         let color = CGColor.token(colors.text)
-        let top = line([(text.title, titleFont)], color: color, tracking: size * trackingFraction)
-        let bottomParts: [(String, CTFont)] = text.side.isEmpty
-            ? [(text.artist, titleFont)]
-            : [(text.artist, titleFont), ("  ·  " + text.side, sideFont)]
-        let bottom = line(bottomParts, color: color, tracking: size * trackingFraction)
-        drawArc(top, in: cg, center: center, baselineRadius: middle - capHalf, side: .top, token: color, font: titleFont)
+        let tracking = size * trackingFraction
+        let top = line([(text.title, titleFont)], color: color, tracking: tracking)
+        let bottom = line([(text.artist, titleFont)], color: color, tracking: tracking)
+        drawArc(top, in: cg, center: center, baselineRadius: middle - capHalf, side: .top, token: color,
+                font: titleFont, maximumSweep: maximumSweep)
         drawArc(bottom, in: cg, center: center, baselineRadius: middle + capHalf, side: .bottom, token: color,
-                font: titleFont)
+                font: titleFont, maximumSweep: maximumSweep)
+        // Side line split as on a printed label: "Lato A" up the left edge, "33⅓" down the right one.
+        let halves = text.side.components(separatedBy: " · ")
+        let sideBaseline = middle - size * sideScale * 0.35
+        if let first = halves.first, !first.isEmpty {
+            drawArc(line([(first, sideFont)], color: color, tracking: tracking), in: cg, center: center,
+                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont,
+                    maximumSweep: sideSweep, centerAngle: -Double.pi / 2)
+        }
+        if halves.count > 1 {
+            let rest = halves.dropFirst().joined(separator: " · ")
+            drawArc(line([(rest, sideFont)], color: color, tracking: tracking), in: cg, center: center,
+                    baselineRadius: sideBaseline, side: .top, token: color, font: sideFont,
+                    maximumSweep: sideSweep, centerAngle: Double.pi / 2)
+        }
     }
 
     /// The Risonanza mark as a label centre: terracotta field, cream rings (as `assets/brand/vinyl-label.svg`).
@@ -139,7 +155,8 @@ enum DiscLabelRenderer {
     /// Truncates `line` to the arc available at `baselineRadius` (ellipsis at the end) and draws each glyph
     /// where `ArcText` places it.
     private static func drawArc(_ line: CTLine, in cg: CGContext, center: CGPoint, baselineRadius: CGFloat,
-                                side: ArcText.Side, token: CGColor, font: CTFont) {
+                                side: ArcText.Side, token: CGColor, font: CTFont, maximumSweep: Double,
+                                centerAngle: Double = 0) {
         let available = ArcText.availableWidth(radius: Double(baselineRadius), maximumSweep: maximumSweep)
         var fitted = line
         if CTLineGetTypographicBounds(line, nil, nil, nil) > available {
@@ -171,7 +188,7 @@ enum DiscLabelRenderer {
             }
             let placed = ArcText.place(
                 zip(positions, advances).map { ArcText.Glyph(x: Double($0.0.x), advance: Double($0.1.width)) },
-                lineWidth: width, baselineRadius: Double(baselineRadius), side: side)
+                lineWidth: width, baselineRadius: Double(baselineRadius), side: side, centerAngle: centerAngle)
             guard placed.count == count else { continue }
             cg.setFillColor(token)
             for index in 0..<count {

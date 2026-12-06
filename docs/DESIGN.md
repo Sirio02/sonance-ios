@@ -87,9 +87,9 @@ was dropped (asymmetric in the left corners, little travel at 72 pt).
   (3.3) must not block it.
 - **Typographic label** (I-09, `StandardDiscSkin`): label radius 0.335 of the disc; cover (or the Risonanza mark)
   at 0.60 of the label radius; band in `DiscLabelColors` (pressing hue, L 0.89, text AA by test; classic black =
-  cream / espresso / terracotta); title on the top arc, artist + "Lato A · 33⅓" on the bottom arc, Fraunces 600 /
-  400 at 0.19 of the label radius (~10 pt on the player disc), tracking 0.06 em, at most 150° per line, ellipsis
-  beyond. Drawn once per pressing off the main thread; it rotates with the disc.
+  cream / espresso / terracotta); title on the top arc, artist on the bottom arc (Fraunces 600 at 0.19 of the label
+  radius, ~10 pt on the player disc, tracking 0.06 em, at most 130° per line, ellipsis beyond); "Lato A" up the
+  left edge and "33⅓" down the right one (400, 0.78 of the size, at most 40° each), as on a printed label. Drawn once per pressing off the main thread; it rotates with the disc.
 - **Tilt sheen** (I-08, `TiltSheenSource`): Core Motion gravity at 30 Hz → `TiltSheenFilter` (2 Hz low-pass; roll
   counter-rotates the highlight so it stays still in the room, faded out when the phone lies flat; pitch shifts
   it up to 0.12 radius against a baseline that adapts in a few seconds). Only the full player's disc, only

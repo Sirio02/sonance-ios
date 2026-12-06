@@ -51,11 +51,11 @@ public enum ArcText {
     }
 
     /// Places the glyphs of a line `lineWidth` wide, centred on the top (12 o'clock) or bottom (6 o'clock)
-    /// of the circle, with each glyph's baseline centre on the circle of `baselineRadius` and the baseline
-    /// tangent to it. Non-finite input gives no glyphs.
+    /// of the circle turned clockwise by `centerAngle` radians, with each glyph's baseline centre on the circle
+    /// of `baselineRadius` and the baseline tangent to it. Non-finite input gives no glyphs.
     public static func place(_ glyphs: [Glyph], lineWidth: Double, baselineRadius: Double,
-                             side: Side) -> [ArcGlyphPlacement] {
-        guard baselineRadius > 0, baselineRadius.isFinite, lineWidth.isFinite else { return [] }
+                             side: Side, centerAngle: Double = 0) -> [ArcGlyphPlacement] {
+        guard baselineRadius > 0, baselineRadius.isFinite, lineWidth.isFinite, centerAngle.isFinite else { return [] }
         var placements: [ArcGlyphPlacement] = []
         placements.reserveCapacity(glyphs.count)
         for glyph in glyphs {
@@ -63,12 +63,12 @@ public enum ArcText {
             // Signed arc distance of the glyph centre from the middle of the line.
             let s = glyph.x + glyph.advance / 2 - lineWidth / 2
             // Angle of the glyph centre, clockwise from 12 o'clock.
-            let theta = side == .top ? s / baselineRadius : Double.pi - s / baselineRadius
+            let theta = centerAngle + (side == .top ? s / baselineRadius : Double.pi - s / baselineRadius)
             // Point on the circle (y-down): direction (sin, -cos).
             let px = baselineRadius * CoreMath.sine(theta)
             let py = -baselineRadius * CoreMath.cosine(theta)
             // Upright rotation and the reading direction along the baseline.
-            let rotation = side == .top ? theta : theta - Double.pi
+            let rotation = side == .top ? theta : theta - Double.pi  // includes `centerAngle`
             let tx = CoreMath.cosine(rotation)
             let ty = CoreMath.sine(rotation)
             placements.append(ArcGlyphPlacement(

@@ -48,6 +48,17 @@ final class DiscLabelLayoutTests: XCTestCase {
         XCTAssertGreaterThan(bottom[0].rotation, 0, "bottom line starts left of 6 o'clock, tilted the other way")
     }
 
+    /// Turned to 3 o'clock, a top-style line runs down the right edge, ascenders outward.
+    func testCenterAngleTurnsTheLine() {
+        let placed = ArcText.place([ArcText.Glyph(x: 0, advance: 10)], lineWidth: 10, baselineRadius: 100,
+                                   side: .top, centerAngle: Double.pi / 2)
+        XCTAssertEqual(placed[0].rotation, Double.pi / 2, accuracy: 1e-12)
+        XCTAssertEqual(placed[0].originX, 100, accuracy: 1e-9)
+        XCTAssertEqual(placed[0].originY, -5, accuracy: 1e-9)
+        XCTAssertTrue(ArcText.place([ArcText.Glyph(x: 0, advance: 1)], lineWidth: 1, baselineRadius: 10, side: .top,
+                                    centerAngle: .nan).isEmpty)
+    }
+
     func testSweepAndAvailableWidth() {
         XCTAssertEqual(ArcText.sweep(width: 100, radius: 50), 2, accuracy: 1e-12)
         XCTAssertEqual(ArcText.sweep(width: 100, radius: 0), 0)
