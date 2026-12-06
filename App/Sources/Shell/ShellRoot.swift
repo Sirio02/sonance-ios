@@ -123,23 +123,30 @@ private struct PlayerLayer: View {
 
 /// Home: 500 synthetic rows to scroll and drag the mini-vinyl over (no real names).
 struct HomeTab: View {
+    @Environment(\.theme) private var theme
+
     var body: some View {
         NavigationStack {
             List(1...500, id: \.self) { index in
                 HStack(spacing: 12) {
                     Image(systemName: "music.note")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Self.title(index))
+                            .foregroundStyle(theme.textPrimary)
                         Text("Artista di prova")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.textSecondary)
                     }
                 }
                 .frame(minHeight: 44)
+                .listRowBackground(theme.background)
+                .listRowSeparatorTint(theme.separator)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(theme.background)
             .navigationTitle("Home")
         }
     }
@@ -154,10 +161,13 @@ struct PlaceholderTab: View {
     let title: String
     let symbol: String
     let message: String
+    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationStack {
             ContentUnavailableView(title, systemImage: symbol, description: Text(message))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.background)
                 .navigationTitle(title)
         }
     }

@@ -81,6 +81,19 @@ enum PressingChoice: String, CaseIterable, Identifiable, Sendable {
         case .classicBlack: "nero classico (senza cover)"
         }
     }
+
+    /// Invented title and artist for the label of each fixture (no real names, public repo); no cover gives
+    /// the brand label. `side` is the localized "Lato A · 33⅓" line.
+    func labelText(side: String) -> DiscLabelText {
+        switch self {
+        case .vivid: DiscLabelText(title: "Strade di sale", artist: "Le Gru Basse", side: side)
+        case .monochrome: DiscLabelText(title: "Ottobre in vetro", artist: "Mira Calce", side: side)
+        case .gradient: DiscLabelText(title: "Nove lune sopra la pianura", artist: "Orchestra Pianura", side: side)
+        case .white: DiscLabelText(title: "Carta da zucchero", artist: "Teo Vanni", side: side)
+        case .black: DiscLabelText(title: "Faro spento", artist: "Duo Argine", side: side)
+        case .classicBlack: .brand(side: side)
+        }
+    }
 }
 
 struct VinylDials: Equatable, Sendable {

@@ -34,6 +34,7 @@ enum ShellTab: String, CaseIterable, Identifiable, Sendable {
 /// home indicator.
 struct SonanceTabBar: View {
     @Binding var selection: ShellTab
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
@@ -52,7 +53,7 @@ struct SonanceTabBar: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 49)
                     .contentShape(Rectangle())
-                    .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(selection == tab ? theme.accent : theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(tab.title))
@@ -63,9 +64,12 @@ struct SonanceTabBar: View {
         }
         .padding(.top, 4)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .background(Color(uiColor: .secondarySystemBackground), ignoresSafeAreaEdges: .bottom)
+        .background(theme.surface, ignoresSafeAreaEdges: .bottom)
         .overlay(alignment: .top) {
-            Divider()
+            Rectangle()
+                .fill(theme.separator)
+                .frame(height: 1 / 3)
+                .accessibilityHidden(true)
         }
     }
 }

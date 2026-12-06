@@ -36,8 +36,8 @@ struct RenderedArtwork: @unchecked Sendable {
 
 /// The disc texture (SPEC 7.2), drawn ONCE per pressing and size, then only rotated by the GPU.
 /// Concentric grooves alone are rotationally symmetric, so rotation is made readable by asymmetric
-/// detail: grain, dust specks, micro-scratches, a faint sheen wedge and a label with an off-centre
-/// mark.
+/// detail: grain, dust specks, micro-scratches, a faint sheen wedge and the label (drawn by the
+/// `DiscSkin`: cover and curved text).
 ///
 /// Nonisolated and pure CoreGraphics / CoreText (no UIKit): it runs off the main thread
 /// (SPEC 7.2: computed off main, applied on main).
@@ -45,12 +45,14 @@ enum DiscArtwork {
     /// Fixed seed: the same texture on every launch.
     static let seed: UInt64 = 0x50_4E_41_4E_43_45
 
-    /// Palette, label and texture for `fixture` (`nil` = no cover, classic black). Call off main.
-    static func render(fixture: PressingFixture?, pixels: Int) -> RenderedArtwork {
+    /// Palette and texture for `fixture` (`nil` = no cover, classic black) through `skin`. Call off main.
+    static func render(fixture: PressingFixture?, label: DiscLabelText, skin: any DiscSkin,
+                       pixels: Int) -> RenderedArtwork {
         let started = CACurrentMediaTime()
         let palette = fixture.map { PaletteExtractor().extract($0.image(size: 64)) } ?? PressingPalette.classicBlack()
-        let label = fixture.flatMap { cgImage($0.image(size: 256)) }
-        let image = discImage(pixels: pixels, palette: palette, label: label, seed: seed)
+        let cover = fixture.flatMap { cgImage($0.image(size: 256)) }
+        let request = DiscSkinRequest(pixels: pixels, palette: palette, cover: cover, label: label, seed: seed)
+        let image = skin.render(request)
         return RenderedArtwork(image: image, palette: palette, milliseconds: (CACurrentMediaTime() - started) * 1_000)
     }
 
@@ -67,10 +69,14 @@ enum DiscArtwork {
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// Square image `pixels` wide: disc in the pressing colour, label = `label` cut in a circle
-    /// (or a plain label without cover), spindle hole. 8-bit sRGB, premultiplied BGRA (the layer's
-    /// native format: no conversion when Core Animation uploads it).
-    static func discImage(pixels: Int, palette: PressingPalette, label: CGImage?, seed: UInt64) -> CGImage? {
+    /// Label radius, fraction of the disc radius (inside the first groove at 0.355).
+    static let labelFraction: CGFloat = 0.335
+
+    /// Square image `pixels` wide: disc in the pressing colour, the label drawn by `label` (context, centre,
+    /// label radius; y-down), spindle hole and rim on top. 8-bit sRGB, premultiplied BGRA (the layer's native
+    /// format: no conversion when Core Animation uploads it).
+    static func discImage(pixels: Int, palette: PressingPalette, seed: UInt64,
+                          label: (CGContext, CGPoint, CGFloat) -> Void) -> CGImage? {
         guard pixels > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let cg = CGContext(
@@ -82,7 +88,13 @@ enum DiscArtwork {
         cg.translateBy(x: 0, y: side)
         cg.scaleBy(x: 1, y: -1)
         cg.interpolationQuality = .high
-        draw(in: cg, side: side, palette: palette, label: label, seed: seed)
+        let center = CGPoint(x: side / 2, y: side / 2)
+        let radius = side / 2 - 1
+        drawVinyl(in: cg, side: side, palette: palette, seed: seed)
+        cg.saveGState()
+        label(cg, center, radius * labelFraction)
+        cg.restoreGState()
+        drawSpindleAndRim(in: cg, center: center, radius: radius)
         return cg.makeImage()
     }
 
@@ -101,16 +113,14 @@ enum DiscArtwork {
         CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
     }
 
-    private static func draw(
-        in cg: CGContext, side: CGFloat, palette: PressingPalette, label: CGImage?, seed: UInt64
-    ) {
+    private static func drawVinyl(in cg: CGContext, side: CGFloat, palette: PressingPalette, seed: UInt64) {
         var rng = SplitMix64(state: seed)
         let center = CGPoint(x: side / 2, y: side / 2)
         let radius = side / 2 - 1
         let unit = side / 900  // 1 px of the 900 px reference design
         let twoPi = CGFloat.pi * 2
         let discRect = circle(center, radius)
-        let labelRadius = radius * 0.32
+        let labelRadius = radius * labelFraction
 
         // Base: the harmonized pressing colour (or classic black).
         cg.setFillColor(color(palette.discColor))
@@ -196,42 +206,10 @@ enum DiscArtwork {
             cg.strokePath()
         }
         cg.restoreGState()
+    }
 
-        // Label: the cover cut in a circle, or a plain label without cover.
-        let labelRect = circle(center, labelRadius)
-        cg.saveGState()
-        cg.addEllipse(in: labelRect)
-        cg.clip()
-        if let label {
-            // The context is y-down: flip locally so the image is drawn upright.
-            cg.saveGState()
-            cg.translateBy(x: 0, y: labelRect.minY + labelRect.maxY)
-            cg.scaleBy(x: 1, y: -1)
-            cg.draw(label, in: labelRect)
-            cg.restoreGState()
-        } else {
-            cg.setFillColor(CGColor(srgbRed: 0.91, green: 0.87, blue: 0.78, alpha: 1))
-            cg.fill(labelRect)
-            cg.setStrokeColor(black(0.25))
-            cg.setLineWidth(1.5 * unit)
-            cg.strokeEllipse(in: circle(center, labelRadius * 0.82))
-        }
-        // Off-centre mark: a bar, a dot and the name, so the label itself shows the rotation.
-        let bar = CGRect(
-            x: center.x + labelRadius * 0.22, y: center.y - labelRadius * 0.62,
-            width: labelRadius * 0.46, height: labelRadius * 0.13)
-        cg.setFillColor(white(0.85))
-        cg.fill(bar)
-        cg.setFillColor(black(0.65))
-        cg.fillEllipse(in: circle(CGPoint(x: center.x - labelRadius * 0.55, y: center.y + labelRadius * 0.30), labelRadius * 0.08))
-        drawName(in: cg, at: CGPoint(x: center.x - labelRadius * 0.45, y: center.y + labelRadius * 0.42), size: labelRadius * 0.16)
-        cg.restoreGState()
-
-        // Contrast ring between label and vinyl (first accent), spindle hole, rim.
-        let accent = palette.accentColors.first ?? SRGBColor(red: 0.8, green: 0.8, blue: 0.8)
-        cg.setStrokeColor(color(accent, alpha: 0.9))
-        cg.setLineWidth(max(1, labelRadius * 0.035))
-        cg.strokeEllipse(in: circle(center, labelRadius + labelRadius * 0.0175))
+    /// Spindle hole and rim, drawn over the label.
+    private static func drawSpindleAndRim(in cg: CGContext, center: CGPoint, radius: CGFloat) {
         cg.setFillColor(CGColor(gray: 0.02, alpha: 1))
         cg.fillEllipse(in: circle(center, radius * 0.028))
         cg.setStrokeColor(white(0.35))
@@ -240,26 +218,5 @@ enum DiscArtwork {
         cg.setStrokeColor(black(0.6))
         cg.setLineWidth(max(1, radius * 0.01))
         cg.strokeEllipse(in: circle(center, radius - radius * 0.005))
-    }
-
-    /// "SONANCE" with Core Text (thread-safe), top-left of the text at `origin` in the y-down context.
-    private static func drawName(in cg: CGContext, at origin: CGPoint, size: CGFloat) {
-        let created: CTFont? = CTFontCreateUIFontForLanguage(.emphasizedSystem, size, nil)
-        guard let font = created else { return }
-        let attributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
-            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): white(0.9),
-            NSAttributedString.Key(rawValue: kCTStrokeColorAttributeName as String): black(0.6),
-            // Negative = fill and stroke, in percent of the font size.
-            NSAttributedString.Key(rawValue: kCTStrokeWidthAttributeName as String): NSNumber(value: -2.0),
-        ]
-        let text = NSAttributedString(string: "SONANCE", attributes: attributes)
-        let line = CTLineCreateWithAttributedString(text as CFAttributedString)
-        cg.saveGState()
-        // Glyphs are drawn y-up: flip the text matrix in the y-down context; position = baseline.
-        cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        cg.textPosition = CGPoint(x: origin.x, y: origin.y + CTFontGetAscent(font))
-        CTLineDraw(line, cg)
-        cg.restoreGState()
     }
 }

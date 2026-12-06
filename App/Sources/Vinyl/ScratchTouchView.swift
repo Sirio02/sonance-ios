@@ -114,6 +114,13 @@ final class ScratchTouchView: UIView {
         linkPaused = value
         if value { lab.engine?.controller.flush() }
         displayLink?.isPaused = value
+        updateSheenWanted()
+    }
+
+    /// The tilt sheen (I-08) follows the device only while this, the full player's disc, is in a
+    /// window with its link running (`TiltSheenSource` also stops for background and Reduce Motion).
+    private func updateSheenWanted() {
+        TiltSheenSource.shared.setWanted(window != nil && !linkPaused, by: self)
     }
 
     // MARK: Layout and artwork
@@ -173,6 +180,7 @@ final class ScratchTouchView: UIView {
         } else {
             stopDisplayLink()
         }
+        updateSheenWanted()
     }
 
     private func startDisplayLink() {
@@ -210,6 +218,7 @@ final class ScratchTouchView: UIView {
         // A held-still grab engaged here is not a touch batch: no latency marker.
         execute(interpreter.tick(now: now))
         updateAngle(engine: engine, at: link.targetTimestamp, now: now)
+        layers.setSheen(TiltSheenSource.shared.pose)  // no-op when unchanged
     }
 
     private func updateAngle(engine: PlaybackEngine?, at target: Double, now: Double) {

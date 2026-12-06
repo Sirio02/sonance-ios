@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The SwiftUI overlay (ADR 0018): the top layer of the root `ZStack`, full window, window
-/// coordinates. One disc is the mini-vinyl AND the disc that flies: a `DiscLayerView` laid out on
+/// coordinates. One disc is the mini-vinyl AND the disc that flies: a `DiscView` laid out on
 /// `ShellModel.discBase` (the landing disc, re-based only while collapsed) and moved / scaled
 /// with `scaleEffect` + `offset` only, toward the mini or toward the current landing rect (no
 /// frame or bounds animation, no layout per frame, no texture work; a landing rect that moves
@@ -18,8 +18,9 @@ import UIKit
 /// transition is timed from the open command, so that wait is not part of it). VoiceOver: actions.
 struct MiniVinylOverlay: View {
     let shell: ShellModel
+    @Environment(\.theme) private var theme
 
-    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.3, bounce: 0)))
+    @GestureState(resetTransaction: Transaction(animation: ShellModel.snapAnimation))
     private var drag: CGSize = .zero
     @GestureState private var fingerDown = false
 
@@ -65,11 +66,12 @@ struct MiniVinylOverlay: View {
     private var target: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             ZStack {
+                // Mockup A, chosen 12-06 (docs/design/mini-vinyl-mockup.html): track + accent arc.
                 Circle()
-                    .stroke(Color.white.opacity(0.25), lineWidth: 3)
+                    .stroke(theme.textPrimary.opacity(0.22), lineWidth: 3)
                 Circle()
                     .trim(from: 0, to: shell.playbackProgress ?? 0)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
         }
@@ -118,21 +120,21 @@ struct MiniVinylOverlay: View {
     }
 }
 
-/// The shell's disc: a `DiscLayerView` (not hit-testable) whose frames go to the shell with the
+/// The shell's disc: a `DiscView` (not hit-testable) whose frames go to the shell with the
 /// view itself (to detect the first moving frame of a transition).
 struct FlyingDiscRepresentable: UIViewRepresentable {
     let model: DiscModel
     let isHidden: Bool
-    let onFrame: @MainActor (DiscLayerView, Double, Double) -> Void
+    let onFrame: @MainActor (DiscView, Double, Double) -> Void
 
-    func makeUIView(context: Context) -> DiscLayerView {
-        let view = DiscLayerView(model: model)
+    func makeUIView(context: Context) -> DiscView {
+        let view = DiscView(model: model)
         view.isUserInteractionEnabled = false
         view.showsShadow = true
         return view
     }
 
-    func updateUIView(_ uiView: DiscLayerView, context: Context) {
+    func updateUIView(_ uiView: DiscView, context: Context) {
         uiView.isHidden = isHidden
         let handler = onFrame
         uiView.onFrame = { [weak uiView] timestamp, target in

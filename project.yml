@@ -26,6 +26,11 @@ targets:
       - App/Sources
       - App/Resources  # Assets.xcassets: AppIcon light/dark/tinted from tools/brand (ADR 0025)
       - Shared
+      # Brand serif (ADR 0026, OFL): the licence ships beside the font. Registered by UIAppFonts.
+      - path: assets/fonts/Fraunces-Variable.ttf
+        buildPhase: resources
+      - path: assets/fonts/OFL.txt
+        buildPhase: resources
     dependencies:
       - target: SonanceWidget
         embed: true
@@ -49,6 +54,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        UIAppFonts: [Fraunces-Variable.ttf]
         CADisableMinimumFrameDurationOnPhone: true  # ProMotion path, "not verified" (ADR 0007)
         UIBackgroundModes: [audio, processing]
         BGTaskSchedulerPermittedIdentifiers: [io.github.sirio02.sonance.maintenance]

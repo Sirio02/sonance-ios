@@ -9,6 +9,7 @@ struct SettingsView: View {
     let shell: ShellModel
     let tagLab: TagLab
     private let diagnostics = DiagnosticsCenter.shared
+    private let themeStore = ThemeStore.shared
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,16 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section("Aspetto") {
+                    Picker("Tema", selection: Bindable(themeStore).name) {
+                        ForEach(ThemeName.allCases, id: \.self) { theme in
+                            Text(theme.title).tag(theme)
+                        }
+                    }
+                    Text("Aura prende il colore dalla copertina del disco.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Section("Informazioni") {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
                 }
@@ -33,6 +44,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
         }
     }

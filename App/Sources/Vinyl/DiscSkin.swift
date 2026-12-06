@@ -1,0 +1,195 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import SonanceCore
+
+/// What a disc label says (I-09). Decorative: the readable title and VoiceOver stay in the player.
+struct DiscLabelText: Equatable, Sendable {
+    var title: String
+    var artist: String
+    /// The small line after the artist ("Lato A · 33⅓"), localized by the caller on the main actor.
+    var side: String
+
+    /// The brand label (no track): wordmark and motto.
+    static func brand(side: String) -> DiscLabelText {
+        DiscLabelText(title: "Sonance", artist: String(localized: "Lascialo girare."), side: side)
+    }
+}
+
+/// One texture request (ADR 0012 `DiscSkin`): everything a skin needs, computed on the main actor and
+/// read off it.
+///
+/// `@unchecked Sendable`: `cover` is a `CGImage`, immutable once created and safe to share between threads,
+/// but whether the iOS 26 SDK marks it `Sendable` is not verified (same reasoning as `RenderedArtwork`).
+struct DiscSkinRequest: @unchecked Sendable {
+    var pixels: Int
+    var palette: PressingPalette
+    /// The cover, square; `nil` = brand mark at the centre.
+    var cover: CGImage?
+    var label: DiscLabelText
+    var seed: UInt64
+}
+
+/// Texture provider for `DiscModel` (ADR 0012): draws the whole disc ONCE per pressing and size; the GPU only
+/// rotates it. Implementations are pure Core Graphics / Core Text and run off the main thread. Later skins
+/// (waveform grooves, Era) conform to the same protocol.
+protocol DiscSkin: Sendable {
+    /// Part of the texture cache key.
+    var identifier: String { get }
+    func render(_ request: DiscSkinRequest) -> CGImage?
+}
+
+/// The v1 skin: procedural pressing (`DiscArtwork`) + typographic label (I-09).
+struct StandardDiscSkin: DiscSkin {
+    let identifier = "standard-v1"
+
+    func render(_ request: DiscSkinRequest) -> CGImage? {
+        DiscArtwork.discImage(pixels: request.pixels, palette: request.palette, seed: request.seed) { cg, center, labelRadius in
+            DiscLabelRenderer.draw(in: cg, center: center, radius: labelRadius, cover: request.cover,
+                                   colors: DiscLabelColors.make(for: request.palette), text: request.label)
+        }
+    }
+}
+
+/// The I-09 label: cover (or brand mark) at the centre, a band harmonised with the pressing, title on the top
+/// arc and artist + side line on the bottom arc in Fraunces. Proportions are fractions of the label radius,
+/// so the same drawing works at every texture size. Context: y-down (see `DiscArtwork.discImage`).
+enum DiscLabelRenderer {
+    /// Cover radius, fraction of the label radius.
+    static let coverFraction: CGFloat = 0.60
+    /// Text size (title, artist), fraction of the label radius: ~10 pt on the player disc (DESIGN.md: 9.5-11).
+    static let textFraction: CGFloat = 0.19
+    /// Side line size, fraction of the text size.
+    static let sideScale: CGFloat = 0.78
+    /// Tracking, fraction of the text size (+0.6 at 10 pt).
+    static let trackingFraction: CGFloat = 0.06
+    /// Largest arc a line may cover (150 degrees).
+    static let maximumSweep = 150.0 * Double.pi / 180
+
+    static func draw(in cg: CGContext, center: CGPoint, radius: CGFloat, cover: CGImage?,
+                     colors: DiscLabelColors, text: DiscLabelText) {
+        let coverRadius = radius * coverFraction
+        // Band.
+        cg.setFillColor(.token(colors.ring))
+        cg.fillEllipse(in: circle(center, radius))
+        // Centre: the cover cut in a circle, or the brand mark.
+        cg.saveGState()
+        cg.addEllipse(in: circle(center, coverRadius))
+        cg.clip()
+        if let cover {
+            let rect = circle(center, coverRadius)
+            // The context is y-down: flip locally so the image is drawn upright.
+            cg.translateBy(x: 0, y: rect.minY + rect.maxY)
+            cg.scaleBy(x: 1, y: -1)
+            cg.interpolationQuality = .high
+            cg.draw(cover, in: rect)
+        } else {
+            drawBrandMark(in: cg, center: center, radius: coverRadius)
+        }
+        cg.restoreGState()
+        // Rules: around the cover and just inside the outer edge.
+        cg.setStrokeColor(.token(colors.rule, alpha: 0.9))
+        cg.setLineWidth(max(1, radius * 0.018))
+        cg.strokeEllipse(in: circle(center, coverRadius + radius * 0.009))
+        cg.setLineWidth(max(0.5, radius * 0.010))
+        cg.strokeEllipse(in: circle(center, radius * 0.965))
+
+        // Text: middle of the band; ascenders outward on top, inward at the bottom.
+        let size = radius * textFraction
+        let middle = (coverRadius + radius * 0.965) / 2
+        let capHalf = size * 0.35
+        let titleFont = BrandFont.ctFont(size: size, weight: 600)
+        let sideFont = BrandFont.ctFont(size: size * sideScale, weight: 400)
+        let color = CGColor.token(colors.text)
+        let top = line([(text.title, titleFont)], color: color, tracking: size * trackingFraction)
+        let bottomParts: [(String, CTFont)] = text.side.isEmpty
+            ? [(text.artist, titleFont)]
+            : [(text.artist, titleFont), ("  ·  " + text.side, sideFont)]
+        let bottom = line(bottomParts, color: color, tracking: size * trackingFraction)
+        drawArc(top, in: cg, center: center, baselineRadius: middle - capHalf, side: .top, token: color, font: titleFont)
+        drawArc(bottom, in: cg, center: center, baselineRadius: middle + capHalf, side: .bottom, token: color,
+                font: titleFont)
+    }
+
+    /// The Risonanza mark as a label centre: terracotta field, cream rings (as `assets/brand/vinyl-label.svg`).
+    private static func drawBrandMark(in cg: CGContext, center: CGPoint, radius: CGFloat) {
+        cg.setFillColor(.token(BrandColor.terracotta))
+        cg.fillEllipse(in: circle(center, radius))
+        for (fraction, width, alpha) in [(0.59, 0.031, 0.9), (0.78, 0.023, 0.6), (0.95, 0.016, 0.35)] as [(CGFloat, CGFloat, CGFloat)] {
+            cg.setStrokeColor(.token(BrandColor.cream, alpha: alpha))
+            cg.setLineWidth(radius * width)
+            cg.strokeEllipse(in: circle(center, radius * fraction))
+        }
+        cg.setFillColor(.token(BrandColor.cream, alpha: 0.14))
+        cg.fillEllipse(in: circle(center, radius * 0.27))
+    }
+
+    private static func line(_ parts: [(String, CTFont)], color: CGColor, tracking: CGFloat) -> CTLine {
+        let string = NSMutableAttributedString()
+        for (text, font) in parts where !text.isEmpty {
+            string.append(NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
+                NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): color,
+                NSAttributedString.Key(rawValue: kCTKernAttributeName as String): NSNumber(value: Double(tracking)),
+            ]))
+        }
+        return CTLineCreateWithAttributedString(string as CFAttributedString)
+    }
+
+    /// Truncates `line` to the arc available at `baselineRadius` (ellipsis at the end) and draws each glyph
+    /// where `ArcText` places it.
+    private static func drawArc(_ line: CTLine, in cg: CGContext, center: CGPoint, baselineRadius: CGFloat,
+                                side: ArcText.Side, token: CGColor, font: CTFont) {
+        let available = ArcText.availableWidth(radius: Double(baselineRadius), maximumSweep: maximumSweep)
+        var fitted = line
+        if CTLineGetTypographicBounds(line, nil, nil, nil) > available {
+            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
+                NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
+                NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): token,
+            ]) as CFAttributedString)
+            guard let truncated = CTLineCreateTruncatedLine(line, available, .end, ellipsis) else { return }
+            fitted = truncated
+        }
+        let width = CTLineGetTypographicBounds(fitted, nil, nil, nil)
+        guard width > 0, let runs = CTLineGetGlyphRuns(fitted) as? [CTRun] else { return }
+        for run in runs {
+            let count = CTRunGetGlyphCount(run)
+            guard count > 0 else { continue }
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            let all = CFRange(location: 0, length: 0)
+            CTRunGetGlyphs(run, all, &glyphs)
+            CTRunGetPositions(run, all, &positions)
+            CTRunGetAdvances(run, all, &advances)
+            // The run's own font: Core Text substitutes another face for glyphs Fraunces lacks.
+            var runFont = font
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            if let value = attributes[kCTFontAttributeName as String],
+               CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() {
+                runFont = value as! CTFont  // swiftlint:disable:this force_cast (type ID checked)
+            }
+            let placed = ArcText.place(
+                zip(positions, advances).map { ArcText.Glyph(x: Double($0.0.x), advance: Double($0.1.width)) },
+                lineWidth: width, baselineRadius: Double(baselineRadius), side: side)
+            guard placed.count == count else { continue }
+            cg.setFillColor(token)
+            for index in 0..<count {
+                let p = placed[index]
+                cg.saveGState()
+                cg.translateBy(x: center.x + CGFloat(p.originX), y: center.y + CGFloat(p.originY))
+                cg.rotate(by: CGFloat(p.rotation))
+                // Glyphs are drawn y-up: flip in the y-down context; the origin is on the baseline.
+                cg.scaleBy(x: 1, y: -1)
+                var glyph = glyphs[index]
+                var origin = CGPoint.zero
+                CTFontDrawGlyphs(runFont, &glyph, &origin, 1, cg)
+                cg.restoreGState()
+            }
+        }
+    }
+
+    private static func circle(_ center: CGPoint, _ radius: CGFloat) -> CGRect {
+        CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
+    }
+}

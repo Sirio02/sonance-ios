@@ -39,7 +39,7 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - Future effects go into `AudioEffectSlot` between kernel and EQ (Phase 5, ADR 0012).
 
 ## Disc and shell (ADR 0017, 0018)
-- **One disc:** `DiscModel` (cover, pressing, angle, speed) feeds `DiscLayerView`, shared by the scratch view,
+- **One disc:** `DiscModel` (cover, pressing, angle, speed) feeds `DiscView`, shared by the scratch view,
   the mini-vinyl and the flying disc. Transitions are transforms of the same object, never a screen change.
 - Root = SwiftUI `ZStack`: 4 tabs + own tab bar (`SonanceTabBar`), player layer (`VinylScreen`), and the
   `MiniVinylOverlay` on top. Tap = open, double tap = play/pause.

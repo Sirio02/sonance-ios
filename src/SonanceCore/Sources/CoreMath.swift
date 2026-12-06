@@ -29,6 +29,9 @@ enum CoreMath {
 
     static func cosine(_ x: Double) -> Double { cos(x) }
 
+    /// `e^x` (one-pole filter coefficients).
+    static func exponential(_ x: Double) -> Double { exp(x) }
+
     /// Wraps an angle in radians into `(-pi, pi]`. Non-finite input gives 0.
     static func wrapPi(_ x: Double) -> Double {
         guard x.isFinite else { return 0 }

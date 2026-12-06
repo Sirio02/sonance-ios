@@ -10,6 +10,7 @@ struct LabsView: View {
     let shell: ShellModel
     let tagLab: TagLab
     @AppStorage("shell.hud") private var showShellHUD = false
+    @AppStorage(TiltSheenSource.enabledKey) private var tiltSheen = true
     @State private var showVinyl = false
     @State private var pickAudio = false
     private let shazamLab = ShazamLab.shared
@@ -42,6 +43,16 @@ struct LabsView: View {
                     "Mini-vinile: trascina o lancia verso un angolo, tocca per aprire il player,"
                         + " doppio tocco per play o pausa."
                 )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Disco 3.3") {
+                Toggle("Luce radente (I-08)", isOn: $tiltSheen)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(TiltSheenSource.shared.summary)
+                        .font(.caption.monospaced())
+                }
+                Text("Il riflesso segue l'inclinazione solo col player aperto; spegnila per misurare il costo del sensore.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

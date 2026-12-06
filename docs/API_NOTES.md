@@ -94,7 +94,7 @@ by the CI iOS type-check, behaviour by the device report; anything else is NOT C
   and an oval `CGPath(ellipseIn:transform:)`; that a contents-less layer draws its shadow from `shadowPath` alone is
   long-standing behaviour, NOT CONFIRMED by Apple text.
 - `CADisplayLink.isPaused`: a paused link does not call its target; it stays on its run loop (still `invalidate()`
-  it to break the target retain). `DiscLayerView` pauses its link while `isHidden` (overriding `UIView.isHidden`
+  it to break the target retain). `DiscView` pauses its link while `isHidden` (overriding `UIView.isHidden`
   with `didSet`). SwiftUI `.opacity(0)` / `.hidden()` on a representable do NOT set `isHidden`: NOT CONFIRMED.
 - `UIView.didMoveToWindow()`: start / stop per-view display links (as in S0.3a); `window` is `nil` after removal.
 - SwiftUI `onChange(of:initial:_:)` (iOS 17+): `initial: true` also runs the action when the view appears; used to
@@ -262,3 +262,32 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
 - `xcrun simctl list devices available -j`: runtimes keyed `com.apple.CoreSimulator.SimRuntime.iOS-26-x`.
 - GitHub Actions: `github.run_number` is per workflow and restarts if the workflow file is renamed. Secrets are not
   passed to workflows triggered from forks; an unset secret expands to an empty string.
+
+## Slice 3.3 disc skin, tilt sheen, brand font (recorded 2026-12-06 before first use; target iOS 26.0)
+Long-standing APIs from Apple's documentation (developer.apple.com/documentation/coremotion,
+/coretext, /uikit/uifontdescriptor, /swiftui/scaledmetric); compile-checked by the CI build of this slice.
+- **Core Motion** (iOS 4.0+): `CMMotionManager()` (one per app; Apple recommends a single instance),
+  `isDeviceMotionAvailable`, `deviceMotionUpdateInterval` (seconds; 1/30 here), `startDeviceMotionUpdates(to:
+  OperationQueue, withHandler: (CMDeviceMotion?, Error?) -> Void)`, `stopDeviceMotionUpdates()`.
+  `CMDeviceMotion.gravity: CMAcceleration` (x right, y toward the top of the screen, z out of the screen, in g;
+  portrait upright = (0, -1, 0)), `CMLogItem.timestamp` (seconds since boot). No permission prompt for device
+  motion (only `CMMotionActivityManager` / pedometer need `NSMotionUsageDescription`). Handler on `.main` here:
+  ~30 small callbacks/s, the work is one layer transform.
+- **Core Text glyph layout** (iOS 3.2+, thread-safe): `CTLineCreateWithAttributedString`,
+  `CTLineCreateTruncatedLine(_:_ width: Double, _: CTLineTruncationType, _ token: CTLine?)`,
+  `CTLineGetTypographicBounds`, `CTLineGetGlyphRuns -> CFArray of CTRun`, `CTRunGetGlyphCount`,
+  `CTRunGetGlyphs(_:CFRange,_:UnsafeMutablePointer<CGGlyph>)`, `CTRunGetPositions(... CGPoint)`,
+  `CTRunGetAdvances(... CGSize)`, `CTRunGetAttributes` (the run's `kCTFontAttributeName` = `CTFont`),
+  `CTFontDrawGlyphs(_:_ glyphs:_ positions:_ count:_ context:)`. `kCTKernAttributeName` (points) = tracking.
+- **Fonts from data** (iOS 13+): `CTFontManagerCreateFontDescriptorFromData(CFData) -> CTFontDescriptor?` (no
+  registration, usable off the main thread), `CTFontDescriptorCreateCopyWithAttributes`,
+  `CTFontCreateWithFontDescriptor`. `kCTFontVariationAttribute`: dictionary axis tag (4CC as `NSNumber`) ->
+  value. `UIAppFonts` (Info.plist, file names relative to the bundle) registers the font for UIKit/SwiftUI.
+- **Fraunces axes** (read from the file's `fvar`, 2026-12-06): `opsz` 9-144 default 9, `wght` 100-900
+  **default 900**, `SOFT` 0-100 default 0, `WONK` 0-1 **default 1**. The default instance is "9pt Black": every
+  use must set all four axes (wght per role, SOFT 100, WONK 0, opsz = point size). Family name "Fraunces".
+  4CC: `opsz` 0x6F70737A, `wght` 0x77676874, `SOFT` 0x534F4654, `WONK` 0x574F4E4B.
+- **UIKit / SwiftUI fonts:** `UIFontDescriptor(fontAttributes: [.family: "Fraunces",
+  UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [...]])`,
+  `UIFont(descriptor:size:)`, SwiftUI `Font(UIFont)` (iOS 13+). Dynamic Type: `@ScaledMetric(relativeTo:)`
+  (iOS 14+) scales the size; the font is rebuilt from the scaled size.

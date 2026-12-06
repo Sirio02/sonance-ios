@@ -1,17 +1,26 @@
 import QuartzCore
+import SonanceCore
 import SwiftUI
 import UIKit
 
 /// The disc's layers, shared by every disc surface (scratch view, mini-vinyl, flying disc): the
-/// pressing texture, rotated by the GPU, and a fixed conic highlight that does not rotate
-/// (SPEC 7.2). Nothing is redrawn per frame; every change runs with implicit animations off.
+/// pressing texture, rotated by the GPU, and a conic highlight that does not rotate with the disc
+/// (SPEC 7.2). The highlight sits in a host clipped to the disc; the tilt sheen (I-08) moves it with
+/// one transform (`setSheen`), never a redraw. Nothing is redrawn per frame; every change runs with
+/// implicit animations off.
 @MainActor
 final class DiscLayers {
     /// The texture; rotated with `setAngle`.
     let disc = CALayer()
-    /// Fixed reflection over the disc.
+    /// Clips the highlight to the disc.
+    private let highlightHost = CALayer()
+    /// Reflection over the disc; larger than the disc, so a shifted highlight never shows its edge.
     let highlight = CAGradientLayer()
     private let highlightMask = CAShapeLayer()
+    private var sheen = SheenPose.rest
+    private var radius: CGFloat = 0
+    /// Highlight side, in disc diameters.
+    private static let highlightScale: CGFloat = 1.4
 
     init() {
         disc.contentsGravity = .resizeAspect
@@ -27,13 +36,14 @@ final class DiscLayers {
             UIColor(white: 1, alpha: 0.07).cgColor, clear, clear,
         ]
         highlight.locations = [0, 0.09, 0.2, 0.5, 0.6, 0.71, 1]
-        highlight.mask = highlightMask
+        highlightHost.mask = highlightMask
+        highlightHost.addSublayer(highlight)
     }
 
     /// Adds the disc and, above it, the highlight to `host`.
     func install(in host: CALayer) {
         host.addSublayer(disc)
-        host.addSublayer(highlight)
+        host.addSublayer(highlightHost)
     }
 
     /// Places the drawn disc (`diameter` points) around `center`. Only bounds and position change:
@@ -44,10 +54,32 @@ final class DiscLayers {
         CATransaction.setDisableActions(true)
         disc.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
         disc.position = center
-        highlight.frame = square
-        highlightMask.frame = highlight.bounds
-        highlightMask.path = UIBezierPath(ovalIn: highlight.bounds).cgPath
+        highlightHost.frame = square
+        highlightMask.frame = highlightHost.bounds
+        highlightMask.path = UIBezierPath(ovalIn: highlightHost.bounds).cgPath
+        let side = diameter * Self.highlightScale
+        highlight.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        highlight.position = CGPoint(x: diameter / 2, y: diameter / 2)
+        radius = diameter / 2
+        applySheen()
         CATransaction.commit()
+    }
+
+    /// Tilt sheen pose (I-08): rotation about the disc centre plus a shift in disc radii. One
+    /// transform of the highlight layer; skipped when unchanged.
+    func setSheen(_ pose: SheenPose) {
+        guard pose != sheen else { return }
+        sheen = pose
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applySheen()
+        CATransaction.commit()
+    }
+
+    private func applySheen() {
+        let transform = CGAffineTransform(translationX: 0, y: CGFloat(sheen.shiftY) * radius)
+            .rotated(by: CGFloat(sheen.rotation))
+        highlight.setAffineTransform(transform)
     }
 
     func setImage(_ image: CGImage) {
@@ -79,7 +111,7 @@ final class DiscLayers {
 ///   the final size.
 /// - Own `CADisplayLink` while in a window and not hidden; `onFrame` receives each frame's
 ///   `timestamp` and `targetTimestamp` (per-surface frame counters).
-final class DiscLayerView: UIView {
+final class DiscView: UIView {
     let model: DiscModel
     /// Called first in every display-link frame with `link.timestamp, link.targetTimestamp`.
     var onFrame: (@MainActor (Double, Double) -> Void)?
@@ -198,19 +230,19 @@ final class DiscLayerView: UIView {
     }
 }
 
-/// SwiftUI host of a `DiscLayerView` (not hit-testable: the caller adds gestures around it).
-struct DiscLayerRepresentable: UIViewRepresentable {
+/// SwiftUI host of a `DiscView` (not hit-testable: the caller adds gestures around it).
+struct DiscViewRepresentable: UIViewRepresentable {
     let model: DiscModel
     var showsShadow = false
     var onFrame: (@MainActor (Double, Double) -> Void)?
 
-    func makeUIView(context: Context) -> DiscLayerView {
-        let view = DiscLayerView(model: model)
+    func makeUIView(context: Context) -> DiscView {
+        let view = DiscView(model: model)
         view.isUserInteractionEnabled = false
         return view
     }
 
-    func updateUIView(_ uiView: DiscLayerView, context: Context) {
+    func updateUIView(_ uiView: DiscView, context: Context) {
         uiView.showsShadow = showsShadow
         uiView.onFrame = onFrame
     }

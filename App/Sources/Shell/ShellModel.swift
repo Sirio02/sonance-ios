@@ -39,9 +39,16 @@ enum PlayerPhase: String, Sendable {
 final class ShellModel {
     static let miniDiameter: CGFloat = 72
     static let miniMargin: CGFloat = 12
-    /// Flight and snap: SwiftUI spring (perceptual duration 0.3 s, no bounce).
-    static let flightDuration: Double = 0.3
-    static var flightAnimation: Animation { .spring(duration: 0.3, bounce: 0) }
+    /// Flight: token `flight` (SwiftUI spring, perceptual duration 0.28 s, no bounce; DESIGN.md).
+    static let flightDuration: Double = MotionToken.flight.duration
+    static var flightAnimation: Animation {
+        .spring(duration: MotionToken.flight.duration, bounce: MotionToken.flight.bounce)
+    }
+    /// Snap of the mini-vinyl to an anchor (token `emphasis`, DESIGN.md). The drag offset resets
+    /// with the same spring (`MiniVinylOverlay`), and `catchSnapInFlight` evaluates it.
+    nonisolated static var snapAnimation: Animation {
+        .spring(duration: MotionToken.emphasis.duration, bounce: MotionToken.emphasis.bounce)
+    }
     /// `UserDefaults` keys of the normalized mini position (the `@AppStorage` storage).
     static let miniXKey = "shell.mini.x"
     static let miniYKey = "shell.mini.y"
@@ -333,7 +340,7 @@ final class ShellModel {
             if miniGrabCenter != nil { withoutAnimation { miniGrabCenter = nil } }
             return
         }
-        let spring = Spring(duration: Self.flightDuration, bounce: 0)
+        let spring = Spring(duration: MotionToken.emphasis.duration, bounce: MotionToken.emphasis.bounce)
         let progress: Double = spring.value(target: 1.0, initialVelocity: 0.0, time: elapsed)
         let point = CGPoint(
             x: from.x + (to.x - from.x) * CGFloat(progress), y: from.y + (to.y - from.y) * CGFloat(progress))
@@ -355,7 +362,7 @@ final class ShellModel {
         guard miniFingerDown else { return }
         miniFingerDown = false
         if miniGrabCenter != nil {
-            withAnimation(Self.flightAnimation) { miniGrabCenter = nil }
+            withAnimation(Self.snapAnimation) { miniGrabCenter = nil }
         }
         if miniDragActive { endMiniDrag() }
     }
@@ -381,7 +388,7 @@ final class ShellModel {
         snapFrom = center
         snapTo = miniLayout.position(of: anchor).cgPoint
         snapStartedAt = CACurrentMediaTime()
-        withAnimation(Self.flightAnimation, completionCriteria: .logicallyComplete) {
+        withAnimation(Self.snapAnimation, completionCriteria: .logicallyComplete) {
             miniGrabCenter = nil
             setMiniNormalized(anchor.normalized)
         } completion: { [weak self] in
@@ -404,7 +411,7 @@ final class ShellModel {
     /// VoiceOver "sposta in un angolo".
     func moveMini(to anchor: MiniVinylAnchor) {
         guard phase == .collapsed else { return }
-        withAnimation(Self.flightAnimation) {
+        withAnimation(Self.snapAnimation) {
             miniGrabCenter = nil
             setMiniNormalized(anchor.normalized)
         }

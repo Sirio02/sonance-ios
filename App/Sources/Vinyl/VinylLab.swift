@@ -351,6 +351,7 @@ final class VinylLab {
         lines.append("  test 60 s: \(isTestRunning ? "in corso" : lastTestResult)")
         lines.append("  taratura: \(dials.summary)")
         lines.append("  pressing: \(pressingSummary)")
+        lines.append("  \(TiltSheenSource.shared.summary)")
         return lines
     }
 

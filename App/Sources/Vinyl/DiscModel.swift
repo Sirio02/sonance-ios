@@ -8,7 +8,8 @@ import SonanceCore
 /// transition and the player's scratch disc all draw the same `CGImage` at the same angle, so the
 /// hand-off between them shows no jump.
 ///
-/// - Texture: one `DiscArtwork.render` per pressing at the "player" pixel size, the largest size
+/// - Texture: one `DiscSkin` render (ADR 0012; v1 = `StandardDiscSkin`, I-09 label) per pressing
+///   at the "player" pixel size, the largest size
 ///   requested so far (256...1024 px; 1024 when something needs a texture before any request).
 ///   Rendered off the main thread, applied on the main actor; a result superseded by a newer
 ///   request is dropped (generation check). The last few pressings are kept, so switching back
@@ -35,6 +36,8 @@ final class DiscModel {
     @ObservationIgnored var drawnAngle: Double = 0
 
     private let lab: VinylLab
+    /// Draws the texture (ADR 0012). Part of the cache key.
+    private let skin: any DiscSkin = StandardDiscSkin()
     @ObservationIgnored private var observers: [ObjectIdentifier: TextureObserver] = [:]
     /// Views with a gesture in progress (a render waits until it is empty).
     @ObservationIgnored private var gestureOwners: Set<ObjectIdentifier> = []
@@ -138,7 +141,7 @@ final class DiscModel {
             return
         }
         let choice = pressing
-        let key = "\(choice.rawValue)-\(pixels)"
+        let key = "\(skin.identifier)-\(choice.rawValue)-\(pixels)"
         guard key != requestedKey else { return }
         requestedKey = key
         renderGeneration &+= 1
@@ -148,9 +151,11 @@ final class DiscModel {
             return
         }
         let fixture: PressingFixture? = choice.fixture
+        let label = choice.labelText(side: String(localized: "Lato A · 33⅓"))
+        let skin = skin
         Task { [weak self] in
             let rendered: RenderedArtwork = await Task.detached(priority: .userInitiated) {
-                DiscArtwork.render(fixture: fixture, pixels: pixels)
+                DiscArtwork.render(fixture: fixture, label: label, skin: skin, pixels: pixels)
             }.value
             guard let self, generation == self.renderGeneration else { return }  // stale: dropped
             self.store(rendered, choice: choice)
@@ -174,6 +179,7 @@ final class DiscModel {
             notifyObservers(newImage)
         }
         let applyMilliseconds = (CACurrentMediaTime() - started) * 1_000
+        ThemeStore.shared.setPressing(rendered.palette)  // Aura follows the disc (SPEC 7.2 "Coerenza")
         lab.setPressing(
             rendered.palette, choice: choice, pixels: pixels, renderMilliseconds: rendered.milliseconds,
             applyMilliseconds: applyMilliseconds, imageMissing: rendered.image == nil, cached: cached)

@@ -26,6 +26,7 @@ struct SonanceApp: App {
         DiagnosticsCenter.shared.start(launchedInBackground: UIApplication.shared.applicationState == .background)
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
+        BrandFont.applyNavigationBarTitles()
         DiagLog.log("launch state=\(Self.launchState)")
     }
 
@@ -46,6 +47,7 @@ struct SonanceApp: App {
                     player.received(SpikeStorage.receive(url))
                 }
                 .overlay(alignment: .top) { DiagnosticsHUDHost(player: player) }
+                .modifier(ThemeRoot(store: ThemeStore.shared))
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
