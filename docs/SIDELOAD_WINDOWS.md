@@ -21,14 +21,15 @@ L'IPA nasce non firmato su GitHub (workflow "Build IPA") e resta disponibile **7
 Dal browser:
 1. Apri il repository `Sirio02/sonance-ios` su GitHub, scheda **Actions**, workflow **Build IPA**.
 2. Se non c'è una esecuzione recente: **Run workflow**, scegli il ramo, conferma. Dura pochi minuti.
-3. Apri l'esecuzione verde e in fondo, sotto **Artifacts**, scarica `Sonance-unsigned-ipa` (un file zip).
-   Estrailo: dentro c'è `Sonance-unsigned.ipa`.
+3. Apri l'esecuzione verde e in fondo, sotto **Artifacts**, scarica `Sonance-unsigned-ipa-b<N>` (un file zip).
+   `<N>` è il numero di build: lo stesso che la Diagnostica mostra sul telefono. Estrailo: dentro c'è
+   `Sonance-unsigned.ipa`.
 
 Da terminale (PowerShell, con `gh` già autenticato):
 
 ```powershell
 gh run list --workflow build-ipa.yml --limit 5
-gh run download <id> --name Sonance-unsigned-ipa --dir <cartella-fuori-dal-repo>
+gh run download <id> --pattern 'Sonance-unsigned-ipa-*' --dir <cartella-fuori-dal-repo>
 ```
 
 Tieni **l'ultimo IPA buono** in una cartella sul PC fuori dal repository: l'artifact scade dopo 7 giorni e

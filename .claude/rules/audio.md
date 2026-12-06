@@ -41,7 +41,11 @@ Every function on that path starts with a `// REAL-TIME:` comment. Add one when 
 - Atomics come only from `Synchronization` (`Atomic`), with explicit orderings.
 - The non-audio side may allocate, but it never waits for the audio thread.
 - `RenderState` lives in an `UnsafeMutablePointer` that is allocated once.
-- Class instances inside it are `unowned(unsafe)`: their owner (`AudioGraph`) outlives every callback.
+- Class instances inside it are `Unmanaged` and used only inside `_withUnsafeGuaranteedRef { }`: their owner
+  (`AudioGraph`) outlives every callback. `unowned(unsafe)` is not enough: in Release it still emitted a
+  retain/release pair around each use (C2 check, ADR 0023).
+- No CoreAudio overlay helpers on the path: `UnsafeMutableAudioBufferListPointer` is not inlined (metadata
+  accessor, `_read` coroutine). Read `AudioBufferList` by pointer arithmetic.
 - Teardown: stop and detach the node before `deinitialize`/`deallocate`.
 - Buffers are preallocated by the caller; the kernel works on `Unsafe*BufferPointer` and value types.
 
@@ -54,7 +58,11 @@ Every function on that path starts with a `// REAL-TIME:` comment. Add one when 
 - Linux unit tests for kernel and model behaviour (`src/SonanceDSP/Tests`, `src/SonanceCore/Tests`).
 - On the device, Diagnostics must show 0 starved frames and a callback max well under the IO buffer
   (2.5 ms buffer: S0.3a measured 0.15 ms).
-- A Release codegen check in CI (slice 2.3) fails on `swift_retain`, `swift_release`, `swift_allocObject`,
-  `swift_beginAccess`, `swift_once`, `objc_msgSend` and `malloc` reachable from the render entry point.
+- The Release codegen check (`tools/ci/Test-RenderCodegen.ps1`, every push and before every IPA, ADR 0023)
+  walks every direct call from `sonance_render_entry` and the render closure in the device binary. It fails on
+  retain/release, allocation, `swift_beginAccess`, `swift_once`, dynamic casts, metadata lookups,
+  `objc_msgSend`, locks, `dispatch_*`, logging and any indirect call (`blr`). Its job summary lists every
+  function reached: read it when the path changes. The block thunk's retain/release of the closure context is
+  the one accepted exception (ADR 0023).
 - Candidate, NOT CONFIRMED: the `@_noLocks` / `@_noAllocation` performance annotations as a compile-time
   guard. Evaluate them in slice 2.3 before relying on them.
