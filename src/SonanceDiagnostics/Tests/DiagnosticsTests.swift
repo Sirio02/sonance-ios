@@ -114,11 +114,14 @@ final class ExitMarkerTests: XCTestCase {
 
     func testRunEndingInForegroundIsUncleanAndCounted() {
         let marker = ExitMarker(fileURL: url)
-        marker.launch(build: "9", phase: .foreground, now: t0)
+        marker.launch(build: "10", phase: .foreground, now: t0)
         marker.setPhase(.background, now: t0.addingTimeInterval(10))
         marker.setPhase(.foreground, now: t0.addingTimeInterval(20))
-        let next = marker.launch(build: "10", phase: .foreground, now: t0.addingTimeInterval(30))
-        XCTAssertEqual(next.previous, .uncleanInForeground(since: t0.addingTimeInterval(20), build: "9"))
+        // Same build, and the install predates the run: a real unclean exit, not a reinstall.
+        let next = marker.launch(
+            build: "10", phase: .foreground, now: t0.addingTimeInterval(30), installedAt: t0.addingTimeInterval(-3600)
+        )
+        XCTAssertEqual(next.previous, .uncleanInForeground(since: t0.addingTimeInterval(20), build: "10"))
         XCTAssertEqual(next.record.uncleanCount, 1)
         XCTAssertEqual(next.record.lastUnclean, t0.addingTimeInterval(20))
         // The count survives later clean runs.
