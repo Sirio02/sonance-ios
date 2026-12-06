@@ -242,3 +242,23 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, app keychain without an access group (the profile has
   `keychain-access-groups` with a wildcard; the shared group fails with -34018, ADR 0014).
 - SwiftUI `ShareLink(_:item:)` with a file `URL` (the log file) and with a `String` (the report).
+
+## CI and toolchain (slice 2.3, checked on `macos-26` / Xcode 26.6, 2026-12-06, ADR 0023)
+- `@_silgen_name("sonance_render_entry")` on a Swift definition gives it that exact symbol (`_sonance_render_entry`
+  in the Mach-O); callers in Swift call it directly, so the linker keeps it. Underscored attribute: no stability
+  promise, checked again by the codegen check on every push (it fails when the entry is missing).
+- `Unmanaged.passUnretained(_:)` + `_withUnsafeGuaranteedRef(_:)` (stdlib, underscored): the body gets the
+  instance with no retain/release in a Release build (confirmed by the codegen check, run 47644836182).
+  `unowned(unsafe)` stored references did emit a retain/release pair per use.
+- `UnsafeMutableAudioBufferListPointer` (CoreAudio overlay) is not inlined into client code: calling it costs a
+  metadata accessor, a `_read` coroutine and indirect calls. `MemoryLayout<AudioBufferList>.offset(of: \.mBuffers)`
+  gives the offset of the first `AudioBuffer` (computed off the audio thread).
+- `@_noLocks` / `@_noAllocation`: error "called function is not available in this module and can have
+  unpredictable performance" for any callee whose body is not visible (C functions included), in Debug too.
+- `otool -tV <binary>`: arm64 listing, labels as `name:` lines, calls as `bl <symbol>` or
+  `bl 0x… ; symbol stub for: _name`. `xcrun swift-demangle` keeps one output line per input line.
+- `xcrun xcresulttool export attachments --path <xcresult> --output-path <dir>` (Xcode 16+): writes the attachments
+  plus a `manifest.json`.
+- `xcrun simctl list devices available -j`: runtimes keyed `com.apple.CoreSimulator.SimRuntime.iOS-26-x`.
+- GitHub Actions: `github.run_number` is per workflow and restarts if the workflow file is renamed. Secrets are not
+  passed to workflows triggered from forks; an unset secret expands to an empty string.
