@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 closed** (gate passed 12-06) → **4 — Library** · Current task: **C4 signature-expiry
-test**, then slice 4.0 (plan approved in `reports/phase-3.md`).
+Updated: 2026-12-06 · Phase: **3 closed** (gate passed 12-06) → **4 — Library** · Current task: **slice 4.0** (plan in `reports/phase-3.md`); C4 runs in
+parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -27,11 +27,12 @@ test**, then slice 4.0 (plan approved in `reports/phase-3.md`).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **C4 (blocks Phase 4, ADR 0020):** build 27 was installed 12-06, signing now expires **12-13 19:55** (the
-   reinstall re-signed; Sideloadly auto-refresh is still NOT verified). Proposed to the user 12-06: this cycle
-   disable auto-refresh, let it expire, reinstall, read the persistence sentinels (`docs/checklist-2.2.md`
-   point 9) → ADR 0022 Accepted; test auto-refresh in a later cycle (not blocking). Awaiting their choice, and
-   whether 4.0/4.1 (no data on the phone) may start before C4.
+2. **C4 (before slice 4.5, ADR 0020):** build 27 installed 12-06, expiry **12-13 19:55**, Sideloadly auto-refresh
+   on. **No new install until C4 closes** (an install re-signs and hides the result). Around 12-11/12 ask the
+   user the expiry shown in Settings > Firma. If it moved: auto-refresh VERIFIED; then auto-refresh off, let it
+   expire, reinstall, read the sentinels (`docs/checklist-2.2.md` point 9). If it did not move: no manual renew,
+   let 12-13 19:55 pass, that expiry is C4. Then ADR 0022 Accepted and `docs/SIDELOAD_WINDOWS.md` §4-5 updated.
+   Device tests of 4.2-4.4 are batched after C4.
 3. **Slice 4.0:** DB choice ADR (system SQLite, no dependency), `SonanceData` module, `app-ui-engineer` agent;
    decide with the user the "cable" import from Windows.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
@@ -68,8 +69,9 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 ## Decided by the user
 - 12-06 (Phase 3 gate): identity approved; I-11, I-12, I-13 discarded ("superfluous complexity"); Phase 4 plan
   approved.
+- 12-06: C4 and the auto-refresh test run in parallel with 4.0-4.4, before 4.5; no installs until then.
 - 12-06: mini-vinyl = progress ring (mockup A, ADR 0027). Fraunces + font files OK, paused disc sounds under the hand (ADR 0026); logo A + motto (ADR 0025);
-  brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. C4 expiry test before Phase 4 (ADR 0020).
+  brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. C4 expiry test before Phase 4 (ADR 0020; superseded: before 4.5).
   Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
 - 12-05: no fingerprint for now, unusable names to the Inbox (AcoustID: Phase 4). Gate 0b GO with conditions.
   Library **mostly untagged** → recognition is the main path. Double tap = play/pause (ADR 0018). 12-04: 60 Hz
