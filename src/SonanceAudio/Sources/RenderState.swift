@@ -3,9 +3,11 @@
 // and capture ring and mailbox once").
 //
 // REAL-TIME RULES for this file: no allocation, no locks, no Objective-C messaging, no reference
-// counting, no existentials, no print. Class instances are reached through `unowned(unsafe)`
-// references (no retain/release; their owner, `AudioGraph`, outlives every callback). Whether the
-// optimizer really emits no retain/release must be confirmed on the device build (Release).
+// counting, no existentials, no print. Class instances are held as `Unmanaged` and used only inside
+// `_withUnsafeGuaranteedRef` (their owner, `AudioGraph`, outlives every callback). The Release
+// codegen check (ADR 0020 C2, ADR 0023) found that `unowned(unsafe)` still emitted a retain/release
+// pair around each use, and that `UnsafeMutableAudioBufferListPointer` is not inlined (metadata
+// accessor, `_read` coroutine): both are gone from this file.
 
 import AudioToolbox
 import AVFAudio  // UnsafeMutableAudioBufferListPointer on iOS (CoreAudioTypes overlay); compile-time only
@@ -16,14 +18,17 @@ import Synchronization
 
 struct RenderState {
     var kernel: ScratchKernel
-    unowned(unsafe) let ring: ScratchCommandRing
-    unowned(unsafe) let mailbox: PlatterStateMailbox
-    unowned(unsafe) let exchange: FeedExchange
-    unowned(unsafe) let controls: EngineControls
+    let ring: Unmanaged<ScratchCommandRing>
+    let mailbox: Unmanaged<PlatterStateMailbox>
+    let exchange: Unmanaged<FeedExchange>
+    let controls: Unmanaged<EngineControls>
     /// The two latency histograms of `controls`, held directly so that the callback does not load
     /// a class reference out of another class (no retain/release).
-    unowned(unsafe) let drainLatency: LatencyHistogram
-    unowned(unsafe) let presentLatency: LatencyHistogram
+    let drainLatency: Unmanaged<LatencyHistogram>
+    let presentLatency: Unmanaged<LatencyHistogram>
+    /// Byte offset of `AudioBufferList.mBuffers`, computed once on the main thread (no key path on
+    /// the audio thread).
+    let buffersOffset: Int
     let addressing: SlotAddressing
     /// `VariableRateReader.reach`, copied at init so that the callback never touches a static.
     let reach: Int
@@ -46,12 +51,13 @@ struct RenderState {
         platter.outputSampleRate = sampleRate
         platter.sourceSampleRate = sampleRate
         kernel = ScratchKernel(platter: PlatterModel(config: platter), config: kernelConfig)
-        self.ring = ring
-        self.mailbox = mailbox
-        self.exchange = exchange
-        self.controls = controls
-        drainLatency = controls.drainLatency
-        presentLatency = controls.presentLatency
+        self.ring = Unmanaged.passUnretained(ring)
+        self.mailbox = Unmanaged.passUnretained(mailbox)
+        self.exchange = Unmanaged.passUnretained(exchange)
+        self.controls = Unmanaged.passUnretained(controls)
+        drainLatency = Unmanaged.passUnretained(controls.drainLatency)
+        presentLatency = Unmanaged.passUnretained(controls.presentLatency)
+        buffersOffset = MemoryLayout<AudioBufferList>.offset(of: \.mBuffers) ?? 8
         addressing = exchange.pool.addressing
         reach = VariableRateReader.reach
         outputSampleRate = sampleRate
@@ -68,11 +74,13 @@ struct RenderState {
         hostTimeValid: Bool
     ) {
         let startTicks = mach_absolute_time()
-        let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
-        guard buffers.count > 0, let leftRaw = buffers[0].mData else { return }
+        // `AudioBufferList` by pointer arithmetic (see the file header).
+        let bufferCount = Int(bufferList.pointee.mNumberBuffers)
+        let buffers = (UnsafeMutableRawPointer(bufferList) + buffersOffset).assumingMemoryBound(to: AudioBuffer.self)
+        guard bufferCount > 0, let leftRaw = buffers[0].mData else { return }
         let left = leftRaw.assumingMemoryBound(to: Float.self)
         var right: UnsafeMutablePointer<Float>?
-        if buffers.count > 1, let rightRaw = buffers[1].mData {
+        if bufferCount > 1, let rightRaw = buffers[1].mData {
             right = rightRaw.assumingMemoryBound(to: Float.self)
         }
         var frames = frameCount
@@ -80,19 +88,23 @@ struct RenderState {
         if declared > 0 && declared < frames { frames = declared }
 
         // 1. The table the feeder published last (acquire pairs with its releasing store).
-        let generation = exchange.published.load(ordering: .acquiring)
-        let table = exchange.table(generation)
+        let (generation, table) = exchange._withUnsafeGuaranteedRef { exchange in
+            let generation = exchange.published.load(ordering: .acquiring)
+            return (generation, exchange.table(generation))
+        }
 
         // 2. Commands from the main thread act on the first frame of this callback.
         //    The touch-batch markers it consumed are the ADR 0007 latency samples (step 7).
-        kernel.drain(ring)
+        ring._withUnsafeGuaranteedRef { kernel.drain($0) }
         let touchBatches = kernel.drainedTouchBatches.total
         // Scratch window: the record is not plainly coupled to the motor (hand, release, flick).
         var scratchWindow = touchBatches > 0 || kernel.platter.mode != .coupled
         // Acquire pairs with the releasing stores of `EngineControls.setGate`; the snap is read
         // (and consumed) before the target so a snap always comes with its own target.
-        let snap = controls.gateSnap.exchange(GateSnap.none.rawValue, ordering: .acquiring)
-        let gateTarget: Float = controls.gateOpen.load(ordering: .acquiring) ? 1 : 0
+        let (snap, gateTarget): (UInt8, Float) = controls._withUnsafeGuaranteedRef { controls in
+            let snap = controls.gateSnap.exchange(GateSnap.none.rawValue, ordering: .acquiring)
+            return (snap, controls.gateOpen.load(ordering: .acquiring) ? 1 : 0)
+        }
         if snap == GateSnap.toTarget.rawValue {
             gate = gateTarget
         } else if snap == GateSnap.fromSilence.rawValue {
@@ -170,21 +182,23 @@ struct RenderState {
         // The snapshot is the state after the last frame of this quantum: it applies to the next
         // frame, which reaches the output one buffer after `hostTime` (the time of this buffer's
         // first frame). ADR 0007 latency measurements depend on this.
-        mailbox.publish(
-            kernel.snapshot, hostTime: Double(hostTime) * secondsPerTick + Double(frames) / outputSampleRate,
-            starvedFrames: kernel.starvedFrames)
-        exchange.acknowledged.store(generation, ordering: .releasing)
+        let snapshot = kernel.snapshot
+        let starved = kernel.starvedFrames
+        let publishTime = Double(hostTime) * secondsPerTick + Double(frames) / outputSampleRate
+        mailbox._withUnsafeGuaranteedRef { $0.publish(snapshot, hostTime: publishTime, starvedFrames: starved) }
+        exchange._withUnsafeGuaranteedRef { $0.acknowledged.store(generation, ordering: .releasing) }
 
         // 6. Diagnostics (S0.2 device criterion).
         let elapsed = mach_absolute_time() &- startTicks
-        _ = controls.callbacks.wrappingAdd(1, ordering: .relaxed)
-        controls.lastFrames.store(UInt64(frames), ordering: .relaxed)
-        if elapsed > controls.maximumTicks.load(ordering: .relaxed) {
-            controls.maximumTicks.store(elapsed, ordering: .relaxed)
-            controls.framesAtMaximum.store(UInt64(frames), ordering: .relaxed)
-        }
-        if Double(elapsed) * secondsPerTick > Double(frames) / outputSampleRate {
-            _ = controls.lateCallbacks.wrappingAdd(1, ordering: .relaxed)
+        let late = Double(elapsed) * secondsPerTick > Double(frames) / outputSampleRate
+        controls._withUnsafeGuaranteedRef { controls in
+            _ = controls.callbacks.wrappingAdd(1, ordering: .relaxed)
+            controls.lastFrames.store(UInt64(frames), ordering: .relaxed)
+            if elapsed > controls.maximumTicks.load(ordering: .relaxed) {
+                controls.maximumTicks.store(elapsed, ordering: .relaxed)
+                controls.framesAtMaximum.store(UInt64(frames), ordering: .relaxed)
+            }
+            if late { _ = controls.lateCallbacks.wrappingAdd(1, ordering: .relaxed) }
         }
 
         // 7. S0.3a: one latency sample per delivered touch batch (ADR 0007), i.e. per marker drained
@@ -193,10 +207,12 @@ struct RenderState {
         //    system uptime, the clock of `mach_absolute_time` (NOT CONFIRMED by Apple text:
         //    `negativeCount == 0` and a few-ms `drain` confirm it).
         if touchBatches > 0 {
-            _ = controls.touchBatches.wrappingAdd(UInt64(touchBatches), ordering: .relaxed)
             let overflow = kernel.drainedTouchBatches.overflow
-            if overflow > 0 {
-                _ = controls.touchBatchOverflow.wrappingAdd(UInt64(overflow), ordering: .relaxed)
+            controls._withUnsafeGuaranteedRef { controls in
+                _ = controls.touchBatches.wrappingAdd(UInt64(touchBatches), ordering: .relaxed)
+                if overflow > 0 {
+                    _ = controls.touchBatchOverflow.wrappingAdd(UInt64(overflow), ordering: .relaxed)
+                }
             }
             let drainTime = Double(startTicks) * secondsPerTick
             let presentTime = Double(hostTime) * secondsPerTick
@@ -204,16 +220,18 @@ struct RenderState {
             var index = 0
             while index < stored {
                 let timestamp = kernel.drainedTouchBatches[index]
-                drainLatency.record(drainTime - timestamp)
-                if hostTimeValid { presentLatency.record(presentTime - timestamp) }
+                drainLatency._withUnsafeGuaranteedRef { $0.record(drainTime - timestamp) }
+                if hostTimeValid { presentLatency._withUnsafeGuaranteedRef { $0.record(presentTime - timestamp) } }
                 index += 1
             }
         }
         if scratchWindow {
-            _ = controls.scratchCallbacks.wrappingAdd(1, ordering: .relaxed)
-            if elapsed > controls.scratchMaximumTicks.load(ordering: .relaxed) {
-                controls.scratchMaximumTicks.store(elapsed, ordering: .relaxed)
-                controls.scratchFramesAtMaximum.store(UInt64(frames), ordering: .relaxed)
+            controls._withUnsafeGuaranteedRef { controls in
+                _ = controls.scratchCallbacks.wrappingAdd(1, ordering: .relaxed)
+                if elapsed > controls.scratchMaximumTicks.load(ordering: .relaxed) {
+                    controls.scratchMaximumTicks.store(elapsed, ordering: .relaxed)
+                    controls.scratchFramesAtMaximum.store(UInt64(frames), ordering: .relaxed)
+                }
             }
         }
     }

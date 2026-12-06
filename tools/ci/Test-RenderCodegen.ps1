@@ -122,10 +122,13 @@ function Invoke-Walk([string[]]$roots) {
     $unresolved = [System.Collections.Generic.List[object]]::new()
     while ($queue.Count -gt 0) {
         $fn = $queue.Dequeue()
-        foreach ($ins in $functions[$fn].Instructions) {
+        $list = $functions[$fn].Instructions
+        for ($k = 0; $k -lt $list.Count; $k++) {
+            $ins = $list[$k]
             $op = $ins.Op
             if ($op -eq 'blr' -or $op -eq 'blraa' -or $op -eq 'blraaz') {
-                $indirect.Add([pscustomobject]@{ Function = $fn; Address = $ins.Address }); continue
+                $before = @(for ($j = [Math]::Max(0, $k - 3); $j -lt $k; $j++) { "$($list[$j].Op) $($list[$j].Args)".Trim() }) -join ' | '
+                $indirect.Add([pscustomobject]@{ Function = $fn; Address = $ins.Address; Context = $before }); continue
             }
             if ($op -ne 'bl' -and $op -ne 'b') { continue }
             $target = $null
@@ -151,7 +154,9 @@ function Invoke-Walk([string[]]$roots) {
             $bare = $target.TrimStart('_')
             $null = $external.Add($target)
             if ($forbidden.IsMatch($bare)) {
-                $violations.Add([pscustomobject]@{ Function = $fn; Symbol = $target })
+                # The three instructions before the call (register loads show which field is involved).
+                $before = @(for ($j = [Math]::Max(0, $k - 3); $j -lt $k; $j++) { "$($list[$j].Op) $($list[$j].Args)".Trim() }) -join ' | '
+                $violations.Add([pscustomobject]@{ Function = $fn; Symbol = $target; Context = ('0x{0:x}: {1}' -f $ins.Address, $before) })
             }
         }
     }
@@ -173,12 +178,12 @@ $walk = Invoke-Walk $entries
 if ($entries.Count -gt 0 -and $walk.Parent.Count -lt $MinFunctions) {
     $failures.Add("Walk visited $($walk.Parent.Count) function(s), fewer than ${MinFunctions}: the check would be vacuous.")
 }
-foreach ($v in $walk.Violations) { $failures.Add("Forbidden call $($v.Symbol) in: $(Get-Chain $walk $v.Function)") }
+foreach ($v in $walk.Violations) { $failures.Add("Forbidden call $($v.Symbol) in: $(Get-Chain $walk $v.Function)`n    after: $($v.Context)") }
 foreach ($x in $walk.Indirect) {
     $display = Get-Display $x.Function
     $allowed = $false
     foreach ($p in $AllowIndirectIn) { if ($display -match $p) { $allowed = $true } }
-    if (-not $allowed) { $failures.Add(('Indirect call (blr) at 0x{0:x} in: {1}' -f $x.Address, (Get-Chain $walk $x.Function))) }
+    if (-not $allowed) { $failures.Add(('Indirect call (blr) at 0x{0:x} in: {1}{2}    after: {3}' -f $x.Address, (Get-Chain $walk $x.Function), "`n", $x.Context)) }
 }
 
 $thunkWalk = if ($thunks.Count -gt 0) { Invoke-Walk $thunks } else { $null }
@@ -200,6 +205,16 @@ if ($null -ne $thunkWalk) {
     $null = $report.AppendLine("Block thunk (reported only, NOT CONFIRMED): $($thunks.Count) thunk(s), " +
         "forbidden calls: $($thunkWalk.Violations.Count) " +
         "($((@($thunkWalk.Violations | ForEach-Object Symbol) | Sort-Object -Unique) -join ', '))")
+    foreach ($t in $thunks) { $null = $report.AppendLine("- thunk ``$(Get-Display $t)``") }
+    foreach ($v in $thunkWalk.Violations) {
+        $null = $report.AppendLine("- $($v.Symbol) in ``$(Get-Display $v.Function)`` after: $($v.Context)")
+    }
+}
+$related = @($demangled.GetEnumerator() | Where-Object { $_.Value -match 'AudioGraph\.build' } | ForEach-Object Value | Sort-Object)
+if ($related.Count -gt 0) {
+    $null = $report.AppendLine('')
+    $null = $report.AppendLine("Functions named after AudioGraph.build (closure pattern check): $($related.Count)")
+    foreach ($r in $related) { $null = $report.AppendLine("- ``$r``") }
 }
 $null = $report.AppendLine('')
 if ($failures.Count -eq 0) {
