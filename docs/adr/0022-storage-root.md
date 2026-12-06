@@ -24,7 +24,7 @@ survive a reinstall, a newer build and a signature expiry (`docs/checklist-2.2.m
 | Update to a newer build (11 → 12) | pending | pending | pending | pending |
 | Signature expiry, then re-sign (checklist point 9) | pending | pending | pending | pending |
 
-The vanished build-4 track is therefore explained by the delete-before-copy code path, not by a reinstall.
+The vanished build-4 track is therefore most likely the delete-before-copy code path, not the reinstall itself.
 
 ## Decision (proposed)
 1. **Library root: `Application Support/Library/`.**
