@@ -14,8 +14,8 @@
     - `_sonance_render_entry` (fixed name via @_silgen_name in src/SonanceAudio/Sources/RenderState.swift);
     - in binary mode, also every function whose demangled name matches -ClosurePattern (the
       AVAudioSourceNode block body in AudioGraph.build).
-  The Objective-C block thunk around the closure is walked separately and only reported (NOT CONFIRMED
-  whether it retains per call; see ADR 0023).
+  The Objective-C block thunk around the closure is walked separately: it retains/releases the closure
+  context once per callback (accepted in ADR 0023); any other forbidden call there fails the check.
 
   Self-test: -DisassemblyFile runs on a saved otool listing (tools/ci/fixtures/) without demangling.
 
@@ -29,7 +29,11 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Binary,
     [Parameter(Mandatory, ParameterSetName = 'Listing')][string]$DisassemblyFile,
     [string[]]$EntrySymbol = @('_sonance_render_entry'),
-    [string]$ClosurePattern = '^closure #\d+ .* in SonanceAudio\.AudioGraph\.build\(sampleRate: ',
+    [string]$ClosurePattern = '^(partial apply forwarder for )?closure #\d+ .* in SonanceAudio\.AudioGraph\.build\(sampleRate: ',
+    # The Objective-C block thunk around the render closure retains and releases the closure context once
+    # per callback (compiler-generated; ADR 0023 accepts it: uncontended atomic, no lock, no allocation).
+    # Any other forbidden call in the thunk fails the check.
+    [string[]]$ThunkAllowed = @('_swift_retain', '_swift_release'),
     [string]$ThunkPattern = '^(reabstraction )?thunk .*AudioTimeStamp.*AudioBufferList',
     # Demangled-name regexes of functions allowed to make indirect calls (each entry needs a comment
     # in ADR 0023 explaining why the target is real-time safe).
@@ -187,6 +191,11 @@ foreach ($x in $walk.Indirect) {
 }
 
 $thunkWalk = if ($thunks.Count -gt 0) { Invoke-Walk $thunks } else { $null }
+if ($null -ne $thunkWalk) {
+    foreach ($v in $thunkWalk.Violations) {
+        if ($ThunkAllowed -notcontains $v.Symbol) { $failures.Add("Forbidden call $($v.Symbol) in the block thunk: $(Get-Chain $thunkWalk $v.Function)") }
+    }
+}
 
 # ---- 5. Report -------------------------------------------------------------------------------------
 $report = [System.Text.StringBuilder]::new()
@@ -202,7 +211,7 @@ $null = $report.AppendLine('External calls (not forbidden unless listed under fa
 foreach ($s in $walk.External) { $null = $report.AppendLine("- ``$s``") }
 if ($null -ne $thunkWalk) {
     $null = $report.AppendLine('')
-    $null = $report.AppendLine("Block thunk (reported only, NOT CONFIRMED): $($thunks.Count) thunk(s), " +
+    $null = $report.AppendLine("Block thunk (retain/release of the closure context accepted, ADR 0023): $($thunks.Count) thunk(s), " +
         "forbidden calls: $($thunkWalk.Violations.Count) " +
         "($((@($thunkWalk.Violations | ForEach-Object Symbol) | Sort-Object -Unique) -join ', '))")
     foreach ($t in $thunks) { $null = $report.AppendLine("- thunk ``$(Get-Display $t)``") }
