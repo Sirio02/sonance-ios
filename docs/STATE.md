@@ -1,7 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.3**, code done on
-`wip/slice-3.3` (CI green, IPA built), **device test by the user pending**, then review + fast-forward `main`.
+Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.4**, not started (3.3 done).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -15,23 +14,26 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
   signature-expiry test still open, due before Phase 4 (ADR 0020 amended).
 - **Phase 3** (12-06): 3.0 `docs/ARCHITECTURE.md`, `docs/IDEAS.md`, ADR 0024; 3.1 logo + motto, ADR 0025; 3.2
   tokens + themes (AA by test), Fraunces, motion, brand assets + app icon, `docs/DESIGN.md`, ADR 0026.
+  3.3 DiscView v1 + DiscSkin (I-09 label, I-08 sheen eased per frame), themes in SwiftUI, Fraunces bundled,
+  flight 0.28 s (device p95 316 ms open / 316 ms close, 0 dropped), mini-vinyl ring, ADR 0027,
+  `reports/slice-3.3.md`. Not from 3.3: ~179 ms main-thread stall at the first play after launch, footprint
+  70 → 128 MB while playing (both to Phase 5).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 16:09 without
+2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 17:47 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Slice 3.3** (ADR 0027; code done): DiscView v1 + DiscSkin (I-09 label, I-08 tilt sheen), themes in
-   SwiftUI (Impostazioni → Aspetto), Fraunces bundled, flight 0.28 s, snap = `emphasis`, mini-vinyl ring (user
-   chose A from `docs/design/mini-vinyl-mockup.html`). Waiting for the user's device test of the newest IPA:
-   transition p95 ≤ 333 ms (Labs → Shell), frames at rest with the sheen on/off (Labs → Disco 3.3), label
-   legibility, themes, snap feel. Then `/code-review` + checklist, `reports/slice-3.3.md`, fast-forward `main`.
-   Open for 3.4: Reduce Motion cross-fade of the flight; string catalog (English) for new strings.
+3. Ask the user to confirm by eye on build 25 that the tilt sheen no longer steps (fixed after the test of 23).
+   **Slice 3.4** (`reports/phase-2.md` plan): CI screenshots of the main states (the `qa-engineer` is born),
+   Reduce Motion cross-fade of the flight (DESIGN.md), string catalog with English for the new strings, Phase 3
+   report and gate.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Installed: build **20** (12-06, new icon confirmed by the user). Signing expires **12-13 16:09**.
+5. Installed: build **23** (12-06, signed 17:47); build **25** ready (sheen easing + review fixes). Signing
+   expires **12-13 17:47**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -71,7 +73,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
-  usage credits off, advisor off · re-sign by 12-13 16:09 (Sideloadly "N app ids remaining" = App ID quota).
+  usage credits off, advisor off · re-sign by 12-13 17:47 (Sideloadly "N app ids remaining" = App ID quota).
 
 ## NON CONFERMATO and risks
 Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).
