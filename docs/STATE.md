@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system**, slices done · Current task: **Phase 3 gate**
-(user approval of the identity, Idea Lab I-11..I-13, Phase 4 plan in `reports/phase-3.md`).
+Updated: 2026-12-06 · Phase: **3 closed** (gate passed 12-06) → **4 — Library** · Current task: **C4 signature-expiry
+test**, then slice 4.0 (plan approved in `reports/phase-3.md`).
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -22,20 +22,23 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system**, slices done · 
   3.4 Reduce Motion cross-fade (ADR 0028), string catalog (it source, en), `StatesUITests` (12 screenshots),
   `qa-engineer` agent (first inspection: 6 findings, fixed), review 8 findings fixed. `reports/phase-3.md`.
   CI flake seen once: simulator audio RPC timeout at engine start (crash, `gh run rerun --failed` passed).
+  **Gate passed 12-06:** identity approved, I-11..I-13 discarded, Phase 4 plan approved; build 27 tested on
+  device (Reduce Motion cross-fade ok, English ok).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 17:47 without
-   a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
-   expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Phase 3 gate:** the user approves the identity (or asks changes), decides I-11 Lato B, I-12 Luce della sera,
-   I-13 Solchi delle tracce, and the Phase 4 plan. Then C4 + ADR 0022 (point 2) before slice 4.0.
+2. **C4 (blocks Phase 4, ADR 0020):** build 27 was installed 12-06, signing now expires **12-13 19:55** (the
+   reinstall re-signed; Sideloadly auto-refresh is still NOT verified). Proposed to the user 12-06: this cycle
+   disable auto-refresh, let it expire, reinstall, read the persistence sentinels (`docs/checklist-2.2.md`
+   point 9) → ADR 0022 Accepted; test auto-refresh in a later cycle (not blocking). Awaiting their choice, and
+   whether 4.0/4.1 (no data on the phone) may start before C4.
+3. **Slice 4.0:** DB choice ADR (system SQLite, no dependency), `SonanceData` module, `app-ui-engineer` agent;
+   decide with the user the "cable" import from Windows.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`. Slice end: review, then fast-forward `main`.
-5. Installed: build **25** (12-06; sheen fluid, confirmed by the user); build **27** ready (slice 3.4).
-   Signing expires **12-13 17:47**.
+5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**.
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
@@ -63,6 +66,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-06 (Phase 3 gate): identity approved; I-11, I-12, I-13 discarded ("superfluous complexity"); Phase 4 plan
+  approved.
 - 12-06: mini-vinyl = progress ring (mockup A, ADR 0027). Fraunces + font files OK, paused disc sounds under the hand (ADR 0026); logo A + motto (ADR 0025);
   brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. C4 expiry test before Phase 4 (ADR 0020).
   Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
@@ -76,7 +81,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
-  usage credits off, advisor off · re-sign by 12-13 17:47 (Sideloadly "N app ids remaining" = App ID quota).
+  usage credits off, advisor off · re-sign by 12-13 19:55 (Sideloadly "N app ids remaining" = App ID quota).
 
 ## NON CONFERMATO and risks
 Hang payloads via MetricKit (crash payloads CONFIRMED, build 11) · Deezer ToS for metadata (before Phase 6).

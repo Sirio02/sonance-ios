@@ -2,6 +2,9 @@
 
 Periodo: 2026-12-06 (slice 3.0-3.4), senza Fable (ADR 0010). Uscita richiesta dalla SPEC 15: **identità approvata**.
 
+**Esito del gate (12-06):** identità approvata; I-11, I-12, I-13 scartate (complessità superflua); piano della
+Fase 4 approvato. Build 27 provata da te: dissolvenza con «Riduci movimento» e inglese ok.
+
 ## Cosa c'è
 - **Brief e idee forti** (3.0, ADR 0024): salotto contemporaneo; temi Notte, Crema, Aura, Carbone; sobrio con un
   solo guizzo. I-08 luce radente e I-09 etichetta tipografica approvate, I-10 scartata.
