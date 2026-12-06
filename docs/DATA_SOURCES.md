@@ -4,16 +4,18 @@ Every online service Sonance may call (SPEC 9.3, 11). A source not listed here g
 terms checked, before its first call (ADR 0012). API details and verification dates: `docs/API_NOTES.md`.
 
 ## Rules for every source
-- **Zero cost:** no paid API and no paid tier. A key, when needed, is free and per user, typed into Settings and
-  kept in the Keychain. Never in the repo, logs or CI.
+- **Zero cost:** no paid API and no paid tier. Keys are free and of two kinds:
+  - **app key** (e.g. AcoustID): a CI secret injected at build time, never in the repo or logs;
+  - **user key** (e.g. AcoustID from 2027, YouTube): typed into Settings and kept in the Keychain. It goes only
+    to its own source.
 - **Minimal queries:**
-  - send only artist, title, duration or an ID;
-  - never file paths, file names as-is, or device or user identifiers;
+  - send only artist, title, album, duration, an ID, or the search text the user typed (Discover);
+  - never file paths or raw file names, and no device or user identifier except a source's own user key;
   - `User-Agent: Sonance/<version> ( https://github.com/Sirio02/sonance-ios )`, a URL and never an email.
-- **One `ProviderQueue` per host:**
-  - minimum spacing, honours `Retry-After`, exponential backoff on 429/503;
-  - visible items before background work;
-  - cancellable, and the app keeps working offline.
+- **One `ProviderQueue`** (ADR 0012): a single priority scheduler.
+  - Per-host minimum spacing, `Retry-After`, exponential backoff on 429/503.
+  - Visible items before background work, across hosts.
+  - Cancellable, and the app keeps working offline.
 - **Busy is not "not found":** an import never fails because a provider sheds load.
 - **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,
   YouTube metadata at most 30 days. A recognition the user accepted is a library fact and never expires.
@@ -26,7 +28,7 @@ terms checked, before its first call (ADR 0012). API details and verification da
 ## Sources
 | Source | Use | Phase | Auth | Limits | Terms, attribution | Fallback | Status |
 |---|---|---|---|---|---|---|---|
-| MusicBrainz | recognition (recording search, lookup), album tracklists | 4, 6 | none, User-Agent | ~1 req/s per IP; 503 `search-shed` with `Retry-After` | core data CC0; credit "MusicBrainz" | iTunes witness, then the Inbox | verified (S0.4, S0.6) |
+| MusicBrainz | recognition (recording search, lookup), album tracklists | 4, 6 | none, User-Agent | ~1 req/s per IP; 503 `search-shed` with `Retry-After` | core data CC0; supplementary data (tags, ratings) CC BY-NC-SA 3.0: not shown unless credited; credit "MusicBrainz" | iTunes witness, then the Inbox | verified (S0.4, S0.6) |
 | Cover Art Archive | album covers by MusicBrainz release-group ID | 4-6 | none | no published limit; 503 when overused; ~2 s per call | image licence NOT CONFIRMED → personal-use cache only | embedded art, then Deezer, then a generated cover | verified (S0.4) |
 | iTunes Search | **matching witness only** (title, artist, duration) | 4 | none | ~20 calls/min | promotional content: **no artwork, no previews, no caching for display** | MusicBrainz alone | verified (S0.6) |
 | Deezer | artist images; cover fallback | 6 | none | 50 req / 5 s; errors as HTTP 200 with `error` | ToS NOT CONFIRMED → first slice of Phase 6 (ADR 0020) | Wikimedia, then generated | **not before its ToS check** |

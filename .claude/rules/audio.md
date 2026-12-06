@@ -59,10 +59,13 @@ Every function on that path starts with a `// REAL-TIME:` comment. Add one when 
 - On the device, Diagnostics must show 0 starved frames and a callback max well under the IO buffer
   (2.5 ms buffer: S0.3a measured 0.15 ms).
 - The Release codegen check (`tools/ci/Test-RenderCodegen.ps1`, every push and before every IPA, ADR 0023)
-  walks every direct call from `sonance_render_entry` and the render closure in the device binary. It fails on
-  retain/release, allocation, `swift_beginAccess`, `swift_once`, dynamic casts, metadata lookups,
-  `objc_msgSend`, locks, `dispatch_*`, logging and any indirect call (`blr`). Its job summary lists every
-  function reached: read it when the path changes. The block thunk's retain/release of the closure context is
-  the one accepted exception (ADR 0023).
-- Candidate, NOT CONFIRMED: the `@_noLocks` / `@_noAllocation` performance annotations as a compile-time
-  guard. Evaluate them in slice 2.3 before relying on them.
+  walks every call from `sonance_render_entry` and the render closure in the device binary, conditional
+  branches and tail calls included. It fails on:
+  - retain/release, allocation, `swift_beginAccess`, `swift_once`, dynamic casts, metadata lookups, `objc_*`,
+    locks, `dispatch_*`, logging;
+  - any external call outside the allow-list (`mach_absolute_time`, `memcpy`, `memmove`, `memset`, `bzero`);
+  - any indirect call except `adr`-based switch jump tables.
+  Its job summary lists every function reached: read it when the path changes. The block thunk's single
+  retain/release of the closure context is the one accepted exception (ADR 0023).
+- `@_noLocks` / `@_noAllocation` are not used: they reject every callee whose body is not in the module
+  (`mach_absolute_time`, the SonanceDSP kernel), in Debug too (slice 2.3, ADR 0023).

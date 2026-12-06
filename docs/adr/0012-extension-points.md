@@ -19,7 +19,7 @@ Status: **Accepted** (slice 2.4, 2026-12-06; draft at Gate 0a). Implements SPEC 
 | `ImportSource` | SonanceData | yields file URLs into `Application Support/Library` (ADR 0022) | folder picker, open-in/share (ADR 0009), Documents inbox, Wi-Fi Transfer | Phase 4 |
 | `RecognitionProvider` | SonanceServices | `candidates(for: RecognitionQuery) async -> ProviderOutcome` | MusicBrainz, iTunes witness; later AcoustID | Phase 4 |
 | `ProviderOutcome` | SonanceCore | `.matches([Candidate])`, `.notFound`, `.busy(retryAfter:)`, `.failed`; busy is never not-found | load shedding (ADR 0021 #5) | Phase 4 |
-| `ProviderQueue` | SonanceServices | one serial queue per host; minimum spacing, `Retry-After`, visible > background, cancellable, offline-safe | every web source | Phase 4 |
+| `ProviderQueue` | SonanceServices | one priority scheduler (SPEC 9.3: visible > background across hosts) with per-host spacing and `Retry-After`; cancellable, offline-safe | every web source | Phase 4 |
 | `RecognitionScorer` | SonanceCore (Linux tests) | ADR 0021 score and thresholds as config | tuning on the real corpus | Phase 4 |
 | `Track.recognition` | SonanceData | `tagged`, `autoAccepted(score, source)`, `toVerify`, `inbox(reason)`, `userConfirmed` + persistent aliases | Inbox "Da rivedere", "ricorda questa scelta" | Phase 4 |
 | `FingerprintProvider` | SonanceServices | PCM in, fingerprint out; per-user key in Keychain | AcoustID + Chromaprint port | Phase 4 decision |

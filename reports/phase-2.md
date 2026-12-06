@@ -20,17 +20,17 @@ Resta un controllo sul dispositivo (C4, scadenza della firma) prima della librer
 - **C4**:
   - traccia sparita: causa corretta;
   - reinstallazione e aggiornamento: dati conservati;
-  - **scadenza della firma: da provare** (punto 9 della checklist 2.2). Con questo l'ADR 0022 diventa Accepted.
-    Va fatto prima della Fase 4.
+  - **scadenza della firma: da provare** (punto 9 di `docs/checklist-2.2.md`). Con questo l'ADR 0022 diventa
+    Accepted. Il rinvio a «prima della Fase 4» è una tua decisione del checkpoint, scritta nell'ADR 0020.
 
 **Misure.** Mediana push→verde 6,4 min, coda macOS 0,1 min, 0 €. Totale 353 min macOS dal 1° novembre.
 
-**Differenze dalla SPEC 15 per la Fase 2.** Come da ADR 0020, nessun agente nuovo. Non ho creato:
-- le skill `ci-triage`, `adr`, `phase-report`;
-- `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, `docs/IDEAS.md`.
-
-Proposta: `DESIGN.md` nasce nella Fase 3. `ARCHITECTURE.md` e `IDEAS.md` sono brevi e li scriverei all'inizio
-della Fase 3. Le skill le scrivo quando una procedura si ripete una terza volta.
+**Differenze dalla SPEC 14-15 per la Fase 2.** Nessun agente nuovo, come stabilisce l'ADR 0020. Sono invece
+**scostamenti dalla SPEC**:
+- `docs/ARCHITECTURE.md` e `docs/IDEAS.md` non ci sono ancora. Approvato: li scrivo in apertura della 3.0.
+- `docs/DESIGN.md` nasce con la Fase 3.
+- Le skill `ci-triage`, `adr`, `phase-report` non ci sono. Proposta da approvare: scriverle quando una procedura
+  si ripete per la terza volta.
 
 **Rischi aperti:**
 - cambi lato Apple sulla firma gratuita;

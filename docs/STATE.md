@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **Phase 2 checkpoint with the user** (slice 2.4 done on `wip/slice-2.4`).
+Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.0**, not started.
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -10,31 +10,29 @@ Updated: 2026-12-06 · Phase: **2 — Foundations** · Current task: **Phase 2 c
   `reports/slice-2.2.md`, `reports/slice-2.3.md`, `reports/ci-budget.md`; ADR 0012, 0021, 0022 (Proposed), 0023.
   Key facts: recognition 74/97 auto-accepted, 0 wrong (ShazamKit unusable); Diagnostics module; CI gates C2
   codegen (every push + IPA), app tests, privacy (`PRIVATE_TERMS`, 4 terms); build = Build IPA run number
-  (installed: **19**); update 11 → 19 and reinstall keep 4/4 places; C3 by ear. Slice 2.4 on `wip/slice-2.4`.
+  (installed: **19**); update 11 → 19 and reinstall keep 4/4 places; C3 by ear. Closed by the user 12-06; C4
+  signature-expiry test still open, due before Phase 4 (ADR 0020 amended).
 
-## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phase 2, ADR 0010)
+## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
-   a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then checklist point 9 (let it expire once,
-   re-sign, read the sentinels) → ADR 0022 Accepted.
-3. **Phase 2 checkpoint** (`reports/phase-2.md`): if not yet answered, ask the user to approve the closure and the
-   Phase 3 plan, and whether `ARCHITECTURE.md`/`IDEAS.md` open Phase 3. Then merge `wip/slice-2.4` into `main`
-   (fast-forward) and start slice 3.0 on `wip/slice-3.0`.
+   a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
+   expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
+3. **Slice 3.0** on `wip/slice-3.0` from `main` (plan: `reports/phase-2.md`): first `docs/ARCHITECTURE.md` and
+   `docs/IDEAS.md`, then Idea Lab "strong ideas" (≤ 3) and the brand brief (3 questions to the user).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
    Before a push: `powershell -File tools/ci/Test-PersonalData.ps1`.
-5. C1-C4: ADR 0020; C2 is now a CI gate (ADR 0023). Signing expires **12-13 13:43** (renewed by the build 19
-   install on 12-06, read in Impostazioni → Firma).
+5. Signing expires **12-13 13:43** (build 19 install, 12-06, Impostazioni → Firma).
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components ·
 0005 superseded by 0015 · 0006 Sideloadly, fixed Apple ID · 0007 60 Hz device, latency definition ·
 0008 PlatterModel + pure DSP kernel · 0009 share without extension · 0010 no advisor, Fable table ·
-0011 backup in Phase 4 · 0012 extension points (seams decided, coded with their first user) · 0013 bundle IDs, entitlements by ad-hoc codesign ·
-0014 free-signing capabilities (Live Activity, static widget, no shared container, BGProcessingTask, MetricKit) ·
-0015 `src/` toolchain = Linux CI (Smart App Control), WSL2/Codespaces fallback · 0016 kernel always in the audio
-path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Synchronization`, XCTest ·
+0011 backup in Phase 4 · 0012 extension points (decided, coded with their first user) · 0013 bundle IDs, ad-hoc
+entitlements · 0014 free signing: Live Activity, static widget, no shared container, BGProcessingTask, MetricKit ·
+0015 `src/` builds on Linux CI · 0016 kernel always in the audio path, own decoder + gapless, Core/DSP Linux-clean ·
 0017 disc input (UIView + coalesced, no predicted), gesture zones + gap, 60 Hz latency <= 17 / 32 ms, IO 2.5 ms ·
 0018 SwiftUI root overlay + own tab bar, one shared disc, transform-only flight, tap = open / double tap = play-pause ·
 0019 tags: AVFoundation primary, own parsers fallback + only reader for WAV INFO, AudioToolbox unused ·
@@ -49,7 +47,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
-- 12-06: slice merges into `main` left to the agent (fast-forward at slice end); private terms as the
+- 12-06: Phase 2 closed, Phase 3 plan approved, `ARCHITECTURE.md`/`IDEAS.md` open slice 3.0; C4 expiry test
+  deferred to before Phase 4 (ADR 0020). Merges of slices 2.3 and 2.4 left to the agent; private terms as the
   `PRIVATE_TERMS` secret (set by the agent on request, only the file structure shown); C2 on every push; GitHub
   native secret scanning; C3 accepted by ear (10 min soak with scratching, no re-measure).
 - 12-05: S0.6: no audio fingerprint for now, unusable names go to the Inbox; AcoustID reconsidered in Phase 4.
@@ -61,7 +60,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 ## Open questions for the user
 - GitHub "Keep my email private" + "Block command line pushes that expose my email" on? (Commits so far all use
   the noreply address: the privacy job checks it.)
-- Export of real file names (optional, local only). Era UI name (Phase 3+). Idea Lab: 5 proposals, none approved.
+- Standing OK to fast-forward `main` at every slice end? Skills `ci-triage`/`adr`/`phase-report` on the third
+  repeat (proposal)? Real file names export (optional). Era UI name (Phase 3+). Idea Lab: 5 proposals, none OK.
 
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Sonance's Background App Refresh on ·
@@ -73,9 +73,8 @@ Apple-side changes to free signing · library loss on Team ID change · Swift ke
 ADR 0023) · personal data in a public repo · the user's device-test time · CI speed (push-to-green 6.4 min).
 
 ## Fable log (date · agent · purpose · Fable bar)
-- 2026-11-30 · architect · Phase 0B plan + persistence · Fable 1% → 2% weekly.
-- 2026-12-02 · s4 · **use 1/2 of Phase 1**, general-purpose (audio-engineer role) · PlatterModel + DSP kernel · 5%.
-- 2026-12-05 · s9 · **use 2/2 of Phase 1**, general-purpose as `principal-engineer` · Gate 0b review · 8%.
+- 11-30 · architect · Phase 0B plan · 1% → 2% weekly. 12-02 · s4 · Phase 1 use 1/2 (audio-engineer role) ·
+  PlatterModel + DSP kernel · 5%. 12-05 · s9 · Phase 1 use 2/2 as `principal-engineer` · Gate 0b review · 8%.
 - Other sessions (opus): no Fable. Starts: s5-s9 Fable 8%; s10 (slices 2.1-2.2) session 20% / Fable 9%; s11
   (slices 2.3-2.4, 12-06): no Fable, `/usage` not asked.
 - Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.
