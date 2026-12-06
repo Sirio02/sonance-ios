@@ -16,6 +16,16 @@ survive a reinstall, a newer build and a signature expiry (`docs/checklist-2.2.m
 - A library can be many GB. iCloud device backups would include it unless excluded, and the user's iCloud
   quota is not ours to spend.
 
+## Measured survival (C4, iPhone 15, iOS 26.2.1)
+
+| Event | Application Support | Documents | UserDefaults | Keychain |
+|---|---|---|---|---|
+| Reinstall of the same IPA with Sideloadly (build 11, 2026-12-06) | kept | kept | kept | kept |
+| Update to a newer build (11 → 12) | pending | pending | pending | pending |
+| Signature expiry, then re-sign (checklist point 9) | pending | pending | pending | pending |
+
+The vanished build-4 track is therefore explained by the delete-before-copy code path, not by a reinstall.
+
 ## Decision (proposed)
 1. **Library root: `Application Support/Library/`.**
    - Audio files, named by content hash, which also serves as dedup (SPEC 9.1).

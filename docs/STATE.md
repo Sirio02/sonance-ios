@@ -27,7 +27,10 @@ for the device checklist `docs/checklist-2.2.md`. Slice 2.1 done 2026-12-05, on 
    - fixtures moved to SonanceAudioTests;
    - copy-then-replace for shared tracks (C4 vanished-track cause);
    - ADR 0022 storage root **Proposed**; checklist `docs/checklist-2.2.md` (Italian).
-   Next: the user runs checklist points 1-8 and pastes the report. Then: ADR 0022 survival table → Accepted;
+   Device run 12-06 (build 11, from the log): points 1, 2, 6, 7 pass; reinstall keeps all 4 places; MetricKit
+   delivered 1 diagnostic payload 3 s after the crash test (point 8 done). C3 lost: soak/scratch numbers were
+   memory-only; build 12 logs them (heartbeat, vinyl close). Next: install build 12 (= C4 'newer build' row),
+   redo point 4, share the log. Then: ADR 0022 survival table → Accepted;
    C3 result in ADR 0020 / spike report; `/code-review` + checklist; merge to `main`. Point 9 (expiry) comes
    after the auto-refresh check. Not done: Files visibility of `Documents/Logs` (needs
    `LSSupportsOpeningDocumentsInPlace`, deferred to Phase 4 with the inbox, ADR 0022; the log is shared from
@@ -82,7 +85,7 @@ path, own decoder + gapless, SonanceKit = Core/DSP (Linux) + Audio (macOS), `Syn
   App Refresh as the user likes (Sonance's switch on) · usage credits off, advisor off · re-sign by 12-12 21:42.
 
 ## NON CONFERMATO and risks
-MetricKit diagnostic payloads (crash/hang) reach a dev build · Deezer ToS for metadata (before Phase 6).
+Hang payloads via MetricKit (crash payloads CONFIRMED on the free-signed build 11, 12-06) · Deezer ToS for metadata (before Phase 6).
 Apple-side changes to free signing · library loss on Team ID change · real-time safety of the Swift kernel ·
 personal data in a public repo · the user's device-test time · macOS runner queues (CI loop speed).
 
