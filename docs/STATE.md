@@ -76,5 +76,5 @@ ADR 0023) · personal data in a public repo · the user's device-test time · CI
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 · architect · Phase 0B plan · 1% → 2% weekly. 12-02 · s4 · Phase 1 use 1/2 (audio-engineer role) ·
   PlatterModel + DSP kernel · 5%. 12-05 · s9 · Phase 1 use 2/2 as `principal-engineer` · Gate 0b review · 8%.
-- Other sessions (opus): no Fable. Starts: s10 session 20% / Fable 9%; s11 not asked; s12 (slice 3.0) 36% / 6%.
+- Other sessions (opus): no Fable. Starts: s10 session 20% / Fable 9%; s11 not asked; s12 (slice 3.0) 36% / 6%; s13 (slice 3.3) 53% / 6%.
 - Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.
