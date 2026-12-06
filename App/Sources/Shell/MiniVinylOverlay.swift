@@ -54,9 +54,11 @@ struct MiniVinylOverlay: View {
             .accessibilityHidden(true)
 
             if shell.phase == .collapsed {
+                // Fades in after a landing (and with the disc's dip under Reduce Motion), never pops.
                 target
                     .offset(miniOffset)
                     .position(baseCenter)
+                    .transition(.opacity.animation(.easeOut(duration: MotionToken.quick)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

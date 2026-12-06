@@ -133,7 +133,7 @@ struct HomeTab: View {
                         .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.title(index))
+                        Text("Brano \(Self.number(index))")
                             .foregroundStyle(theme.textPrimary)
                         Text("Artista di prova")
                             .font(.caption)
@@ -152,8 +152,9 @@ struct HomeTab: View {
         }
     }
 
-    static func title(_ index: Int) -> String {
-        "Brano " + String(format: "%03d", index)
+    /// Three-digit row number of the synthetic list ("Brano 001": the catalog key is "Brano %@").
+    static func number(_ index: Int) -> String {
+        String(format: "%03d", index)
     }
 }
 

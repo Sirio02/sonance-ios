@@ -81,6 +81,26 @@
         }
       }
     },
+    "Brano %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@"
+          }
+        }
+      }
+    },
+    "Brano di prova · Sonance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test track · Sonance"
+          }
+        }
+      }
+    },
     "Brano successivo": {
       "localizations": {
         "en": {
@@ -117,6 +137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cream"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
           }
         }
       }
@@ -247,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Discover comes in a later phase."
+          }
+        }
+      }
+    },
+    "Scorri qui in orizzontale per cambiare brano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe here sideways to change track"
           }
         }
       }

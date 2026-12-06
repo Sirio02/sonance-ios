@@ -105,6 +105,11 @@ final class ShellModel {
     /// Token of the newest open animation (initial flight or a retarget); only its completion
     /// finishes the open.
     @ObservationIgnored private var openAnimationToken = 0
+    /// The running transition is a Reduce Motion cross-fade (decided once, when it starts: a setting
+    /// toggled mid-transition does not change its kind).
+    @ObservationIgnored private var transitionIsCrossFade = false
+    /// Incremented per transition: a cross-fade step whose token is stale does nothing.
+    @ObservationIgnored private var crossFadeToken = 0
 
     init(player: SpikePlayer, vinyl: VinylLab, disc: DiscModel) {
         self.player = player
@@ -242,7 +247,7 @@ final class ShellModel {
     /// The landing rect moved during the open: the flight bends toward it with
     /// the same spring (SwiftUI merges the animations, keeping the velocity).
     private func retargetOpenFlight(to rect: CGRect) {
-        if UIAccessibility.isReduceMotionEnabled {
+        if transitionIsCrossFade {
             // No flight to bend: the disc is invisible or already placed; move it at once.
             withoutAnimation { landingRect = rect }
             return
@@ -269,7 +274,8 @@ final class ShellModel {
         setPhase(.expanding)
         openAnimationToken &+= 1
         let token = openAnimationToken
-        if UIAccessibility.isReduceMotionEnabled {
+        transitionIsCrossFade = UIAccessibility.isReduceMotionEnabled
+        if transitionIsCrossFade {
             crossFade(toPlayer: true) { [weak self] in self?.openAnimationFinished(token: token) }
             return
         }
@@ -286,6 +292,8 @@ final class ShellModel {
     /// fades in at the other end (half the time each). Transforms and opacity only, as the flight.
     private func crossFade(toPlayer: Bool, completion: @escaping @MainActor @Sendable () -> Void) {
         let half = MotionToken.reducedCrossFade / 2
+        crossFadeToken &+= 1
+        let token = crossFadeToken
         withAnimation(.easeInOut(duration: MotionToken.reducedCrossFade)) {
             chromeOpacity = toPlayer ? 1 : 0
         }
@@ -293,12 +301,15 @@ final class ShellModel {
             discOpacity = 0
         } completion: { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, token == self.crossFadeToken else { return }  // superseded
                 self.withoutAnimation { self.discAtPlayer = toPlayer }
                 withAnimation(.easeOut(duration: half), completionCriteria: .logicallyComplete) {
                     self.discOpacity = 1
-                } completion: {
-                    MainActor.assumeIsolated { completion() }
+                } completion: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, token == self.crossFadeToken else { return }
+                        completion()
+                    }
                 }
             }
         }
@@ -322,7 +333,8 @@ final class ShellModel {
         lab.beginTransition(.close, start: start)
         flightStartRect = flightRect
         setPhase(.collapsing)
-        if UIAccessibility.isReduceMotionEnabled {
+        transitionIsCrossFade = UIAccessibility.isReduceMotionEnabled
+        if transitionIsCrossFade {
             crossFade(toPlayer: false) { [weak self] in self?.finishClose() }
             return
         }

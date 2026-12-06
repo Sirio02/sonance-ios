@@ -14,6 +14,16 @@ final class ShellTabTests: XCTestCase {
         XCTAssertEqual(Set(titles).count, titles.count)
     }
 
+    /// Tab titles are looked up from a runtime key: every one needs an English entry in the catalog.
+    func testTitlesHaveEnglish() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj"), "no en.lproj in the app")
+        let english = try XCTUnwrap(Bundle(path: path))
+        for tab in ShellTab.allCases {
+            let value = english.localizedString(forKey: tab.titleKey, value: "<missing>", table: nil)
+            XCTAssertNotEqual(value, "<missing>", "no English for \(tab.titleKey)")
+        }
+    }
+
     func testSymbolsExist() {
         for tab in ShellTab.allCases {
             XCTAssertNotNil(UIImage(systemName: tab.symbol), "missing SF Symbol for \(tab)")

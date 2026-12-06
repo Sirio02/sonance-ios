@@ -23,6 +23,17 @@ final class StatesUITests: XCTestCase {
         return app
     }
 
+    private func settle(seconds: Double = 1.5) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func showSettings(_ app: XCUIApplication) {
+        let tab = app.buttons["tab.settings"]
+        tab.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: tab)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, "Settings not selected")
+    }
+
     private func keep(_ name: String, _ app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -50,6 +61,8 @@ final class StatesUITests: XCTestCase {
         ]
         for (name, defaults) in cases {
             let app = launch(defaults)
+            // Aura is tinted once the disc texture of this pressing lands (~0.2 s): let it settle.
+            settle()
             keep(name, app)
             app.terminate()
         }
@@ -67,16 +80,16 @@ final class StatesUITests: XCTestCase {
 
     /// Largest accessibility text size: Home and Impostazioni.
     func testLargeDynamicType() {
-        let app = launch(contentSize: "UICTContentSizeCategoryAccessibilityXL")
+        let app = launch(contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
         keep("30-testo-grande-home", app)
-        app.buttons["tab.settings"].tap()
+        showSettings(app)
         keep("31-testo-grande-impostazioni", app)
     }
 
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")
-        app.buttons["tab.settings"].tap()
+        showSettings(app)
         keep("40-inglese-impostazioni", app)
     }
 }
