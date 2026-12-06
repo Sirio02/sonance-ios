@@ -1,3 +1,4 @@
+import SonanceCore
 import SonanceDiagnostics
 import SwiftUI
 
