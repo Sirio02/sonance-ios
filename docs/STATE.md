@@ -1,6 +1,7 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.3**, not started (3.2 done).
+Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.3**, code done on
+`wip/slice-3.3` (CI green, IPA built), **device test by the user pending**, then review + fast-forward `main`.
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -20,9 +21,12 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 16:09 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Slice 3.3** (`docs/DESIGN.md`, ADR 0024-0026): `DiscView` v1 + `DiscSkin` (I-09 label ring, I-08 tilt sheen),
-   tokens → SwiftUI, Fraunces bundled (`UIAppFonts`), `flight` 0.28 s re-measured (p95 ≤ 333 ms), mini-vinyl
-   mockup on `wip/slice-3.3` (agent `vinyl-ui-engineer`). New APIs (Core Motion, Core Text) into API_NOTES first.
+3. **Slice 3.3** (ADR 0027; code done): DiscView v1 + DiscSkin (I-09 label, I-08 tilt sheen), themes in
+   SwiftUI (Impostazioni → Aspetto), Fraunces bundled, flight 0.28 s, snap = `emphasis`, mini-vinyl ring (user
+   chose A from `docs/design/mini-vinyl-mockup.html`). Waiting for the user's device test of the newest IPA:
+   transition p95 ≤ 333 ms (Labs → Shell), frames at rest with the sheen on/off (Labs → Disco 3.3), label
+   legibility, themes, snap feel. Then `/code-review` + checklist, `reports/slice-3.3.md`, fast-forward `main`.
+   Open for 3.4: Reduce Motion cross-fade of the flight; string catalog (English) for new strings.
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
@@ -45,7 +49,8 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 0023 CI complete: C2 codegen gate (every push + IPA), build = Build IPA run number, privacy gate, UI smoke on dispatch ·
 0024 brand brief (living room, themes Notte/Crema/Aura/Carbone, restrained + 1 flourish), I-08 tilt sheen, I-09 ·
 0025 logo A "Risonanza", motto "Lascialo girare." / "Let it spin.", splash = rings propagate once ·
-0026 OKLCH tokens, Notte/Crema/Aura/Carbone, Fraunces + SF Pro Rounded, motion tokens, paused disc sounds under hand
+0026 OKLCH tokens, Notte/Crema/Aura/Carbone, Fraunces + SF Pro Rounded, motion tokens, paused disc sounds under hand ·
+0027 DiscView v1: DiscSkin, I-09 label on arcs, I-08 sheen (Core Motion 30 Hz, player only), mini-vinyl ring
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
@@ -53,7 +58,7 @@ duration on MusicBrainz, iTunes witness, Inbox below threshold, no ShazamKit, no
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
-- 12-06: Fraunces + font files OK, paused disc sounds under the hand (ADR 0026); logo A + motto (ADR 0025);
+- 12-06: mini-vinyl = progress ring (mockup A, ADR 0027). Fraunces + font files OK, paused disc sounds under the hand (ADR 0026); logo A + motto (ADR 0025);
   brief + Idea Lab (ADR 0024): I-08, I-09 approved, I-10 discarded. C4 expiry test before Phase 4 (ADR 0020).
   Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
 - 12-05: no fingerprint for now, unusable names to the Inbox (AcoustID: Phase 4). Gate 0b GO with conditions.
