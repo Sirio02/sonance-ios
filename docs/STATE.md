@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.0**, not started.
+Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task: **slice 3.0**, in progress on `wip/slice-3.0`.
 
 ## Done
 - **Phase 1 closed** (11-30..12-05): spikes passed, Gate 0b GO with conditions. `reports/phase-1.md`,
@@ -18,8 +18,9 @@ Updated: 2026-12-06 · Phase: **3 — Brand and design system** · Current task:
 2. Sideloadly auto-refresh (enabled 12-05): around 12-11/12 ask whether the expiry moved past 12-13 13:43 without
    a manual re-sign (ADR 0006, `docs/SIDELOAD_WINDOWS.md` §4). Then `docs/checklist-2.2.md` point 9 (let it
    expire once, re-sign, read the sentinels) → ADR 0022 Accepted. Must be done before Phase 4.
-3. **Slice 3.0** on `wip/slice-3.0` from `main` (plan: `reports/phase-2.md`): first `docs/ARCHITECTURE.md` and
-   `docs/IDEAS.md`, then Idea Lab "strong ideas" (≤ 3) and the brand brief (3 questions to the user).
+3. **Slice 3.0** on `wip/slice-3.0`: `docs/ARCHITECTURE.md` and `docs/IDEAS.md` written (strong ideas I-08 tilt
+   sheen, I-09 typographic label, I-10 accessible disc: proposed). Waiting: user's answers to the brand brief
+   (references, theme names, how bold) and to I-08..I-10; then record them and plan 3.1 (logo concepts).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; the build number is the run number, never bump it by hand).
@@ -75,6 +76,7 @@ ADR 0023) · personal data in a public repo · the user's device-test time · CI
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 · architect · Phase 0B plan · 1% → 2% weekly. 12-02 · s4 · Phase 1 use 1/2 (audio-engineer role) ·
   PlatterModel + DSP kernel · 5%. 12-05 · s9 · Phase 1 use 2/2 as `principal-engineer` · Gate 0b review · 8%.
+- s12 (slice 3.0, 12-06): start session 36% / Fable 6% (weekly reset); no Fable.
 - Other sessions (opus): no Fable. Starts: s5-s9 Fable 8%; s10 (slices 2.1-2.2) session 20% / Fable 9%; s11
   (slices 2.3-2.4, 12-06): no Fable, `/usage` not asked.
 - Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.
