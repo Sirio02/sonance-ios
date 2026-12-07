@@ -25,7 +25,9 @@ Status: **Proposed** (slice 2.2, 2026-12-06). Accepted once the C4 table below i
 4. **A visible Documents folder only as an inbox**, together with import in Phase 4. It needs
    `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`, which also changes "Apri con" (ADR 0009), so
    the two are tested together. Until then Documents holds `Logs/` and the sentinel; the log is shared from
-   Avanzate.
+   Avanzate. The same inbox is the **cable channel** from Windows: iTunes File Sharing copies files into it, so
+   no "Apple Devices" app and no extra code (user decision, 2026-12-08; device test in slice 4.2, after C4).
+   Folder picker (also on a PC share via SMB in Files) and Share / "Apri con" stay the other channels.
 5. **File protection:** the default (complete until first user authentication), so background playback and
    the BGProcessingTask can read the library while the phone is locked.
 6. **If an event wipes data:**
