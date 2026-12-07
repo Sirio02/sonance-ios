@@ -3,7 +3,9 @@
 // built and tested with `swift build && swift test` from this directory on Linux, Windows and macOS
 // (Swift 6.3, ADR 0002 / 0005). `SonanceAudio` (AVFoundation) is Apple-only and is tested on macOS
 // CI with the engine's manual rendering mode (it also hosts the real-file tag readers of S0.5; the synthetic
-// fixtures are used by its tests only, never by the library). No dependencies.
+// fixtures are used by its tests only, never by the library). `SonanceData` (ADR 0029) is pure too: a thin wrapper over
+// the system SQLite through the `CSQLite` module map (libsqlite3 ships with the Apple SDKs; on Linux CI it needs the
+// `libsqlite3-dev` apt package). No third-party dependencies.
 import PackageDescription
 
 var products: [Product] = [
@@ -11,6 +13,7 @@ var products: [Product] = [
     .library(name: "SonanceDSP", targets: ["SonanceDSP"]),
     .library(name: "SonanceFixtures", targets: ["SonanceFixtures"]),
     .library(name: "SonanceDiagnostics", targets: ["SonanceDiagnostics"]),
+    .library(name: "SonanceData", targets: ["SonanceData"]),
 ]
 
 var targets: [Target] = [
@@ -19,6 +22,10 @@ var targets: [Target] = [
     .target(name: "SonanceFixtures", dependencies: ["SonanceCore"], path: "SonanceFixtures/Sources"),
     // SPEC 16.1 diagnostics: file log, signing countdown, exit marker, persistence probe (pure Foundation).
     .target(name: "SonanceDiagnostics", path: "SonanceDiagnostics/Sources"),
+    // System SQLite (headers + libsqlite3 from the SDK / distro) exposed through a C module map.
+    .systemLibrary(name: "CSQLite", path: "CSQLite", pkgConfig: "sqlite3", providers: [.apt(["libsqlite3-dev"])]),
+    // Database layer (ADR 0029): connection, statements, migrator. No library schema here (slice 4.1).
+    .target(name: "SonanceData", dependencies: ["CSQLite"], path: "SonanceData/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
     .testTarget(
         name: "SonanceFixturesTests",
@@ -26,6 +33,7 @@ var targets: [Target] = [
         path: "SonanceFixtures/Tests"
     ),
     .testTarget(name: "SonanceDiagnosticsTests", dependencies: ["SonanceDiagnostics"], path: "SonanceDiagnostics/Tests"),
+    .testTarget(name: "SonanceDataTests", dependencies: ["SonanceData"], path: "SonanceData/Tests"),
     .testTarget(
         name: "SonanceDSPTests",
         dependencies: ["SonanceDSP", "SonanceCore"],

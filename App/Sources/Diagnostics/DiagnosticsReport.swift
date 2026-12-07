@@ -1,4 +1,5 @@
 import Foundation
+import SonanceData
 import UIKit
 import WidgetKit
 
@@ -36,6 +37,7 @@ enum DiagnosticsReport {
             "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),
             "MetricKit: \(MetricsSubscriber.summary)",
+            "Database: \(DatabaseEngineInfo.probe().summary)",  // in-memory probe, ADR 0029
         ]
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }

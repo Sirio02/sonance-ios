@@ -41,6 +41,8 @@ targets:
         product: SonanceCore
       - package: SonanceKit
         product: SonanceDiagnostics
+      - package: SonanceKit
+        product: SonanceData  # library database, system SQLite (ADR 0029)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
@@ -98,6 +100,8 @@ targets:
       - App/Tests
     dependencies:
       - target: Sonance
+      - package: SonanceKit
+        product: SonanceData  # DatabaseEngineTests: iOS SQLite gives FTS5 and WAL (ADR 0029)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.tests

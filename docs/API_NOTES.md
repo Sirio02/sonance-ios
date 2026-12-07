@@ -298,3 +298,26 @@ Long-standing APIs from Apple's documentation (developer.apple.com/documentation
   SwiftUI `NavigationStack` titles), `UIFontMetrics(forTextStyle:).scaledValue(for:)` (iOS 11+),
   SwiftUI `.preferredColorScheme(_:)` (iOS 13+), `.scrollContentBackground(.hidden)` (iOS 16+),
   `.listRowBackground(_:)` / `.listRowSeparatorTint(_:)` (iOS 13+ / 15+), `@Bindable` (iOS 17+).
+
+## SQLite C API (slice 4.0, ADR 0029, recorded 2026-12-08 before first use; target iOS 26.0)
+Source: sqlite.org C/C++ interface reference; every function below is far older than SQLite 3.37 (iOS 26 and
+Ubuntu noble's 3.45 are newer). Reached through `src/CSQLite` (`module.modulemap`, `link "sqlite3"`): the Apple SDKs
+ship `sqlite3.h` + `libsqlite3.tbd`; Linux CI installs `libsqlite3-dev` when the image lacks the header.
+- Open/close: `sqlite3_open_v2(_:_:flags:nil)` (READWRITE | CREATE), `sqlite3_extended_result_codes`,
+  `sqlite3_close_v2` (safe with unfinalized statements: closes when the last one is finalized), `sqlite3_busy_timeout`.
+- Statements: `sqlite3_prepare_v2`, `sqlite3_step`, `sqlite3_reset`, `sqlite3_clear_bindings`, `sqlite3_finalize`,
+  `sqlite3_exec` (multi-statement scripts, no callback), `sqlite3_get_autocommit`, `sqlite3_changes`,
+  `sqlite3_last_insert_rowid`, `sqlite3_libversion`.
+- Binding (1-based): `sqlite3_bind_int64/double/null`, `sqlite3_bind_text` / `sqlite3_bind_blob` with an explicit byte
+  count and `SQLITE_TRANSIENT`, `sqlite3_bind_zeroblob(_, _, 0)` for an empty `Data` (a nil base address would
+  bind NULL), `sqlite3_bind_parameter_count`.
+- Columns (0-based): `sqlite3_column_type/int64/double/text/blob/bytes/count/name`; read `_bytes` after `_text` /
+  `_blob` (the documented order).
+- Errors: `sqlite3_extended_errcode`, `sqlite3_errmsg` (SQL fragments and column names, never bound values).
+- Gotcha, Swift: `SQLITE_TRANSIENT` is a C macro Swift does not import; built as
+  `unsafeBitCast(OpaquePointer(bitPattern: -1), to: sqlite3_destructor_type.self)` (GRDB idiom) inside a function,
+  because a global stored function pointer is not Sendable under Swift 6.
+- Gotcha, PRAGMAs: `journal_mode=WAL` is persistent per file and returns the mode actually set (in-memory DBs answer
+  `memory`); `foreign_keys` is per connection and a no-op inside a transaction (so not inside a migration).
+- FTS5: detected by creating a temp virtual table. Simulator value from `DatabaseEngineTests`; device value NOT
+  CONFIRMED until the first install after C4 (Diagnostics report line "Database").
