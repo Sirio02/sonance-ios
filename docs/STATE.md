@@ -20,6 +20,7 @@ Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Cur
   errors without values, migrator, `DatabaseEngineInfo`) with Linux + macOS tests; Diagnostics line "Database";
   `DatabaseEngineTests` on the Simulator (FTS5 + WAL in Application Support); Linux CI installs `libsqlite3-dev`
   every run (image lacks it); `app-ui-engineer` agent; cable = Documents inbox via iTunes File Sharing (ADR 0022 #4).
+  Review: 1 important (FK cascade on table rebuild) + 5 nits, all fixed; CI + UI smoke green; no visual change.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
@@ -39,8 +40,8 @@ Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Cur
    `gh workflow run build-ipa.yml --ref <branch>`; never bump the build number). Before a push:
    `powershell -NoProfile -ExecutionPolicy Bypass -File tools/ci/Test-PersonalData.ps1`. Slice end:
    `/code-review` + checklist, `qa-engineer` on the StatesUITests screenshots, then fast-forward `main`.
-5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**. Slice 4.0 IPA built, NOT
-   installed (C4). Device check pending after C4: Diagnostics line "Database" (iOS SQLite version, FTS5).
+5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**. Slice 4.0 IPA = Build IPA #28 (commit
+   before the review fixes), NOT installed (C4); the IPA to install after C4 comes from the latest slice. Device check pending after C4: Diagnostics line "Database" (iOS SQLite version, FTS5).
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components · 0006
