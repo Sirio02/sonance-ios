@@ -105,7 +105,7 @@ final class MigratorTests: XCTestCase {
         XCTAssertThrowsError(try Migrator([good, bad]).migrate(db)) { (error: Error) in
             XCTAssertEqual(
                 error as? MigrationError,
-                MigrationError.failed(version: 2, name: "throws", message: "migration body failed")
+                MigrationError.failed(version: 2, name: "throws", message: "migration body failed (TestFailure)")
             )
         }
         XCTAssertEqual(try db.readUserVersion(), 1)
@@ -173,6 +173,80 @@ final class MigratorTests: XCTestCase {
         try reopened.configureForLibrary()
         XCTAssertEqual(try reopened.readUserVersion(), 3)
         XCTAssertEqual(try Migrator(threeSteps()).migrate(reopened), MigrationResult(from: 3, to: 3))
+    }
+
+    // MARK: - Foreign keys around migrations (SQLite 12-step table rebuild)
+
+    private func parentAndChild() -> Migration {
+        return Migration(version: 1, name: "parent and child", sql: """
+            CREATE TABLE parent(id INTEGER PRIMARY KEY, x TEXT);
+            CREATE TABLE child(id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL
+                REFERENCES parent(id) ON DELETE CASCADE);
+            INSERT INTO parent(id, x) VALUES (1, 'a'), (2, 'b');
+            INSERT INTO child(parent_id) VALUES (1), (1), (2);
+            """)
+    }
+
+    func testRebuildingAParentTableKeepsChildRowsAndRestoresForeignKeys() throws {
+        let db: SQLiteConnection = try SQLiteConnection.openInMemory()
+        try db.configureForLibrary()  // foreign_keys = ON: a DROP of the parent would cascade inside a transaction
+        let rebuild: Migration = Migration(version: 2, name: "rebuild parent", sql: """
+            CREATE TABLE parent_new(id INTEGER PRIMARY KEY, x TEXT, y INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO parent_new(id, x) SELECT id, x FROM parent;
+            DROP TABLE parent;
+            ALTER TABLE parent_new RENAME TO parent;
+            """)
+        let result: MigrationResult = try Migrator([parentAndChild(), rebuild]).migrate(db)
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 2))
+        XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM child"), 3)
+        XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM parent"), 2)
+        XCTAssertEqual(try scalarInt(db, "PRAGMA foreign_keys"), 1)
+        XCTAssertThrowsError(try db.execute("INSERT INTO child(parent_id) VALUES (99)"))  // still enforced
+    }
+
+    func testMigrationLeavingADanglingReferenceRollsBack() throws {
+        let db: SQLiteConnection = try SQLiteConnection.openInMemory()
+        try db.configureForLibrary()
+        let orphaning: Migration = Migration(version: 2, name: "orphans", sql: "DELETE FROM parent WHERE id = 1")
+        XCTAssertThrowsError(try Migrator([parentAndChild(), orphaning]).migrate(db)) { (error: Error) in
+            guard case .failed(let version, _, _)? = error as? MigrationError else {
+                XCTFail("expected MigrationError.failed, got \(error)")
+                return
+            }
+            XCTAssertEqual(version, 2)
+        }
+        XCTAssertEqual(try db.readUserVersion(), 1)
+        XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM parent"), 2)
+        XCTAssertEqual(try scalarInt(db, "PRAGMA foreign_keys"), 1)
+        XCTAssertFalse(db.isInTransaction)
+    }
+
+    func testMigrateInsideAnOpenTransactionIsRefused() throws {
+        let db: SQLiteConnection = try SQLiteConnection.openInMemory()
+        try db.execute("BEGIN")
+        XCTAssertThrowsError(try Migrator(threeSteps()).migrate(db)) { (error: Error) in
+            XCTAssertEqual(error as? MigrationError, MigrationError.calledInsideTransaction)
+        }
+        try db.execute("ROLLBACK")
+        XCTAssertEqual(try db.readUserVersion(), 0)
+    }
+
+    func testBusyDatabaseIsNotReportedAsAFailedMigration() throws {
+        let directory: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sonancedata-busy-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path: String = directory.appendingPathComponent("lib.db").path
+        let writer: SQLiteConnection = try SQLiteConnection(path: path)
+        try writer.execute("CREATE TABLE w(x INTEGER)")
+        try writer.execute("BEGIN IMMEDIATE")  // holds the write lock
+        let other: SQLiteConnection = try SQLiteConnection(path: path)  // no busy timeout: fails at once
+        XCTAssertThrowsError(try Migrator(threeSteps()).migrate(other)) { (error: Error) in
+            XCTAssertNil(error as? MigrationError, "busy must not blame a migration")
+            XCTAssertEqual((error as? SQLiteError)?.code, 5)  // SQLITE_BUSY
+        }
+        try writer.execute("ROLLBACK")
+        XCTAssertEqual(try Migrator(threeSteps()).migrate(other), MigrationResult(from: 0, to: 3))
     }
 }
 

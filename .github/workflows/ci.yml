@@ -168,16 +168,17 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # SonanceData links the system SQLite (ADR 0029). The image ships the runtime library; the headers come
-      # from Ubuntu's libsqlite3-dev, installed only when missing (SPEC 17 request approved 2026-12-08).
+      # SonanceData links the system SQLite (ADR 0029). The image ships only the runtime library, so the headers
+      # come from Ubuntu's libsqlite3-dev on every run (~5 s; SPEC 17 request approved 2026-12-08). One retry
+      # absorbs a mirror hiccup.
       - name: SQLite headers (ADR 0029)
         run: |
           if [ -f /usr/include/sqlite3.h ]; then
             echo "sqlite3.h already present: nothing installed"
           else
             echo "sqlite3.h missing: installing libsqlite3-dev"
-            apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev
+            apt-get update -qq || { sleep 10; apt-get update -qq; }
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev               || { sleep 10; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev; }
           fi
           dpkg-query -W -f='libsqlite3-0 ${Version}\n' libsqlite3-0 || true
 

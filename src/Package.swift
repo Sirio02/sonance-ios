@@ -22,8 +22,9 @@ var targets: [Target] = [
     .target(name: "SonanceFixtures", dependencies: ["SonanceCore"], path: "SonanceFixtures/Sources"),
     // SPEC 16.1 diagnostics: file log, signing countdown, exit marker, persistence probe (pure Foundation).
     .target(name: "SonanceDiagnostics", path: "SonanceDiagnostics/Sources"),
-    // System SQLite (headers + libsqlite3 from the SDK / distro) exposed through a C module map.
-    .systemLibrary(name: "CSQLite", path: "CSQLite", pkgConfig: "sqlite3", providers: [.apt(["libsqlite3-dev"])]),
+    // System SQLite (headers + libsqlite3 from the SDK / distro) exposed through a C module map. No `pkgConfig`:
+    // a Homebrew sqlite3.pc on a macOS runner must never leak macOS paths into the iOS build (default paths suffice).
+    .systemLibrary(name: "CSQLite", path: "CSQLite"),
     // Database layer (ADR 0029): connection, statements, migrator. No library schema here (slice 4.1).
     .target(name: "SonanceData", dependencies: ["CSQLite"], path: "SonanceData/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),

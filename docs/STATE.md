@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-06 · Phase: **3 closed** (gate passed 12-06) → **4 — Library** · Current task: **slice 4.0** (plan in `reports/phase-3.md`); C4 runs in
-parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
+Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Current task: **slice 4.1** (plan in
+`reports/phase-3.md`); C4 runs in parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
 
 ## Done
 - **Phase 1** (11-30..12-05): spikes passed, Gate 0b GO with conditions (`reports/phase-1.md`, `spike-0.md`,
@@ -15,6 +15,11 @@ parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
   catalog (it + en), `StatesUITests` + `qa-engineer`. Flight p95 316 ms on device. **Gate passed 12-06.**
   To Phase 5: ~179 ms stall at first play, footprint 70 → 128 MB playing, mini-vinyl parked top covers titles.
   CI flake seen once: simulator audio RPC timeout at engine start (`gh run rerun <id> --failed` passes).
+- **Slice 4.0** (12-08): ADR 0029 (system SQLite via `src/CSQLite`, own wrapper, WAL, FTS5, migrations by
+  `user_version` with foreign keys off + `foreign_key_check`); `SonanceData` module (connection, statement,
+  errors without values, migrator, `DatabaseEngineInfo`) with Linux + macOS tests; Diagnostics line "Database";
+  `DatabaseEngineTests` on the Simulator (FTS5 + WAL in Application Support); Linux CI installs `libsqlite3-dev`
+  every run (image lacks it); `app-ui-engineer` agent; cable = Documents inbox via iTunes File Sharing (ADR 0022 #4).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
@@ -24,17 +29,18 @@ parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
    let it expire, reinstall, read the sentinels (`docs/checklist-2.2.md` point 9). Not moved: no manual renew,
    12-13 19:55 is C4. Then ADR 0022 Accepted, `docs/SIDELOAD_WINDOWS.md` §4-5 updated. Device tests of 4.2-4.4
    are batched after C4.
-3. **Slice 4.0** on branch `wip/slice-4.0` (plan: `reports/phase-3.md`; SPEC 9 lines 291-332, SPEC 10, 19 #5;
-   ADR 0011, 0012, 0019, 0021, 0022): ADR 0029 database (system SQLite, no dependency; check how Linux CI gets
-   `libsqlite3` - an apt package on the runner is an Installation Request, SPEC 17); `SonanceData` module;
-   `app-ui-engineer` agent (ADR 0020). Ask the user about "cable" import from Windows (maybe Documents inbox +
-   share is enough).
+3. **Slice 4.1** on branch `wip/slice-4.1` (plan: `reports/phase-3.md`; SPEC 12 line 380 entities, SPEC 9.1-9.2,
+   SPEC 10; ADR 0011, 0012 seams `Track.recognition` / `MetadataCache` / `Album.sideBreaks` / `Track.envelope`,
+   0021, 0022, 0029): library model + schema as migration 1 (FTS5 search table kept in sync), one serial writer
+   actor owning the connection, DB at `Application Support/Library/sonance.sqlite`, Linux tests (`data-engineer`).
+   App tests must not pass SonanceData objects between app and test code (the test bundle links its own copy).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; never bump the build number). Before a push:
    `powershell -NoProfile -ExecutionPolicy Bypass -File tools/ci/Test-PersonalData.ps1`. Slice end:
    `/code-review` + checklist, `qa-engineer` on the StatesUITests screenshots, then fast-forward `main`.
-5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**.
+5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**. Slice 4.0 IPA built, NOT
+   installed (C4). Device check pending after C4: Diagnostics line "Database" (iOS SQLite version, FTS5).
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components · 0006
@@ -45,6 +51,7 @@ input, gesture zones, latency <= 17 / 32 ms, IO 2.5 ms · 0018 root overlay, own
 (AVFoundation + own parsers) · 0020 Gate 0b, C1-C4 (C4 before 4.5) · 0021 recognition (MusicBrainz + iTunes, Inbox)
 · 0022 storage root (Proposed) · 0023 CI gates, build = run number · 0024 brand brief · 0025 logo, motto, splash ·
 0026 OKLCH tokens, themes, fonts, motion · 0027 DiscView v1, mini-vinyl ring · 0028 Reduce Motion, strings, QA loop
+· 0029 database: system SQLite, own wrapper, WAL, FTS5, versioned migrations
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Library formats mixed MP3/M4A/FLAC (all real files seen so far are M4A). Parser corpus synthetic.
@@ -52,6 +59,8 @@ input, gesture zones, latency <= 17 / 32 ms, IO 2.5 ms · 0018 root overlay, own
 - ADR 0017 gesture thresholds (reduction > 50 pt, swipe > 60 pt, gap 28 pt): agent's choice, validated by the 60 s test.
 
 ## Decided by the user
+- 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
+  inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4); device test in 4.2 after C4.
 - 12-06: Phase 3 gate passed: identity approved, I-11..I-13 discarded ("superfluous complexity"), Phase 4 plan
   approved. C4 + auto-refresh test in parallel with 4.0-4.4, closed before 4.5; no installs until then.
   Earlier 12-06: mini-vinyl ring (ADR 0027); Fraunces, paused disc sounds (0026); logo A + motto (0025); brief,
@@ -76,5 +85,5 @@ ADR 0023) · personal data in a public repo · the user's device-test time · CI
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 · architect · Phase 0B plan · 1% → 2% weekly. 12-02 · s4 · Phase 1 use 1/2 (audio-engineer role) ·
   PlatterModel + DSP kernel · 5%. 12-05 · s9 · Phase 1 use 2/2 as `principal-engineer` · Gate 0b review · 8%.
-- Other sessions (opus): no Fable. Starts: s10 session 20% / Fable 9%; s11 not asked; s12 (slice 3.0) 36% / 6%; s13 (slices 3.3-3.4, gate) 53% / 6%.
+- Other sessions (opus): no Fable. Starts: s10 session 20% / Fable 9%; s11 not asked; s12 (slice 3.0) 36% / 6%; s13 (slices 3.3-3.4, gate) 53% / 6%; s14 (slice 4.0) 40% / 20% (Fable +14 points with no Fable in this project: used elsewhere or a new weekly window).
 - Budget (ADR 0010): Phase 1 used 2/2; Phases 2-4 escalation only after 2 failed attempts; amber 70%, red 90%.

@@ -22,8 +22,9 @@ Status: **Accepted** (slice 4.0, 2026-12-08). Settles the "Decidi con ADR" of SP
 
 ## Decision
 1. **System SQLite through a C module map** (`src/CSQLite`: `module.modulemap` + `shim.h`, `link "sqlite3"`),
-   the same module on every platform. iOS and macOS take it from the SDK; Linux CI installs Ubuntu's
-   `libsqlite3-dev` when the image lacks the headers (SPEC 17 request approved by the user, 2026-12-08).
+   the same module on every platform, without `pkgConfig` (a Homebrew `sqlite3.pc` must not leak macOS paths
+   into the iOS build). iOS and macOS take it from the SDK; Linux CI installs Ubuntu's `libsqlite3-dev`, which the
+   `swift:6.3.3-noble` image lacks (SPEC 17 request approved by the user, 2026-12-08).
 2. **Own thin wrapper in `SonanceData`** (pure, Linux-tested): `SQLiteConnection` (one owner, not Sendable),
    `SQLiteStatement`, `SQLiteError` (codes and SQLite's message, never bound values: they can carry real file
    names), `Migrator`, `DatabaseEngineInfo` (version and FTS5 for Diagnostics). No ORM, no reflection.
@@ -31,7 +32,10 @@ Status: **Accepted** (slice 4.0, 2026-12-08). Settles the "Decidi con ADR" of SP
    transactions can be lost only on power loss), `foreign_keys=ON`, a busy timeout.
 4. **Migrations:** an ordered list `1...N` keyed by `PRAGMA user_version`. Each migration and its version bump
    run in one transaction; a failure leaves the previous version intact. A shipped migration is never edited,
-   only followed by a new one. A database newer than the app is refused, never downgraded or wiped.
+   only followed by a new one. A database newer than the app is refused, never downgraded or wiped. Foreign keys
+   are switched off around each migration transaction and `PRAGMA foreign_key_check` runs before the commit
+   (SQLite's 12-step table rebuild), so rebuilding a parent table never cascades into its children. A busy
+   database is reported as SQLite's busy error, not as a failed migration.
 5. **Search:** FTS5 virtual tables kept in sync by the data layer (schema in 4.1). FTS5 availability is checked
    by creating a probe table, not by compile options, and is shown in the Diagnostics report.
 6. **Concurrency (from 4.1):** one serial writer (an actor owning the connection); readers on their own
@@ -43,7 +47,7 @@ Status: **Accepted** (slice 4.0, 2026-12-08). Settles the "Decidi con ADR" of SP
 ## Consequences
 - Slice 4.1 writes the schema (SPEC 12 entities, ADR 0012 seams `Track.recognition`, `MetadataCache`,
   `Album.sideBreaks`, `Track.envelope`) as migration 1, with Linux tests.
-- The Linux CI job gains one conditional install step (~15 s when it runs).
+- The Linux CI job gains one install step on every run (~5 s, one retry for mirror hiccups).
 - If the wrapper ever grows past its thin scope (observation, complex queries), revisit GRDB in a new ADR.
 - Device values (iOS SQLite version, FTS5) are confirmed from the Diagnostics report after C4 (no install
   before then, ADR 0020).
