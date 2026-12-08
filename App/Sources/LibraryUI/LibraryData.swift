@@ -1,0 +1,129 @@
+import Foundation
+import SonanceCore
+import SonanceData
+
+enum LibraryDataError: Error {
+    /// The database is still opening: callers stay in their loading state until `LibraryHost.revision` changes.
+    case notReady
+}
+
+struct SearchResults: Sendable, Equatable {
+    var tracks: [TrackRow] = []
+    var albums: [AlbumTile] = []
+    var artists: [ArtistRow] = []
+
+    var isEmpty: Bool { return tracks.isEmpty && albums.isEmpty && artists.isEmpty }
+}
+
+/// The sort choices of the track list (persisted as the raw value under `library.sort`).
+enum TrackSortChoice: String, CaseIterable, Identifiable, Sendable {
+    case title
+    case artist
+    case recent
+
+    var id: String { return rawValue }
+
+    var storeSort: TrackSort {
+        switch self {
+        case .title: return .title
+        case .artist: return .artist
+        case .recent: return .recentlyAdded
+        }
+    }
+
+    /// The A-Z index only makes sense for the text sorts.
+    var hasIndex: Bool { return self != .recent }
+}
+
+/// What the library screens read: the store, or the invented demo library (`-library.demo`). Small queries are
+/// converted on the main actor (hundreds of rows at most); the full track list pages off it (`TrackLoader`).
+@MainActor
+enum LibraryData {
+    private static func openStore() throws -> LibraryStore {
+        guard let store: LibraryStore = LibraryHost.shared.store else { throw LibraryDataError.notReady }
+        return store
+    }
+
+    static func albums() async throws -> [AlbumTile] {
+        if LibraryDemo.mode != nil { return LibraryDemo.albumTiles() }
+        let records: [AlbumRecord] = try await store().albums()
+        return records.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
+    }
+
+    static func artists() async throws -> [ArtistRow] {
+        if LibraryDemo.mode != nil { return LibraryDemo.artistRows() }
+        let records: [ArtistRecord] = try await store().artists()
+        return records.map { (record: ArtistRecord) -> ArtistRow in ArtistRow(record) }
+    }
+
+    static func tracks(albumID: Int64) async throws -> [TrackRow] {
+        if LibraryDemo.mode != nil { return LibraryDemo.tracks(albumID: albumID) }
+        let records: [TrackRecord] = try await store().tracks(albumID: albumID)
+        return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+    }
+
+    static func tracks(artistID: Int64, limit: Int) async throws -> [TrackRow] {
+        if LibraryDemo.mode != nil { return Array(LibraryDemo.tracks(artistID: artistID).prefix(limit)) }
+        let records: [TrackRecord] = try await store().tracks(artistID: artistID, limit: limit)
+        return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+    }
+
+    static func albums(artistID: Int64) async throws -> [AlbumTile] {
+        if LibraryDemo.mode != nil { return LibraryDemo.albums(artistID: artistID) }
+        let records: [AlbumRecord] = try await store().albums(artistID: artistID)
+        return records.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
+    }
+
+    /// "Appena aggiunti": the newest tracks.
+    static func recent(limit: Int) async throws -> [TrackRow] {
+        if LibraryDemo.mode != nil { return Array(LibraryDemo.rows(sort: .recent).prefix(limit)) }
+        let page: TrackPage = try await store().tracks(sort: .recentlyAdded, after: nil, limit: limit)
+        return page.rows.map { (record: TrackRecord) -> TrackRow in TrackRow(record, sort: .recentlyAdded) }
+    }
+
+    static func search(_ query: String) async throws -> SearchResults {
+        if LibraryDemo.mode != nil { return demoSearch(query) }
+        let store: LibraryStore = try openStore()
+        let tracks: [TrackRecord] = try await store.search(query, limit: 50)
+        let albums: [AlbumRecord] = try await store.searchAlbums(query, limit: 20)
+        let artists: [ArtistRecord] = try await store.searchArtists(query, limit: 20)
+        return SearchResults(
+            tracks: tracks.map { (record: TrackRecord) -> TrackRow in TrackRow(record) },
+            albums: albums.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) },
+            artists: artists.map { (record: ArtistRecord) -> ArtistRow in ArtistRow(record) })
+    }
+
+    private static func demoSearch(_ query: String) -> SearchResults {
+        let folded: String = SearchKey.make(query)
+        guard !folded.isEmpty else { return SearchResults() }
+        let tracks: [TrackRow] = LibraryDemo.rows(sort: .title).filter { (row: TrackRow) -> Bool in
+            SearchKey.make(row.title).contains(folded) || SearchKey.make(row.artist ?? "").contains(folded)
+        }
+        let albums: [AlbumTile] = LibraryDemo.albumTiles().filter { (tile: AlbumTile) -> Bool in
+            SearchKey.make(tile.title).contains(folded)
+        }
+        let artists: [ArtistRow] = LibraryDemo.artistRows().filter { (row: ArtistRow) -> Bool in
+            SearchKey.make(row.name).contains(folded)
+        }
+        return SearchResults(tracks: Array(tracks.prefix(50)), albums: albums, artists: artists)
+    }
+}
+
+/// Pages the track list off the main actor and converts records to light rows there.
+enum TrackLoader {
+    struct Page: Sendable {
+        let rows: [TrackRow]
+        let next: TrackPageCursor?
+    }
+
+    @concurrent
+    static func page(store: LibraryStore, sort: TrackSortChoice, after cursor: TrackPageCursor?, limit: Int) async throws
+        -> Page
+    {
+        let page: TrackPage = try await store.tracks(sort: sort.storeSort, after: cursor, limit: limit)
+        let rows: [TrackRow] = page.rows.map { (record: TrackRecord) -> TrackRow in
+            TrackRow(record, sort: sort.storeSort)
+        }
+        return Page(rows: rows, next: page.next)
+    }
+}

@@ -384,3 +384,17 @@ Availability from the Apple documentation JSON (2026-12-08). `SonanceServices` a
   is `@MainActor @Sendable` in the iOS 26 SDK) and `endBackgroundTask(_:)` (iOS 4): `ImportCoordinator` asks for
   the short background time while a batch runs; on expiry it requests the pause and ends the task inside the
   handler (the grace period ends when the handler returns).
+
+## Library browsing (slice 4.4, ADR 0032; recorded 2026-12-08; target iOS 26.0)
+Availability from the Apple documentation JSON (2026-12-08).
+- ImageIO `CGImageDestinationCreateWithData(_:_:_:_:)` (iOS 4) + `CGImageDestinationAddImage` / `Finalize`, type
+  `UTType.jpeg.identifier` (UniformTypeIdentifiers, iOS 14), `kCGImageDestinationLossyCompressionQuality` 0.85:
+  embedded covers saved as 600 px JPEG. Thumbnails: `CGImageSourceCreateThumbnailAtIndex` with
+  `kCGImageSourceThumbnailMaxPixelSize` = points × display scale, decoded off the main actor, kept in `NSCache`.
+- `UIImage` conforms to `Sendable` (documentation relationships, 2026-12-08): decoded images cross actors.
+- SwiftUI: `accessibilityRotor(_:entries:)` with `AccessibilityRotorEntry(_:id:in:)` and
+  `accessibilityRotorEntry(id:in:)` (iOS 15/16): the A–Z letters as a VoiceOver rotor. NOT CONFIRMED on the device:
+  that the rotor reaches rows `List` has not rendered yet (check in 4.5 with VoiceOver).
+- `sensoryFeedback(_:trigger:)` (iOS 17) for the A–Z strip ticks; `ContentUnavailableView.search(text:)` (iOS 17);
+  `searchable(text:prompt:)`, `ScrollViewReader.scrollTo(_:anchor:)`, `contentMargins(_:_:for:)` (iOS 17).
+- Swift 6.2 `@concurrent` on async functions that must leave the caller's actor (list page conversion, decoding).

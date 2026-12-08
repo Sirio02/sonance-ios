@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "%lld brani": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tracks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld doppioni": {
       "localizations": {
         "en": {
@@ -51,6 +91,26 @@
         }
       }
     },
+    "Aggiunti di recente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently added"
+          }
+        }
+      }
+    },
+    "Album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albums"
+          }
+        }
+      }
+    },
     "Album (facoltativo)": {
       "localizations": {
         "en": {
@@ -67,6 +127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Appena aggiunti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently added"
           }
         }
       }
@@ -181,6 +251,26 @@
         }
       }
     },
+    "Artista sconosciuto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown artist"
+          }
+        }
+      }
+    },
+    "Artisti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artists"
+          }
+        }
+      }
+    },
     "Aspetto": {
       "localizations": {
         "en": {
@@ -227,6 +317,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Advanced"
+          }
+        }
+      }
+    },
+    "Brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks"
+          }
+        }
+      }
+    },
+    "Brani, album, artisti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks, albums, artists"
           }
         }
       }
@@ -311,12 +421,32 @@
         }
       }
     },
+    "Caricamento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        }
+      }
+    },
     "Cartella…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Folder…"
+          }
+        }
+      }
+    },
+    "Casuale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
           }
         }
       }
@@ -421,6 +551,16 @@
         }
       }
     },
+    "Disco %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disc %lld"
+          }
+        }
+      }
+    },
     "Errore del database della libreria": {
       "localizations": {
         "en": {
@@ -517,6 +657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import"
+          }
+        }
+      }
+    },
+    "Importa dei brani dalla Home.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import tracks from Home."
           }
         }
       }
@@ -641,6 +791,16 @@
         }
       }
     },
+    "La tua libreria è vuota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your library is empty"
+          }
+        }
+      }
+    },
     "Lascialo girare.": {
       "localizations": {
         "en": {
@@ -657,6 +817,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side A · 33⅓"
+          }
+        }
+      }
+    },
+    "Le playlist arriveranno più avanti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists are coming later"
+          }
+        }
+      }
+    },
+    "Lettere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letters"
           }
         }
       }
@@ -711,6 +891,26 @@
         }
       }
     },
+    "Nessun album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No albums"
+          }
+        }
+      }
+    },
+    "Nessun artista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No artists"
+          }
+        }
+      }
+    },
     "Nessuna corrispondenza": {
       "localizations": {
         "en": {
@@ -731,6 +931,26 @@
         }
       }
     },
+    "Non riesco a cercare nella libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't search the library"
+          }
+        }
+      }
+    },
+    "Non riesco a leggere la libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read the library"
+          }
+        }
+      }
+    },
     "Notte": {
       "localizations": {
         "en": {
@@ -741,12 +961,42 @@
         }
       }
     },
+    "Ordina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        }
+      }
+    },
+    "Ordina per": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by"
+          }
+        }
+      }
+    },
     "Play o pausa": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Play or pause"
+          }
+        }
+      }
+    },
+    "Playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists"
           }
         }
       }
@@ -777,6 +1027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protected (DRM)"
+          }
+        }
+      }
+    },
+    "Qui troverai le tue playlist.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your playlists will live here."
           }
         }
       }
@@ -817,6 +1077,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove"
+          }
+        }
+      }
+    },
+    "Riproduci": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
+    "Riproduci in shuffle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle play"
+          }
+        }
+      }
+    },
+    "Riprova": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
           }
         }
       }
@@ -867,6 +1157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swipe here sideways to change track"
+          }
+        }
+      }
+    },
+    "Sezione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section"
           }
         }
       }
@@ -981,6 +1281,26 @@
         }
       }
     },
+    "Usa Importa nella Home per aggiungere i tuoi brani.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Import on Home to add your tracks."
+          }
+        }
+      }
+    },
+    "Usa Importa qui sopra per aggiungere i tuoi brani.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Import above to add your tracks."
+          }
+        }
+      }
+    },
     "Usa la stessa scelta per i file con lo stesso nome": {
       "localizations": {
         "en": {
@@ -1041,22 +1361,22 @@
         }
       }
     },
+    "da rivedere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to review"
+          }
+        }
+      }
+    },
     "durata diversa di %lld s": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "length differs by %lld s"
-          }
-        }
-      }
-    },
-    "iTunes (verifica)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iTunes (verification)"
           }
         }
       }
@@ -1077,6 +1397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "playing"
+          }
+        }
+      }
+    },
+    "iTunes (verifica)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iTunes (verification)"
           }
         }
       }

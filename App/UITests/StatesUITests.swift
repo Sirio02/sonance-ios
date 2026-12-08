@@ -155,6 +155,60 @@ final class StatesUITests: XCTestCase {
         keep("57-impostazioni-metadati", settings)
     }
 
+    /// Library browsing (slice 4.4) from the invented demo library (`library.demo`, LibraryDemo; no store, no
+    /// covers: the blank vinyl shows). Home, the album grid, an album page, artists, search and the empty library.
+    func testLibrary() {
+        let home = launch(["library.demo": "1", "library.section": "tracks", "theme": "crema"])
+        XCTAssertTrue(home.descendants(matching: .any)["home.shuffle"].waitForExistence(timeout: 10),
+                      "missing the shuffle button")
+        XCTAssertTrue(home.descendants(matching: .any)["home.recent"].waitForExistence(timeout: 10),
+                      "missing the recent strip")
+        settle(seconds: 0.5)
+        keep("58-home-libreria", home)
+        home.terminate()
+
+        let albums = launch(["library.demo": "1", "library.section": "albums"])
+        albums.buttons["tab.library"].tap()
+        XCTAssertTrue(albums.descendants(matching: .any)["library.albums"].waitForExistence(timeout: 10),
+                      "missing the album grid")
+        settle(seconds: 0.5)
+        keep("59-libreria-album", albums)
+        let tile = albums.descendants(matching: .any)["library.album.2"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "missing the demo album")
+        tile.tap()
+        XCTAssertTrue(albums.descendants(matching: .any)["album.detail"].waitForExistence(timeout: 10),
+                      "the album page did not open")
+        settle(seconds: 0.5)
+        keep("60-album-dettaglio", albums)
+        albums.terminate()
+
+        let artists = launch(["library.demo": "1", "library.section": "artists"])
+        artists.buttons["tab.library"].tap()
+        XCTAssertTrue(artists.descendants(matching: .any)["library.artists"].waitForExistence(timeout: 10),
+                      "missing the artist list")
+        settle(seconds: 0.5)
+        keep("61-libreria-artisti", artists)
+        artists.terminate()
+
+        let search = launch(["library.demo": "1", "library.section": "tracks"])
+        let field = search.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "missing the search field")
+        field.tap()
+        field.typeText("aurora")
+        XCTAssertTrue(search.descendants(matching: .any)["search.results"].waitForExistence(timeout: 10),
+                      "missing the search results")
+        settle(seconds: 0.8)
+        keep("62-ricerca", search)
+        search.terminate()
+
+        let empty = launch(["library.demo": "empty", "library.section": "tracks"])
+        empty.buttons["tab.library"].tap()
+        XCTAssertTrue(empty.descendants(matching: .any)["library.empty"].waitForExistence(timeout: 10),
+                      "missing the empty-library state")
+        settle(seconds: 0.5)
+        keep("63-libreria-vuota", empty)
+    }
+
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")

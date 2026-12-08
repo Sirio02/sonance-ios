@@ -66,8 +66,7 @@ struct ShellRoot: View {
                 HomeTab()
             }
             tabPage(.library) {
-                PlaceholderTab(
-                    title: "Libreria", symbol: "square.stack", message: "La libreria arriverà in una fase successiva.")
+                LibraryTab()
             }
             tabPage(.discover) {
                 PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
@@ -121,50 +120,7 @@ private struct PlayerLayer: View {
     }
 }
 
-/// Home: 500 synthetic rows to scroll and drag the mini-vinyl over (no real names).
-struct HomeTab: View {
-    @Environment(\.theme) private var theme
-    @State private var importModel: ImportSectionModel = ImportSectionModel()
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ImportSectionView(model: importModel)
-                Section {
-                    ForEach(1...500, id: \.self) { index in
-                        HStack(spacing: 12) {
-                            Image(systemName: "music.note")
-                                .foregroundStyle(theme.textSecondary)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Brano \(Self.number(index))")
-                                    .foregroundStyle(theme.textPrimary)
-                                Text("Artista di prova")
-                                    .font(.caption)
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .listRowBackground(theme.background)
-                        .listRowSeparatorTint(theme.separator)
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
-            .navigationTitle("Home")
-        }
-    }
-
-    /// Three-digit row number of the synthetic list ("Brano 001": the catalog key is "Brano %@").
-    static func number(_ index: Int) -> String {
-        String(format: "%03d", index)
-    }
-}
-
-/// Libreria and Scopri for now.
+/// Scopri for now.
 struct PlaceholderTab: View {
     let title: LocalizedStringKey
     let symbol: String
