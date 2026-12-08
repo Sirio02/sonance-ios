@@ -8,7 +8,7 @@ import SonanceCore
 /// constants do not matter).
 final class RecognitionEngineTests: XCTestCase {
     private let lengthMs: Int = 200000
-    private let name: ParsedName = TestSupport.parsedName(
+    private let fileName: ParsedName = TestSupport.parsedName(
         tokens: ["nobody", "real", "paper", "lantern", "song"],
         splitPairs: [NameSplit(artist: "Nobody Real", title: "Paper Lantern Song")],
         cleaned: "Nobody Real - Paper Lantern Song"
@@ -35,7 +35,7 @@ final class RecognitionEngineTests: XCTestCase {
             .json(Fixtures.iTunesOne(title: "Paper Lantern Song", artist: "Nobody Real", lengthMs: lengthMs)),
         ])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         guard case .accepted(let best, _) = result.decision else {
             return XCTFail("expected accepted, got \(result.decision)")
@@ -58,7 +58,7 @@ final class RecognitionEngineTests: XCTestCase {
             .json(Fixtures.iTunesOne(title: "Nobody Real", artist: "Paper Lantern Song", lengthMs: lengthMs)),
         ])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         guard case .review(let reason, _) = result.decision else {
             return XCTFail("expected review, got \(result.decision)")
@@ -70,7 +70,7 @@ final class RecognitionEngineTests: XCTestCase {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("musicbrainz.org", [.code(503)])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         XCTAssertEqual(result.decision, .retryLater(afterSeconds: nil))
         let count: Int = await fake.requestCount()
@@ -82,7 +82,7 @@ final class RecognitionEngineTests: XCTestCase {
         await fake.stub("musicbrainz.org", [.code(500)])
         await fake.stub("itunes.apple.com", [.json(Fixtures.iTunesEmpty)])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         XCTAssertEqual(result.decision, .retryLater(afterSeconds: nil))
     }
@@ -92,7 +92,7 @@ final class RecognitionEngineTests: XCTestCase {
         await fake.stub("musicbrainz.org", [musicBrainzMatch])
         await fake.stub("itunes.apple.com", [.code(503, retryAfter: "9")])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         guard case .accepted = result.decision else {
             return XCTFail("expected accepted on MusicBrainz alone, got \(result.decision)")
@@ -105,7 +105,7 @@ final class RecognitionEngineTests: XCTestCase {
         await fake.stub("musicbrainz.org", [.json(Fixtures.musicBrainzEmpty)])
         await fake.stub("itunes.apple.com", [.code(429, retryAfter: "9")])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake).recognize(name: name, durationMs: lengthMs, priority: .background)
+            await engine(fake).recognize(name: fileName, durationMs: lengthMs, priority: .background)
 
         XCTAssertEqual(result.decision, .retryLater(afterSeconds: 9))
     }
@@ -114,7 +114,7 @@ final class RecognitionEngineTests: XCTestCase {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("musicbrainz.org", [musicBrainzMatch])
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
-            await engine(fake, useITunes: false).recognize(name: name, durationMs: lengthMs, priority: .visible)
+            await engine(fake, useITunes: false).recognize(name: fileName, durationMs: lengthMs, priority: .visible)
 
         XCTAssertNil(result.iTunes)
         let urls: [String] = await fake.urls()
@@ -124,7 +124,7 @@ final class RecognitionEngineTests: XCTestCase {
     func testUnknownDurationSkipsTheSplitFreeQuery() async {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("musicbrainz.org", [.json(Fixtures.musicBrainzEmpty)])
-        _ = await engine(fake, useITunes: false).recognize(name: name, durationMs: 0, priority: .background)
+        _ = await engine(fake, useITunes: false).recognize(name: fileName, durationMs: 0, priority: .background)
 
         let urls: [String] = await fake.urls()
         XCTAssertEqual(urls.count, 1)
