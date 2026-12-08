@@ -17,17 +17,16 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-1
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`) | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
-| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping | `CSQLite`, Core |
+| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`) | `CSQLite`, Core |
+| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine` (ADR 0031) | Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, Diagnostics UI, Settings, spike labs | all of the above |
 | `Widget/`, `Shared/` | iOS | widget + Live Activity, values shared without an App Group (ADR 0014) | — |
 
-Planned (ADR 0012, created by their first user): `SonanceServices` (recognition providers, queue, artwork) in
-Phase 4; `SonanceData` grows recognition caches (4.3).
 
 ## Audio path (ADR 0008, 0016, rules in `.claude/rules/audio.md`)
 ```
@@ -74,6 +73,16 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   foreground). Resumable after a kill (`start()`), paused in the background (`ImportCoordinator`, background
   task). Progress is a coalesced `AsyncStream<ImportProgress>` with counts only. UI: `App/Sources/ImportUI/`
   (Importa menu, progress/summary/failed cards, Inbox list).
+- Recognition (ADR 0021, 0031): `App/Sources/Recognition/`. One serial `Recognizer` actor drains `pending` tracks
+  (oldest first, due by `rec_next_at`): file name → `NameParser` → alias ("ricorda questa scelta") or
+  `RecognitionEngine` (MusicBrainz split-free + fielded, iTunes witness) through one `ProviderQueue` → verdict and
+  candidates stored in one transaction, never over a user's confirmation (`applyRecognitionIfPending`). A busy or
+  offline answer pauses the whole drain (1..30 min); a track deferred 8 times goes to review. Accepted MusicBrainz
+  matches fetch the Cover Art Archive front cover into `Covers/` (excluded from backup) and the album palette.
+  Provider answers are cached in `metadata_cache` by URL hash (`StoreResponseCache`). `RecognitionCoordinator`
+  (@MainActor) starts it with the library, kicks it after each import batch and at foreground, stops it in the
+  background, and holds the review actions; switches in `RecognitionSettings`. UI: `App/Sources/ReviewUI/`
+  ("Da rivedere" list and detail), Settings "Metadati online".
 
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback

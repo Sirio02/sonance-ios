@@ -83,10 +83,40 @@
     },
     "Applica l'artista ad altri %lld brani della cartella": {
       "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applica l'artista all'altro brano della cartella"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applica l'artista ad altri %lld brani della cartella"
+                }
+              }
+            }
+          }
+        },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply the artist to %lld other tracks in the folder"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply the artist to the other track in the folder"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply the artist to %lld other tracks in the folder"
+                }
+              }
+            }
           }
         }
       }
@@ -233,10 +263,40 @@
     },
     "Cambia artista e album di %lld brani ancora da rivedere. Lo potrai correggere brano per brano.": {
       "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cambia artista e album dell'altro brano ancora da rivedere. Lo potrai correggere in seguito."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cambia artista e album di %lld brani ancora da rivedere. Lo potrai correggere brano per brano."
+                }
+              }
+            }
+          }
+        },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes the artist and album of %lld tracks still to review. You can fix them one by one later."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Changes the artist and album of the other track still to review. You can fix it later."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Changes the artist and album of %lld tracks still to review. You can fix them one by one later."
+                }
+              }
+            }
           }
         }
       }
@@ -671,16 +731,6 @@
         }
       }
     },
-    "Non sono riuscito a salvare. Riprova.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not save. Try again."
-          }
-        }
-      }
-    },
     "Notte": {
       "localizations": {
         "en": {
@@ -777,6 +827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "Salvataggio non riuscito. Riprova.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save. Try again."
           }
         }
       }
@@ -921,6 +981,16 @@
         }
       }
     },
+    "Usa la stessa scelta per i file con lo stesso nome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the same choice for files with the same name"
+          }
+        }
+      }
+    },
     "Usa questa": {
       "localizations": {
         "en": {
@@ -971,12 +1041,12 @@
         }
       }
     },
-    "durata ±%lld s": {
+    "durata diversa di %lld s": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "length ±%lld s"
+            "value": "length differs by %lld s"
           }
         }
       }
@@ -1007,6 +1077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "playing"
+          }
+        }
+      }
+    },
+    "stessa durata": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "same length"
           }
         }
       }

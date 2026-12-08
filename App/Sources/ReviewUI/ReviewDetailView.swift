@@ -35,7 +35,7 @@ struct ReviewDetailView: View {
             manualSection
             if failed {
                 Section {
-                    Text("Non sono riuscito a salvare. Riprova.")
+                    Text("Salvataggio non riuscito. Riprova.")
                         .font(.subheadline)
                         .foregroundStyle(theme.textPrimary)
                         .accessibilityIdentifier("review.error")
@@ -99,7 +99,7 @@ struct ReviewDetailView: View {
     }
 
     private var proposalsSection: some View {
-        Section("Proposte") {
+        Section {
             ForEach(candidates.indices, id: \.self) { (index: Int) in
                 candidateRow(candidates[index])
                     .listRowBackground(theme.surface)
@@ -110,12 +110,29 @@ struct ReviewDetailView: View {
                 .frame(minHeight: 44)
                 .foregroundStyle(theme.textPrimary)
                 .listRowBackground(theme.surface)
+                .accessibilityHint(Text("Usa la stessa scelta per i file con lo stesso nome"))
                 .accessibilityIdentifier("review.remember")
+        } header: {
+            sectionHeader("Proposte")
         }
     }
 
+    /// Section titles in the theme's secondary text colour (the system header grey is below 4.5:1 on Crema).
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(theme.textSecondary)
+            .textCase(nil)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func durationText(_ delta: Int) -> String {
+        if delta <= 1 { return String(localized: "stessa durata") }
+        return String(localized: "durata diversa di \(delta) s")
+    }
+
     private var manualSection: some View {
-        Section("Correggi a mano") {
+        Section {
             TextField("Artista", text: $artist)
                 .textInputAutocapitalization(.words)
                 .frame(minHeight: 44)
@@ -137,6 +154,7 @@ struct ReviewDetailView: View {
                     .frame(minHeight: 44)
                     .foregroundStyle(theme.textPrimary)
                     .listRowBackground(theme.surface)
+                    .accessibilityHint(Text("Usa la stessa scelta per i file con lo stesso nome"))
                     .accessibilityIdentifier("review.remember")
             }
             Button {
@@ -162,6 +180,8 @@ struct ReviewDetailView: View {
                 .listRowBackground(theme.surface)
                 .accessibilityIdentifier("review.folder")
             }
+        } header: {
+            sectionHeader("Correggi a mano")
         }
     }
 
@@ -183,7 +203,7 @@ struct ReviewDetailView: View {
                     Text(ReviewText.percentText(candidate.score))
                     if let delta: Int = durationDelta(candidate) {
                         Text("·").accessibilityHidden(true)
-                        Text("durata ±\(delta) s")
+                        Text(durationText(delta))
                     }
                 }
                 .font(.footnote)
@@ -228,7 +248,7 @@ struct ReviewDetailView: View {
         if let line: String = albumLine(candidate) { parts.append(line) }
         parts.append(String(localized: "corrispondenza") + " " + ReviewText.percentText(candidate.score))
         if let delta: Int = durationDelta(candidate) {
-            parts.append(String(localized: "durata ±\(delta) s"))
+            parts.append(durationText(delta))
         }
         return parts.joined(separator: ", ")
     }
