@@ -7,11 +7,21 @@ struct ImportListedFile: Sendable, Equatable {
     let byteSize: Int64
 }
 
+/// What `ImportSource.listFiles` found.
+struct ImportFileList: Sendable {
+    let files: [ImportListedFile]
+    /// Files left out on purpose because they changed a moment ago.
+    let deferred: Int
+}
+
 /// What `ImportSource.listFiles` and `makeBookmark` produced, in one piece.
 struct ImportListing: Sendable {
     let files: [ImportListedFile]
     /// What the source needs to be re-opened after a relaunch (stored in `import_batch.bookmark`).
     let bookmark: Data?
+    /// Files left out on purpose because they changed a moment ago (an iTunes copy still in progress); a later scan
+    /// picks them up.
+    let deferred: Int
 }
 
 /// Open security-scoped access to a source's URLs. `end()` balances `openAccess()`.
@@ -36,15 +46,17 @@ protocol ImportSource: Sendable {
     var kind: ImportSourceKind { get }
     /// Top-level folders `ImportCandidate.classify` skips for this source.
     var excludedTopLevelFolders: [String] { get }
-    /// True when the originals are removed after a successful ingest or a confirmed duplicate (the Documents inbox).
-    var deletesOriginalsAfterImport: Bool { get }
+    /// Whether the original at `url` is removed once its file left the queue: after a successful ingest or a confirmed
+    /// duplicate (`failed` false) for the Documents inbox; after any outcome for a file iOS copied into
+    /// `Documents/Inbox/` when it was opened in another app; never for a folder or in-place files.
+    func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool
     /// Starts security-scoped access (a no-op for URLs that are not scoped). Balance it with `ImportAccess.end()`.
     func openAccess() -> ImportAccess
     /// A bookmark that lets a later launch re-open this source; nil when there is nothing to restore.
     /// Call it while access is open.
     func makeBookmark() -> Data?
     /// Every regular file below the source, relative paths, hidden files skipped. Blocking: call off the main actor.
-    func listFiles() throws -> [ImportListedFile]
+    func listFiles() throws -> ImportFileList
     /// The file URL of a relative path produced by `listFiles`; nil for a path that does not belong to the source.
     func fileURL(forRelativePath relativePath: String) -> URL?
 }
@@ -61,8 +73,10 @@ enum DirectoryScanner {
 
     /// Recursive listing of regular files. Top-level folders named in `excludedTopLevelFolders`, hidden items,
     /// packages and system junk folders are not entered.
-    static func list(root: URL, excludedTopLevelFolders: [String]) throws -> [ImportListedFile] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey]
+    /// With `minimumAge` set, files modified less than that many seconds ago (or in the future) are left out and
+    /// counted in `deferred`: a copy in progress must not be read half written.
+    static func list(root: URL, excludedTopLevelFolders: [String], minimumAge: TimeInterval? = nil) throws -> ImportFileList {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants]
         guard let enumerator: FileManager.DirectoryEnumerator = FileManager.default.enumerator(
             at: root,
@@ -75,6 +89,8 @@ enum DirectoryScanner {
         let rootComponents: [String] = root.standardizedFileURL.pathComponents
         let excluded: Set<String> = Set(excludedTopLevelFolders.map { (name: String) -> String in name.lowercased() })
         var files: [ImportListedFile] = []
+        var deferred: Int = 0
+        let now: Date = Date()
         var visited: Int = 0
         while let object: Any = enumerator.nextObject() {
             visited += 1
@@ -95,11 +111,18 @@ enum DirectoryScanner {
                 continue
             }
             guard values.isRegularFile == true else { continue }
+            if let minimumAge: TimeInterval = minimumAge {
+                let modified: Date = values.contentModificationDate ?? now
+                if now.timeIntervalSince(modified) < minimumAge {
+                    deferred += 1
+                    continue
+                }
+            }
             let size: Int64 = Int64(values.fileSize ?? 0)
             files.append(ImportListedFile(relativePath: relative.joined(separator: "/"), byteSize: size))
             if files.count >= maximumFiles { break }
         }
-        return files
+        return ImportFileList(files: files, deferred: deferred)
     }
 
     /// `root` plus a relative path, refusing "." and ".." components.
@@ -125,7 +148,7 @@ struct FolderImportSource: ImportSource {
 
     var kind: ImportSourceKind { return .folder }
     var excludedTopLevelFolders: [String] { return [] }
-    var deletesOriginalsAfterImport: Bool { return false }
+    func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool { return false }
 
     func openAccess() -> ImportAccess {
         let started: Bool = root.startAccessingSecurityScopedResource()
@@ -136,7 +159,7 @@ struct FolderImportSource: ImportSource {
         return try? root.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
-    func listFiles() throws -> [ImportListedFile] {
+    func listFiles() throws -> ImportFileList {
         return try DirectoryScanner.list(root: root, excludedTopLevelFolders: excludedTopLevelFolders)
     }
 
@@ -160,14 +183,17 @@ struct FolderImportSource: ImportSource {
 /// `Diagnostics` and `Inbox` folders are never entered. Originals are deleted after ingest.
 struct DocumentsInboxImportSource: ImportSource {
     let root: URL
+    /// Seconds a file must have been untouched before it is imported (iTunes File Sharing copies in place).
+    let minimumAge: TimeInterval
 
-    init(root: URL = URL.documentsDirectory) {
+    init(root: URL = URL.documentsDirectory, minimumAge: TimeInterval = 10) {
         self.root = root
+        self.minimumAge = minimumAge
     }
 
     var kind: ImportSourceKind { return .documentsInbox }
     var excludedTopLevelFolders: [String] { return ImportCandidate.documentsSystemFolders }
-    var deletesOriginalsAfterImport: Bool { return true }
+    func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool { return !failed }
 
     func openAccess() -> ImportAccess {
         return ImportAccess(startedURLs: [])
@@ -177,8 +203,9 @@ struct DocumentsInboxImportSource: ImportSource {
         return nil
     }
 
-    func listFiles() throws -> [ImportListedFile] {
-        return try DirectoryScanner.list(root: root, excludedTopLevelFolders: excludedTopLevelFolders)
+    func listFiles() throws -> ImportFileList {
+        return try DirectoryScanner.list(
+            root: root, excludedTopLevelFolders: excludedTopLevelFolders, minimumAge: minimumAge)
     }
 
     func fileURL(forRelativePath relativePath: String) -> URL? {
@@ -206,7 +233,9 @@ struct PickedFilesImportSource: ImportSource {
     }
 
     var excludedTopLevelFolders: [String] { return [] }
-    var deletesOriginalsAfterImport: Bool { return false }
+    func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool {
+        return kind == .openedURL && ImportPath.isInSystemInbox(pathComponents: url.standardizedFileURL.pathComponents)
+    }
 
     func openAccess() -> ImportAccess {
         var started: [URL] = []
@@ -233,8 +262,10 @@ struct PickedFilesImportSource: ImportSource {
         return try? PropertyListEncoder().encode(bookmarks)
     }
 
-    func listFiles() throws -> [ImportListedFile] {
+    func listFiles() throws -> ImportFileList {
         var files: [ImportListedFile] = []
+        var deferred: Int = 0
+        let now: Date = Date()
         for (index, entry) in urls.enumerated() {
             guard let url: URL = entry else { continue }
             let values: URLResourceValues? = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -242,7 +273,7 @@ struct PickedFilesImportSource: ImportSource {
             let size: Int64 = Int64(values?.fileSize ?? 0)
             files.append(ImportListedFile(relativePath: "\(index)/\(url.lastPathComponent)", byteSize: size))
         }
-        return files
+        return ImportFileList(files: files, deferred: 0)
     }
 
     func fileURL(forRelativePath relativePath: String) -> URL? {
@@ -276,11 +307,12 @@ enum ImportSourceFactory {
     static func resume(
         kind: ImportSourceKind,
         bookmark: Data?,
-        documentsRoot: URL
+        documentsRoot: URL,
+        documentsMinimumAge: TimeInterval = 10
     ) -> (any ImportSource)? {
         switch kind {
         case .documentsInbox:
-            return DocumentsInboxImportSource(root: documentsRoot)
+            return DocumentsInboxImportSource(root: documentsRoot, minimumAge: documentsMinimumAge)
         case .folder:
             guard let data: Data = bookmark else { return nil }
             return FolderImportSource.resume(bookmark: data)

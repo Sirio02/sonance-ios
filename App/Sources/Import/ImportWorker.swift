@@ -226,8 +226,8 @@ enum ImportWorker {
         let access: ImportAccess = source.openAccess()
         defer { access.end() }
         return ImportIO.result { () throws -> ImportListing in
-            let files: [ImportListedFile] = try source.listFiles()
-            return ImportListing(files: files, bookmark: source.makeBookmark())
+            let listed: ImportFileList = try source.listFiles()
+            return ImportListing(files: listed.files, bookmark: source.makeBookmark(), deferred: listed.deferred)
         }
     }
 

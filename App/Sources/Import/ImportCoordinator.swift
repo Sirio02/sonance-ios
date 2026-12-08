@@ -107,7 +107,7 @@ final class ImportCoordinator {
     func dismissInboxEntry(id: Int64) async {
         guard let importer: Importer = importer else { return }
         _ = await importer.dismissInboxEntry(id: id)
-        failedInboxCount = await importer.inboxEntries().count
+        failedInboxCount = await importer.failedInboxCount()
     }
 
     // MARK: - Scene
@@ -122,11 +122,13 @@ final class ImportCoordinator {
     }
 
     /// A short grace while a batch runs and the app leaves the foreground (ADR 0030 #8). When it runs out the batch
-    /// pauses; it resumes at the next foreground or launch.
+    /// pauses (`.paused`); it resumes at the next foreground.
     func sceneDidEnterBackground() {
         guard progress.isRunning, backgroundTask == .invalid else { return }
+        // The system calls the expiration handler on the main thread: assert it, request the pause and release the
+        // task before returning (the grace period ends when the handler returns).
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "sonance-import") { [weak self] in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 self?.backgroundTimeExpired()
             }
         }
@@ -168,8 +170,8 @@ final class ImportCoordinator {
     private func refreshInboxCount() {
         guard let importer: Importer = importer else { return }
         Task { [weak self] in
-            let entries: [InboxEntry] = await importer.inboxEntries()
-            self?.failedInboxCount = entries.count
+            let count: Int = await importer.failedInboxCount()
+            self?.failedInboxCount = count
         }
     }
 

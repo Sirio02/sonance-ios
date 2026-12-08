@@ -44,8 +44,12 @@ struct ImportProgress: Sendable, Equatable {
         /// Listing a source (a large folder or an SMB share can take a while).
         case scanning
         case importing
-        /// Stopped on purpose (the app left the foreground) with files still queued; resumes by itself.
+        /// Stopped on purpose because the app left the foreground, with files still queued. It continues at the next
+        /// foreground (`ImportCoordinator.sceneDidBecomeActive`).
         case paused
+        /// The batch stopped on a storage or database error (disk full, ...): `failureReason` says why. What was
+        /// imported stays; the queued files are tried again at the next foreground, once per foreground.
+        case failed
     }
 
     var phase: Phase = .idle
@@ -63,6 +67,8 @@ struct ImportProgress: Sendable, Equatable {
     /// Failed files of the current batch by `InboxReason.rawValue`.
     var failedByReason: [String: Int] = [:]
     var session: ImportSessionStats = ImportSessionStats()
+    /// Short Italian text for `.failed` ("spazio esaurito", "errore del database"); nil otherwise. No paths, no names.
+    var failureReason: String? = nil
 
     /// Scanning or importing (not paused, not idle).
     var isRunning: Bool { return phase == .scanning || phase == .importing }
@@ -84,6 +90,8 @@ struct ImportEnqueueResult: Sendable, Equatable {
     var unsupported: Int = 0
     /// Hidden, system, side files and files that are already known.
     var skipped: Int = 0
+    /// Files left out because they changed a moment ago (a copy in progress); a rescan follows.
+    var deferred: Int = 0
     /// The source could not be listed.
     var listingFailed: Bool = false
 }

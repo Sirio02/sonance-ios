@@ -18,7 +18,9 @@ final class ImportSectionModel {
     private let coordinator: ImportCoordinator = ImportCoordinator.shared
     private let demo: Demo?
     /// The batch whose summary the user closed.
-    private var dismissedSummary: ImportProgress? = nil
+    private var dismissedBatchID: Int64? = nil
+    /// Demo snapshots have no batch ID: remember the close separately.
+    private var summaryClosedWithoutID: Bool = false
 
     init() {
         let raw: String? = UserDefaults.standard.string(forKey: ImportSectionModel.demoKey)
@@ -40,6 +42,7 @@ final class ImportSectionModel {
             snapshot.filesPerMinute = 420
         case .summary:
             snapshot.phase = .idle
+            snapshot.batchID = 1
             snapshot.total = 1200
             snapshot.imported = 1090
             snapshot.duplicates = 96
@@ -60,12 +63,15 @@ final class ImportSectionModel {
     var summary: ImportProgress? {
         let current: ImportProgress = progress
         if current.phase != .idle || current.total <= 0 { return nil }
-        if current == dismissedSummary { return nil }
+        if let id: Int64 = current.batchID, id == dismissedBatchID { return nil }
+        if current.batchID == nil && summaryClosedWithoutID { return nil }
         return current
     }
 
     func dismissSummary() {
-        dismissedSummary = progress
+        let current: ImportProgress = progress
+        dismissedBatchID = current.batchID
+        summaryClosedWithoutID = current.batchID == nil
     }
 
     func cancel() {

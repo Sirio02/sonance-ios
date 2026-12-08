@@ -174,6 +174,27 @@ final class ImportStoreTests: XCTestCase {
         XCTAssertEqual(limited.count, 2)
     }
 
+    func testADuplicateOfTheTrackTheItemAlreadyPointsAtCountsAsDone() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let batch: Int64 = try await store.createImportBatch(
+            sourceKind: .folder, bookmark: nil,
+            items: [NewImportItem(relativePath: "a.m4a", byteSize: 1), NewImportItem(relativePath: "b.m4a", byteSize: 1)])
+        let items: [ImportItemRecord] = try await store.nextQueuedImportItems(batchID: batch, limit: 10)
+        let track: TrackRecord = try await store.insertTrack(newTrack(80, artist: "Alpha Trio", album: "Atomic"))
+        // A foreign item: a real duplicate.
+        let foreign: ImportItemState = try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
+        XCTAssertEqual(foreign, .duplicate)
+        // The same item decided again for the same track: its own work, so done.
+        let own: ImportItemState = try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
+        XCTAssertEqual(own, .done)
+        let stored: ImportItemRecord? = try await store.importItem(id: items[0].id)
+        XCTAssertEqual(stored?.state, .done)
+        XCTAssertEqual(stored?.trackID, track.id)
+        // No track known: a plain duplicate.
+        let unknown: ImportItemState = try await store.markImportItemDuplicate(itemID: items[1].id, trackID: nil)
+        XCTAssertEqual(unknown, .duplicate)
+    }
+
     func testMarkingItemsMovesThemOutOfTheQueue() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let batch: Int64 = try await store.createImportBatch(
@@ -309,10 +330,19 @@ final class ImportStoreTests: XCTestCase {
         try await store.markImportItemDuplicate(itemID: items[2].id, trackID: nil)
         let known: [String: Int64] = try await store.pendingOrFailedImportPaths(sourceKind: .documentsInbox)
         XCTAssertEqual(known, ["wait.m4a": 11, "bad.m4a": 22])
-        // Once the batch has ended, queued leftovers no longer count; failed files stay known.
+        // A cancelled Documents batch is remembered (its queued files are not queued again until they change);
+        // so are failed files.
         try await store.setImportBatchState(batchID: inbox, .cancelled)
         let afterCancel: [String: Int64] = try await store.pendingOrFailedImportPaths(sourceKind: .documentsInbox)
-        XCTAssertEqual(afterCancel, ["bad.m4a": 22])
+        XCTAssertEqual(afterCancel, ["wait.m4a": 11, "bad.m4a": 22])
+        let remembered: [ImportItemRecord] = try await store.cancelledQueuedImportItems(sourceKind: .documentsInbox)
+        XCTAssertEqual(remembered.map { (item: ImportItemRecord) -> String in item.relativePath }, ["wait.m4a"])
+        try await store.pruneImportHistory()
+        let afterPrune: [String: Int64] = try await store.pendingOrFailedImportPaths(sourceKind: .documentsInbox)
+        XCTAssertEqual(afterPrune, ["wait.m4a": 11, "bad.m4a": 22], "prune keeps what a cancelled Documents batch left")
+        try await store.deleteImportItem(id: remembered[0].id)
+        let forgotten: [String: Int64] = try await store.pendingOrFailedImportPaths(sourceKind: .documentsInbox)
+        XCTAssertEqual(forgotten, ["bad.m4a": 22])
     }
 
     func testPruneKeepsTheInboxAndRunningBatches() async throws {
@@ -498,7 +528,7 @@ final class ImportStoreTests: XCTestCase {
         XCTAssertEqual(albums.count, 4)
     }
 
-    func testALaterBatchJoinsTheExistingCompilationAlbum() async throws {
+    func testALaterBatchGetsItsOwnCompilationAlbum() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let first: Int64 = try await store.createImportBatch(
             sourceKind: .folder, bookmark: nil,
@@ -520,9 +550,126 @@ final class ImportStoreTests: XCTestCase {
         let secondMoved: Int = try await store.consolidateCompilations(batchID: second)
         XCTAssertEqual(secondMoved, 2)
         let albums: [AlbumRecord] = try await store.albums()
-        XCTAssertEqual(albums.count, 1)
-        XCTAssertEqual(albums.first?.trackCount, 4)
-        XCTAssertEqual(albums.first?.albumArtistName, "Various Artists")
+        XCTAssertEqual(albums.count, 2, "a compilation is only matched within its own batch and folder")
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> Int in album.trackCount }, [2, 2])
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String in album.title }, ["Night Set", "Night Set"])
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String? in album.albumArtistName }, ["Various Artists", "Various Artists"])
+    }
+
+    func testTwoFoldersWithTheSameCompilationTitleStayApart() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let paths: [String] = ["Hits A/1.m4a", "Hits A/2.m4a", "Hits B/1.m4a", "Hits B/2.m4a"]
+        let batch: Int64 = try await store.createImportBatch(
+            sourceKind: .folder, bookmark: nil,
+            items: paths.map { (path: String) -> NewImportItem in NewImportItem(relativePath: path, byteSize: 1) })
+        let artists: [String] = ["Alpha Trio", "Beta Quartet", "Gamma Duo", "Delta Band"]
+        var ids: [Int64] = []
+        for (offset, path) in paths.enumerated() {
+            ids.append(try await importDone(
+                store, batch: batch, path: path,
+                track: newTrack(60 + offset, artist: artists[offset], album: "Greatest Hits"), tagged: false))
+        }
+        let moved: Int = try await store.consolidateCompilations(batchID: batch)
+        XCTAssertEqual(moved, 4)
+        let albums: [AlbumRecord] = try await store.albums()
+        XCTAssertEqual(albums.count, 2)
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> Int in album.trackCount }, [2, 2])
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String in album.title }, ["Greatest Hits", "Greatest Hits"])
+        let first: TrackRecord? = try await store.track(id: ids[0])
+        let second: TrackRecord? = try await store.track(id: ids[1])
+        let third: TrackRecord? = try await store.track(id: ids[2])
+        XCTAssertEqual(first?.albumID, second?.albumID)
+        XCTAssertNotEqual(first?.albumID, third?.albumID)
+        // Idempotent, and the search still finds all four through the shared display title.
+        let again: Int = try await store.consolidateCompilations(batchID: batch)
+        XCTAssertEqual(again, 0)
+        let hits: [TrackRecord] = try await store.search("greatest hits", limit: 10)
+        XCTAssertEqual(hits.count, 4)
+    }
+
+    // MARK: - Skipping active paths, atomic insert, counts
+
+    func testCreatingADocumentsBatchSkipsPathsAlreadyQueuedInARunningBatch() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let items: [NewImportItem] = [
+            NewImportItem(relativePath: "a.m4a", byteSize: 1), NewImportItem(relativePath: "b.m4a", byteSize: 2),
+        ]
+        let first: ImportBatchCreation = try await store.createImportBatchSkippingActive(
+            sourceKind: .documentsInbox, bookmark: nil, items: items)
+        XCTAssertNotNil(first.batchID)
+        XCTAssertEqual(first.skipped, 0)
+        let second: ImportBatchCreation = try await store.createImportBatchSkippingActive(
+            sourceKind: .documentsInbox, bookmark: nil, items: items)
+        XCTAssertNil(second.batchID, "nothing left, no empty batch")
+        XCTAssertEqual(second.skipped, 2)
+        let partial: ImportBatchCreation = try await store.createImportBatchSkippingActive(
+            sourceKind: .documentsInbox, bookmark: nil, items: items + [NewImportItem(relativePath: "c.m4a", byteSize: 3)])
+        XCTAssertEqual(partial.skipped, 2)
+        guard let batchID: Int64 = partial.batchID else { return XCTFail("batch expected") }
+        let counts: ImportCounts = try await store.importCounts(batchID: batchID)
+        XCTAssertEqual(counts.queued, 1)
+        // Other kinds are never filtered.
+        let folder: ImportBatchCreation = try await store.createImportBatchSkippingActive(
+            sourceKind: .folder, bookmark: nil, items: items)
+        XCTAssertNotNil(folder.batchID)
+        XCTAssertEqual(folder.skipped, 0)
+        // A finished batch no longer blocks its paths.
+        try await store.setImportBatchState(batchID: first.batchID ?? 0, .finished)
+        try await store.setImportBatchState(batchID: batchID, .finished)
+        let after: ImportBatchCreation = try await store.createImportBatchSkippingActive(
+            sourceKind: .documentsInbox, bookmark: nil, items: items)
+        XCTAssertNotNil(after.batchID)
+    }
+
+    func testImportTrackStoresTheTrackAndMarksTheItemDoneInOneTransaction() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let batch: Int64 = try await store.createImportBatch(
+            sourceKind: .folder, bookmark: nil, items: [NewImportItem(relativePath: "x.m4a", byteSize: 7)])
+        guard let item: ImportItemRecord = try await store.nextQueuedImportItems(batchID: batch, limit: 1).first else {
+            return XCTFail("item expected")
+        }
+        let record: TrackRecord = try await store.importTrack(
+            newTrack(70, artist: "Alpha Trio", album: "Atomic"), itemID: item.id, albumArtistTagged: true)
+        let stored: ImportItemRecord? = try await store.importItem(id: item.id)
+        XCTAssertEqual(stored?.state, .done)
+        XCTAssertEqual(stored?.trackID, record.id)
+        XCTAssertEqual(stored?.albumArtistTagged, true)
+
+        // The same content again: duplicate, nothing written.
+        do {
+            _ = try await store.importTrack(newTrack(70), itemID: item.id, albumArtistTagged: false)
+            XCTFail("duplicate expected")
+        } catch let error as LibraryError {
+            guard case .duplicate(let existing) = error else { return XCTFail("wrong error \(error)") }
+            XCTAssertEqual(existing, record.id)
+        }
+        // An unknown item rolls the track back: no track, no album, no artist is left behind.
+        do {
+            _ = try await store.importTrack(newTrack(71, artist: "Beta Quartet", album: "Rolled Back"), itemID: 99_999, albumArtistTagged: false)
+            XCTFail("notFound expected")
+        } catch let error as LibraryError {
+            XCTAssertEqual(error, LibraryError.notFound)
+        }
+        let count: Int = try await store.trackCount()
+        XCTAssertEqual(count, 1)
+        let albums: [AlbumRecord] = try await store.albums()
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String in album.title }, ["Atomic"])
+        let artists: [ArtistRecord] = try await store.artists()
+        XCTAssertEqual(artists.map { (artist: ArtistRecord) -> String in artist.name }, ["Alpha Trio"])
+        let missing: [TrackRecord] = try await store.search("rolled", limit: 5)
+        XCTAssertEqual(missing.count, 0)
+    }
+
+    func testFailedItemCountHasNoCap() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let items: [NewImportItem] = (0..<1200).map { (number: Int) -> NewImportItem in
+            NewImportItem(relativePath: "f\(number).bin", byteSize: 1, failure: .unsupported)
+        } + [NewImportItem(relativePath: "ok.m4a", byteSize: 1)]
+        _ = try await store.createImportBatch(sourceKind: .folder, bookmark: nil, items: items)
+        let count: Int = try await store.failedImportItemCount()
+        XCTAssertEqual(count, 1200)
+        let listed: [ImportItemRecord] = try await store.failedImportItems(limit: 1000)
+        XCTAssertEqual(listed.count, 1000)
     }
 
     // MARK: - Scale

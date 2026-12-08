@@ -13,6 +13,9 @@ struct ImportSectionView: View {
     }
 
     @State private var picker: PickerKind? = nil
+    /// The kind requested for the open picker; the binding setter never clears it (SwiftUI may reset `picker` before
+    /// the completion runs).
+    @State private var requested: PickerKind = .files
 
     var body: some View {
         Section {
@@ -48,26 +51,31 @@ struct ImportSectionView: View {
             isPresented: Binding<Bool>(
                 get: { picker != nil },
                 set: { (shown: Bool) in if !shown { picker = nil } }),
-            allowedContentTypes: picker == .folder ? [UTType.folder] : [UTType.audio],
-            allowsMultipleSelection: picker == .files
+            allowedContentTypes: requested == .folder ? [UTType.folder] : [UTType.audio],
+            allowsMultipleSelection: requested == .files
         ) { (result: Result<[URL], Error>) in
             guard case .success(let urls) = result else { return }
-            if picker == .folder {
+            let folders: [URL] = urls.filter { (url: URL) -> Bool in url.hasDirectoryPath }
+            let files: [URL] = urls.filter { (url: URL) -> Bool in !url.hasDirectoryPath }
+            if requested == .folder && folders.isEmpty {
                 if let first: URL = urls.first { model.importFolder(first) }
-            } else {
-                model.importFiles(urls)
+                return
             }
+            for folder: URL in folders { model.importFolder(folder) }
+            model.importFiles(files)
         }
     }
 
     private var importMenu: some View {
         Menu {
             Button {
+                requested = .folder
                 picker = .folder
             } label: {
                 Label("Cartella…", systemImage: "folder")
             }
             Button {
+                requested = .files
                 picker = .files
             } label: {
                 Label("File…", systemImage: "music.note")
@@ -121,7 +129,7 @@ private struct ImportProgressCard: View {
                     .font(.headline)
                     .foregroundStyle(theme.textPrimary)
                 if progress.phase == .paused {
-                    Text("In pausa: riprende al prossimo avvio")
+                    Text("In pausa: riprende quando torni nell'app")
                         .font(.subheadline)
                         .foregroundStyle(theme.textSecondary)
                 } else if progress.phase == .scanning || progress.total <= 0 {
@@ -163,7 +171,7 @@ private struct ImportProgressCard: View {
 
     private var spokenValue: String {
         if progress.phase == .paused {
-            return String(localized: "In pausa: riprende al prossimo avvio")
+            return String(localized: "In pausa: riprende quando torni nell'app")
         }
         if progress.phase == .scanning || progress.total <= 0 {
             return String(localized: "Cerco i file…")

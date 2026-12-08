@@ -341,12 +341,12 @@
         }
       }
     },
-    "In pausa: riprende al prossimo avvio": {
+    "In pausa: riprende quando torni nell'app": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused: resumes at the next launch"
+            "value": "Paused: resumes when you return to the app"
           }
         }
       }

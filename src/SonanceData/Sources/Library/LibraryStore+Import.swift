@@ -15,8 +15,50 @@ extension LibraryStore {
         bookmark: Data?,
         items: [NewImportItem]
     ) throws -> Int64 {
+        let created: ImportBatchCreation = try storeImportBatch(
+            sourceKind: sourceKind, bookmark: bookmark, items: items, skippingActive: false)
+        guard let batchID: Int64 = created.batchID else { throw LibraryError.notFound }
+        return batchID
+    }
+
+    /// Like `createImportBatch`, but for the Documents inbox it leaves out every path that still waits in a running
+    /// batch of the same kind (two scans that listed the same files before either batch was stored must not queue them
+    /// twice). Nothing is created when nothing is left: `batchID` is nil and `skipped` counts the files left out.
+    public func createImportBatchSkippingActive(
+        sourceKind: ImportSourceKind,
+        bookmark: Data?,
+        items: [NewImportItem]
+    ) throws -> ImportBatchCreation {
+        return try storeImportBatch(sourceKind: sourceKind, bookmark: bookmark, items: items, skippingActive: true)
+    }
+
+    private func storeImportBatch(
+        sourceKind: ImportSourceKind,
+        bookmark: Data?,
+        items: [NewImportItem],
+        skippingActive: Bool
+    ) throws -> ImportBatchCreation {
         let now: Int64 = clock()
-        return try connection.transaction { () throws -> Int64 in
+        return try connection.transaction { () throws -> ImportBatchCreation in
+            var stored: [NewImportItem] = items
+            var skipped: Int = 0
+            if skippingActive && sourceKind == .documentsInbox {
+                let active: [String] = try self.query(
+                    """
+                    SELECT i.relative_path FROM import_item i JOIN import_batch b ON b.id = i.batch_id
+                    WHERE b.source_kind = ? AND b.state = 'running' AND i.state = 'queued'
+                    """,
+                    [.text(sourceKind.rawValue)]
+                ) { (row: SQLiteStatement) -> String in
+                    return row.columnText(at: 0) ?? ""
+                }
+                let busy: Set<String> = Set(active)
+                stored = items.filter { (item: NewImportItem) -> Bool in !busy.contains(item.relativePath) }
+                skipped = items.count - stored.count
+                if stored.isEmpty {
+                    return ImportBatchCreation(batchID: nil, skipped: skipped)
+                }
+            }
             _ = try self.run(
                 """
                 INSERT INTO import_batch (source_kind, bookmark, state, created_at, updated_at)
@@ -25,7 +67,7 @@ extension LibraryStore {
                 [.text(sourceKind.rawValue), .optionalBlob(bookmark), .integer(now), .integer(now)]
             )
             let batchID: Int64 = self.connection.lastInsertRowID
-            for item: NewImportItem in items {
+            for item: NewImportItem in stored {
                 let state: String = item.failure == nil ? ImportItemState.queued.rawValue : ImportItemState.failed.rawValue
                 _ = try self.run(
                     """
@@ -38,7 +80,7 @@ extension LibraryStore {
                     ]
                 )
             }
-            return batchID
+            return ImportBatchCreation(batchID: batchID, skipped: skipped)
         }
     }
 
@@ -178,9 +220,18 @@ extension LibraryStore {
             itemID: itemID, state: .done, reason: nil, trackID: trackID, albumArtistTagged: albumArtistTagged)
     }
 
-    /// The file was already in the library (`trackID` is the track that holds it, when known).
-    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws {
+    /// The file was already in the library (`trackID` is the track that holds it, when known). When this very item
+    /// already points at that track (an earlier run of the same item stored it and was interrupted before the item
+    /// was settled), the file is not a duplicate of something else: the item counts as done and the result says so.
+    @discardableResult
+    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws -> ImportItemState {
+        if let trackID: Int64 = trackID, let item: ImportItemRecord = try importItem(id: itemID), item.trackID == trackID {
+            try updateImportItem(
+                itemID: itemID, state: .done, reason: nil, trackID: trackID, albumArtistTagged: item.albumArtistTagged)
+            return .done
+        }
         try updateImportItem(itemID: itemID, state: .duplicate, reason: nil, trackID: trackID, albumArtistTagged: false)
+        return .duplicate
     }
 
     /// The file was rejected: it appears in the Inbox with `reason`.
@@ -231,14 +282,17 @@ extension LibraryStore {
         return try run("DELETE FROM import_item WHERE id = ?", [.integer(id)]) > 0
     }
 
-    /// Relative path to byte size of the files of `sourceKind` that are still waiting in a running batch or sit in
+    /// Relative path to byte size (the newest row wins) of the files of `sourceKind` that wait in a running batch,
+    /// were left queued by a cancelled batch (a cancelled Documents import is remembered until the file changes or
+    /// goes away, so the next foreground does not queue everything again) or sit in
     /// the Inbox as failed. A rescan of the Documents inbox skips them, so a rejected file is not enqueued again
     /// every time the app returns to the foreground.
     public func pendingOrFailedImportPaths(sourceKind: ImportSourceKind) throws -> [String: Int64] {
         let rows: [(String, Int64)] = try query(
             """
             SELECT i.relative_path, i.byte_size FROM import_item i JOIN import_batch b ON b.id = i.batch_id
-            WHERE b.source_kind = ? AND (i.state = 'failed' OR (i.state = 'queued' AND b.state = 'running'))
+            WHERE b.source_kind = ? AND (i.state = 'failed' OR (i.state = 'queued' AND b.state IN ('running', 'cancelled')))
+            ORDER BY i.id
             """,
             [.text(sourceKind.rawValue)]
         ) { (row: SQLiteStatement) -> (String, Int64) in
@@ -266,7 +320,7 @@ extension LibraryStore {
             let cancelledItems: Int = try self.run(
                 """
                 DELETE FROM import_item WHERE state = 'queued'
-                AND batch_id IN (SELECT id FROM import_batch WHERE state = 'cancelled')
+                AND batch_id IN (SELECT id FROM import_batch WHERE state = 'cancelled' AND source_kind <> 'inbox')
                 """
             )
             _ = try self.run(
@@ -341,8 +395,8 @@ extension LibraryStore {
                     return row.columnText(at: 0) ?? ""
                 }
                 guard let title: String = titles.first, !title.isEmpty else { continue }
-                let albumID: Int64 = try self.findOrCreateAlbum(
-                    title: title, key: group.albumTitleKey, artistID: variousID, year: nil, now: now)
+                let albumID: Int64 = try self.compilationAlbum(
+                    title: title, key: group.albumTitleKey, variousID: variousID, members: Set(group.trackIDs), now: now)
                 for trackID: Int64 in group.trackIDs {
                     let before: Neighbours = try self.neighbours(ofTrack: trackID)
                     if !before.exists || before.albumID == albumID { continue }
@@ -367,6 +421,97 @@ extension LibraryStore {
                 }
             }
             return moved
+        }
+    }
+
+    /// The "Various Artists" album of one compilation group. An existing album is reused only when every one of its
+    /// tracks belongs to this group (same batch and folder), so two compilations with the same title from different
+    /// folders stay apart. The album table is unique on (title key, album artist), so a second compilation of the
+    /// same title gets its key suffixed with U+001F and a number; the display title is unchanged.
+    private func compilationAlbum(
+        title: String,
+        key: String,
+        variousID: Int64,
+        members: Set<Int64>,
+        now: Int64
+    ) throws -> Int64 {
+        let existing: [(Int64, String)] = try query(
+            "SELECT id, title_key FROM album WHERE album_artist_id = ? ORDER BY id", [.integer(variousID)]
+        ) { (row: SQLiteStatement) -> (Int64, String) in
+            return (row.columnInt64(at: 0), row.columnText(at: 1) ?? "")
+        }
+        let prefix: String = key + "\u{1F}"
+        var usedKeys: Set<String> = []
+        for (albumID, albumKey) in existing {
+            if albumKey != key && !albumKey.hasPrefix(prefix) { continue }
+            usedKeys.insert(albumKey)
+            let trackIDs: [Int64] = try query("SELECT id FROM track WHERE album_id = ?", [.integer(albumID)]) {
+                (row: SQLiteStatement) -> Int64 in
+                return row.columnInt64(at: 0)
+            }
+            if !trackIDs.isEmpty && trackIDs.allSatisfy({ (id: Int64) -> Bool in members.contains(id) }) {
+                return albumID
+            }
+        }
+        var newKey: String = key
+        var number: Int = 2
+        while usedKeys.contains(newKey) {
+            newKey = key + "\u{1F}\(number)"
+            number += 1
+        }
+        _ = try run(
+            "INSERT INTO album (title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, NULL, ?)",
+            [.text(title), .text(newKey), .integer(variousID), .integer(now)]
+        )
+        return connection.lastInsertRowID
+    }
+
+    // MARK: - Insert with the item state, counts, forgotten paths
+
+    /// Inserts a track (like `insertTrack`) and marks its import item done in one transaction, so a crash can never
+    /// leave a stored track whose item still waits. A track with the same content hash throws
+    /// `LibraryError.duplicate` and writes nothing.
+    public func importTrack(_ new: NewTrack, itemID: Int64, albumArtistTagged: Bool) throws -> TrackRecord {
+        if new.contentHash.isEmpty { throw LibraryError.emptyContentHash }
+        let now: Int64 = clock()
+        let id: Int64 = try connection.transaction { () throws -> Int64 in
+            if let existing: Int64 = try self.trackID(contentHash: new.contentHash) {
+                throw LibraryError.duplicate(existingID: existing)
+            }
+            let inserted: Int64 = try self.insertRows(new, now: now)
+            let changed: Int = try self.run(
+                """
+                UPDATE import_item SET state = 'done', reason = NULL, track_id = ?, album_artist_tagged = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                [.integer(inserted), .integer(albumArtistTagged ? 1 : 0), .integer(now), .integer(itemID)]
+            )
+            if changed == 0 { throw LibraryError.notFound }  // rolls the track back too
+            return inserted
+        }
+        guard let record: TrackRecord = try loadTrack(id: id) else { throw LibraryError.notFound }
+        return record
+    }
+
+    /// Number of failed files in the Inbox (no cap).
+    public func failedImportItemCount() throws -> Int {
+        let counts: [Int] = try query("SELECT count(*) FROM import_item WHERE state = 'failed'") {
+            (row: SQLiteStatement) -> Int in
+            return Int(clamping: row.columnInt64(at: 0))
+        }
+        return counts.first ?? 0
+    }
+
+    /// Items a cancelled batch of `sourceKind` left queued (remembered by rescans, see `pendingOrFailedImportPaths`).
+    public func cancelledQueuedImportItems(sourceKind: ImportSourceKind) throws -> [ImportItemRecord] {
+        return try query(
+            """
+            SELECT \(LibraryStore.importItemColumns) \(LibraryStore.importItemFrom)
+            WHERE b.source_kind = ? AND b.state = 'cancelled' AND i.state = 'queued' ORDER BY i.id
+            """,
+            [.text(sourceKind.rawValue)]
+        ) { (row: SQLiteStatement) -> ImportItemRecord in
+            return LibraryStore.decodeImportItem(row)
         }
     }
 }

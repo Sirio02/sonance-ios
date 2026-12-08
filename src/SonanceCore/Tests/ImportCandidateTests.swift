@@ -93,6 +93,15 @@ final class ImportCandidateTests: XCTestCase {
         XCTAssertNil(ImportCandidate.fileExtension(of: ".bashrc"))
     }
 
+    func testSystemInboxDetection() {
+        XCTAssertTrue(ImportPath.isInSystemInbox(pathComponents: ["/", "var", "App", "Documents", "Inbox", "a.m4a"]))
+        XCTAssertTrue(ImportPath.isInSystemInbox(pathComponents: ["/", "x", "documents", "INBOX", "sub", "a.m4a"]))
+        XCTAssertFalse(ImportPath.isInSystemInbox(pathComponents: ["/", "x", "Documents", "Inbox"]), "the folder itself")
+        XCTAssertFalse(ImportPath.isInSystemInbox(pathComponents: ["/", "x", "Documents", "Music", "a.m4a"]))
+        XCTAssertFalse(ImportPath.isInSystemInbox(pathComponents: ["/", "x", "Inbox", "Documents", "a.m4a"]))
+        XCTAssertFalse(ImportPath.isInSystemInbox(pathComponents: []))
+    }
+
     func testSourceKindRawValuesAreStable() {
         XCTAssertEqual(ImportSourceKind.folder.rawValue, "folder")
         XCTAssertEqual(ImportSourceKind.files.rawValue, "files")

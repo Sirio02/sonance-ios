@@ -370,7 +370,7 @@ public actor LibraryStore {
         return result
     }
 
-    private func insertRows(_ new: NewTrack, now: Int64) throws -> Int64 {
+    func insertRows(_ new: NewTrack, now: Int64) throws -> Int64 {
         let credits: [CleanCredit] = LibraryStore.cleanCredits(new.artists)
         let resolved: Resolved = try resolve(credits: credits, album: new.album, year: new.year, now: now)
         let row: RecognitionRow = new.recognition.row
@@ -624,7 +624,7 @@ public actor LibraryStore {
             addedAt: addedAt, updatedAt: updatedAt)
     }
 
-    private func trackID(contentHash: String) throws -> Int64? {
+    func trackID(contentHash: String) throws -> Int64? {
         let found: [Int64] = try query("SELECT id FROM track WHERE content_hash = ?", [.text(contentHash)]) {
             (row: SQLiteStatement) -> Int64 in
             return row.columnInt64(at: 0)

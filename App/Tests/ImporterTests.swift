@@ -80,7 +80,8 @@ final class ImporterTests: XCTestCase {
     }
 
     private func makeImporter() throws -> Importer {
-        return try Importer.standalone(root: library, documentsRoot: documents)
+        return try Importer.standalone(
+            root: library, documentsRoot: documents, documentsMinimumAge: 0, rescanDelay: .milliseconds(300))
     }
 
     private func sha256Hex(of url: URL) throws -> String {
@@ -323,6 +324,197 @@ final class ImporterTests: XCTestCase {
         XCTAssertFalse(exists(documents.appendingPathComponent("unknown.ogg")))
         let after: [InboxEntry] = await importer.inboxEntries()
         XCTAssertEqual(after.count, 0)
+    }
+
+    // MARK: - Review fixes (slice 4.2)
+
+    func testTwoDocumentsScansAtOnceQueueEveryFileOnce() async throws {
+        for index in 0..<6 {
+            try write(
+                try infoWAV(title: "Twice \(index)", artist: "Banda Sei", album: "Both Scans", salt: 60 + index),
+                "twice \(index).wav", in: documents)
+        }
+        let importer: Importer = try makeImporter()
+        async let first: ImportEnqueueResult = importer.scanDocumentsInbox()
+        async let second: ImportEnqueueResult = importer.scanDocumentsInbox()
+        let one: ImportEnqueueResult = await first
+        let two: ImportEnqueueResult = await second
+        XCTAssertNotNil(one.batchID)
+        XCTAssertEqual(one.batchID, two.batchID, "the second request shares the scan in flight")
+        await importer.waitUntilIdle()
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 6)
+        let inbox: [InboxEntry] = await importer.inboxEntries()
+        XCTAssertEqual(inbox.count, 0, "no bogus unreadable entry from a second batch")
+        let failedCount: Int = await importer.failedInboxCount()
+        XCTAssertEqual(failedCount, 0)
+    }
+
+    func testACancelledDocumentsBatchIsNotQueuedAgainUntilTheFileChanges() async throws {
+        for index in 0..<12 {
+            try write(
+                try infoWAV(title: "Cancelled \(index)", artist: "Banda Sette", album: "Stopped", salt: 80 + index),
+                "cancel \(index).wav", in: documents)
+        }
+        let importer: Importer = try makeImporter()
+        let scan: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertNotNil(scan.batchID)
+        await importer.cancelAll()
+        let remaining: [String] = try FileManager.default.contentsOfDirectory(atPath: documents.path(percentEncoded: false))
+            .filter { (name: String) -> Bool in name.hasSuffix(".wav") }
+            .sorted()
+        guard let changed: String = remaining.first else {
+            throw XCTSkip("the whole batch was imported before the cancel arrived")
+        }
+        let again: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertNil(again.batchID, "files of a cancelled batch are remembered")
+        XCTAssertEqual(again.queued, 0)
+
+        // The file changes (a new size): it is queued again.
+        let url: URL = documents.appendingPathComponent(changed)
+        var bytes: Data = try Data(contentsOf: url)
+        bytes.append(contentsOf: [0, 0, 0, 0])
+        try bytes.write(to: url)
+        let afterChange: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertEqual(afterChange.queued, 1)
+        await importer.waitUntilIdle()
+    }
+
+    func testAnOpenedCopyInTheSystemInboxIsDeletedWhateverTheOutcome() async throws {
+        let wav: [UInt8] = try infoWAV(title: "Shared Piece", artist: "Banda Otto", album: "Shared", salt: 100)
+        let importer: Importer = try makeImporter()
+        // Imported.
+        let good: URL = documents.appendingPathComponent("Inbox/shared.wav")
+        try write(wav, "Inbox/shared.wav", in: documents)
+        _ = await importer.importOpenedURL(good)
+        await importer.waitUntilIdle()
+        XCTAssertFalse(exists(good))
+        // Duplicate of what is stored now.
+        let copy: URL = documents.appendingPathComponent("Inbox/again.wav")
+        try write(wav, "Inbox/again.wav", in: documents)
+        _ = await importer.importOpenedURL(copy)
+        await importer.waitUntilIdle()
+        XCTAssertFalse(exists(copy))
+        // Failed.
+        let bad: URL = documents.appendingPathComponent("Inbox/broken.m4a")
+        try write(Array("not audio, only text".utf8), "Inbox/broken.m4a", in: documents)
+        _ = await importer.importOpenedURL(bad)
+        await importer.waitUntilIdle()
+        XCTAssertFalse(exists(bad))
+        let inbox: [InboxEntry] = await importer.inboxEntries()
+        XCTAssertEqual(inbox.count, 1, "the rejection is still listed")
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 1)
+        // A file opened in place somewhere else is never touched.
+        let elsewhere: URL = source.appendingPathComponent("kept.wav")
+        try Data(wav).write(to: elsewhere)
+        _ = await importer.importOpenedURL(elsewhere)
+        await importer.waitUntilIdle()
+        XCTAssertTrue(exists(elsewhere))
+    }
+
+    func testARescanThatFindsNothingLeavesTheProgressAlone() async throws {
+        try write(try infoWAV(title: "Only One", artist: "Banda Nove", album: "Single", salt: 110), "one/only.wav", in: source)
+        let importer: Importer = try makeImporter()
+        _ = await importer.importFolder(source)
+        await importer.waitUntilIdle()
+        let before: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(before.phase, .idle)
+        XCTAssertEqual(before.sourceKind, .folder)
+        XCTAssertNotNil(before.batchID, "the final snapshot keeps its batch")
+        let scan: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertNil(scan.batchID)
+        let after: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(after, before, "no scanning flash, no source overwrite")
+        // A folder import that finds nothing puts the previous summary back.
+        let empty: URL = base.appendingPathComponent("empty-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let nothing: ImportEnqueueResult = await importer.importFolder(empty)
+        XCTAssertNil(nothing.batchID)
+        let restored: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(restored, before)
+    }
+
+    func testTwoCompilationsWithTheSameTitleInDifferentFoldersStayApart() async throws {
+        try write(try infoWAV(title: "A1", artist: "Alpha Trio", album: "Greatest Hits", salt: 120), "Hits One/1.wav", in: source)
+        try write(try infoWAV(title: "A2", artist: "Beta Quartet", album: "Greatest Hits", salt: 121), "Hits One/2.wav", in: source)
+        try write(try infoWAV(title: "B1", artist: "Gamma Duo", album: "Greatest Hits", salt: 122), "Hits Two/1.wav", in: source)
+        try write(try infoWAV(title: "B2", artist: "Delta Band", album: "Greatest Hits", salt: 123), "Hits Two/2.wav", in: source)
+        let importer: Importer = try makeImporter()
+        _ = await importer.importFolder(source)
+        await importer.waitUntilIdle()
+        let albums: [ImportedAlbumInfo] = await importer.libraryAlbums()
+        XCTAssertEqual(albums.count, 2)
+        XCTAssertEqual(albums.map { (album: ImportedAlbumInfo) -> Int in album.trackCount }, [2, 2])
+        XCTAssertEqual(albums.map { (album: ImportedAlbumInfo) -> String? in album.albumArtist }, ["Various Artists", "Various Artists"])
+    }
+
+    func testAStorageFailureStopsTheBatchAsFailedAndTheNextForegroundRetriesOnce() async throws {
+        try write(try infoWAV(title: "Disk One", artist: "Banda Dieci", album: "Full", salt: 130), "Disk/1.wav", in: source)
+        try write(try infoWAV(title: "Disk Two", artist: "Banda Dieci", album: "Full", salt: 131), "Disk/2.wav", in: source)
+        let importer: Importer = try makeImporter()
+        // The Audio folder cannot be created: a regular file sits where it belongs.
+        let audio: URL = library.appendingPathComponent("Audio", isDirectory: true)
+        try FileManager.default.removeItem(at: audio)
+        try Data([1]).write(to: audio)
+        _ = await importer.importFolder(source)
+        await importer.waitUntilIdle()  // returns: the failure is not retried in a loop
+        let failed: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(failed.phase, .failed)
+        XCTAssertFalse(failed.isRunning)
+        XCTAssertEqual(failed.failureReason, "archivio non disponibile")
+        XCTAssertEqual(failed.queued, 2, "nothing was rejected: the files are still queued")
+        let inbox: [InboxEntry] = await importer.inboxEntries()
+        XCTAssertEqual(inbox.count, 0)
+
+        try FileManager.default.removeItem(at: audio)
+        await importer.resumeUnfinished()
+        await importer.waitUntilIdle()
+        let done: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(done.phase, .idle)
+        XCTAssertNil(done.failureReason)
+        XCTAssertEqual(done.imported, 2)
+    }
+
+    func testAPausedBatchStaysPausedUntilTheNextForeground() async throws {
+        for index in 0..<8 {
+            try write(
+                try infoWAV(title: "Pause \(index)", artist: "Banda Undici", album: "Hold", salt: 140 + index),
+                "Hold/\(index).wav", in: source)
+        }
+        let importer: Importer = try makeImporter()
+        _ = await importer.importFolder(source)
+        await importer.pause()
+        let paused: ImportProgress = await importer.currentProgress()
+        XCTAssertNotEqual(paused.phase, .failed)
+        if paused.phase == .paused {
+            XCTAssertEqual(paused.sourceKind, .folder)
+            XCTAssertNil(paused.failureReason)
+        }
+        await importer.resumeUnfinished()
+        await importer.waitUntilIdle()
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 8)
+    }
+
+    func testFilesStillBeingWrittenAreLeftForALaterRescan() async throws {
+        try write(try infoWAV(title: "Fresh", artist: "Banda Dodici", album: "Copying", salt: 150), "fresh.wav", in: documents)
+        let importer: Importer = try Importer.standalone(
+            root: library, documentsRoot: documents, documentsMinimumAge: 1.5, rescanDelay: .seconds(2))
+        let scan: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertEqual(scan.deferred, 1)
+        XCTAssertNil(scan.batchID)
+        XCTAssertTrue(exists(documents.appendingPathComponent("fresh.wav")))
+        // The delayed rescan (about 2 s) finds the file old enough and imports it.
+        var imported: Int = 0
+        for _ in 0..<30 {
+            try await Task.sleep(for: .milliseconds(500))
+            await importer.waitUntilIdle()
+            imported = await importer.libraryTracks().count
+            if imported == 1 { break }
+        }
+        XCTAssertEqual(imported, 1)
+        XCTAssertFalse(exists(documents.appendingPathComponent("fresh.wav")))
     }
 
     // MARK: - Resume

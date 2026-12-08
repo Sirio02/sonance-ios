@@ -96,6 +96,19 @@ public enum ImportPath {
         if parts.count < 2 { return "" }
         return parts.dropLast().joined(separator: "/")
     }
+
+    /// True when the components of an absolute path contain "Documents" directly followed by "Inbox" (any case) and
+    /// something below it: the folder iOS copies files into when an app is opened with a document that is not
+    /// opened in place. Such a copy is the app's to delete after the import.
+    public static func isInSystemInbox(pathComponents: [String]) -> Bool {
+        if pathComponents.count < 3 { return false }
+        for index in 0..<(pathComponents.count - 2) {
+            if pathComponents[index].lowercased() == "documents" && pathComponents[index + 1].lowercased() == "inbox" {
+                return true
+            }
+        }
+        return false
+    }
 }
 
 /// Lowercase hexadecimal text of bytes.

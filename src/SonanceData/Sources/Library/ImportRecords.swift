@@ -91,3 +91,11 @@ public struct ImportCounts: Sendable, Equatable {
     /// Items that no longer wait.
     public var processed: Int { return done + duplicate + failed }
 }
+
+/// What `LibraryStore.createImportBatchSkippingActive` did.
+public struct ImportBatchCreation: Sendable, Equatable {
+    /// Nil when every file was already waiting in a running batch and nothing was created.
+    public let batchID: Int64?
+    /// Files left out because they were already queued.
+    public let skipped: Int
+}

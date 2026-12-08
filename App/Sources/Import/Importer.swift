@@ -29,7 +29,10 @@ actor Importer {
     }
 
     private enum ItemOutcome {
-        case imported(trackID: Int64, albumArtistTagged: Bool, bytes: Int64)
+        /// Track stored and item marked done in one transaction already.
+        case imported(bytes: Int64)
+        /// The file was still changing: its item is removed and the next scan picks the file up.
+        case deferred
         case duplicate(trackID: Int64?)
         case failed(InboxReason)
         case cancelled
@@ -38,9 +41,21 @@ actor Importer {
     private let layout: LibraryLayout
     private let store: LibraryStore
     private let documentsRoot: URL
+    private let documentsMinimumAge: TimeInterval
+    private let rescanDelay: Duration
     private var sources: [Int64: any ImportSource] = [:]
     private var drainTask: Task<Void, Never>? = nil
     private var rerunRequested: Bool = false
+    /// The Documents scan in flight: a second request while one runs waits for it and shares its result.
+    private var documentsScan: Task<ImportEnqueueResult, Never>? = nil
+    private var rescanTask: Task<Void, Never>? = nil
+    /// Rescans scheduled since the last foreground (a file whose date never settles must not keep the app scanning).
+    private var rescansSinceForeground: Int = 0
+    private var inForeground: Bool = true
+    /// Why the last batch stopped on an error (short Italian text without paths), shown with `.failed`.
+    private var failureText: String = ""
+    /// Covers whose palette could not be stored in the current batch (counted, never thrown).
+    private var paletteFailures: Int = 0
     private var stopMode: StopMode = .none
     private var started: Bool = false
     private var progress: ImportProgress = ImportProgress()
@@ -52,10 +67,18 @@ actor Importer {
     /// Latest progress, coalesced (only the newest value is kept). One consumer.
     nonisolated let progressUpdates: AsyncStream<ImportProgress>
 
-    init(layout: LibraryLayout, store: LibraryStore, documentsRoot: URL = URL.documentsDirectory) {
+    init(
+        layout: LibraryLayout,
+        store: LibraryStore,
+        documentsRoot: URL = URL.documentsDirectory,
+        documentsMinimumAge: TimeInterval = 10,
+        rescanDelay: Duration = .seconds(15)
+    ) {
         self.layout = layout
         self.store = store
         self.documentsRoot = documentsRoot
+        self.documentsMinimumAge = documentsMinimumAge
+        self.rescanDelay = rescanDelay
         let pair: (stream: AsyncStream<ImportProgress>, continuation: AsyncStream<ImportProgress>.Continuation) =
             AsyncStream<ImportProgress>.makeStream(bufferingPolicy: .bufferingNewest(1))
         self.progressUpdates = pair.stream
@@ -64,11 +87,18 @@ actor Importer {
 
     /// An importer with its own library under `root` and its own database: for tests, which must not touch the real
     /// library. `documentsRoot` plays the role of `Documents/` for the inbox source.
-    static func standalone(root: URL, documentsRoot: URL) throws -> Importer {
+    static func standalone(
+        root: URL,
+        documentsRoot: URL,
+        documentsMinimumAge: TimeInterval = 10,
+        rescanDelay: Duration = .seconds(15)
+    ) throws -> Importer {
         let layout: LibraryLayout = LibraryLayout(root: root)
         try layout.prepareDirectories()
         let store: LibraryStore = try LibraryStore(databaseURL: layout.databaseURL)
-        return Importer(layout: layout, store: store, documentsRoot: documentsRoot)
+        return Importer(
+            layout: layout, store: store, documentsRoot: documentsRoot, documentsMinimumAge: documentsMinimumAge,
+            rescanDelay: rescanDelay)
     }
 
     // MARK: - Launch and control
@@ -78,6 +108,7 @@ actor Importer {
     func start() async {
         if started { return }
         started = true
+        inForeground = true
         try? layout.prepareDirectories()
         layout.removeStagingLeftovers()
         _ = try? await store.pruneImportHistory()
@@ -85,13 +116,19 @@ actor Importer {
         _ = await scanDocumentsInbox()
     }
 
-    /// Continues unfinished batches (back in the foreground, after a pause).
+    /// Back in the foreground: continues unfinished batches (a paused one, or one that stopped on an error: it is
+    /// tried once per foreground, never in a loop) and allows the delayed rescans again.
     func resumeUnfinished() {
+        inForeground = true
+        rescansSinceForeground = 0
         kick()
     }
 
     /// Stops after the current file without losing anything; the queue stays and `resumeUnfinished` continues it.
     func pause() async {
+        inForeground = false
+        rescanTask?.cancel()
+        rescanTask = nil
         stopMode = .pause
         drainTask?.cancel()
         await drainTask?.value
@@ -101,9 +138,13 @@ actor Importer {
         }
     }
 
-    /// Stops and marks every unfinished batch cancelled (what is already imported stays).
+    /// Stops and marks every unfinished batch cancelled (what is already imported stays). The queued files of a
+    /// cancelled Documents batch are remembered (path and size): a later scan does not queue them again until the
+    /// file changes or disappears.
     func cancelAll() async {
         stopMode = .cancel
+        rescanTask?.cancel()
+        rescanTask = nil
         drainTask?.cancel()
         await drainTask?.value
         if let batches: [ImportBatchRecord] = try? await store.unfinishedImportBatches() {
@@ -113,6 +154,7 @@ actor Importer {
             }
         }
         progress.phase = .idle
+        progress.failureReason = nil
         progress.queued = 0
         publish(force: true)
     }
@@ -131,29 +173,66 @@ actor Importer {
     // MARK: - Sources
 
     func importFolder(_ url: URL) async -> ImportEnqueueResult {
-        return await enqueue(FolderImportSource(root: url))
+        return await enqueue(FolderImportSource(root: url), announce: true)
     }
 
     func importFiles(_ urls: [URL]) async -> ImportEnqueueResult {
-        return await enqueue(PickedFilesImportSource(kind: .files, urls: urls))
+        return await enqueue(PickedFilesImportSource(kind: .files, urls: urls), announce: true)
     }
 
-    /// A file handed over by "Apri con" or Share, opened in place.
+    /// A file handed over by "Apri con" or Share, opened in place. A copy iOS made in `Documents/Inbox/` is deleted
+    /// once the file left the queue, whatever the outcome.
     func importOpenedURL(_ url: URL) async -> ImportEnqueueResult {
-        return await enqueue(PickedFilesImportSource(kind: .openedURL, urls: [url]))
+        return await enqueue(PickedFilesImportSource(kind: .openedURL, urls: [url]), announce: true)
     }
 
-    /// Files dropped in `Documents/` (iTunes File Sharing, Files). Files that wait in a running batch or sit in the
-    /// Inbox as failed are not queued again.
+    /// Files dropped in `Documents/` (iTunes File Sharing, Files). Files that wait in a running batch, were left by a
+    /// cancelled one or sit in the Inbox as failed are not queued again. Only one scan runs at a time: a request
+    /// during a scan gets that scan's result. A rescan that finds nothing leaves the published progress alone.
     func scanDocumentsInbox() async -> ImportEnqueueResult {
-        return await enqueue(DocumentsInboxImportSource(root: documentsRoot))
+        if let running: Task<ImportEnqueueResult, Never> = documentsScan {
+            return await running.value
+        }
+        let source: DocumentsInboxImportSource = DocumentsInboxImportSource(
+            root: documentsRoot, minimumAge: documentsMinimumAge)
+        let task: Task<ImportEnqueueResult, Never> = Task { await self.enqueue(source, announce: false) }
+        documentsScan = task
+        let result: ImportEnqueueResult = await task.value
+        documentsScan = nil
+        if result.deferred > 0 {
+            scheduleRescan()
+        }
+        return result
+    }
+
+    /// One more Documents scan about `rescanDelay` from now, while the app is in the foreground (files that were
+    /// still being copied are picked up). Bounded per foreground.
+    private func scheduleRescan() {
+        if rescanTask != nil || !inForeground || rescansSinceForeground >= 8 { return }
+        rescansSinceForeground += 1
+        let delay: Duration = rescanDelay
+        rescanTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            if Task.isCancelled { return }
+            await self?.runRescan()
+        }
+    }
+
+    private func runRescan() async {
+        rescanTask = nil
+        if !inForeground { return }
+        _ = await scanDocumentsInbox()
     }
 
     /// Lists `source`, stores a batch (one transaction) and starts the drain. Hidden files, AppleDouble files, the
     /// app's own folders and side files are skipped silently; other formats go to the Inbox as unsupported.
-    func enqueue(_ source: any ImportSource) async -> ImportEnqueueResult {
+    /// `announce` shows the scanning phase while a user-chosen source is listed (never for the Documents rescans);
+    /// the published progress changes only when a batch is created, or back to what it was when nothing is found.
+    func enqueue(_ source: any ImportSource, announce: Bool = true) async -> ImportEnqueueResult {
         var result: ImportEnqueueResult = ImportEnqueueResult()
-        if progress.phase != .importing {
+        var restore: ImportProgress? = nil
+        if announce && progress.phase == .idle {
+            restore = progress
             progress.phase = .scanning
             progress.sourceKind = source.kind
             publish(force: true)
@@ -162,11 +241,13 @@ actor Importer {
         guard case .value(let listing) = listed else {
             result.listingFailed = true
             DiagLog.log("import: listing failed kind=\(source.kind.rawValue)")
-            settleScanning()
+            settleScanning(restoring: restore)
             return result
         }
+        result.deferred = listing.deferred
         var known: [String: Int64] = [:]
         if source.kind == .documentsInbox {
+            await forgetChangedCancelledFiles(listing: listing)
             known = (try? await store.pendingOrFailedImportPaths(sourceKind: .documentsInbox)) ?? [:]
         }
         var items: [NewImportItem] = []
@@ -189,12 +270,27 @@ actor Importer {
             }
         }
         if items.isEmpty {
-            settleScanning()
+            settleScanning(restoring: restore)
             return result
         }
         do {
-            let batchID: Int64 = try await store.createImportBatch(
-                sourceKind: source.kind, bookmark: listing.bookmark, items: items)
+            let created: ImportBatchCreation
+            if source.kind == .documentsInbox {
+                created = try await store.createImportBatchSkippingActive(
+                    sourceKind: source.kind, bookmark: listing.bookmark, items: items)
+            } else {
+                let id: Int64 = try await store.createImportBatch(
+                    sourceKind: source.kind, bookmark: listing.bookmark, items: items)
+                created = ImportBatchCreation(batchID: id, skipped: 0)
+            }
+            result.skipped += created.skipped
+            result.queued = max(0, result.queued - created.skipped)
+            guard let batchID: Int64 = created.batchID else {
+                result.queued = 0
+                result.unsupported = 0
+                settleScanning(restoring: restore)
+                return result
+            }
             result.batchID = batchID
             sources[batchID] = source
         } catch {
@@ -202,11 +298,28 @@ actor Importer {
             result.listingFailed = true
             result.queued = 0
             result.unsupported = 0
-            settleScanning()
+            settleScanning(restoring: restore)
             return result
         }
         kick()
         return result
+    }
+
+    /// The Documents files a cancelled batch left queued are remembered so a rescan skips them. A remembered file
+    /// that is gone from the listing or has another size is forgotten: it is a new file now.
+    private func forgetChangedCancelledFiles(listing: ImportListing) async {
+        guard let remembered: [ImportItemRecord] = try? await store.cancelledQueuedImportItems(sourceKind: .documentsInbox),
+            !remembered.isEmpty
+        else { return }
+        var sizes: [String: Int64] = [:]
+        for file: ImportListedFile in listing.files {
+            sizes[file.relativePath] = file.byteSize
+        }
+        for item: ImportItemRecord in remembered {
+            if sizes[item.relativePath] != item.byteSize {
+                _ = try? await store.deleteImportItem(id: item.id)
+            }
+        }
     }
 
     // MARK: - Inbox and readouts
@@ -220,6 +333,11 @@ actor Importer {
                 reason: item.reason ?? InboxReason.unreadable, byteSize: item.byteSize, failedAt: item.updatedAt,
                 sourceKind: item.sourceKind)
         }
+    }
+
+    /// Number of failed files in the Inbox (a count in the database, not the length of a capped list).
+    func failedInboxCount() async -> Int {
+        return (try? await store.failedImportItemCount()) ?? 0
     }
 
     /// Removes a failed file from the Inbox. A failed file that came from `Documents/` is deleted too (otherwise the
@@ -291,6 +409,7 @@ actor Importer {
                     batches = try await store.unfinishedImportBatches()
                 } catch {
                     DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
+                    failureText = Importer.failureReason(for: error)
                     outcome = .failed
                     break
                 }
@@ -310,7 +429,10 @@ actor Importer {
             progress.currentIndex = 0
             publish(force: true)
         case .failed:
-            progress.phase = .paused
+            // What was imported stays and the queue is kept. There is no retry loop: the queue is tried again at the
+            // next foreground (`resumeUnfinished`) or when a new batch is stored.
+            progress.phase = .failed
+            progress.failureReason = failureText.isEmpty ? "errore di archiviazione" : failureText
             progress.currentIndex = 0
             publish(force: true)
         }
@@ -322,6 +444,7 @@ actor Importer {
             try layout.prepareDirectories()
         } catch {
             DiagLog.log("import: storage not ready")
+            failureText = "archivio non disponibile"
             return .failed
         }
         var counts: ImportCounts
@@ -329,10 +452,13 @@ actor Importer {
             counts = try await store.importCounts(batchID: batch.id)
         } catch {
             DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
+            failureText = Importer.failureReason(for: error)
             return .failed
         }
         let resolved: (any ImportSource)? = sources[batch.id]
-            ?? ImportSourceFactory.resume(kind: batch.sourceKind, bookmark: batch.bookmark, documentsRoot: documentsRoot)
+            ?? ImportSourceFactory.resume(
+                kind: batch.sourceKind, bookmark: batch.bookmark, documentsRoot: documentsRoot,
+                documentsMinimumAge: documentsMinimumAge)
         guard let source: any ImportSource = resolved else {
             // The folder or the share cannot be re-opened (the bookmark no longer resolves): what is left fails.
             return await failRemaining(batch: batch, counts: counts)
@@ -348,6 +474,8 @@ actor Importer {
         var processedThisRun: Int = 0
         var bytesThisRun: Int64 = 0
         var reasonsThisRun: [String: Int] = [:]
+        var deferredThisRun: Int = 0
+        paletteFailures = 0
         beginProgress(batch: batch, counts: counts)
 
         while true {
@@ -357,6 +485,7 @@ actor Importer {
                 items = try await store.nextQueuedImportItems(batchID: batch.id, limit: 32)
             } catch {
                 DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
+                failureText = Importer.failureReason(for: error)
                 return .failed
             }
             if items.isEmpty { break }
@@ -369,22 +498,32 @@ actor Importer {
                     outcome = try await process(item, source: source)
                 } catch {
                     DiagLog.log("import: stopped, storage or database error (\(Importer.errorCode(error)))")
+                    failureText = Importer.failureReason(for: error)
                     return .failed
                 }
                 do {
                     switch outcome {
                     case .cancelled:
                         return await stop(batch)
-                    case .imported(let trackID, let tagged, let bytes):
-                        try await store.markImportItemDone(itemID: item.id, trackID: trackID, albumArtistTagged: tagged)
+                    case .imported(let bytes):
                         counts.done += 1
                         session.imported += 1
                         session.bytesImported += bytes
                         bytesThisRun += bytes
+                    case .deferred:
+                        // The item is gone from the batch; the file comes back with the next scan.
+                        _ = try await store.deleteImportItem(id: item.id)
+                        deferredThisRun += 1
                     case .duplicate(let trackID):
-                        try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
-                        counts.duplicate += 1
-                        session.duplicates += 1
+                        let state: ImportItemState = try await store.markImportItemDuplicate(
+                            itemID: item.id, trackID: trackID)
+                        if state == .done {
+                            counts.done += 1
+                            session.imported += 1
+                        } else {
+                            counts.duplicate += 1
+                            session.duplicates += 1
+                        }
                     case .failed(let reason):
                         try await store.markImportItemFailed(itemID: item.id, reason: reason)
                         counts.failed += 1
@@ -396,17 +535,26 @@ actor Importer {
                     counts.queued = max(0, counts.queued - 1)
                 } catch {
                     DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
+                    failureText = Importer.failureReason(for: error)
                     return .failed
                 }
-                if source.deletesOriginalsAfterImport {
-                    switch outcome {
-                    case .imported, .duplicate:
-                        if let url: URL = source.fileURL(forRelativePath: item.relativePath) {
-                            try? FileManager.default.removeItem(at: url)
-                        }
-                    case .failed, .cancelled:
-                        break
-                    }
+                var failureFlag: Bool? = nil
+                switch outcome {
+                case .imported, .duplicate: failureFlag = false
+                case .failed: failureFlag = true
+                case .deferred, .cancelled: failureFlag = nil
+                }
+                if let wasFailure: Bool = failureFlag, let url: URL = source.fileURL(forRelativePath: item.relativePath),
+                    source.shouldDiscardOriginal(at: url, failed: wasFailure)
+                {
+                    try? FileManager.default.removeItem(at: url)
+                }
+                if case .deferred = outcome {
+                    scheduleRescan()
+                    progress.total = counts.total
+                    progress.queued = counts.queued
+                    publish()
+                    continue
                 }
                 processedThisRun += 1
                 let now: ContinuousClock.Instant = clock.now
@@ -434,6 +582,7 @@ actor Importer {
             try await store.setImportBatchState(batchID: batch.id, .finished)
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
+            failureText = Importer.failureReason(for: error)
             return .failed
         }
         sources[batch.id] = nil
@@ -448,7 +597,8 @@ actor Importer {
             "import batch end kind=\(batch.sourceKind.rawValue) files=\(counts.total) imported=\(counts.done)"
                 + " duplicates=\(counts.duplicate) failed=\(counts.failed)"
                 + " reasons=\(ImportSessionStats.reasonText(reasonsThisRun)) regrouped=\(regrouped)"
-                + " bytes=\(bytesThisRun) fpm=\(perMinute)")
+                + " bytes=\(bytesThisRun) fpm=\(perMinute) deferred=\(deferredThisRun)"
+                + " paletteFailures=\(paletteFailures)")
         publish(force: true)
         return .finished
     }
@@ -475,6 +625,7 @@ actor Importer {
             return .finished
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
+            failureText = Importer.failureReason(for: error)
             return .failed
         }
     }
@@ -505,6 +656,9 @@ actor Importer {
         case .cancelled: return ItemOutcome.cancelled
         case .storage: throw ImportPipelineError.storage
         }
+        // A Documents file whose size is not the one listed is still being copied (iTunes): leave it for the next scan.
+        let watchesGrowth: Bool = source.kind == .documentsInbox
+        if watchesGrowth && key.size != item.byteSize { return ItemOutcome.deferred }
 
         // 2. A partial match is confirmed by the full hash before the file counts as a duplicate.
         let candidates: [TrackRecord] = try await store.tracks(partialKey: key)
@@ -533,6 +687,7 @@ actor Importer {
         case .storage: throw ImportPipelineError.storage
         }
         if file.byteSize == 0 { return ItemOutcome.failed(.empty) }
+        if watchesGrowth && file.byteSize != key.size { return ItemOutcome.deferred }
         if let existing: TrackRecord = try await store.track(contentHash: file.digest) {
             return ItemOutcome.duplicate(trackID: existing.id)
         }
@@ -564,12 +719,13 @@ actor Importer {
         }
         LibraryLayout.excludeFromBackup(destination)
 
-        // 7. The track.
+        // 7. The track and its item, in one transaction: a crash can never leave a stored track with a queued item.
         let new: NewTrack = Importer.makeTrack(
             tags: tags, facts: facts, file: file, extension: ext, fileName: fileName, partialKey: key)
+        let tagged: Bool = ImportTagText.clean(tags.albumArtist) != nil
         let record: TrackRecord
         do {
-            record = try await store.insertTrack(new)
+            record = try await store.importTrack(new, itemID: item.id, albumArtistTagged: tagged)
         } catch LibraryError.duplicate(let existingID) {
             if placed { try? manager.removeItem(at: destination) }
             return ItemOutcome.duplicate(trackID: existingID)
@@ -578,15 +734,19 @@ actor Importer {
             throw error
         }
 
-        // 8. The pressing palette of the album, once per album and batch.
+        // 8. The pressing palette of the album, once per album and batch. A failure only costs the palette (the disc
+        //    falls back to the default pressing): it is counted, never thrown, and never stops the import.
         if let albumID: Int64 = record.albumID, !paletteDone.contains(albumID), let cover: TagArtwork = tags.artwork {
             if let palette: PressingPalette = await ImportWorker.palette(fromCover: cover.bytes) {
-                try await store.setPalette(albumID: albumID, palette)
-                paletteDone.insert(albumID)
+                do {
+                    try await store.setPalette(albumID: albumID, palette)
+                    paletteDone.insert(albumID)
+                } catch {
+                    paletteFailures += 1
+                }
             }
         }
-        let tagged: Bool = ImportTagText.clean(tags.albumArtist) != nil
-        return ItemOutcome.imported(trackID: record.id, albumArtistTagged: tagged, bytes: file.byteSize)
+        return ItemOutcome.imported(bytes: file.byteSize)
     }
 
     /// The `NewTrack` of an imported file: `tagged` when title and artist came from tags, otherwise `pending`
@@ -651,12 +811,12 @@ actor Importer {
         publish(force: true)
     }
 
-    /// An enqueue that found nothing to do leaves the scanning phase (unless a batch is running).
-    private func settleScanning() {
-        if progress.phase == .scanning {
-            progress.phase = drainTask == nil ? .idle : .importing
-            publish(force: true)
-        }
+    /// An enqueue that found nothing to do puts back what was published before it announced the scan (the previous
+    /// summary included), unless another phase took over meanwhile.
+    private func settleScanning(restoring previous: ImportProgress?) {
+        guard let previous: ImportProgress = previous, progress.phase == .scanning else { return }
+        progress = previous
+        publish(force: true)
     }
 
     private func publish(force: Bool = false) {
@@ -689,5 +849,16 @@ actor Importer {
         if error is ImportPipelineError { return "storage" }
         let bridged: NSError = error as NSError
         return "\(bridged.domain) \(bridged.code)"
+    }
+
+    /// Short Italian text for the `.failed` phase: no paths, no file names.
+    private static func failureReason(for error: Error) -> String {
+        if error is ImportPipelineError { return "spazio esaurito" }
+        if error is SQLiteError || error is LibraryError { return "errore del database" }
+        let bridged: NSError = error as NSError
+        if bridged.domain == NSCocoaErrorDomain && bridged.code == CocoaError.Code.fileWriteOutOfSpace.rawValue {
+            return "spazio esaurito"
+        }
+        return "errore di archiviazione"
     }
 }
