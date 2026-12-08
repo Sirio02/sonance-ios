@@ -62,6 +62,7 @@ extension LibraryStore {
     /// Always: `rec_state`, score, source and reason come from `state`, `rec_next_at` is cleared and the stored
     /// candidates are replaced by `candidates` (at most 20, by rank). Throws `LibraryError.notFound` for an unknown
     /// track (nothing is written).
+    ///
     @discardableResult
     public func applyRecognition(
         trackID: Int64,
@@ -69,11 +70,50 @@ extension LibraryStore {
         match: AppliedMatch?,
         candidates: [StoredCandidate]
     ) throws -> TrackRecord {
+        let stored: TrackRecord? = try apply(
+            trackID: trackID, state: state, match: match, candidates: candidates, onlyIfPending: false)
+        guard let record: TrackRecord = stored else { throw LibraryError.notFound }
+        return record
+    }
+
+    /// The background recognizer's write: same as `applyRecognition`, but nothing is written, and the result is
+    /// false, when the track is no longer `pending` (the user confirmed it while its lookup ran).
+    @discardableResult
+    public func applyRecognitionIfPending(
+        trackID: Int64,
+        state: RecognitionState,
+        match: AppliedMatch?,
+        candidates: [StoredCandidate]
+    ) throws -> Bool {
+        return try apply(
+            trackID: trackID, state: state, match: match, candidates: candidates, onlyIfPending: true) != nil
+    }
+
+    private func apply(
+        trackID: Int64,
+        state: RecognitionState,
+        match: AppliedMatch?,
+        candidates: [StoredCandidate],
+        onlyIfPending: Bool
+    ) throws -> TrackRecord? {
         let now: Int64 = clock()
         let row: RecognitionRow = state.row
+        var skipped: Bool = false
         try connection.transaction { () throws -> Void in
             let before: Neighbours = try self.neighbours(ofTrack: trackID)
             guard before.exists else { throw LibraryError.notFound }
+            if onlyIfPending {
+                let states: [String] = try self.query(
+                    "SELECT rec_state FROM track WHERE id = ?", [.integer(trackID)]
+                ) { (row: SQLiteStatement) -> String in
+                    var reader: RowReader = RowReader(statement: row)
+                    return reader.text()
+                }
+                if states.first != "pending" {
+                    skipped = true
+                    return
+                }
+            }
             if let applied: AppliedMatch = match {
                 try self.writeMatch(applied, trackID: trackID, currentAlbumID: before.albumID, now: now)
             }
@@ -94,6 +134,7 @@ extension LibraryStore {
                 try self.removeOrphans(before)
             }
         }
+        if skipped { return nil }
         guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
         return record
     }

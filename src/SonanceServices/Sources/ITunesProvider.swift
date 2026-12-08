@@ -101,7 +101,7 @@ public struct ITunesProvider: Sendable {
                     title: title,
                     primaryArtist: primary,
                     artistVariants: primary.isEmpty ? [] : [primary],
-                    allArtists: artistName.isEmpty ? [] : [artistName],
+                    allArtists: artistName.isEmpty ? [] : NameParser.splitArtists(artistName),
                     lengthMs: lengthMs,
                     prior: isLive == fileIsLive ? 1.0 : 0.8
                 )

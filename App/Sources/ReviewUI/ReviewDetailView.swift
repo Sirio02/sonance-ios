@@ -263,9 +263,11 @@ struct ReviewDetailView: View {
         busy = true
         failed = false
         let artistText: String = artist
+        let titleText: String = title
         let albumText: String? = album
         Task {
-            let changed: Int = await model.applyToFolder(trackID: item.id, artist: artistText, album: albumText)
+            let changed: Int = await model.applyToFolder(
+                trackID: item.id, artist: artistText, title: titleText, album: albumText)
             finish(changed > 0)
         }
     }

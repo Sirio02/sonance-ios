@@ -300,7 +300,7 @@ final class ProvidersTests: XCTestCase {
         }
         XCTAssertEqual(mapped.map { (entry: CatalogEntry) -> String in entry.primaryArtist },
                        ["Orla Venn", "Orla Venn", "Featherline"])
-        XCTAssertEqual(mapped[0].allArtists, ["Orla Venn & Tomas Reed"])
+        XCTAssertEqual(mapped[0].allArtists, ["Orla Venn", "Tomas Reed"], "credits split like MusicBrainz ones")
         XCTAssertEqual(mapped[0].artistVariants, ["Orla Venn"])
         XCTAssertEqual(mapped[0].lengthMs, 201000)
         XCTAssertEqual(mapped[0].prior, 1.0, accuracy: 0.0001)

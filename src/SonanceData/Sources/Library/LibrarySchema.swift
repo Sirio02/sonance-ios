@@ -219,7 +219,7 @@ public enum LibrarySchema {
         ) STRICT;
 
         UPDATE track SET source_folder = (
-            SELECT ltrim(rtrim(rtrim(i.relative_path, replace(i.relative_path, '/', '')), '/'), '/')
+            SELECT i.batch_id || '/' || ltrim(rtrim(rtrim(i.relative_path, replace(i.relative_path, '/', '')), '/'), '/')
             FROM import_item i JOIN import_batch b ON b.id = i.batch_id
             WHERE i.track_id = track.id AND i.state = 'done' AND b.source_kind IN ('folder', 'inbox')
             ORDER BY i.id DESC LIMIT 1

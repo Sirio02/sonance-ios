@@ -31,6 +31,11 @@ actor Recognizer {
     private let config: RecognitionConfig
     private var drainTask: Task<Void, Never>? = nil
     private var rerunRequested: Bool = false
+    /// A provider answered busy (or the phone is offline): the whole drain waits until this time (ms), so one
+    /// offline launch does not push every pending track back. `resumeTask` kicks the drain again then.
+    private var pausedUntil: Int64 = 0
+    private var resumeTask: Task<Void, Never>? = nil
+    private var consecutiveBusy: Int = 0
     private var inForeground: Bool = true
     private var session: Session = Session()
     private let continuation: AsyncStream<Session>.Continuation
@@ -53,17 +58,25 @@ actor Recognizer {
 
     // MARK: - Control
 
+    /// A track whose lookups keep failing goes to the review list after this many deferrals (a permanent error, such
+    /// as a query the provider rejects, would otherwise stay "in attesa" forever).
+    static let maxAttempts: Int = 8
+
     /// Runs the pending tracks that are due (after an import batch, at launch, at foreground, when a switch turns on).
+    /// While the providers are paused the resume task will run them.
     func kick() {
         if drainTask != nil {
             rerunRequested = true
             return
         }
+        if pausedUntil > StoreResponseCache.nowMs() { return }
         drainTask = Task(priority: .background) { await self.drain() }
     }
 
+    /// Back in the foreground: the network may be back, so the pause ends and the drain runs.
     func becameActive() {
         inForeground = true
+        endPause()
         kick()
     }
 
@@ -71,6 +84,34 @@ actor Recognizer {
     func enteredBackground() {
         inForeground = false
         drainTask?.cancel()
+        endPause()
+    }
+
+    private func endPause() {
+        pausedUntil = 0
+        resumeTask?.cancel()
+        resumeTask = nil
+    }
+
+    /// Pauses the drain after a busy answer: 1, 2, 4 ... minutes while answers stay busy, at most 30 minutes, never
+    /// less than the provider's Retry-After. Reset by any real verdict.
+    private func pause(retryAfter: Double?) {
+        let exponent: Int = min(consecutiveBusy, 5)
+        consecutiveBusy += 1
+        let seconds: Double = max(min(60 * Double(1 << exponent), 1800), retryAfter ?? 0)
+        pausedUntil = StoreResponseCache.nowMs() + Int64(seconds * 1000)
+        resumeTask?.cancel()
+        resumeTask = Task(priority: .background) {
+            try? await Task.sleep(for: .seconds(seconds))
+            if Task.isCancelled { return }
+            await self.resume()
+        }
+    }
+
+    private func resume() {
+        pausedUntil = 0
+        resumeTask = nil
+        if inForeground { kick() }
     }
 
     func waitUntilIdle() async {
@@ -86,12 +127,19 @@ actor Recognizer {
     // MARK: - Drain
 
     private func drain() async {
-        defer { drainTask = nil }
+        defer {
+            drainTask = nil
+            // A kick that arrived while this (cancelled) task was finishing: start again.
+            if rerunRequested && inForeground {
+                rerunRequested = false
+                kick()
+            }
+        }
         layout.prepareCoversDirectory()
         _ = try? await store.pruneMetadataCache(now: StoreResponseCache.nowMs())
         repeat {
             rerunRequested = false
-            while !Task.isCancelled && inForeground {
+            outer: while !Task.isCancelled && inForeground {
                 let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
                 guard settings.canRecognize else { break }
                 let items: [RecognitionWorkItem]
@@ -105,13 +153,23 @@ actor Recognizer {
                 var changed: Int = 0
                 for item: RecognitionWorkItem in items {
                     if Task.isCancelled || !inForeground { break }
-                    if await recognize(item, settings: settings) { changed += 1 }
+                    switch await recognize(item, settings: settings) {
+                    case .changed, .skipped:
+                        changed += 1
+                        consecutiveBusy = 0
+                    case .unchanged:
+                        break
+                    case .busy(let retryAfter):
+                        continuation.yield(session)
+                        pause(retryAfter: retryAfter)
+                        break outer
+                    }
                 }
                 continuation.yield(session)
                 // Every write of the page failed: stop instead of looping on the same rows.
                 if changed == 0 { break }
             }
-        } while rerunRequested && !Task.isCancelled && inForeground
+        } while rerunRequested && !Task.isCancelled && inForeground && pausedUntil == 0
         DiagLog.log(
             "recognition idle accepted=\(session.accepted) verify=\(session.toVerify) review=\(session.review)"
                 + " alias=\(session.fromAlias) deferred=\(session.deferred) covers=\(session.covers)"
@@ -119,72 +177,91 @@ actor Recognizer {
         continuation.yield(session)
     }
 
-    /// One track. Returns true when its row changed (verdict stored or retry time set).
-    private func recognize(_ item: RecognitionWorkItem, settings: RecognitionSettings.Snapshot) async -> Bool {
+    private enum Outcome: Equatable {
+        /// Verdict stored.
+        case changed
+        /// The user confirmed the track while its lookup ran: nothing written, the row still left `pending`.
+        case skipped
+        /// Nothing written: cancelled, or the write failed.
+        case unchanged
+        /// The track was deferred; the drain pauses.
+        case busy(retryAfter: Double?)
+    }
+
+    /// One track.
+    private func recognize(_ item: RecognitionWorkItem, settings: RecognitionSettings.Snapshot) async -> Outcome {
         guard let sourceName: String = item.sourceName, !sourceName.isEmpty else {
-            return await save(item, state: .inbox(reason: .noMatch), match: nil, candidates: [])
+            return await save(item, state: .inbox(reason: .noMatch), match: nil, candidates: [], count: \.review)
         }
         let name: ParsedName = parser.parse(ImportTagText.baseName(ofFileName: sourceName))
-        let nameKey: String = SearchKey.make(name.cleaned)
+        // An alias only for a name that carries an artist: "01 - Intro" alone is too generic to remember.
+        let nameKey: String = name.splitPairs.isEmpty ? "" : SearchKey.make(name.cleaned)
         if !nameKey.isEmpty, let alias: NameAlias = try? await store.alias(nameKey: nameKey) {
-            session.fromAlias += 1
-            return await save(item, state: .userConfirmed, match: AppliedMatch(alias), candidates: [])
+            return await save(
+                item, state: .userConfirmed, match: AppliedMatch(alias), candidates: [], count: \.fromAlias)
         }
         let engine: RecognitionEngine = RecognitionEngine(
             queue: queue, config: config, useITunes: settings.useITunes, cache: cache)
         let result: (decision: RecognitionDecision, musicBrainz: CandidateSelection, iTunes: CandidateSelection?) =
             await engine.recognize(name: name, durationMs: item.durationMs ?? 0, priority: .background)
         // Cancelled by the background: the answer may be a cancellation, not a verdict. Write nothing.
-        if Task.isCancelled || !inForeground { return false }
+        if Task.isCancelled || !inForeground { return .unchanged }
         let version: String? = Recognizer.versionText(name.versions)
         switch result.decision {
         case .accepted(let best, let alternatives):
-            session.accepted += 1
-            let stored: Bool = await save(
+            let outcome: Outcome = await save(
                 item, state: .autoAccepted(score: best.score, source: best.entry.source.rawValue),
-                match: Recognizer.match(best, version: version), candidates: [best] + alternatives)
-            if stored { await fetchCoverIfNeeded(trackID: item.trackID, candidate: best, settings: settings) }
-            return stored
+                match: Recognizer.match(best, version: version), candidates: [best] + alternatives, count: \.accepted)
+            if outcome == .changed {
+                await fetchCoverIfNeeded(trackID: item.trackID, candidate: best, settings: settings)
+            }
+            return outcome
         case .toVerify(let best, let alternatives):
-            session.toVerify += 1
-            let stored: Bool = await save(
+            // No cover for an unconfirmed match: a wrong album must not get its cover and palette (ADR 0031 #6).
+            return await save(
                 item, state: .toVerify(score: best.score, source: best.entry.source.rawValue),
-                match: Recognizer.match(best, version: version), candidates: [best] + alternatives)
-            if stored { await fetchCoverIfNeeded(trackID: item.trackID, candidate: best, settings: settings) }
-            return stored
+                match: Recognizer.match(best, version: version), candidates: [best] + alternatives, count: \.toVerify)
         case .review(let reason, let candidates):
-            session.review += 1
-            return await save(item, state: .inbox(reason: reason), match: nil, candidates: candidates)
+            return await save(item, state: .inbox(reason: reason), match: nil, candidates: candidates, count: \.review)
         case .retryLater(let after):
-            session.deferred += 1
+            if item.attempts + 1 >= Recognizer.maxAttempts {
+                return await save(item, state: .inbox(reason: .noMatch), match: nil, candidates: [], count: \.review)
+            }
             let delay: Double = Recognizer.retryDelaySeconds(attempts: item.attempts, retryAfter: after)
             let until: Int64 = StoreResponseCache.nowMs() + Int64(delay * 1000)
             do {
                 try await store.deferRecognition(trackID: item.trackID, until: until)
-                return true
+                session.deferred += 1
+                return .busy(retryAfter: after)
             } catch {
                 session.writeFailures += 1
-                return false
+                return .unchanged
             }
         }
     }
 
+    /// Stores a verdict unless the user confirmed the track while its lookup ran; `count` is the session counter
+    /// raised when the verdict is stored.
     private func save(
         _ item: RecognitionWorkItem,
         state: RecognitionState,
         match: AppliedMatch?,
-        candidates: [ScoredCandidate]
-    ) async -> Bool {
+        candidates: [ScoredCandidate],
+        count: WritableKeyPath<Session, Int>
+    ) async -> Outcome {
         let ranked: [StoredCandidate] = candidates.prefix(config.keptCandidates).enumerated().map {
             (pair: (offset: Int, element: ScoredCandidate)) -> StoredCandidate in
             return StoredCandidate(pair.element, rank: pair.offset)
         }
         do {
-            try await store.applyRecognition(trackID: item.trackID, state: state, match: match, candidates: ranked)
-            return true
+            let stored: Bool = try await store.applyRecognitionIfPending(
+                trackID: item.trackID, state: state, match: match, candidates: ranked)
+            if !stored { return .skipped }
+            session[keyPath: count] += 1
+            return .changed
         } catch {
             session.writeFailures += 1
-            return false
+            return .unchanged
         }
     }
 

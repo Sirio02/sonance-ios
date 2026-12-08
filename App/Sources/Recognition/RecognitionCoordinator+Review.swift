@@ -67,10 +67,11 @@ extension RecognitionCoordinator {
     }
 
     /// "Applica alla cartella": the artist (and album) on every pending, inbox or "da verificare" track of the same
-    /// import folder. A title comes from the track's own file name: the part after the artist when the name starts
-    /// with it, otherwise its current title. Returns the number of tracks changed.
+    /// import folder. The track being reviewed takes the typed `title` when there is one; every other track's title
+    /// comes from its own file name (the part after the artist when the name starts with it, otherwise its current
+    /// title). Returns the number of tracks changed.
     @discardableResult
-    func applyToFolder(trackID: Int64, artist: String, album: String?) async -> Int {
+    func applyToFolder(trackID: Int64, artist: String, title: String? = nil, album: String?) async -> Int {
         let cleanArtist: String = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanArtist.isEmpty, let store: LibraryStore = libraryStore else { return 0 }
         let cleanAlbum: String? = album.flatMap { (text: String) -> String? in
@@ -82,9 +83,12 @@ extension RecognitionCoordinator {
         let parser: NameParser = NameParser()
         let artistKey: String = NameFold.fold(cleanArtist)
         var changed: Int = 0
+        let typedTitle: String = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         for track: TrackRecord in siblings {
             var title: String = track.title
-            if let sourceName: String = track.sourceName {
+            if track.id == trackID && !typedTitle.isEmpty {
+                title = typedTitle
+            } else if let sourceName: String = track.sourceName {
                 let name: ParsedName = parser.parse(ImportTagText.baseName(ofFileName: sourceName))
                 if let split: NameSplit = name.splitPairs.first(where: { (pair: NameSplit) -> Bool in
                     NameFold.fold(pair.artist) == artistKey
@@ -121,6 +125,8 @@ extension RecognitionCoordinator {
     private func rememberChoice(track: TrackRecord, match: AppliedMatch) async {
         guard let store: LibraryStore = libraryStore, let sourceName: String = track.sourceName else { return }
         let name: ParsedName = NameParser().parse(ImportTagText.baseName(ofFileName: sourceName))
+        // Same rule as the recognizer: a name with no artist ("01 - Intro") is too generic to remember.
+        guard !name.splitPairs.isEmpty else { return }
         let key: String = SearchKey.make(name.cleaned)
         guard !key.isEmpty, let primary: ArtistCredit = match.artists.first else { return }
         let alias: NameAlias = NameAlias(

@@ -134,11 +134,12 @@ final class RecognitionStoreTests: XCTestCase {
             XCTAssertNotNil(record)
             folders.append(record?.sourceFolder)
         }
-        XCTAssertEqual(folders[0], "Album One")
-        XCTAssertEqual(folders[1], "")
+        // Same format as the importer: "<batch id>/" + folder, so equal folder names of two imports stay apart.
+        XCTAssertEqual(folders[0], "1/Album One")
+        XCTAssertEqual(folders[1], "1/")
         XCTAssertNil(folders[2], "picked files have no folder")
         XCTAssertNil(folders[3], "no import item")
-        XCTAssertEqual(folders[4], "Disc 1/Side A")
+        XCTAssertEqual(folders[4], "3/Disc 1/Side A")
         // Existing rows keep working and are due for recognition.
         let due: [RecognitionWorkItem] = try await store.pendingRecognition(now: 100, limit: 10)
         XCTAssertEqual(due.count, 5)
@@ -316,6 +317,30 @@ final class RecognitionStoreTests: XCTestCase {
         XCTAssertEqual(albums.count, 1)
         XCTAssertEqual(albums.first?.albumArtistName, "Various Artists")
         XCTAssertEqual(albums.first?.trackCount, 2)
+    }
+
+    func testTheRecognizerWriteSkipsATrackTheUserConfirmedMeanwhile() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let pending: TrackRecord = try await store.insertTrack(newTrack(1))
+        let confirmed: TrackRecord = try await store.insertTrack(newTrack(2))
+        try await store.applyRecognition(
+            trackID: confirmed.id, state: .userConfirmed,
+            match: AppliedMatch(title: "Chosen", artists: [ArtistCredit(name: "User Pick")]), candidates: [])
+        let automatic: AppliedMatch = AppliedMatch(title: "Guess", artists: [ArtistCredit(name: "Machine")])
+
+        let wroteConfirmed: Bool = try await store.applyRecognitionIfPending(
+            trackID: confirmed.id, state: .toVerify(score: 0.7, source: "mb_s"), match: automatic, candidates: [])
+        XCTAssertFalse(wroteConfirmed)
+        let kept: TrackRecord? = try await store.track(id: confirmed.id)
+        XCTAssertEqual(kept?.title, "Chosen")
+        XCTAssertEqual(kept?.recognition, .userConfirmed)
+
+        let wrotePending: Bool = try await store.applyRecognitionIfPending(
+            trackID: pending.id, state: .toVerify(score: 0.7, source: "mb_s"), match: automatic, candidates: [])
+        XCTAssertTrue(wrotePending)
+        let updated: TrackRecord? = try await store.track(id: pending.id)
+        XCTAssertEqual(updated?.title, "Guess")
+        XCTAssertEqual(updated?.recognition, .toVerify(score: 0.7, source: "mb_s"))
     }
 
     func testApplyToAnUnknownTrackThrowsAndWritesNothing() async throws {

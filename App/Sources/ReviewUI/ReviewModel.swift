@@ -84,9 +84,9 @@ final class ReviewModel {
         return await coordinator.folderSiblingCount(trackID: trackID)
     }
 
-    func applyToFolder(trackID: Int64, artist: String, album: String?) async -> Int {
+    func applyToFolder(trackID: Int64, artist: String, title: String, album: String?) async -> Int {
         if isDemo { return 4 }
-        return await coordinator.applyToFolder(trackID: trackID, artist: artist, album: album)
+        return await coordinator.applyToFolder(trackID: trackID, artist: artist, title: title, album: album)
     }
 
     // MARK: - Demo data (invented)
