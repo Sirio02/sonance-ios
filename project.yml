@@ -63,7 +63,10 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [io.github.sirio02.sonance.maintenance]
         NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        LSSupportsOpeningDocumentsInPlace: false
+        # Documents = import inbox visible in Files and reachable by iTunes File Sharing (cable); "Apri con" opens
+        # in place (ADR 0022 #4, ADR 0030). Device check after C4.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: Audio
             LSHandlerRank: Alternate
@@ -104,6 +107,8 @@ targets:
         # DatabaseEngineTests: iOS SQLite gives FTS5 and WAL (ADR 0029). The test bundle links its own copy of
         # SonanceData: never pass SonanceData objects between app code and test code (casts would fail).
         product: SonanceData
+      - package: SonanceKit
+        product: SonanceFixtures  # ImporterTests write synthetic tagged files (no real music in the repo)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.tests
