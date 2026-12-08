@@ -52,8 +52,11 @@ actor Importer {
     /// Rescans scheduled since the last foreground (a file whose date never settles must not keep the app scanning).
     private var rescansSinceForeground: Int = 0
     private var inForeground: Bool = true
-    /// Why the last batch stopped on an error (short Italian text without paths), shown with `.failed`.
-    private var failureText: String = ""
+    /// Why the last batch stopped on an error, shown with `.failed`.
+    private var failure: ImportFailure? = nil
+    /// Batches that stopped on an error since the last foreground: the drain skips them, so a batch is tried at most
+    /// once per foreground and a new batch does not wait behind a failed one.
+    private var failedBatchesThisForeground: Set<Int64> = []
     /// Covers whose palette could not be stored in the current batch (counted, never thrown).
     private var paletteFailures: Int = 0
     private var stopMode: StopMode = .none
@@ -121,6 +124,7 @@ actor Importer {
     func resumeUnfinished() {
         inForeground = true
         rescansSinceForeground = 0
+        failedBatchesThisForeground.removeAll()
         kick()
     }
 
@@ -154,7 +158,7 @@ actor Importer {
             }
         }
         progress.phase = .idle
-        progress.failureReason = nil
+        progress.failure = nil
         progress.queued = 0
         publish(force: true)
     }
@@ -293,6 +297,12 @@ actor Importer {
             }
             result.batchID = batchID
             sources[batchID] = source
+            // Unsupported files are stored as failed right here and never reach the drain: count them now.
+            // (Only queued paths are skipped as busy, so every unsupported item was stored.)
+            if result.unsupported > 0 {
+                session.failed += result.unsupported
+                session.failedByReason[InboxReason.unsupported.rawValue, default: 0] += result.unsupported
+            }
         } catch {
             DiagLog.log("import: batch not stored (\(Importer.errorCode(error)))")
             result.listingFailed = true
@@ -409,17 +419,22 @@ actor Importer {
                     batches = try await store.unfinishedImportBatches()
                 } catch {
                     DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-                    failureText = Importer.failureReason(for: error)
+                    failure = Importer.failure(for: error)
                     outcome = .failed
                     break
                 }
-                guard let batch: ImportBatchRecord = batches.first else { break }
+                let skipped: Set<Int64> = failedBatchesThisForeground
+                guard let batch: ImportBatchRecord = batches.first(where: { (record: ImportBatchRecord) -> Bool in
+                    !skipped.contains(record.id)
+                }) else { break }
                 outcome = await run(batch)
+                if outcome == .failed { failedBatchesThisForeground.insert(batch.id) }
             }
         } while rerunRequested && !Task.isCancelled && outcome == .finished
         switch outcome {
         case .finished:
-            if progress.phase != .idle {
+            // A drain that found only batches already failed in this foreground leaves the failure on screen.
+            if progress.phase != .idle && progress.phase != .failed {
                 progress.phase = .idle
                 progress.currentIndex = 0
                 publish(force: true)
@@ -430,9 +445,9 @@ actor Importer {
             publish(force: true)
         case .failed:
             // What was imported stays and the queue is kept. There is no retry loop: the queue is tried again at the
-            // next foreground (`resumeUnfinished`) or when a new batch is stored.
+            // next foreground (`resumeUnfinished`), at most once per batch and foreground.
             progress.phase = .failed
-            progress.failureReason = failureText.isEmpty ? "errore di archiviazione" : failureText
+            progress.failure = failure ?? .storage
             progress.currentIndex = 0
             publish(force: true)
         }
@@ -440,19 +455,21 @@ actor Importer {
 
     /// Processes one batch to its end. Finished: every item left the queue and the batch is marked finished.
     private func run(_ batch: ImportBatchRecord) async -> RunResult {
-        do {
-            try layout.prepareDirectories()
-        } catch {
-            DiagLog.log("import: storage not ready")
-            failureText = "archivio non disponibile"
-            return .failed
-        }
         var counts: ImportCounts
         do {
             counts = try await store.importCounts(batchID: batch.id)
         } catch {
             DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-            failureText = Importer.failureReason(for: error)
+            failure = Importer.failure(for: error)
+            return .failed
+        }
+        // The progress names this batch before anything can fail, so a `.failed` snapshot shows its counts.
+        beginProgress(batch: batch, counts: counts)
+        do {
+            try layout.prepareDirectories()
+        } catch {
+            DiagLog.log("import: storage not ready")
+            failure = .storageUnavailable
             return .failed
         }
         let resolved: (any ImportSource)? = sources[batch.id]
@@ -473,10 +490,8 @@ actor Importer {
         var lastTick: ContinuousClock.Instant = startedAt
         var processedThisRun: Int = 0
         var bytesThisRun: Int64 = 0
-        var reasonsThisRun: [String: Int] = [:]
         var deferredThisRun: Int = 0
         paletteFailures = 0
-        beginProgress(batch: batch, counts: counts)
 
         while true {
             if Task.isCancelled { return await stop(batch) }
@@ -485,7 +500,7 @@ actor Importer {
                 items = try await store.nextQueuedImportItems(batchID: batch.id, limit: 32)
             } catch {
                 DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-                failureText = Importer.failureReason(for: error)
+                failure = Importer.failure(for: error)
                 return .failed
             }
             if items.isEmpty { break }
@@ -498,7 +513,7 @@ actor Importer {
                     outcome = try await process(item, source: source)
                 } catch {
                     DiagLog.log("import: stopped, storage or database error (\(Importer.errorCode(error)))")
-                    failureText = Importer.failureReason(for: error)
+                    failure = Importer.failure(for: error)
                     return .failed
                 }
                 do {
@@ -515,27 +530,20 @@ actor Importer {
                         _ = try await store.deleteImportItem(id: item.id)
                         deferredThisRun += 1
                     case .duplicate(let trackID):
-                        let state: ImportItemState = try await store.markImportItemDuplicate(
-                            itemID: item.id, trackID: trackID)
-                        if state == .done {
-                            counts.done += 1
-                            session.imported += 1
-                        } else {
-                            counts.duplicate += 1
-                            session.duplicates += 1
-                        }
+                        try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
+                        counts.duplicate += 1
+                        session.duplicates += 1
                     case .failed(let reason):
                         try await store.markImportItemFailed(itemID: item.id, reason: reason)
                         counts.failed += 1
                         counts.failedByReason[reason, default: 0] += 1
                         session.failed += 1
                         session.failedByReason[reason.rawValue, default: 0] += 1
-                        reasonsThisRun[reason.rawValue, default: 0] += 1
                     }
                     counts.queued = max(0, counts.queued - 1)
                 } catch {
                     DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-                    failureText = Importer.failureReason(for: error)
+                    failure = Importer.failure(for: error)
                     return .failed
                 }
                 var failureFlag: Bool? = nil
@@ -582,7 +590,7 @@ actor Importer {
             try await store.setImportBatchState(batchID: batch.id, .finished)
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-            failureText = Importer.failureReason(for: error)
+            failure = Importer.failure(for: error)
             return .failed
         }
         sources[batch.id] = nil
@@ -596,7 +604,8 @@ actor Importer {
         DiagLog.log(
             "import batch end kind=\(batch.sourceKind.rawValue) files=\(counts.total) imported=\(counts.done)"
                 + " duplicates=\(counts.duplicate) failed=\(counts.failed)"
-                + " reasons=\(ImportSessionStats.reasonText(reasonsThisRun)) regrouped=\(regrouped)"
+                + " reasons=\(ImportSessionStats.reasonText(Importer.reasonStrings(counts.failedByReason)))"
+                + " regrouped=\(regrouped)"
                 + " bytes=\(bytesThisRun) fpm=\(perMinute) deferred=\(deferredThisRun)"
                 + " paletteFailures=\(paletteFailures)")
         publish(force: true)
@@ -625,7 +634,7 @@ actor Importer {
             return .finished
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-            failureText = Importer.failureReason(for: error)
+            failure = Importer.failure(for: error)
             return .failed
         }
     }
@@ -851,14 +860,14 @@ actor Importer {
         return "\(bridged.domain) \(bridged.code)"
     }
 
-    /// Short Italian text for the `.failed` phase: no paths, no file names.
-    private static func failureReason(for error: Error) -> String {
-        if error is ImportPipelineError { return "spazio esaurito" }
-        if error is SQLiteError || error is LibraryError { return "errore del database" }
+    /// Why the `.failed` phase stopped, as a code the UI turns into localized text.
+    private static func failure(for error: Error) -> ImportFailure {
+        if error is ImportPipelineError { return .outOfSpace }
+        if error is SQLiteError || error is LibraryError { return .database }
         let bridged: NSError = error as NSError
         if bridged.domain == NSCocoaErrorDomain && bridged.code == CocoaError.Code.fileWriteOutOfSpace.rawValue {
-            return "spazio esaurito"
+            return .outOfSpace
         }
-        return "errore di archiviazione"
+        return .storage
     }
 }

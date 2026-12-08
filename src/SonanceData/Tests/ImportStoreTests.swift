@@ -174,25 +174,24 @@ final class ImportStoreTests: XCTestCase {
         XCTAssertEqual(limited.count, 2)
     }
 
-    func testADuplicateOfTheTrackTheItemAlreadyPointsAtCountsAsDone() async throws {
+    func testADuplicateStaysADuplicateWhenMarkedAgain() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let batch: Int64 = try await store.createImportBatch(
             sourceKind: .folder, bookmark: nil,
             items: [NewImportItem(relativePath: "a.m4a", byteSize: 1), NewImportItem(relativePath: "b.m4a", byteSize: 1)])
         let items: [ImportItemRecord] = try await store.nextQueuedImportItems(batchID: batch, limit: 10)
         let track: TrackRecord = try await store.insertTrack(newTrack(80, artist: "Alpha Trio", album: "Atomic"))
-        // A foreign item: a real duplicate.
-        let foreign: ImportItemState = try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
-        XCTAssertEqual(foreign, .duplicate)
-        // The same item decided again for the same track: its own work, so done.
-        let own: ImportItemState = try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
-        XCTAssertEqual(own, .done)
+        try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
+        // Decided again for the same track (a resumed run): still a duplicate, never turned into done.
+        try await store.markImportItemDuplicate(itemID: items[0].id, trackID: track.id)
         let stored: ImportItemRecord? = try await store.importItem(id: items[0].id)
-        XCTAssertEqual(stored?.state, .done)
+        XCTAssertEqual(stored?.state, .duplicate)
         XCTAssertEqual(stored?.trackID, track.id)
         // No track known: a plain duplicate.
-        let unknown: ImportItemState = try await store.markImportItemDuplicate(itemID: items[1].id, trackID: nil)
-        XCTAssertEqual(unknown, .duplicate)
+        try await store.markImportItemDuplicate(itemID: items[1].id, trackID: nil)
+        let unknown: ImportItemRecord? = try await store.importItem(id: items[1].id)
+        XCTAssertEqual(unknown?.state, .duplicate)
+        XCTAssertNil(unknown?.trackID)
     }
 
     func testMarkingItemsMovesThemOutOfTheQueue() async throws {
@@ -552,7 +551,7 @@ final class ImportStoreTests: XCTestCase {
         let albums: [AlbumRecord] = try await store.albums()
         XCTAssertEqual(albums.count, 2, "a compilation is only matched within its own batch and folder")
         XCTAssertEqual(albums.map { (album: AlbumRecord) -> Int in album.trackCount }, [2, 2])
-        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String in album.title }, ["Night Set", "Night Set"])
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> String in album.title }, ["Night Mix", "Night Mix"])
         XCTAssertEqual(albums.map { (album: AlbumRecord) -> String? in album.albumArtistName }, ["Various Artists", "Various Artists"])
     }
 

@@ -98,4 +98,9 @@ public struct ImportBatchCreation: Sendable, Equatable {
     public let batchID: Int64?
     /// Files left out because they were already queued.
     public let skipped: Int
+
+    public init(batchID: Int64?, skipped: Int) {
+        self.batchID = batchID
+        self.skipped = skipped
+    }
 }

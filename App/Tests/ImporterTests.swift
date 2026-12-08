@@ -462,18 +462,33 @@ final class ImporterTests: XCTestCase {
         let failed: ImportProgress = await importer.currentProgress()
         XCTAssertEqual(failed.phase, .failed)
         XCTAssertFalse(failed.isRunning)
-        XCTAssertEqual(failed.failureReason, "archivio non disponibile")
+        XCTAssertEqual(failed.failure, .storageUnavailable)
         XCTAssertEqual(failed.queued, 2, "nothing was rejected: the files are still queued")
+        XCTAssertEqual(failed.total, 2)
+        let firstBatch: Int64? = failed.batchID
+        XCTAssertNotNil(firstBatch)
         let inbox: [InboxEntry] = await importer.inboxEntries()
         XCTAssertEqual(inbox.count, 0)
+
+        // A new batch in the same foreground does not retry the failed one first: it fails on its own.
+        let second: URL = base.appendingPathComponent("second", isDirectory: true)
+        try write(try infoWAV(title: "Disk Three", artist: "Banda Dieci", album: "Full", salt: 132), "3.wav", in: second)
+        let queuedAgain: ImportEnqueueResult = await importer.importFolder(second)
+        XCTAssertNotNil(queuedAgain.batchID)
+        await importer.waitUntilIdle()
+        let failedAgain: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(failedAgain.phase, .failed)
+        XCTAssertEqual(failedAgain.batchID, queuedAgain.batchID, "the new batch ran, the failed one was skipped")
+        XCTAssertNotEqual(failedAgain.batchID, firstBatch)
 
         try FileManager.default.removeItem(at: audio)
         await importer.resumeUnfinished()
         await importer.waitUntilIdle()
         let done: ImportProgress = await importer.currentProgress()
         XCTAssertEqual(done.phase, .idle)
-        XCTAssertNil(done.failureReason)
-        XCTAssertEqual(done.imported, 2)
+        XCTAssertNil(done.failure)
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 3, "the next foreground retries both batches")
     }
 
     func testAPausedBatchStaysPausedUntilTheNextForeground() async throws {
@@ -489,7 +504,7 @@ final class ImporterTests: XCTestCase {
         XCTAssertNotEqual(paused.phase, .failed)
         if paused.phase == .paused {
             XCTAssertEqual(paused.sourceKind, .folder)
-            XCTAssertNil(paused.failureReason)
+            XCTAssertNil(paused.failure)
         }
         await importer.resumeUnfinished()
         await importer.waitUntilIdle()
@@ -515,6 +530,32 @@ final class ImporterTests: XCTestCase {
         }
         XCTAssertEqual(imported, 1)
         XCTAssertFalse(exists(documents.appendingPathComponent("fresh.wav")))
+    }
+
+    func testADocumentsFileWhoseSizeChangedAfterTheListingIsDeferredThenPickedUp() async throws {
+        try write(try infoWAV(title: "Growing", artist: "Banda Tredici", album: "Copying", salt: 160), "growing.wav", in: documents)
+        let file: URL = documents.appendingPathComponent("growing.wav")
+        let importer: Importer = try Importer.standalone(
+            root: library, documentsRoot: documents, documentsMinimumAge: 0, rescanDelay: .seconds(2))
+        let queued: ImportEnqueueResult = await importer.enqueue(GrowingDocumentsSource(root: documents), announce: false)
+        XCTAssertEqual(queued.queued, 1)
+        await importer.waitUntilIdle()
+        // The size on disk is not the listed one: the item left the batch, nothing was rejected or deleted.
+        let early: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(early.count, 0)
+        let inbox: [InboxEntry] = await importer.inboxEntries()
+        XCTAssertEqual(inbox.count, 0)
+        XCTAssertTrue(exists(file))
+        // The delayed rescan (about 2 s, the real Documents source) lists the true size and imports it.
+        var imported: Int = 0
+        for _ in 0..<30 {
+            try await Task.sleep(for: .milliseconds(500))
+            await importer.waitUntilIdle()
+            imported = await importer.libraryTracks().count
+            if imported == 1 { break }
+        }
+        XCTAssertEqual(imported, 1)
+        XCTAssertFalse(exists(file), "ingested original deleted")
     }
 
     // MARK: - Resume
@@ -602,6 +643,30 @@ final class ImporterTests: XCTestCase {
 
 private enum TestError: Error {
     case fixture
+}
+
+/// A Documents source whose listing reports every file one byte larger than it is: the file changed between the
+/// listing and the import, as when iTunes File Sharing is still copying it.
+private struct GrowingDocumentsSource: ImportSource {
+    let root: URL
+
+    var kind: ImportSourceKind { return .documentsInbox }
+    var excludedTopLevelFolders: [String] { return ["Logs", "Diagnostics", "Inbox"] }
+    func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool { return !failed }
+    func openAccess() -> ImportAccess { return ImportAccess(startedURLs: []) }
+    func makeBookmark() -> Data? { return nil }
+
+    func listFiles() throws -> ImportFileList {
+        let real: ImportFileList = try DocumentsInboxImportSource(root: root, minimumAge: 0).listFiles()
+        let grown: [ImportListedFile] = real.files.map { (file: ImportListedFile) -> ImportListedFile in
+            return ImportListedFile(relativePath: file.relativePath, byteSize: file.byteSize + 1)
+        }
+        return ImportFileList(files: grown, deferred: 0)
+    }
+
+    func fileURL(forRelativePath relativePath: String) -> URL? {
+        return DirectoryScanner.resolve(root: root, relativePath: relativePath)
+    }
 }
 
 /// Reads the partial key through the app's `ImportIO` and keeps only its text.

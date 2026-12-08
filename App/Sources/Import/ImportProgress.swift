@@ -37,6 +37,18 @@ struct ImportSessionStats: Sendable, Equatable {
     }
 }
 
+/// Why a batch stopped on an error (`ImportProgress.Phase.failed`). Not the file's fault: nothing goes to the Inbox.
+enum ImportFailure: String, Sendable {
+    /// The library folders cannot be created (`Audio/`, `Staging/`).
+    case storageUnavailable
+    /// The device is full.
+    case outOfSpace
+    /// The library database refused a read or a write.
+    case database
+    /// Any other file-system error.
+    case storage
+}
+
 /// What the importer is doing now. The UI shows `currentIndex` of `total`, the counters and the speed.
 struct ImportProgress: Sendable, Equatable {
     enum Phase: String, Sendable {
@@ -47,7 +59,7 @@ struct ImportProgress: Sendable, Equatable {
         /// Stopped on purpose because the app left the foreground, with files still queued. It continues at the next
         /// foreground (`ImportCoordinator.sceneDidBecomeActive`).
         case paused
-        /// The batch stopped on a storage or database error (disk full, ...): `failureReason` says why. What was
+        /// The batch stopped on a storage or database error (disk full, ...): `failure` says why. What was
         /// imported stays; the queued files are tried again at the next foreground, once per foreground.
         case failed
     }
@@ -67,8 +79,8 @@ struct ImportProgress: Sendable, Equatable {
     /// Failed files of the current batch by `InboxReason.rawValue`.
     var failedByReason: [String: Int] = [:]
     var session: ImportSessionStats = ImportSessionStats()
-    /// Short Italian text for `.failed` ("spazio esaurito", "errore del database"); nil otherwise. No paths, no names.
-    var failureReason: String? = nil
+    /// Why the batch stopped, with `.failed`; nil otherwise. A code: the UI shows localized text.
+    var failure: ImportFailure? = nil
 
     /// Scanning or importing (not paused, not idle).
     var isRunning: Bool { return phase == .scanning || phase == .importing }

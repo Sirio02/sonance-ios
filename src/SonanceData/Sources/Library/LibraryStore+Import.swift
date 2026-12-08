@@ -220,18 +220,11 @@ extension LibraryStore {
             itemID: itemID, state: .done, reason: nil, trackID: trackID, albumArtistTagged: albumArtistTagged)
     }
 
-    /// The file was already in the library (`trackID` is the track that holds it, when known). When this very item
-    /// already points at that track (an earlier run of the same item stored it and was interrupted before the item
-    /// was settled), the file is not a duplicate of something else: the item counts as done and the result says so.
-    @discardableResult
-    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws -> ImportItemState {
-        if let trackID: Int64 = trackID, let item: ImportItemRecord = try importItem(id: itemID), item.trackID == trackID {
-            try updateImportItem(
-                itemID: itemID, state: .done, reason: nil, trackID: trackID, albumArtistTagged: item.albumArtistTagged)
-            return .done
-        }
+    /// The file was already in the library (`trackID` is the track that holds it, when known). An item can never be
+    /// left queued with a stored track of its own (`importTrack` stores both in one transaction), so a duplicate is
+    /// always a duplicate.
+    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws {
         try updateImportItem(itemID: itemID, state: .duplicate, reason: nil, trackID: trackID, albumArtistTagged: false)
-        return .duplicate
     }
 
     /// The file was rejected: it appears in the Inbox with `reason`.
