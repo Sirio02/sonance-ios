@@ -361,6 +361,16 @@
         }
       }
     },
+    "Libera spazio: i file in coda riprenderanno quando torni nell'app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up space: queued files resume when you return to the app"
+          }
+        }
+      }
+    },
     "I file in coda riprendono quando torni nell'app": {
       "localizations": {
         "en": {
@@ -371,7 +381,7 @@
         }
       }
     },
-    "Importo %lld di %lld": {
+    "Importazione: %lld di %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -381,7 +391,7 @@
         }
       }
     },
-    "Importo %lld di %lld, %lld per cento": {
+    "Importazione: %lld di %lld, %lld per cento": {
       "localizations": {
         "en": {
           "stringUnit": {

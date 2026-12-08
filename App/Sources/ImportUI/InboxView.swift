@@ -47,9 +47,14 @@ struct InboxView: View {
                             }
                         }
                 }
-            } footer: {
-                Text("Rimuovere un file lo toglie dall'Inbox. Il file viene eliminato solo se proviene dalla cartella Documenti di Sonance; gli altri restano dove sono.")
-                    .foregroundStyle(theme.textSecondary)
+                // A plain row, not a section footer: a plain-style footer is pinned on the system background.
+                if !entries.isEmpty {
+                    Text("Rimuovere un file lo toglie dall'Inbox. Il file viene eliminato solo se proviene dalla cartella Documenti di Sonance; gli altri restano dove sono.")
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                        .listRowBackground(theme.background)
+                        .listRowSeparator(.hidden)
+                }
             }
         }
         .listStyle(.plain)

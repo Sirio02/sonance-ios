@@ -172,7 +172,7 @@ private struct ImportProgressCard: View {
         if progress.phase == .scanning || progress.total <= 0 {
             Text("Cerco i file…")
         } else {
-            Text("Importo \(progress.currentIndex) di \(progress.total)")
+            Text("Importazione: \(progress.currentIndex) di \(progress.total)")
         }
     }
 
@@ -184,7 +184,7 @@ private struct ImportProgressCard: View {
             return String(localized: "Cerco i file…")
         }
         let percent: Int = Int((progress.fraction * 100).rounded())
-        let head: String = String(localized: "Importo \(progress.currentIndex) di \(progress.total), \(percent) per cento")
+        let head: String = String(localized: "Importazione: \(progress.currentIndex) di \(progress.total), \(percent) per cento")
         let counts: String = String(
             localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
         return head + ". " + counts
@@ -201,13 +201,17 @@ private struct ImportFailedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Importazione interrotta")
-                    .font(.headline)
-                    .foregroundStyle(theme.textPrimary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(theme.accent)
+                    Text("Importazione interrotta")
+                        .foregroundStyle(theme.textPrimary)
+                }
+                .font(.headline)
                 Text(reasonText)
                     .font(.subheadline)
                     .foregroundStyle(theme.textPrimary)
-                Text("I file in coda riprendono quando torni nell'app")
+                Text(hintText)
                     .font(.subheadline)
                     .foregroundStyle(theme.textSecondary)
                 ImportCounts(progress: progress, showSpeed: false)
@@ -241,10 +245,18 @@ private struct ImportFailedCard: View {
         }
     }
 
+    /// What the user can do: free space when the device is full; otherwise just come back later.
+    private var hintText: String {
+        if progress.failure == .outOfSpace {
+            return String(localized: "Libera spazio: i file in coda riprenderanno quando torni nell'app")
+        }
+        return String(localized: "I file in coda riprendono quando torni nell'app")
+    }
+
     private var spokenValue: String {
         let counts: String = String(
             localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
-        return reasonText + ". " + counts
+        return reasonText + ". " + hintText + ". " + counts
     }
 }
 
