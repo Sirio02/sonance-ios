@@ -90,7 +90,7 @@ struct TrackListScaffold<Header: View>: View {
             .accessibilityIdentifier("library.tracks")
             .accessibilityRotor("Lettere") {
                 ForEach(voiceOver ? model.stripTargets : []) { (target: TrackListModel.StripTarget) in
-                    AccessibilityRotorEntry(target.letter, id: target.rowID, in: rotorSpace)
+                    AccessibilityRotorEntry(LocalizedStringResource(stringLiteral: target.letter), id: target.rowID, in: rotorSpace)
                 }
             }
             .overlay(alignment: .trailing) {
