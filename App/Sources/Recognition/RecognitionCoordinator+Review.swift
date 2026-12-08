@@ -32,6 +32,7 @@ extension RecognitionCoordinator {
         }
         if remember { await rememberChoice(track: track, match: match) }
         refreshCounts()
+        LibraryHost.shared.noteChange()  // a review edit shows at once, counts moved or not
         return true
     }
 
@@ -58,6 +59,7 @@ extension RecognitionCoordinator {
         }
         if remember { await rememberChoice(track: track, match: match) }
         refreshCounts()
+        LibraryHost.shared.noteChange()  // a review edit shows at once, counts moved or not
         return true
     }
 
@@ -106,6 +108,7 @@ extension RecognitionCoordinator {
             }
         }
         refreshCounts()
+        LibraryHost.shared.noteChange()  // a review edit shows at once, counts moved or not
         return changed
     }
 

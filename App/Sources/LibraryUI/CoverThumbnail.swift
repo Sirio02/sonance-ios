@@ -75,6 +75,8 @@ struct CoverThumbnail: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.theme) private var theme
     @State private var loaded: UIImage? = nil
+    /// The key `loaded` was decoded for: an image of another file or size is never shown.
+    @State private var loadedKey: LoadKey? = nil
 
     init(file: String?, palette: PressingPalette? = nil, points: CGFloat, flexible: Bool = false) {
         self.file = file
@@ -93,7 +95,8 @@ struct CoverThumbnail: View {
     }
 
     var body: some View {
-        let shown: UIImage? = loaded ?? file.flatMap { (name: String) -> UIImage? in
+        let current: LoadKey = LoadKey(file: file, pixels: pixels)
+        let shown: UIImage? = (loadedKey == current ? loaded : nil) ?? file.flatMap { (name: String) -> UIImage? in
             CoverCache.shared.image(file: name, pixels: pixels)
         }
         square
@@ -111,10 +114,15 @@ struct CoverThumbnail: View {
             .task(id: LoadKey(file: file, pixels: pixels)) {
                 guard let name: String = file else {
                     loaded = nil
+                    loadedKey = nil
                     return
                 }
+                let key: LoadKey = LoadKey(file: name, pixels: pixels)
                 let image: UIImage? = await CoverLoader.thumbnail(file: name, pixels: pixels)
-                if !Task.isCancelled { loaded = image }
+                if !Task.isCancelled {
+                    loaded = image
+                    loadedKey = key
+                }
             }
     }
 

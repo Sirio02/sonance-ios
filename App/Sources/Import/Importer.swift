@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SonanceCore
 import SonanceData
@@ -818,25 +819,32 @@ actor Importer {
         // 9. The album cover file (ADR 0032 #5), once per album: only when the album has none yet. A failure only
         //    costs the thumbnail (the lists draw the blank pressing).
         if let albumID: Int64 = record.albumID, !coverDone.contains(albumID), let cover: TagArtwork = tags.artwork {
-            coverDone.insert(albumID)
-            await saveCover(cover.bytes, albumID: albumID)
+            // Done once the album has a cover; a bad image lets the album's next track try its own.
+            if await saveCover(cover.bytes, albumID: albumID) { coverDone.insert(albumID) }
         }
         return ItemOutcome.imported(bytes: file.byteSize)
     }
 
-    private func saveCover(_ bytes: [UInt8], albumID: Int64) async {
-        guard let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID), info.coverFile == nil,
-            let jpeg: Data = await ImportWorker.coverJPEG(fromCover: bytes)
-        else { return }
+    /// True when the album has a cover afterwards (saved now or already there).
+    private func saveCover(_ bytes: [UInt8], albumID: Int64) async -> Bool {
+        guard let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID) else { return false }
+        if info.coverFile != nil { return true }
+        guard let jpeg: Data = await ImportWorker.coverJPEG(fromCover: bytes) else { return false }
         layout.prepareCoversDirectory()
-        let fileName: String = "\(albumID)-e.jpg"
+        // The image's own hash in the name: an album id SQLite reuses never shows a deleted album's cached cover.
+        let digest: String = SHA256.hash(data: jpeg).prefix(6).map { (byte: UInt8) -> String in
+            String(format: "%02x", byte)
+        }.joined()
+        let fileName: String = "\(albumID)-\(digest)-e.jpg"
         let url: URL = layout.coverURL(fileName: fileName)
         do {
             try jpeg.write(to: url, options: .atomic)
             LibraryLayout.excludeFromBackup(url)
             try await store.setAlbumCover(albumID: albumID, fileName: fileName)
+            return true
         } catch {
             try? FileManager.default.removeItem(at: url)
+            return false
         }
     }
 

@@ -118,6 +118,7 @@ final class SpikePlayer {
     @ObservationIgnored private var commandsInstalled = false
     /// Slice 4.4 play bridge (ADR 0032 #6): titles and artists of the loaded library list, by engine index.
     @ObservationIgnored private var libraryTitles: [(title: String, artist: String?)] = []
+    @ObservationIgnored private var trackWatch: Task<Void, Never>?
 
     init() {
         observeSession()
@@ -279,6 +280,8 @@ final class SpikePlayer {
             try current.load(urls, startIndex: startIndex, repeatAll: false, playing: false)
         } catch {
             loadedURL = nil
+            isPlaying = false
+            trackWatch?.cancel()
             sourceLabel = "errore di caricamento"
             DiagLog.log("engine: library load FAILED (\((error as NSError).code)) count=\(urls.count)")
             stateChanged()
@@ -290,6 +293,22 @@ final class SpikePlayer {
         DiagLog.log("player: library list count=\(urls.count) start=\(startIndex)")
         play()
         return isPlaying
+    }
+
+    /// Now Playing follows the library list: the engine reports no track change, so one check is scheduled at the
+    /// end of the current track (no polling) and re-armed after every change, play or pause.
+    private func scheduleTrackWatch() {
+        trackWatch?.cancel()
+        trackWatch = nil
+        guard isPlaying, sourceLabel == "libreria", let engine else { return }
+        let remaining: Double = max(engine.currentDuration - engine.currentTime, 0) + 0.3
+        let index: Int? = engine.currentIndex
+        trackWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled, let self else { return }
+            if self.engine?.currentIndex != index { self.updateNowPlaying() }
+            self.scheduleTrackWatch()
+        }
     }
 
     /// Title and artist of the playing library track, nil for the tone or a shared file.
@@ -331,6 +350,7 @@ final class SpikePlayer {
 
     private func stateChanged() {
         updateNowPlaying()
+        scheduleTrackWatch()
         if let defaults = SpikeShared.groupDefaults {
             defaults.set(isPlaying, forKey: SpikeShared.isPlayingKey)
             if isPlaying { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }

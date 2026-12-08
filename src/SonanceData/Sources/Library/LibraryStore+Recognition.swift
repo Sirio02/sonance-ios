@@ -434,6 +434,16 @@ extension LibraryStore {
         if changed == 0 { throw LibraryError.notFound }
     }
 
+    /// Every cover file name an album still points at (the app deletes the other files in `Covers/`).
+    public func albumCoverFiles() throws -> Set<String> {
+        let names: [String] = try query("SELECT cover_file FROM album WHERE cover_file IS NOT NULL") {
+            (row: SQLiteStatement) -> String in
+            var reader: RowReader = RowReader(statement: row)
+            return reader.text()
+        }
+        return Set(names)
+    }
+
     /// What the cover and palette steps need to know about an album; nil for an unknown album.
     public func albumCoverInfo(albumID: Int64) throws -> AlbumCoverInfo? {
         let rows: [AlbumCoverInfo] = try query(

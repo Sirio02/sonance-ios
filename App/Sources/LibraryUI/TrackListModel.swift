@@ -69,13 +69,19 @@ final class TrackListModel {
         reload()
     }
 
+    /// Sort of the rows currently on screen (`loadedSort` is the one requested).
+    private var shownSort: TrackSortChoice? = nil
+
     private func reload(revision: Int? = nil) {
         task?.cancel()
         let wanted: Int = revision ?? LibraryHost.shared.revision
         loadedRevision = wanted
         loadedSort = sort
         let choice: TrackSortChoice = sort
-        let visible: Bool = !rows.isEmpty && state == .loaded
+        let previousSort: TrackSortChoice? = shownSort
+        shownSort = choice
+        // A reload of the same list on screen swaps rows once at the end; a new sort starts from empty.
+        let visible: Bool = !rows.isEmpty && state == .loaded && previousSort == choice
         task = Task { [weak self] in
             await self?.run(sort: choice, progressive: !visible)
         }

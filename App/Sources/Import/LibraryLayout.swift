@@ -27,6 +27,20 @@ struct LibraryLayout: Sendable, Equatable {
         return coversDirectory.appending(path: fileName, directoryHint: .notDirectory)
     }
 
+    /// Deletes the files of `Covers/` no album points at any more (an album removed by a recognition merge or a
+    /// track deletion). Returns the number deleted. Call off the main actor.
+    @discardableResult
+    func pruneCovers(keeping kept: Set<String>) -> Int {
+        let manager: FileManager = FileManager.default
+        let names: [String] = (try? manager.contentsOfDirectory(atPath: coversDirectory.path(percentEncoded: false)))
+            ?? []
+        var removed: Int = 0
+        for name: String in names where !kept.contains(name) && !name.hasPrefix(".") {
+            if (try? manager.removeItem(at: coverURL(fileName: name))) != nil { removed += 1 }
+        }
+        return removed
+    }
+
     /// Creates `Covers/` and excludes it from backup. Safe to call again; a failure only means no cover is saved.
     func prepareCoversDirectory() {
         try? FileManager.default.createDirectory(at: coversDirectory, withIntermediateDirectories: true)

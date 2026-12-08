@@ -2,12 +2,13 @@ import Foundation
 import SonanceData
 
 /// The play bridge of slice 4.4 (ADR 0032 #6), replaced by the Phase 5 queue: a tap on a track plays the visible
-/// list from that track; "Riproduci in shuffle" plays random tracks. At most `windowSize` files are handed to the
-/// engine (the decoder opens them lazily, but the list is copied).
+/// list from that track; "Riproduci in shuffle" plays random tracks. Only `windowSize` files are handed to the
+/// engine: `PlaybackEngine.load` opens every file on the main actor before playing, so the window stays small, and
+/// files that are missing on disk are left out (one bad file must not stop the rest).
 @MainActor
 final class LibraryPlayback {
     static let shared: LibraryPlayback = LibraryPlayback()
-    static let windowSize: Int = 500
+    static let windowSize: Int = 12
 
     private var player: SpikePlayer? = nil
     private var layout: LibraryLayout? = nil
@@ -27,17 +28,21 @@ final class LibraryPlayback {
         else { return false }
         // A window of the list around the tapped row: from it to the end, at most `windowSize` rows.
         let end: Int = min(rows.count, index + LibraryPlayback.windowSize)
-        let window: ArraySlice<TrackRow> = rows[index..<end].filter { (row: TrackRow) -> Bool in
-            !row.contentHash.isEmpty
-        }[...]
-        guard !window.isEmpty else { return false }
-        let urls: [URL] = window.map { (row: TrackRow) -> URL in
-            layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension)
+        var urls: [URL] = []
+        var titles: [(title: String, artist: String?)] = []
+        for row: TrackRow in rows[index..<end] where !row.contentHash.isEmpty {
+            let url: URL = layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension)
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
+            urls.append(url)
+            titles.append((title: row.title, artist: row.artist))
         }
-        let titles: [(title: String, artist: String?)] = window.map { (row: TrackRow) -> (title: String, artist: String?) in
-            (title: row.title, artist: row.artist)
+        guard !urls.isEmpty else { return false }
+        if player.playLibrary(urls, titles: titles, startIndex: 0) { return true }
+        // A file of the window could not be opened: the first track alone.
+        if urls.count > 1 {
+            return player.playLibrary([urls[0]], titles: [titles[0]], startIndex: 0)
         }
-        return player.playLibrary(urls, titles: titles, startIndex: 0)
+        return false
     }
 
     /// "Riproduci in shuffle": up to `windowSize` random tracks of the library.

@@ -22,6 +22,9 @@ final class RecognitionCoordinator {
     private var observing: Task<Void, Never>? = nil
     private var session: Recognizer.Session = Recognizer.Session()
     private var lastCounts: RecognitionCounts? = nil
+    /// Pending coalesced library refresh (at most one per `libraryRefreshInterval` while recognition runs).
+    private var libraryRefresh: Task<Void, Never>? = nil
+    static let libraryRefreshInterval: Duration = .seconds(5)
 
     private init() {}
 
@@ -41,12 +44,33 @@ final class RecognitionCoordinator {
         self.libraryStore = store
         observing = Task { [weak self] in
             for await update: Recognizer.Session in created.updates {
-                self?.session = update
-                self?.refreshCounts()
+                guard let self else { return }
+                // A downloaded cover changes no count: the screens still need to reload.
+                if update.covers != self.session.covers { self.scheduleLibraryRefresh() }
+                self.session = update
+                self.refreshCounts()
             }
         }
         refreshCounts()
         Task { await created.kick() }
+        // Cover files no album points at any more (merged or deleted albums), off the main actor.
+        Task.detached(priority: .utility) {
+            guard let kept: Set<String> = try? await store.albumCoverFiles() else { return }
+            let removed: Int = layout.pruneCovers(keeping: kept)
+            if removed > 0 { DiagLog.log("covers pruned=\(removed)") }
+        }
+    }
+
+    /// Bumps `LibraryHost.revision` at most once per interval: recognition changes ~1 track a second, and every bump
+    /// reloads the library screens (ADR 0032 #2).
+    func scheduleLibraryRefresh() {
+        if libraryRefresh != nil { return }
+        libraryRefresh = Task { [weak self] in
+            try? await Task.sleep(for: RecognitionCoordinator.libraryRefreshInterval)
+            guard let self else { return }
+            self.libraryRefresh = nil
+            LibraryHost.shared.noteChange()
+        }
     }
 
     /// New tracks may be waiting: after an import batch, when a switch turns on, after a review edit.
@@ -76,11 +100,10 @@ final class RecognitionCoordinator {
     }
 
     private func apply(_ counts: RecognitionCounts) {
-        // Recognition rewrites titles and artists: the library screens reload when the counts moved.
-        if counts != lastCounts {
-            lastCounts = counts
-            LibraryHost.shared.noteChange()
-        }
+        // Recognition rewrites titles and artists: the library screens reload (coalesced) when the counts moved.
+        // The first counts only seed the comparison: opening the store already bumped the revision.
+        if let previous: RecognitionCounts = lastCounts, previous != counts { scheduleLibraryRefresh() }
+        lastCounts = counts
         reviewCount = counts.inbox + counts.toVerify
         let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
         let off: String = settings.canRecognize ? "" : " · ricerche online disattivate"

@@ -240,7 +240,8 @@ private struct AlphaStrip: View {
         }
         .frame(width: 22)
         .dynamicTypeSize(...DynamicTypeSize.large)
-        .sensoryFeedback(.selection, trigger: current)
+        // A tick on every letter change, not when the finger lifts (current back to nil).
+        .sensoryFeedback(.selection, trigger: current) { (_: Int?, new: Int?) -> Bool in new != nil }
         .accessibilityHidden(true)
         .accessibilityIdentifier("library.index")
     }
