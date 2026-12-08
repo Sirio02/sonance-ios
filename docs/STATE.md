@@ -15,7 +15,7 @@ Updated: 2026-12-08 (session s15) · Phase: **4 — Library** · Slices 4.0-4.2 
 - **Slice 4.1** (12-08): schema v1 + `LibraryStore` actor (FTS5 search, keyset paging); Core `SearchKey`,
   `RecognitionState`, `FTSQuery`, `PaletteCodec`; `LibraryHost` opens the DB at launch (Diagnostics "Libreria").
   CI macOS, 10,000 tracks on a WAL file: insert 5.2 s (one transaction per track), search < 1 ms, page 1 ms.
-- **Slice 4.2** (12-08, `d21197e`, IPA #31): ADR 0030 import pipeline (`App/Sources/Import/`, `ImportUI/`, see
+- **Slice 4.2** (12-08, `64b5965`, IPA #32): ADR 0030 import pipeline (`App/Sources/Import/`, `ImportUI/`, see
   ARCHITECTURE "Import"); migration 2; Info.plist file sharing + open in place; sources folder/SMB, files,
   "Apri con"/Share, Documents inbox; Inbox with reasons; progress/summary/**failed** cards (`ImportFailure` code,
   closed per `failureSerial`); failed batches retried once per batch and real foreground (`enteredBackground`),
@@ -35,7 +35,7 @@ Updated: 2026-12-08 (session s15) · Phase: **4 — Library** · Slices 4.0-4.2 
 4. Code loop: privacy script (`tools/ci/Test-PersonalData.ps1`) → push branch → CI (`gh run rerun <id> --failed` on
    capacity cancellations; failures under "Failure details"; UI smoke runs only on `gh workflow run ci.yml`, its
    failures are in the `ui-smoke-screenshots` artifact) → never bump the build number.
-5. Installed: build **27** (12-06). Built, NOT installed (C4): IPA #28 (4.0), #29 (4.1), #31 (4.2). After C4 install
+5. Installed: build **27** (12-06). Built, NOT installed (C4): IPA #28 (4.0), #29 (4.1), #32 (4.2). After C4 install
    the latest slice's IPA; device checks: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
    (speed), iTunes File Sharing (does it keep the PC mtime? NOT CONFIRMED), Share from another app, resume after a
    kill, failed card wording.
