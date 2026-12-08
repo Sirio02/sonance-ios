@@ -9,6 +9,7 @@ public enum LibrarySchema {
 
     public static let migrations: [Migration] = [
         Migration(version: 1, name: "library core: artist, album, track, track_artist, track_search", sql: LibrarySchema.migration1),
+        Migration(version: 2, name: "import: track.partial_key, import_batch, import_item", sql: LibrarySchema.migration2),
     ]
 
     // Conventions for every table below:
@@ -108,5 +109,42 @@ public enum LibrarySchema {
             tokenize = 'unicode61 remove_diacritics 2',
             prefix = '2 3'
         );
+        """
+
+    // Migration 2 (slice 4.2, ADR 0030 #4 and #7): the partial dedup key of a track and the resumable import queue.
+    // - `track.partial_key` is `PartialKey.canonical` ("<size>:<sha256 of first and last MiB>"). NULL for tracks that
+    //   were added without the import pipeline. ADD COLUMN keeps the existing rows and works on a STRICT table.
+    // - `import_batch.state` is 'running', 'finished' or 'cancelled' (no CHECK, like the recognition columns).
+    //   `bookmark` is the security-scoped bookmark the source needs to be re-opened after a relaunch.
+    // - `import_item.relative_path` stays in this local database only (never in logs or reports, ADR 0030 #7).
+    //   `reason` is an `InboxReason` raw value for a failed item. `album_artist_tagged` remembers whether the file
+    //   carried an album-artist tag, which the compilation rule needs at the end of the batch.
+    static let migration2: String = """
+        ALTER TABLE track ADD COLUMN partial_key TEXT;
+        CREATE INDEX track_by_partial_key ON track(partial_key);
+
+        CREATE TABLE import_batch (
+            id           INTEGER PRIMARY KEY,
+            source_kind  TEXT    NOT NULL,
+            bookmark     BLOB,
+            state        TEXT    NOT NULL,
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        ) STRICT;
+        CREATE INDEX import_batch_by_state ON import_batch(state);
+
+        CREATE TABLE import_item (
+            id                   INTEGER PRIMARY KEY,
+            batch_id             INTEGER NOT NULL REFERENCES import_batch(id) ON DELETE CASCADE,
+            relative_path        TEXT    NOT NULL,
+            byte_size            INTEGER NOT NULL,
+            state                TEXT    NOT NULL CHECK (state IN ('queued', 'done', 'duplicate', 'failed')),
+            reason               TEXT,
+            track_id             INTEGER REFERENCES track(id) ON DELETE SET NULL,
+            album_artist_tagged  INTEGER NOT NULL DEFAULT 0,
+            updated_at           INTEGER NOT NULL,
+            UNIQUE (batch_id, relative_path)
+        ) STRICT;
+        CREATE INDEX import_item_by_state ON import_item(batch_id, state);
         """
 }

@@ -1,0 +1,191 @@
+import Foundation
+import Observation
+import SonanceData
+import UIKit
+
+/// The UI's door to the import (slice 4.2, ADR 0030): requests from the folder picker, the file picker, "Apri con"
+/// and the Documents inbox go in; a coalesced `progress` snapshot and the Inbox list come out. Everything heavy runs
+/// in the `Importer` actor, never here.
+///
+/// Requests that arrive before the library database is open (a file opened at a cold launch) wait and run as soon as
+/// `storeOpened` is called by `LibraryHost`.
+@MainActor
+@Observable
+final class ImportCoordinator {
+    static let shared: ImportCoordinator = ImportCoordinator()
+
+    /// Latest progress. After a batch ends the phase is `.idle` and the counts of that batch stay until the next one.
+    private(set) var progress: ImportProgress = ImportProgress()
+    /// The Diagnostics line: "Import: N importati · D doppioni · I in Inbox · X file/min".
+    private(set) var importSummary: String = ImportSessionStats().summaryText
+    /// Files in the Inbox "Da rivedere" that failed to import, refreshed whenever the importer goes idle.
+    private(set) var failedInboxCount: Int = 0
+
+    private enum PendingRequest {
+        case folder(URL)
+        case files([URL])
+        case opened(URL)
+        case scanInbox
+    }
+
+    private var importer: Importer? = nil
+    private var observing: Task<Void, Never>? = nil
+    private var pending: [PendingRequest] = []
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+    private init() {}
+
+    // MARK: - Wiring
+
+    /// Called once by `LibraryHost` when the database is open: creates the importer, starts it (staging cleanup,
+    /// resume, Documents scan) and runs the requests that were waiting.
+    func storeOpened(_ store: LibraryStore) {
+        if importer != nil { return }
+        let layout: LibraryLayout
+        do {
+            layout = try LibraryLayout.standard()
+        } catch {
+            DiagLog.log("import: library folder not available")
+            return
+        }
+        let created: Importer = Importer(layout: layout, store: store)
+        importer = created
+        observing = Task { [weak self] in
+            for await update: ImportProgress in created.progressUpdates {
+                self?.apply(update)
+            }
+        }
+        let waiting: [PendingRequest] = pending
+        pending = []
+        Task { [weak self] in
+            await created.start()
+            for request: PendingRequest in waiting {
+                await self?.run(request, on: created)
+            }
+            self?.refreshInboxCount()
+        }
+    }
+
+    // MARK: - Requests from the UI
+
+    /// A folder chosen in the folder picker (security-scoped URL, recursive).
+    func importFolder(_ url: URL) {
+        submit(.folder(url))
+    }
+
+    /// Files chosen in the multi-file picker.
+    func importFiles(_ urls: [URL]) {
+        if urls.isEmpty { return }
+        submit(.files(urls))
+    }
+
+    /// A file handed over by "Apri con" or Share (`onOpenURL`), opened in place.
+    func handleOpenedURL(_ url: URL) {
+        submit(.opened(url))
+    }
+
+    /// Looks for new files in `Documents/` (iTunes File Sharing, Files).
+    func scanInbox() {
+        submit(.scanInbox)
+    }
+
+    /// Stops the import and cancels the unfinished batches (what is imported stays).
+    func cancel() {
+        guard let importer: Importer = importer else { return }
+        Task {
+            await importer.cancelAll()
+        }
+    }
+
+    /// The failed files, newest first.
+    func inboxEntries() async -> [InboxEntry] {
+        guard let importer: Importer = importer else { return [] }
+        return await importer.inboxEntries()
+    }
+
+    /// Removes a failed file from the Inbox (and from `Documents/` when it came from there).
+    func dismissInboxEntry(id: Int64) async {
+        guard let importer: Importer = importer else { return }
+        _ = await importer.dismissInboxEntry(id: id)
+        failedInboxCount = await importer.inboxEntries().count
+    }
+
+    // MARK: - Scene
+
+    func sceneDidBecomeActive() {
+        endBackgroundTask()
+        guard let importer: Importer = importer else { return }
+        Task {
+            await importer.resumeUnfinished()
+            _ = await importer.scanDocumentsInbox()
+        }
+    }
+
+    /// A short grace while a batch runs and the app leaves the foreground (ADR 0030 #8). When it runs out the batch
+    /// pauses; it resumes at the next foreground or launch.
+    func sceneDidEnterBackground() {
+        guard progress.isRunning, backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "sonance-import") { [weak self] in
+            Task { @MainActor in
+                self?.backgroundTimeExpired()
+            }
+        }
+    }
+
+    // MARK: - Internals
+
+    private func submit(_ request: PendingRequest) {
+        guard let importer: Importer = importer else {
+            pending.append(request)
+            return
+        }
+        Task { [weak self] in
+            await self?.run(request, on: importer)
+        }
+    }
+
+    private func run(_ request: PendingRequest, on importer: Importer) async {
+        switch request {
+        case .folder(let url): _ = await importer.importFolder(url)
+        case .files(let urls): _ = await importer.importFiles(urls)
+        case .opened(let url): _ = await importer.importOpenedURL(url)
+        case .scanInbox: _ = await importer.scanDocumentsInbox()
+        }
+    }
+
+    private func apply(_ update: ImportProgress) {
+        let wasRunning: Bool = progress.isRunning
+        progress = update
+        importSummary = update.session.summaryText
+        if wasRunning && !update.isRunning {
+            refreshInboxCount()
+        }
+        if !update.isRunning && backgroundTask != .invalid {
+            endBackgroundTask()
+        }
+    }
+
+    private func refreshInboxCount() {
+        guard let importer: Importer = importer else { return }
+        Task { [weak self] in
+            let entries: [InboxEntry] = await importer.inboxEntries()
+            self?.failedInboxCount = entries.count
+        }
+    }
+
+    private func backgroundTimeExpired() {
+        if let importer: Importer = importer {
+            Task {
+                await importer.pause()
+            }
+        }
+        endBackgroundTask()
+    }
+
+    private func endBackgroundTask() {
+        if backgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+    }
+}

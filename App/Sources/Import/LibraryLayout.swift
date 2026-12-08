@@ -1,0 +1,74 @@
+import Foundation
+
+/// Where the library lives on disk (ADR 0022 #1, ADR 0030 #3): `Application Support/Library/` with the database,
+/// `Audio/<sha256>.<ext>` and `Staging/`. Audio and staging are excluded from the iCloud backup (ADR 0022 #2).
+struct LibraryLayout: Sendable, Equatable {
+    let root: URL
+
+    init(root: URL) {
+        self.root = root
+    }
+
+    /// The real library of the app.
+    static func standard() throws -> LibraryLayout {
+        let support: URL = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        return LibraryLayout(root: support.appending(path: "Library", directoryHint: .isDirectory))
+    }
+
+    var databaseURL: URL { return root.appending(path: "sonance.sqlite", directoryHint: .notDirectory) }
+    var audioDirectory: URL { return root.appending(path: "Audio", directoryHint: .isDirectory) }
+    var stagingDirectory: URL { return root.appending(path: "Staging", directoryHint: .isDirectory) }
+
+    /// The stored file of a track: the full SHA-256 of its bytes is the name.
+    func audioURL(contentHash: String, fileExtension: String) -> URL {
+        return audioDirectory.appending(path: "\(contentHash).\(fileExtension)", directoryHint: .notDirectory)
+    }
+
+    /// Creates `Audio/` and `Staging/` and excludes both from backup. Safe to call again.
+    func prepareDirectories() throws {
+        let manager: FileManager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        try manager.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+        try manager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+        LibraryLayout.excludeFromBackup(audioDirectory)
+        LibraryLayout.excludeFromBackup(stagingDirectory)
+    }
+
+    /// Deletes everything in `Staging/` (a copy that was interrupted by a kill or a lock). Returns the file count.
+    @discardableResult
+    func removeStagingLeftovers() -> Int {
+        let manager: FileManager = FileManager.default
+        let names: [String] = (try? manager.contentsOfDirectory(atPath: stagingDirectory.path(percentEncoded: false))) ?? []
+        var removed: Int = 0
+        for name: String in names {
+            do {
+                try manager.removeItem(at: stagingDirectory.appending(path: name, directoryHint: .notDirectory))
+                removed += 1
+            } catch {
+                continue
+            }
+        }
+        return removed
+    }
+
+    /// Sets `isExcludedFromBackup` on a file or directory that exists. False when the system refused.
+    @discardableResult
+    static func excludeFromBackup(_ url: URL) -> Bool {
+        var target: URL = url
+        var values: URLResourceValues = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try target.setResourceValues(values)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func isExcludedFromBackup(_ url: URL) -> Bool {
+        let values: URLResourceValues? = try? url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        return values?.isExcludedFromBackup ?? false
+    }
+}

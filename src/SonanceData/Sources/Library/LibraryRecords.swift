@@ -67,6 +67,8 @@ public struct NewTrack: Sendable, Equatable {
     public var itunnormGainDB: Double?
     /// Nil: the store's clock.
     public var addedAt: Int64?
+    /// Cheap dedup key of the file (ADR 0030 #4); nil for a track that did not come through the import pipeline.
+    public var partialKey: PartialKey?
 
     public init(
         contentHash: String,
@@ -89,7 +91,8 @@ public struct NewTrack: Sendable, Equatable {
         recordingMBID: String? = nil,
         replayGain: ReplayGainValues = ReplayGainValues(),
         itunnormGainDB: Double? = nil,
-        addedAt: Int64? = nil
+        addedAt: Int64? = nil,
+        partialKey: PartialKey? = nil
     ) {
         self.contentHash = contentHash
         self.fileExtension = fileExtension
@@ -112,6 +115,7 @@ public struct NewTrack: Sendable, Equatable {
         self.replayGain = replayGain
         self.itunnormGainDB = itunnormGainDB
         self.addedAt = addedAt
+        self.partialKey = partialKey
     }
 }
 

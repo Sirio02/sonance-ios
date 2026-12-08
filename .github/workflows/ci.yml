@@ -210,8 +210,8 @@ jobs:
 
       - name: Test
         # The 10,000-track timing test runs once, in the printed step below.
-        run: swift test --skip-build --parallel --skip LibraryStoreTests.testTenThousandTracksBulkInsertSearchAndPage
+        run: swift test --skip-build --parallel --skip LibraryStoreTests.testTenThousandTracksBulkInsertSearchAndPage --skip ImportStoreTests.testTenThousandItemsCreateAndPage
 
-      - name: Printed reports (S0.5 tag probe, 10,000-track library timings; not parallel)
+      - name: Printed reports (S0.5 tag probe, 10,000-track library and import-queue timings; not parallel)
         if: always()
-        run: swift test --skip-build --filter 'TagProbeTests/(testProbeDecodesEveryFixtureAndOurParserIsExact|testAnalyzeReportsPresenceAndNeverAValue)|LibraryStoreTests/testTenThousandTracksBulkInsertSearchAndPage'
+        run: swift test --skip-build --filter 'TagProbeTests/(testProbeDecodesEveryFixtureAndOurParserIsExact|testAnalyzeReportsPresenceAndNeverAValue)|LibraryStoreTests/testTenThousandTracksBulkInsertSearchAndPage|ImportStoreTests/testTenThousandItemsCreateAndPage'

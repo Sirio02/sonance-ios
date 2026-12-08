@@ -39,6 +39,7 @@ enum DiagnosticsReport {
             "MetricKit: \(MetricsSubscriber.summary)",
             "Database: \(DatabaseEngineInfo.probe().summary)",  // in-memory probe, ADR 0029
             "Libreria: \(LibraryHost.shared.summary)",
+            ImportCoordinator.shared.importSummary,  // "Import: N importati · D doppioni · I in Inbox · X file/min"
         ]
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }

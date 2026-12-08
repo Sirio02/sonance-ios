@@ -45,7 +45,9 @@ struct SonanceApp: App {
         WindowGroup {
             ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell, tagLab: tagLab)
                 .onOpenURL { url in
-                    player.received(SpikeStorage.receive(url))
+                    // Share and "Apri con" go to the import pipeline (ADR 0030 #1); the spike storage no longer
+                    // receives shared files.
+                    ImportCoordinator.shared.handleOpenedURL(url)
                 }
                 .overlay(alignment: .top) { DiagnosticsHUDHost(player: player) }
                 .modifier(ThemeRoot(store: ThemeStore.shared))
@@ -55,9 +57,11 @@ struct SonanceApp: App {
             case .background:
                 player.scenePhaseChanged(toBackground: true)
                 DiagnosticsCenter.shared.setForeground(false)
+                ImportCoordinator.shared.sceneDidEnterBackground()
             case .active:
                 player.scenePhaseChanged(toBackground: false)
                 DiagnosticsCenter.shared.setForeground(true)
+                ImportCoordinator.shared.sceneDidBecomeActive()
             default: break
             }
         }

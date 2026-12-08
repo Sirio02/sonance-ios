@@ -17,8 +17,8 @@ public enum LibraryClock {
 /// spelling seen is the display name. Artists and albums left without tracks are removed by the writes that orphan
 /// them. The store never logs or throws titles, artists or file names (`LibraryError`).
 public actor LibraryStore {
-    private let connection: SQLiteConnection
-    private let clock: @Sendable () -> Int64
+    let connection: SQLiteConnection
+    let clock: @Sendable () -> Int64
     /// Prepared statements by SQL text. Every use resets the statement first and again when done.
     private var statements: [String: SQLiteStatement] = [:]
 
@@ -349,7 +349,7 @@ public actor LibraryStore {
     }
 
     /// What a track points at before a change: used to remove albums and artists the change orphans.
-    private struct Neighbours {
+    struct Neighbours {
         var exists: Bool = false
         var albumID: Int64? = nil
         var artistIDs: [Int64] = []
@@ -395,6 +395,7 @@ public actor LibraryStore {
             .optionalReal(new.itunnormGainDB),
             .integer(new.addedAt ?? now), .integer(now),
         ]
+        let partial: [Argument] = [.optionalText(new.partialKey?.canonical)]
         _ = try run(
             """
             INSERT INTO track (
@@ -402,10 +403,10 @@ public actor LibraryStore {
                 title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
                 rec_state, rec_score, rec_source, rec_reason, recording_mbid,
                 rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
-                added_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                added_at, updated_at, partial_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            identity + descriptive + recognition + loudness
+            identity + descriptive + recognition + loudness + partial
         )
         let trackID: Int64 = connection.lastInsertRowID
         try writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
@@ -441,7 +442,7 @@ public actor LibraryStore {
         return Resolved(artistIDs: artistIDs, albumID: albumID)
     }
 
-    private func findOrCreateArtist(name: String, key: String, now: Int64) throws -> Int64 {
+    func findOrCreateArtist(name: String, key: String, now: Int64) throws -> Int64 {
         let found: [Int64] = try query("SELECT id FROM artist WHERE name_key = ?", [.text(key)]) {
             (row: SQLiteStatement) -> Int64 in
             return row.columnInt64(at: 0)
@@ -455,7 +456,7 @@ public actor LibraryStore {
     }
 
     /// `album_artist_id IS ?` (not `=`) so that "no artist" also matches: UNIQUE does not dedup NULLs.
-    private func findOrCreateAlbum(title: String, key: String, artistID: Int64?, year: Int?, now: Int64) throws -> Int64 {
+    func findOrCreateAlbum(title: String, key: String, artistID: Int64?, year: Int?, now: Int64) throws -> Int64 {
         let found: [Int64] = try query(
             "SELECT id FROM album WHERE title_key = ? AND album_artist_id IS ?",
             [.text(key), .optionalInteger(artistID)]
@@ -485,7 +486,7 @@ public actor LibraryStore {
     }
 
     /// Rewrites the full-text row of a track from the tables (delete + insert, so it also repairs a missing row).
-    private func refreshSearchRow(trackID: Int64) throws {
+    func refreshSearchRow(trackID: Int64) throws {
         let heads: [(String, String)] = try query(
             "SELECT t.title, al.title FROM track t LEFT JOIN album al ON al.id = t.album_id WHERE t.id = ?",
             [.integer(trackID)]
@@ -511,7 +512,7 @@ public actor LibraryStore {
 
     // MARK: - Orphans
 
-    private func neighbours(ofTrack id: Int64) throws -> Neighbours {
+    func neighbours(ofTrack id: Int64) throws -> Neighbours {
         var result: Neighbours = Neighbours()
         let heads: [(Int64?, Int64?)] = try query(
             """
@@ -538,7 +539,7 @@ public actor LibraryStore {
 
     /// Removes the album, then the artists, that `before` pointed at and that nothing uses now (album first: an
     /// album can be the last reference to its artist).
-    private func removeOrphans(_ before: Neighbours) throws {
+    func removeOrphans(_ before: Neighbours) throws {
         if let albumID: Int64 = before.albumID {
             _ = try run(
                 "DELETE FROM album WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE album_id = ?)",
@@ -563,7 +564,7 @@ public actor LibraryStore {
 
     // MARK: - Loading
 
-    private static let trackColumns: String = """
+    static let trackColumns: String = """
         t.id, t.content_hash, t.file_ext, t.byte_size, t.duration_ms, t.sample_rate, t.channels, t.codec, \
         t.title, t.title_key, t.version, t.album_id, al.title, t.track_no, t.disc_no, t.year, t.genre, t.source_name, \
         t.rec_state, t.rec_score, t.rec_source, t.rec_reason, t.recording_mbid, \
@@ -571,10 +572,10 @@ public actor LibraryStore {
         t.added_at, t.updated_at
         """
 
-    private static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
+    static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
 
     /// Reads the columns of `trackColumns` in order. Credits are attached separately.
-    private static func decodeTrack(_ row: SQLiteStatement) -> TrackRecord {
+    static func decodeTrack(_ row: SQLiteStatement) -> TrackRecord {
         var reader: RowReader = RowReader(statement: row)
         let id: Int64 = reader.integer()
         let contentHash: String = reader.text()
@@ -631,7 +632,7 @@ public actor LibraryStore {
         return found.first
     }
 
-    private func loadTrack(id: Int64) throws -> TrackRecord? {
+    func loadTrack(id: Int64) throws -> TrackRecord? {
         let rows: [TrackRecord] = try query(
             "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE t.id = ?",
             [.integer(id)]
@@ -642,7 +643,7 @@ public actor LibraryStore {
     }
 
     /// Fills `artists` of each record (one small indexed query per track, same prepared statement).
-    private func attachArtists(_ rows: [TrackRecord]) throws -> [TrackRecord] {
+    func attachArtists(_ rows: [TrackRecord]) throws -> [TrackRecord] {
         var result: [TrackRecord] = rows
         for index in result.indices {
             result[index].artists = try query(
@@ -667,10 +668,11 @@ public actor LibraryStore {
 
     // MARK: - Statement plumbing
 
-    private enum Argument {
+    enum Argument {
         case integer(Int64)
         case real(Double)
         case text(String)
+        case blob(Data)
         case null
 
         static func optionalInteger(_ value: Int64?) -> Argument {
@@ -688,6 +690,11 @@ public actor LibraryStore {
             return .null
         }
 
+        static func optionalBlob(_ value: Data?) -> Argument {
+            if let value: Data = value { return .blob(value) }
+            return .null
+        }
+
         static func optionalText(_ value: String?) -> Argument {
             if let value: String = value { return .text(value) }
             return .null
@@ -695,7 +702,7 @@ public actor LibraryStore {
     }
 
     /// Positional reader over the columns of the current row.
-    private struct RowReader {
+    struct RowReader {
         let statement: SQLiteStatement
         var index: Int = 0
 
@@ -751,6 +758,7 @@ public actor LibraryStore {
             case .integer(let value): try statement.bindInt64(value, at: position)
             case .real(let value): try statement.bindDouble(value, at: position)
             case .text(let value): try statement.bindText(value, at: position)
+            case .blob(let value): try statement.bindBlob(value, at: position)
             case .null: try statement.bindNull(at: position)
             }
         }
@@ -758,7 +766,7 @@ public actor LibraryStore {
     }
 
     /// Runs a write to completion and returns the number of rows it changed.
-    private func run(_ sql: String, _ arguments: [Argument] = []) throws -> Int {
+    func run(_ sql: String, _ arguments: [Argument] = []) throws -> Int {
         let statement: SQLiteStatement = try bound(sql, arguments)
         defer { statement.reset() }
         while try statement.step() {}
@@ -766,7 +774,7 @@ public actor LibraryStore {
     }
 
     /// Runs a read and maps every row. `map` must not run another query on the same SQL text.
-    private func query<T>(
+    func query<T>(
         _ sql: String,
         _ arguments: [Argument] = [],
         _ map: (SQLiteStatement) throws -> T
@@ -780,7 +788,7 @@ public actor LibraryStore {
         return result
     }
 
-    private static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int {
+    static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int {
         return min(max(value, low), high)
     }
 }

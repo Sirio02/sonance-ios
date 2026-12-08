@@ -17,6 +17,8 @@ public enum InboxReason: String, Sendable, Equatable, CaseIterable {
     case empty
     /// Protected content that cannot be played.
     case drm
+    /// Not an audio format Sonance decodes (ADR 0030 #2): reported, never imported.
+    case unsupported
 }
 
 /// The coarse state without payload, used to filter in SQL. `rawValue` is the text stored in `track.rec_state`.
