@@ -10,6 +10,8 @@ public enum LibrarySchema {
     public static let migrations: [Migration] = [
         Migration(version: 1, name: "library core: artist, album, track, track_artist, track_search", sql: LibrarySchema.migration1),
         Migration(version: 2, name: "import: track.partial_key, import_batch, import_item", sql: LibrarySchema.migration2),
+        Migration(
+            version: 3, name: "recognition: cache, candidates, aliases, track/album columns", sql: LibrarySchema.migration3),
     ]
 
     // Conventions for every table below:
@@ -146,5 +148,81 @@ public enum LibrarySchema {
             UNIQUE (batch_id, relative_path)
         ) STRICT;
         CREATE INDEX import_item_by_state ON import_item(batch_id, state);
+        """
+
+    // Migration 3 (slice 4.3b, ADR 0031 #5): online recognition.
+    // - `track.source_folder` is `ImportPath.folder` of the import path ("" for a file at the top level of the source,
+    //   NULL for a track that did not come from a scanned source: picked or opened files, tracks from before this
+    //   migration whose import item was already pruned). Kept for "applica alla cartella"; local only, never logged.
+    // - `track.rec_attempts` counts the times the provider queue answered busy; `track.rec_next_at` is the earliest
+    //   time (ms) the next lookup may run (NULL: now). Both only matter while `rec_state` is 'pending'.
+    // - `album.mbid` (migration 1) holds the MusicBrainz RELEASE-GROUP id (the Cover Art Archive key) and
+    //   `track.recording_mbid` (migration 1) the MusicBrainz RECORDING id. `album.cover_file` is the file name inside
+    //   Library/Covers (for example "<release-group-id>.jpg"), NULL until a cover was downloaded.
+    // - `metadata_cache`: one row per provider request. `request_key` is the SHA-256 of the request URL, so no query
+    //   text is stored. `body` is the response (hit) or NULL (miss). Hits and misses expire at different times.
+    // - `recognition_candidate`: the best candidates of a track in the Inbox or "da verificare" for one-tap correction.
+    //   `all_artists` is the credited names joined by U+001F, in credit order.
+    // - `name_alias`: "ricorda questa scelta". `name_key` is `SearchKey.make` of the cleaned file name; same joined
+    //   `all_artists` format.
+    // - The backfill computes the folder in SQL: everything before the last "/" (rtrim with the complement of the
+    //   slash-free characters leaves the path up to and including its last "/"), without surrounding slashes. Only
+    //   batches of kind 'folder' and 'inbox' have a folder; 'files' and 'opened' stay NULL.
+    static let migration3: String = """
+        ALTER TABLE track ADD COLUMN source_folder TEXT;
+        ALTER TABLE track ADD COLUMN rec_attempts INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE track ADD COLUMN rec_next_at INTEGER;
+        CREATE INDEX track_rec_queue ON track(rec_state, rec_next_at, added_at, id);
+        CREATE INDEX track_by_source_folder ON track(source_folder, rec_state);
+
+        ALTER TABLE album ADD COLUMN cover_file TEXT;
+
+        CREATE TABLE metadata_cache (
+            provider     TEXT    NOT NULL,
+            request_key  TEXT    NOT NULL,
+            status       TEXT    NOT NULL CHECK (status IN ('hit', 'miss')),
+            body         BLOB,
+            fetched_at   INTEGER NOT NULL,
+            expires_at   INTEGER NOT NULL,
+            PRIMARY KEY (provider, request_key)
+        ) STRICT;
+        CREATE INDEX metadata_cache_by_expiry ON metadata_cache(expires_at);
+
+        CREATE TABLE recognition_candidate (
+            track_id            INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+            rank                INTEGER NOT NULL,
+            source              TEXT    NOT NULL,
+            title               TEXT    NOT NULL,
+            artist              TEXT    NOT NULL,
+            all_artists         TEXT    NOT NULL,
+            album               TEXT,
+            album_artist        TEXT,
+            year                INTEGER,
+            recording_mbid      TEXT,
+            release_group_mbid  TEXT,
+            length_ms           INTEGER,
+            score               REAL    NOT NULL,
+            PRIMARY KEY (track_id, rank)
+        ) STRICT;
+
+        CREATE TABLE name_alias (
+            name_key            TEXT    PRIMARY KEY,
+            artist              TEXT    NOT NULL,
+            all_artists         TEXT    NOT NULL,
+            title               TEXT    NOT NULL,
+            version             TEXT,
+            album               TEXT,
+            album_artist        TEXT,
+            recording_mbid      TEXT,
+            release_group_mbid  TEXT,
+            created_at          INTEGER NOT NULL
+        ) STRICT;
+
+        UPDATE track SET source_folder = (
+            SELECT ltrim(rtrim(rtrim(i.relative_path, replace(i.relative_path, '/', '')), '/'), '/')
+            FROM import_item i JOIN import_batch b ON b.id = i.batch_id
+            WHERE i.track_id = track.id AND i.state = 'done' AND b.source_kind IN ('folder', 'inbox')
+            ORDER BY i.id DESC LIMIT 1
+        );
         """
 }

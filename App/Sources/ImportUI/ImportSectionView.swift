@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ImportSectionView: View {
     let model: ImportSectionModel
     @Environment(\.theme) private var theme
+    private let review: ReviewModel = ReviewModel.shared
 
     private enum PickerKind {
         case folder
@@ -49,6 +50,25 @@ struct ImportSectionView: View {
                     .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("import.inbox")
+                .listRowBackground(theme.background)
+                .listRowSeparatorTint(theme.separator)
+            }
+            // Tracks recognition could not settle (distinct from the Inbox above: files that failed to import).
+            if review.reviewCount > 0 {
+                NavigationLink {
+                    ReviewListView(model: review)
+                } label: {
+                    HStack {
+                        Label("Da rivedere", systemImage: "questionmark.circle")
+                            .foregroundStyle(theme.textPrimary)
+                        Spacer()
+                        Text("\(review.reviewCount)")
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("review.row")
                 .listRowBackground(theme.background)
                 .listRowSeparatorTint(theme.separator)
             }

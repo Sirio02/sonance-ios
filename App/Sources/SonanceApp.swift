@@ -58,10 +58,12 @@ struct SonanceApp: App {
                 player.scenePhaseChanged(toBackground: true)
                 DiagnosticsCenter.shared.setForeground(false)
                 ImportCoordinator.shared.sceneDidEnterBackground()
+                RecognitionCoordinator.shared.sceneDidEnterBackground()
             case .active:
                 player.scenePhaseChanged(toBackground: false)
                 DiagnosticsCenter.shared.setForeground(true)
                 ImportCoordinator.shared.sceneDidBecomeActive()
+                RecognitionCoordinator.shared.sceneDidBecomeActive()
             default: break
             }
         }

@@ -29,6 +29,7 @@ final class LibraryHost {
                 self?.summary = "schema v\(LibrarySchema.latestVersion) · \(tracks) brani"
                 DiagLog.log("library open schema=\(LibrarySchema.latestVersion) tracks=\(tracks)")
                 ImportCoordinator.shared.storeOpened(store)  // slice 4.2: resume imports, scan the Documents inbox
+                RecognitionCoordinator.shared.storeOpened(store)  // slice 4.3: recognize pending tracks
             } catch {
                 let text: String = LibraryHost.describe(error)
                 self?.summary = "ERRORE \(text)"

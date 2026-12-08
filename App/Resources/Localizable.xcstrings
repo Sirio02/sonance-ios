@@ -51,12 +51,52 @@
         }
       }
     },
+    "Album (facoltativo)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album (optional)"
+          }
+        }
+      }
+    },
     "Annulla": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Applica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "Applica l'artista ad altri %lld brani della cartella": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply the artist to %lld other tracks in the folder"
+          }
+        }
+      }
+    },
+    "Applicare l'artista agli altri brani della cartella?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply the artist to the other tracks in the folder?"
           }
         }
       }
@@ -77,6 +117,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open player"
+          }
+        }
+      }
+    },
+    "Archivio dell'app non disponibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App storage unavailable"
+          }
+        }
+      }
+    },
+    "Artista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist"
           }
         }
       }
@@ -171,6 +231,16 @@
         }
       }
     },
+    "Cambia artista e album di %lld brani ancora da rivedere. Lo potrai correggere brano per brano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes the artist and album of %lld tracks still to review. You can fix them one by one later."
+          }
+        }
+      }
+    },
     "Carbone": {
       "localizations": {
         "en": {
@@ -187,6 +257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder…"
+          }
+        }
+      }
+    },
+    "Cerca online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search online"
           }
         }
       }
@@ -211,6 +291,36 @@
         }
       }
     },
+    "Correggi a mano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit by hand"
+          }
+        }
+      }
+    },
+    "Corrispondenza incerta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncertain match"
+          }
+        }
+      }
+    },
+    "Cover Art Archive (copertine)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover Art Archive (covers)"
+          }
+        }
+      }
+    },
     "Crema": {
       "localizations": {
         "en": {
@@ -221,12 +331,52 @@
         }
       }
     },
+    "Da rivedere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To review"
+          }
+        }
+      }
+    },
+    "Da verificare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To verify"
+          }
+        }
+      }
+    },
     "Dati in conflitto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Conflicting data"
+          }
+        }
+      }
+    },
+    "Errore del database della libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library database error"
+          }
+        }
+      }
+    },
+    "Errore di archiviazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage error"
           }
         }
       }
@@ -251,6 +401,16 @@
         }
       }
     },
+    "Fonti in disaccordo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources disagree"
+          }
+        }
+      }
+    },
     "Formato non supportato": {
       "localizations": {
         "en": {
@@ -267,6 +427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Home"
+          }
+        }
+      }
+    },
+    "I file in coda riprendono quando torni nell'app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued files resume when you return to the app"
           }
         }
       }
@@ -317,66 +487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import stopped"
-          }
-        }
-      }
-    },
-    "Archivio dell'app non disponibile": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App storage unavailable"
-          }
-        }
-      }
-    },
-    "Spazio esaurito sull'iPhone": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone storage is full"
-          }
-        }
-      }
-    },
-    "Errore del database della libreria": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Library database error"
-          }
-        }
-      }
-    },
-    "Errore di archiviazione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Storage error"
-          }
-        }
-      }
-    },
-    "Libera spazio: i file in coda riprenderanno quando torni nell'app": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Free up space: queued files resume when you return to the app"
-          }
-        }
-      }
-    },
-    "I file in coda riprendono quando torni nell'app": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Queued files resume when you return to the app"
           }
         }
       }
@@ -491,12 +601,32 @@
         }
       }
     },
+    "Libera spazio: i file in coda riprenderanno quando torni nell'app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up space: queued files resume when you return to the app"
+          }
+        }
+      }
+    },
     "Libreria": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Library"
+          }
+        }
+      }
+    },
+    "Metadati online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online metadata"
           }
         }
       }
@@ -511,12 +641,42 @@
         }
       }
     },
+    "MusicBrainz (riconoscimento)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MusicBrainz (recognition)"
+          }
+        }
+      }
+    },
     "Nessuna corrispondenza": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No match"
+          }
+        }
+      }
+    },
+    "Niente da rivedere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to review"
+          }
+        }
+      }
+    },
+    "Non sono riuscito a salvare. Riprova.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save. Try again."
           }
         }
       }
@@ -551,12 +711,32 @@
         }
       }
     },
+    "Proposte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions"
+          }
+        }
+      }
+    },
     "Protetto (DRM)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Protected (DRM)"
+          }
+        }
+      }
+    },
+    "Ricorda questa scelta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember this choice"
           }
         }
       }
@@ -591,6 +771,16 @@
         }
       }
     },
+    "Salva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
     "Scopri": {
       "localizations": {
         "en": {
@@ -617,6 +807,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swipe here sideways to change track"
+          }
+        }
+      }
+    },
+    "Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonance only sends artist, title and duration, never file names or personal data."
+          }
+        }
+      }
+    },
+    "Spazio esaurito sull'iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone storage is full"
           }
         }
       }
@@ -671,6 +881,16 @@
         }
       }
     },
+    "Titolo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
     "Trascina giù qui per ridurre": {
       "localizations": {
         "en": {
@@ -701,6 +921,26 @@
         }
       }
     },
+    "Usa questa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this one"
+          }
+        }
+      }
+    },
+    "Usa questa: %@, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this one: %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Versione": {
       "localizations": {
         "en": {
@@ -717,6 +957,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Record"
+          }
+        }
+      }
+    },
+    "corrispondenza": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "match"
+          }
+        }
+      }
+    },
+    "durata ±%lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "length ±%lld s"
+          }
+        }
+      }
+    },
+    "iTunes (verifica)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iTunes (verification)"
           }
         }
       }

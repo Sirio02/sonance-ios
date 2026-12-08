@@ -192,7 +192,7 @@ public actor LibraryStore {
     public func albums() throws -> [AlbumRecord] {
         let sql: String = """
             SELECT al.id, al.title, al.album_artist_id, ar.name, al.year, al.mbid, al.palette, al.side_breaks,
-                   al.created_at, (SELECT count(*) FROM track t WHERE t.album_id = al.id)
+                   al.created_at, (SELECT count(*) FROM track t WHERE t.album_id = al.id), al.cover_file
             FROM album al LEFT JOIN artist ar ON ar.id = al.album_artist_id
             ORDER BY al.title_key, al.id
             """
@@ -208,13 +208,14 @@ public actor LibraryStore {
             let sideBreaks: String? = reader.optionalText()
             let createdAt: Int64 = reader.integer()
             let count: Int = Int(clamping: reader.integer())
+            let coverFile: String? = reader.optionalText()
             var palette: PressingPalette? = nil
             if let text: String = paletteText {
                 palette = PaletteCodec.decode(text)
             }
             return AlbumRecord(
                 id: id, title: title, albumArtistID: artistID, albumArtistName: artistName, year: year, mbid: mbid,
-                palette: palette, sideBreaks: sideBreaks, trackCount: count, createdAt: createdAt)
+                palette: palette, sideBreaks: sideBreaks, trackCount: count, createdAt: createdAt, coverFile: coverFile)
         }
     }
 
@@ -337,13 +338,13 @@ public actor LibraryStore {
 
     // MARK: - Insert and resolve helpers
 
-    private struct CleanCredit {
+    struct CleanCredit {
         let name: String
         let key: String
         let role: ArtistRole
     }
 
-    private struct Resolved {
+    struct Resolved {
         let artistIDs: [Int64]
         let albumID: Int64?
     }
@@ -357,7 +358,7 @@ public actor LibraryStore {
     }
 
     /// Trims names, drops empty ones and repeated artists (first wins), keeps the order.
-    private static func cleanCredits(_ credits: [ArtistCredit]) -> [CleanCredit] {
+    static func cleanCredits(_ credits: [ArtistCredit]) -> [CleanCredit] {
         var result: [CleanCredit] = []
         var seen: Set<String> = []
         for credit: ArtistCredit in credits {
@@ -395,7 +396,7 @@ public actor LibraryStore {
             .optionalReal(new.itunnormGainDB),
             .integer(new.addedAt ?? now), .integer(now),
         ]
-        let partial: [Argument] = [.optionalText(new.partialKey?.canonical)]
+        let partial: [Argument] = [.optionalText(new.partialKey?.canonical), .optionalText(new.sourceFolder)]
         _ = try run(
             """
             INSERT INTO track (
@@ -403,8 +404,8 @@ public actor LibraryStore {
                 title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
                 rec_state, rec_score, rec_source, rec_reason, recording_mbid,
                 rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
-                added_at, updated_at, partial_key
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                added_at, updated_at, partial_key, source_folder
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             identity + descriptive + recognition + loudness + partial
         )
@@ -415,7 +416,7 @@ public actor LibraryStore {
     }
 
     /// Finds or creates the artists and the album of a track.
-    private func resolve(credits: [CleanCredit], album: AlbumRef?, year: Int?, now: Int64) throws -> Resolved {
+    func resolve(credits: [CleanCredit], album: AlbumRef?, year: Int?, now: Int64) throws -> Resolved {
         var artistIDs: [Int64] = []
         for credit: CleanCredit in credits {
             artistIDs.append(try findOrCreateArtist(name: credit.name, key: credit.key, now: now))
@@ -476,7 +477,7 @@ public actor LibraryStore {
         return connection.lastInsertRowID
     }
 
-    private func writeCredits(trackID: Int64, credits: [CleanCredit], artistIDs: [Int64]) throws {
+    func writeCredits(trackID: Int64, credits: [CleanCredit], artistIDs: [Int64]) throws {
         for (position, credit) in credits.enumerated() {
             _ = try run(
                 "INSERT INTO track_artist (track_id, artist_id, role, position) VALUES (?, ?, ?, ?)",
@@ -569,7 +570,7 @@ public actor LibraryStore {
         t.title, t.title_key, t.version, t.album_id, al.title, t.track_no, t.disc_no, t.year, t.genre, t.source_name, \
         t.rec_state, t.rec_score, t.rec_source, t.rec_reason, t.recording_mbid, \
         t.rg_track_gain, t.rg_track_peak, t.rg_album_gain, t.rg_album_peak, t.itunnorm_gain_db, \
-        t.added_at, t.updated_at
+        t.added_at, t.updated_at, t.source_folder, al.mbid, al.cover_file
         """
 
     static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
@@ -609,6 +610,9 @@ public actor LibraryStore {
         let itunnorm: Double? = reader.optionalReal()
         let addedAt: Int64 = reader.integer()
         let updatedAt: Int64 = reader.integer()
+        let sourceFolder: String? = reader.optionalText()
+        let releaseGroupMBID: String? = reader.optionalText()
+        let coverFile: String? = reader.optionalText()
         // An unknown state can only come from a damaged file (a newer app's database is refused at open):
         // surface the track in the Inbox instead of failing the whole list.
         let recognition: RecognitionState =
@@ -621,7 +625,8 @@ public actor LibraryStore {
             albumID: albumID, albumTitle: albumTitle, trackNumber: trackNumber, discNumber: discNumber,
             year: year, genre: genre, sourceName: sourceName, recognition: recognition,
             recordingMBID: recordingMBID, replayGain: replayGain, itunnormGainDB: itunnorm,
-            addedAt: addedAt, updatedAt: updatedAt)
+            addedAt: addedAt, updatedAt: updatedAt, sourceFolder: sourceFolder,
+            releaseGroupMBID: releaseGroupMBID, coverFile: coverFile)
     }
 
     func trackID(contentHash: String) throws -> Int64? {

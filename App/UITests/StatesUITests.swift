@@ -122,6 +122,39 @@ final class StatesUITests: XCTestCase {
         keep("54-importa-interrotta", failed)
     }
 
+    /// Review (slice 4.3c): the "Da rivedere" list and detail from invented demo data (`review.demo`,
+    /// ReviewModel), then Settings scrolled to "Metadati online".
+    func testReview() {
+        let app = launch(["review.demo": "1", "theme": "crema"])
+        let homeRow = app.descendants(matching: .any)["review.row"]
+        XCTAssertTrue(homeRow.waitForExistence(timeout: 10), "missing review row")
+        homeRow.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 10),
+                      "the review list did not open")
+        settle(seconds: 0.5)
+        keep("55-da-rivedere-lista", app)
+
+        let first = app.descendants(matching: .any)["review.row.1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "missing first review row")
+        first.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["review.detail"].waitForExistence(timeout: 10),
+                      "the review detail did not open")
+        settle(seconds: 0.5)
+        keep("56-da-rivedere-dettaglio", app)
+        app.terminate()
+
+        let settings = launch(["review.demo": "1"])
+        showSettings(settings)
+        let toggle = settings.descendants(matching: .any)["metadata.online"]
+        var swipes = 0
+        while !(toggle.exists && toggle.isHittable) && swipes < 5 {
+            settings.swipeUp()
+            swipes += 1
+        }
+        settle(seconds: 0.5)
+        keep("57-impostazioni-metadati", settings)
+    }
+
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")

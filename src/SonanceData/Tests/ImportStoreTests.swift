@@ -65,7 +65,7 @@ final class ImportStoreTests: XCTestCase {
         let db: SQLiteConnection = try SQLiteConnection.openInMemory()
         try db.configureForLibrary()
         let result: MigrationResult = try Migrator(LibrarySchema.migrations).migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 2))
+        XCTAssertEqual(result, MigrationResult(from: 0, to: LibrarySchema.latestVersion))
         for table: String in ["import_batch", "import_item"] {
             XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'"), 1, table)
         }
@@ -87,13 +87,13 @@ final class ImportStoreTests: XCTestCase {
         XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM import_item"), 0)
     }
 
-    func testFileDatabaseOpensFromZeroAtVersionTwo() async throws {
+    func testFileDatabaseOpensFromZeroAtTheLatestVersion() async throws {
         let url: URL = databaseURL()
         let store: LibraryStore = try LibraryStore(databaseURL: url)
         let count: Int = try await store.trackCount()
         XCTAssertEqual(count, 0)
         let inspector: SQLiteConnection = try SQLiteConnection(path: url.path)
-        XCTAssertEqual(try inspector.readUserVersion(), 2)
+        XCTAssertEqual(try inspector.readUserVersion(), LibrarySchema.latestVersion)
         XCTAssertEqual(try scalarInt(inspector, "SELECT count(*) FROM sqlite_master WHERE name = 'import_item'"), 1)
     }
 
@@ -118,7 +118,7 @@ final class ImportStoreTests: XCTestCase {
         }
         let store: LibraryStore = try LibraryStore(databaseURL: url)
         let inspector: SQLiteConnection = try SQLiteConnection(path: url.path)
-        XCTAssertEqual(try inspector.readUserVersion(), 2)
+        XCTAssertEqual(try inspector.readUserVersion(), LibrarySchema.latestVersion)
         let count: Int = try await store.trackCount()
         XCTAssertEqual(count, 1)
         let legacy: TrackRecord? = try await store.track(contentHash: "legacy-hash")

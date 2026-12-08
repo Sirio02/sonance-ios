@@ -5,7 +5,9 @@
 // CI with the engine's manual rendering mode (it also hosts the real-file tag readers of S0.5; the synthetic
 // fixtures are used by its tests only, never by the library). `SonanceData` (ADR 0029) is pure too: a thin wrapper over
 // the system SQLite through the `CSQLite` module map (libsqlite3 ships with the Apple SDKs; on Linux CI it needs the
-// `libsqlite3-dev` apt package). No third-party dependencies.
+// `libsqlite3-dev` apt package). `SonanceServices` (ADR 0031) is pure Foundation (+ FoundationNetworking on Linux): the
+// web providers behind one `ProviderQueue`, tested with a fake transport and synthetic JSON (CI never calls a real
+// service). No third-party dependencies.
 import PackageDescription
 
 var products: [Product] = [
@@ -14,6 +16,7 @@ var products: [Product] = [
     .library(name: "SonanceFixtures", targets: ["SonanceFixtures"]),
     .library(name: "SonanceDiagnostics", targets: ["SonanceDiagnostics"]),
     .library(name: "SonanceData", targets: ["SonanceData"]),
+    .library(name: "SonanceServices", targets: ["SonanceServices"]),
 ]
 
 var targets: [Target] = [
@@ -28,6 +31,9 @@ var targets: [Target] = [
     // Database layer (ADR 0029): connection, statements, migrator, and the library schema + store (slice 4.1), which
     // uses the pure library types of SonanceCore (recognition state, search key, FTS query, palette codec).
     .target(name: "SonanceData", dependencies: ["CSQLite", "SonanceCore"], path: "SonanceData/Sources"),
+    // Web metadata (ADR 0031 #4): HTTP transport, the provider queue, MusicBrainz / iTunes / Cover Art Archive, and
+    // the recognition engine over the pure scorer of SonanceCore.
+    .target(name: "SonanceServices", dependencies: ["SonanceCore"], path: "SonanceServices/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
     .testTarget(
         name: "SonanceFixturesTests",
@@ -39,6 +45,11 @@ var targets: [Target] = [
         name: "SonanceDataTests",
         dependencies: ["SonanceData", "SonanceCore"],
         path: "SonanceData/Tests"
+    ),
+    .testTarget(
+        name: "SonanceServicesTests",
+        dependencies: ["SonanceServices", "SonanceCore"],
+        path: "SonanceServices/Tests"
     ),
     .testTarget(
         name: "SonanceDSPTests",

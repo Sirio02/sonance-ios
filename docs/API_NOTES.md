@@ -366,6 +366,20 @@ Release build of `dcfd891` (Xcode 26.6, Swift 6 strict). Device behaviour is NOT
   and every stored file (ADR 0022 #2).
 - `URLResourceValues.volumeAvailableCapacityForImportantUsage: Int64?` (iOS 11, key
   `.volumeAvailableCapacityForImportantUsageKey`): a storage error is shown as "Spazio esaurito" only below 200 MB.
+
+## Recognition network (slice 4.3, ADR 0031; recorded 2026-12-08; target iOS 26.0)
+Availability from the Apple documentation JSON (2026-12-08). `SonanceServices` also builds on Linux CI.
+- `URLSession.data(for:delegate:) async throws -> (Data, URLResponse)` (iOS 15) on a session made from
+  `URLSessionConfiguration.ephemeral` (iOS 7): no cookies, no URL cache, 20 s request timeout. On Linux the type
+  lives in `FoundationNetworking` (`#if canImport(FoundationNetworking)`); whether `URLSession` is `Sendable` there
+  differs by release, so the session sits in a small box with an explained `@unchecked Sendable`. NOT CONFIRMED:
+  `URLError.Code.dnsLookupFailed` on Linux (CI decides).
+- `URLComponents` (iOS 8) and RFC 3986 percent-encoding for query values; Lucene special characters escaped in
+  MusicBrainz search terms.
+- `ContinuousClock` (iOS 16): per-host spacing keeps counting while the device sleeps.
+- CryptoKit `SHA256.hash(data:)` (iOS 13): metadata-cache key of a URL (the URL itself is never stored).
+- SwiftUI: `ContentUnavailableView` (iOS 17), `confirmationDialog` (iOS 15), `textInputAutocapitalization` (iOS 15),
+  `onChange(of:initial:_:)` two-parameter form (iOS 17), `@AppStorage` (iOS 14) for the "Metadati online" switches.
 - `UIApplication.beginBackgroundTask(withName:expirationHandler:) -> UIBackgroundTaskIdentifier` (iOS 7; the handler
   is `@MainActor @Sendable` in the iOS 26 SDK) and `endBackgroundTask(_:)` (iOS 4): `ImportCoordinator` asks for
   the short background time while a batch runs; on expiry it requests the pause and ends the task inside the

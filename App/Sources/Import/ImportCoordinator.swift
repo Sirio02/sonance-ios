@@ -164,6 +164,7 @@ final class ImportCoordinator {
         importSummary = update.session.summaryText
         if wasRunning && !update.isRunning {
             refreshInboxCount()
+            RecognitionCoordinator.shared.kick()  // the batch's untagged tracks are pending now
         }
         if !update.isRunning && backgroundTask != .invalid {
             endBackgroundTask()

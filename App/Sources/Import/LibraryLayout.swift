@@ -20,6 +20,18 @@ struct LibraryLayout: Sendable, Equatable {
     var databaseURL: URL { return root.appending(path: "sonance.sqlite", directoryHint: .notDirectory) }
     var audioDirectory: URL { return root.appending(path: "Audio", directoryHint: .isDirectory) }
     var stagingDirectory: URL { return root.appending(path: "Staging", directoryHint: .isDirectory) }
+    /// Album covers from Cover Art Archive (ADR 0031 #5): personal-use cache, excluded from backup.
+    var coversDirectory: URL { return root.appending(path: "Covers", directoryHint: .isDirectory) }
+
+    func coverURL(fileName: String) -> URL {
+        return coversDirectory.appending(path: fileName, directoryHint: .notDirectory)
+    }
+
+    /// Creates `Covers/` and excludes it from backup. Safe to call again; a failure only means no cover is saved.
+    func prepareCoversDirectory() {
+        try? FileManager.default.createDirectory(at: coversDirectory, withIntermediateDirectories: true)
+        LibraryLayout.excludeFromBackup(coversDirectory)
+    }
 
     /// The stored file of a track: the full SHA-256 of its bytes is the name.
     func audioURL(contentHash: String, fileExtension: String) -> URL {

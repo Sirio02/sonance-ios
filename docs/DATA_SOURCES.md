@@ -16,10 +16,15 @@ terms checked, before its first call (ADR 0012). API details and verification da
   - Per-host minimum spacing, `Retry-After`, exponential backoff on 429/503.
   - Visible items before background work, across hosts.
   - Cancellable, and the app keeps working offline.
-- **Busy is not "not found":** an import never fails because a provider sheds load.
+  - Spacing (ADR 0031): musicbrainz.org 1.1 s, itunes.apple.com 3.1 s, coverartarchive.org 1.0 s; backoff cap 60 s.
+- **Busy is not "not found":** an import never fails because a provider sheds load; a busy track stays
+  `pending` with a retry time (`track.rec_next_at`).
 - **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,
   YouTube metadata at most 30 days. A recognition the user accepted is a library fact and never expires.
-- **Kill-switch:** Settings has a global "metadati online" off switch and one switch per source. A source whose
+  Stored in the library database (`metadata_cache`, keyed by provider + SHA-256 of the URL). iTunes responses are
+  cached for matching only and never shown.
+- **Kill-switch:** Settings has a global "metadati online" off switch and one switch per source (4.3:
+  MusicBrainz, iTunes, Cover Art Archive; default on). Off = no request; tracks wait as `pending`. A source whose
   terms change is switched off by default in the next build, until this file is updated.
 - **Credits:** Settings → Informazioni lists every source in use, with the attribution its terms ask for.
 - **Content:** covers, images and lyrics are for personal use. They stay in the local cache and are never

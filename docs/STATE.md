@@ -70,4 +70,4 @@ skipped; no retry UI yet) · cancelled "Apri con" copies stay in `Documents/Inbo
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 0B plan 2% · 12-02 s4 kernel 5% · 12-05 s9 Gate 0b 8%. Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%.
 - Session starts (opus, no Fable): s10 20%/9% · s12 36%/6% · s13 53%/6% · s14 (4.0-4.2) 40%/20% (Fable +14 points
-  with no Fable in this project: used elsewhere or a new weekly window) · s15 (4.2 end) not pasted.
+  with no Fable in this project: used elsewhere or a new weekly window) · s15 (4.2 end, pasted at 4.3 start) 14% session, Fable $4.

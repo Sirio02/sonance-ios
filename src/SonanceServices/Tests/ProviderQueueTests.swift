@@ -1,0 +1,222 @@
+import Foundation
+import XCTest
+@testable import SonanceServices
+
+/// The single scheduler (ADR 0031 #4, `docs/DATA_SOURCES.md`): User-Agent, per-host spacing, Retry-After and
+/// back-off, busy vs failed, visible before background, cancellation. Virtual clock, fake transport, no network.
+final class ProviderQueueTests: XCTestCase {
+    private let musicBrainzURL: String = "https://musicbrainz.org/ws/2/recording?fmt=json&limit=1&query=invented"
+    private let iTunesURL: String = "https://itunes.apple.com/search?media=music&entity=song&limit=1&term=invented"
+    private let coverURL: String = "https://coverartarchive.org/release-group/b0000000-0000-4000-8000-000000000001/front-500"
+
+    private func get(_ text: String) -> HTTPRequest {
+        return HTTPRequest(url: TestSupport.url(text))
+    }
+
+    func testEveryRequestCarriesTheIdentifyingUserAgentAndNoEmail() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.json("{}")])
+        let queue: ProviderQueue = ProviderQueue(version: "1.4", transport: fake, clock: TestClock())
+        let spoofed: HTTPRequest = HTTPRequest(url: TestSupport.url(musicBrainzURL), headers: ["user-agent": "other"])
+        _ = await queue.perform(spoofed, priority: .visible)
+
+        let sent: [HTTPRequest] = await fake.requests
+        XCTAssertEqual(sent.count, 1)
+        let agent: String? = sent.first?.headers["User-Agent"]
+        XCTAssertEqual(agent, "Sonance/1.4 ( https://github.com/Sirio02/sonance-ios )")
+        XCTAssertFalse(agent?.contains("@") ?? true)
+        XCTAssertNil(sent.first?.headers["user-agent"])
+        XCTAssertEqual(queue.userAgent, ProviderQueue.userAgent(version: "1.4"))
+    }
+
+    func testSpacingIsEnforcedPerHost() async {
+        let fake: FakeTransport = FakeTransport()
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        _ = await queue.perform(get(musicBrainzURL), priority: .background)
+        _ = await queue.perform(get(musicBrainzURL), priority: .background)
+        _ = await queue.perform(get(iTunesURL), priority: .background)
+        _ = await queue.perform(get(iTunesURL), priority: .background)
+        _ = await queue.perform(get(coverURL), priority: .background)
+        // Long after its last start: no wait.
+        _ = await queue.perform(get(musicBrainzURL), priority: .background)
+
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps.count, 2)
+        XCTAssertEqual(sleeps.first ?? 0, 1.1, accuracy: 0.0001)
+        XCTAssertEqual(sleeps.last ?? 0, 3.1, accuracy: 0.0001)
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 6)
+    }
+
+    func testRetryAfterIsHonouredThenSuccess() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.code(503, retryAfter: "7"), .json("{\"recordings\":[]}")])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(musicBrainzURL), priority: .background)
+
+        guard case .response(let response) = result else {
+            return XCTFail("expected a response, got \(result)")
+        }
+        XCTAssertEqual(response.status, 200)
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [7])
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 2)
+    }
+
+    func testRepeated503AnswersBusyAfterExponentialBackoff() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.code(503, retryAfter: "1")])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(musicBrainzURL), priority: .background)
+
+        XCTAssertEqual(result, .busy(retryAfterSeconds: 1))
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, ProviderQueue.Policy.standard.maxRetries + 1)
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [2, 4, 8])
+    }
+
+    func testBackoffIsCapped() {
+        let policy: ProviderQueue.Policy = .standard
+        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: nil), 2)
+        XCTAssertEqual(policy.backoff(attempt: 3, retryAfter: 5), 16)
+        XCTAssertEqual(policy.backoff(attempt: 10, retryAfter: nil), 60)
+        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: 45), 45)
+    }
+
+    func testRetryAfterAboveTheCapAnswersBusyAtOnce() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("itunes.apple.com", [.code(429, retryAfter: "120")])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(iTunesURL), priority: .visible)
+
+        XCTAssertEqual(result, .busy(retryAfterSeconds: 120))
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 1)
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [])
+    }
+
+    func testOfflineAndTimeoutAreBusyNeverFailed() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.failure(.offline)])
+        await fake.stub("itunes.apple.com", [.failure(.timeout)])
+        await fake.stub("coverartarchive.org", [.failure(.other)])
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: TestClock())
+
+        let offline: QueueResult = await queue.perform(get(musicBrainzURL), priority: .background)
+        let timeout: QueueResult = await queue.perform(get(iTunesURL), priority: .background)
+        let other: QueueResult = await queue.perform(get(coverURL), priority: .background)
+        XCTAssertEqual(offline, .busy(retryAfterSeconds: nil))
+        XCTAssertEqual(timeout, .busy(retryAfterSeconds: nil))
+        XCTAssertEqual(other, .failed)
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 3)
+    }
+
+    func testStatusMapping() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("limit=1&query=missing", [.code(404)])
+        await fake.stub("limit=1&query=broken", [.code(500)])
+        await fake.stub("limit=1&query=refused", [.code(403)])
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: TestClock())
+        let base: String = "https://musicbrainz.org/ws/2/recording?fmt=json&limit=1&query="
+
+        let missing: QueueResult = await queue.perform(get(base + "missing"), priority: .background)
+        let broken: QueueResult = await queue.perform(get(base + "broken"), priority: .background)
+        let refused: QueueResult = await queue.perform(get(base + "refused"), priority: .background)
+        guard case .response(let response) = missing else {
+            return XCTFail("404 must reach the provider")
+        }
+        XCTAssertEqual(response.status, 404)
+        XCTAssertEqual(broken, .failed)
+        XCTAssertEqual(refused, .failed)
+        // 403 and 500 are never retried.
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 3)
+    }
+
+    func testRetryAfterParsing() {
+        XCTAssertEqual(ProviderQueue.retryAfterSeconds("3"), 3)
+        XCTAssertEqual(ProviderQueue.retryAfterSeconds(" 1.5 "), 1.5)
+        XCTAssertNil(ProviderQueue.retryAfterSeconds("Wed, 21 Oct 2026 07:28:00 GMT"))
+        XCTAssertNil(ProviderQueue.retryAfterSeconds("-2"))
+        XCTAssertNil(ProviderQueue.retryAfterSeconds(nil))
+    }
+
+    func testVisibleRequestsGoBeforeWaitingBackgroundOnes() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.json("{}")])
+        await fake.closeGate(for: "query=first")
+        let queue: ProviderQueue = ProviderQueue(
+            version: "1.0",
+            transport: fake,
+            clock: TestClock(),
+            policy: TestSupport.unspaced
+        )
+        let base: String = "https://musicbrainz.org/ws/2/recording?fmt=json&limit=1&query="
+
+        let first: Task<QueueResult, Never> = Task {
+            await queue.perform(HTTPRequest(url: TestSupport.url(base + "first")), priority: .background)
+        }
+        await TestSupport.waitUntil { await fake.requestCount() == 1 }
+        let background: Task<QueueResult, Never> = Task {
+            await queue.perform(HTTPRequest(url: TestSupport.url(base + "background")), priority: .background)
+        }
+        await TestSupport.waitUntil { await queue.waitingCount(host: "musicbrainz.org") == 1 }
+        let visible: Task<QueueResult, Never> = Task {
+            await queue.perform(HTTPRequest(url: TestSupport.url(base + "visible")), priority: .visible)
+        }
+        await TestSupport.waitUntil { await queue.waitingCount(host: "musicbrainz.org") == 2 }
+        let waiting: Int = await queue.waitingCount(host: "musicbrainz.org")
+        XCTAssertEqual(waiting, 2)
+
+        await fake.openGate()
+        _ = await first.value
+        _ = await background.value
+        _ = await visible.value
+
+        let order: [String] = await fake.urls()
+        XCTAssertEqual(order, [base + "first", base + "visible", base + "background"])
+    }
+
+    func testCancelledWaiterAnswersBusyPromptly() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [.json("{}")])
+        await fake.closeGate(for: "query=holder")
+        let queue: ProviderQueue = ProviderQueue(
+            version: "1.0",
+            transport: fake,
+            clock: TestClock(),
+            policy: TestSupport.unspaced
+        )
+        let base: String = "https://musicbrainz.org/ws/2/recording?fmt=json&limit=1&query="
+
+        let holder: Task<QueueResult, Never> = Task {
+            await queue.perform(HTTPRequest(url: TestSupport.url(base + "holder")), priority: .background)
+        }
+        await TestSupport.waitUntil { await fake.requestCount() == 1 }
+        let waiter: Task<QueueResult, Never> = Task {
+            await queue.perform(HTTPRequest(url: TestSupport.url(base + "waiter")), priority: .visible)
+        }
+        await TestSupport.waitUntil { await queue.waitingCount(host: "musicbrainz.org") == 1 }
+        waiter.cancel()
+        let cancelled: QueueResult = await waiter.value
+        XCTAssertEqual(cancelled, .busy(retryAfterSeconds: nil))
+        let waiting: Int = await queue.waitingCount(host: "musicbrainz.org")
+        XCTAssertEqual(waiting, 0)
+
+        await fake.openGate()
+        let held: QueueResult = await holder.value
+        guard case .response = held else {
+            return XCTFail("the holder must complete")
+        }
+        let order: [String] = await fake.urls()
+        XCTAssertEqual(order, [base + "holder"])
+    }
+}

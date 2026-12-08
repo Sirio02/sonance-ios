@@ -1,0 +1,267 @@
+import Foundation
+import SonanceCore
+
+// Sendable value types of the recognition store (slice 4.3b, ADR 0031 #5, migration 3). Titles, artists and file
+// names live in the local database only: nothing here is logged or put in an error.
+
+/// Separator of the `all_artists` columns: U+001F (unit separator), which no artist name contains.
+enum ArtistListCodec {
+    static let separator: Character = "\u{1F}"
+
+    /// Joins names for storage; a name that holds the separator has it replaced by a space, empty names are dropped.
+    static func join(_ names: [String]) -> String {
+        var cleaned: [String] = []
+        for name: String in names {
+            let safe: String = name.replacingOccurrences(of: String(separator), with: " ")
+            let trimmed: String = safe.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { cleaned.append(trimmed) }
+        }
+        return cleaned.joined(separator: String(separator))
+    }
+
+    static func split(_ text: String) -> [String] {
+        return text.split(separator: separator, omittingEmptySubsequences: true).map { (part: Substring) -> String in
+            return String(part)
+        }
+    }
+}
+
+/// A track that waits for its lookup (`LibraryStore.pendingRecognition`).
+public struct RecognitionWorkItem: Sendable, Equatable {
+    public let trackID: Int64
+    /// The original file name (local only, never logged).
+    public let sourceName: String?
+    public let durationMs: Int?
+    /// Folder of the import path ("" top level, nil when unknown).
+    public let sourceFolder: String?
+    /// Times the lookup was deferred because a provider was busy.
+    public let attempts: Int
+
+    public init(trackID: Int64, sourceName: String?, durationMs: Int?, sourceFolder: String?, attempts: Int) {
+        self.trackID = trackID
+        self.sourceName = sourceName
+        self.durationMs = durationMs
+        self.sourceFolder = sourceFolder
+        self.attempts = attempts
+    }
+}
+
+/// The metadata `LibraryStore.applyRecognition` writes to a track. `artists` are in credit order (primary first, then
+/// featured); the album artist is `albumArtist`, or the first primary artist when nil.
+public struct AppliedMatch: Sendable, Equatable {
+    public var title: String
+    public var version: String?
+    public var artists: [ArtistCredit]
+    /// Nil keeps the track's current album.
+    public var albumTitle: String?
+    public var albumArtist: String?
+    public var year: Int?
+    public var recordingMBID: String?
+    /// MusicBrainz release-group id: stored as `album.mbid` when the album has none.
+    public var releaseGroupMBID: String?
+
+    public init(
+        title: String,
+        version: String? = nil,
+        artists: [ArtistCredit] = [],
+        albumTitle: String? = nil,
+        albumArtist: String? = nil,
+        year: Int? = nil,
+        recordingMBID: String? = nil,
+        releaseGroupMBID: String? = nil
+    ) {
+        self.title = title
+        self.version = version
+        self.artists = artists
+        self.albumTitle = albumTitle
+        self.albumArtist = albumArtist
+        self.year = year
+        self.recordingMBID = recordingMBID
+        self.releaseGroupMBID = releaseGroupMBID
+    }
+
+    /// The match a stored candidate stands for (one tap in the review list). Credits: `allArtists` in order, the
+    /// first primary and the others featured; `artist` alone when `allArtists` is empty.
+    public init(_ candidate: StoredCandidate, version: String? = nil) {
+        var names: [String] = candidate.allArtists
+        if names.isEmpty { names = [candidate.artist] }
+        var credits: [ArtistCredit] = []
+        for (index, name) in names.enumerated() {
+            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
+        }
+        self.init(
+            title: candidate.title, version: version, artists: credits, albumTitle: candidate.album,
+            albumArtist: candidate.albumArtist, year: candidate.year, recordingMBID: candidate.recordingMBID,
+            releaseGroupMBID: candidate.releaseGroupMBID)
+    }
+
+    /// Credits from a name alias, same rule as the candidate initializer.
+    public init(_ alias: NameAlias) {
+        var names: [String] = alias.allArtists
+        if names.isEmpty { names = [alias.artist] }
+        var credits: [ArtistCredit] = []
+        for (index, name) in names.enumerated() {
+            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
+        }
+        self.init(
+            title: alias.title, version: alias.version, artists: credits, albumTitle: alias.album,
+            albumArtist: alias.albumArtist, year: nil, recordingMBID: alias.recordingMBID,
+            releaseGroupMBID: alias.releaseGroupMBID)
+    }
+}
+
+/// One stored candidate of a track (`recognition_candidate`), rank 0 = best.
+public struct StoredCandidate: Sendable, Equatable {
+    public var rank: Int
+    /// `CatalogSource` raw value as stored (an unknown value from a newer app reads as `catalogSource == nil`).
+    public var source: String
+    public var title: String
+    public var artist: String
+    public var allArtists: [String]
+    public var album: String?
+    public var albumArtist: String?
+    public var year: Int?
+    public var recordingMBID: String?
+    public var releaseGroupMBID: String?
+    public var lengthMs: Int?
+    public var score: Double
+
+    public init(
+        rank: Int,
+        source: String,
+        title: String,
+        artist: String,
+        allArtists: [String],
+        album: String? = nil,
+        albumArtist: String? = nil,
+        year: Int? = nil,
+        recordingMBID: String? = nil,
+        releaseGroupMBID: String? = nil,
+        lengthMs: Int? = nil,
+        score: Double
+    ) {
+        self.rank = rank
+        self.source = source
+        self.title = title
+        self.artist = artist
+        self.allArtists = allArtists
+        self.album = album
+        self.albumArtist = albumArtist
+        self.year = year
+        self.recordingMBID = recordingMBID
+        self.releaseGroupMBID = releaseGroupMBID
+        self.lengthMs = lengthMs
+        self.score = score
+    }
+
+    /// From a scored catalog entry of the Core scorer.
+    public init(_ scored: ScoredCandidate, rank: Int) {
+        let entry: CatalogEntry = scored.entry
+        self.init(
+            rank: rank, source: entry.source.rawValue, title: entry.title, artist: entry.primaryArtist,
+            allArtists: entry.allArtists, album: entry.albumTitle, albumArtist: entry.albumArtist, year: entry.year,
+            recordingMBID: entry.recordingID, releaseGroupMBID: entry.releaseGroupID, lengthMs: entry.lengthMs,
+            score: scored.score)
+    }
+
+    public var catalogSource: CatalogSource? {
+        return CatalogSource(rawValue: source)
+    }
+}
+
+/// "Ricorda questa scelta": what a cleaned file name (by `SearchKey`) stands for. Checked before any network call.
+public struct NameAlias: Sendable, Equatable {
+    /// `SearchKey.make` of the cleaned file name.
+    public var nameKey: String
+    public var artist: String
+    public var allArtists: [String]
+    public var title: String
+    public var version: String?
+    public var album: String?
+    public var albumArtist: String?
+    public var recordingMBID: String?
+    public var releaseGroupMBID: String?
+    /// Set by the store on save (the value passed in is ignored).
+    public var createdAt: Int64
+
+    public init(
+        nameKey: String,
+        artist: String,
+        allArtists: [String] = [],
+        title: String,
+        version: String? = nil,
+        album: String? = nil,
+        albumArtist: String? = nil,
+        recordingMBID: String? = nil,
+        releaseGroupMBID: String? = nil,
+        createdAt: Int64 = 0
+    ) {
+        self.nameKey = nameKey
+        self.artist = artist
+        self.allArtists = allArtists
+        self.title = title
+        self.version = version
+        self.album = album
+        self.albumArtist = albumArtist
+        self.recordingMBID = recordingMBID
+        self.releaseGroupMBID = releaseGroupMBID
+        self.createdAt = createdAt
+    }
+}
+
+/// Whether a cached provider answer found something.
+public enum MetadataCacheStatus: String, Sendable, Equatable {
+    case hit
+    case miss
+}
+
+/// A non-expired row of `metadata_cache`.
+public struct CachedResponse: Sendable, Equatable {
+    public let status: MetadataCacheStatus
+    /// The response body of a hit (nil for a miss).
+    public let body: Data?
+    public let expiresAt: Int64
+}
+
+/// Cover-art bookkeeping of an album.
+public struct AlbumCoverInfo: Sendable, Equatable {
+    /// MusicBrainz release-group id (`album.mbid`).
+    public let releaseGroupMBID: String?
+    /// File name in Library/Covers, nil until a cover was stored.
+    public let coverFile: String?
+    public let hasPalette: Bool
+}
+
+/// Tracks by recognition state, for Diagnostics ("Riconoscimento: ..."). Counts only.
+public struct RecognitionCounts: Sendable, Equatable {
+    /// Pending and due now (no back-off, or the back-off has passed).
+    public var pendingReady: Int
+    /// Pending but waiting for a busy provider (`rec_next_at` in the future).
+    public var pendingWaiting: Int
+    public var tagged: Int
+    public var autoAccepted: Int
+    public var toVerify: Int
+    public var inbox: Int
+    public var userConfirmed: Int
+
+    public init(
+        pendingReady: Int = 0,
+        pendingWaiting: Int = 0,
+        tagged: Int = 0,
+        autoAccepted: Int = 0,
+        toVerify: Int = 0,
+        inbox: Int = 0,
+        userConfirmed: Int = 0
+    ) {
+        self.pendingReady = pendingReady
+        self.pendingWaiting = pendingWaiting
+        self.tagged = tagged
+        self.autoAccepted = autoAccepted
+        self.toVerify = toVerify
+        self.inbox = inbox
+        self.userConfirmed = userConfirmed
+    }
+
+    public var pending: Int { return pendingReady + pendingWaiting }
+    public var total: Int { return pending + tagged + autoAccepted + toVerify + inbox + userConfirmed }
+}

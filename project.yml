@@ -43,6 +43,8 @@ targets:
         product: SonanceDiagnostics
       - package: SonanceKit
         product: SonanceData  # library database, system SQLite (ADR 0029)
+      - package: SonanceKit
+        product: SonanceServices  # web metadata providers + recognition engine (ADR 0031)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)

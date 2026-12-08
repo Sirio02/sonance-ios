@@ -774,8 +774,15 @@ actor Importer {
         LibraryLayout.excludeFromBackup(destination)
 
         // 7. The track and its item, in one transaction: a crash can never leave a stored track with a queued item.
+        // "Modifica per cartella" (ADR 0031 #8): the folder inside its batch, so two imports that both hold an
+        // "Album/" folder stay apart. Picked and opened files have no meaningful folder.
+        var sourceFolder: String? = nil
+        if source.kind == .folder || source.kind == .documentsInbox {
+            sourceFolder = "\(item.batchID)/" + ImportPath.folder(of: item.relativePath)
+        }
         let new: NewTrack = Importer.makeTrack(
-            tags: tags, facts: facts, file: file, extension: ext, fileName: fileName, partialKey: key)
+            tags: tags, facts: facts, file: file, extension: ext, fileName: fileName, partialKey: key,
+            sourceFolder: sourceFolder)
         let tagged: Bool = ImportTagText.clean(tags.albumArtist) != nil
         let record: TrackRecord
         do {
@@ -811,7 +818,8 @@ actor Importer {
         file: StagedFile,
         extension ext: String,
         fileName: String,
-        partialKey: PartialKey
+        partialKey: PartialKey,
+        sourceFolder: String?
     ) -> NewTrack {
         var credits: [ArtistCredit] = []
         for (index, name) in ImportTagText.artistNames(from: tags.artist).enumerated() {
@@ -844,7 +852,8 @@ actor Importer {
             recognition: recognition,
             replayGain: tags.replayGain,
             itunnormGainDB: tags.iTunNormGainDB,
-            partialKey: partialKey)
+            partialKey: partialKey,
+            sourceFolder: sourceFolder)
     }
 
     // MARK: - Progress

@@ -40,6 +40,7 @@ enum DiagnosticsReport {
             "Database: \(DatabaseEngineInfo.probe().summary)",  // in-memory probe, ADR 0029
             "Libreria: \(LibraryHost.shared.summary)",
             ImportCoordinator.shared.importSummary,  // "Import: N importati · D doppioni · I in Inbox · X file/min"
+            RecognitionCoordinator.shared.summary,  // "Riconoscimento: N auto · N da verificare · ..." (counts only)
         ]
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }

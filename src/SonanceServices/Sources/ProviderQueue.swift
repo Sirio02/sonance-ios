@@ -1,0 +1,321 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Monotonic time for the queue, in seconds. Production uses `ContinuousQueueClock`; tests inject a virtual clock
+/// whose `sleep` advances time at once, so spacing and back-off are checked without waiting.
+public protocol QueueClock: Sendable {
+    /// Seconds since an arbitrary fixed origin.
+    func now() async -> Double
+    /// Waits `seconds` (or returns at once when <= 0). Throws `CancellationError` when the task is cancelled.
+    func sleep(seconds: Double) async throws
+}
+
+/// `ContinuousClock` (keeps counting while the device sleeps, so a spacing never shrinks after a suspension).
+public struct ContinuousQueueClock: QueueClock {
+    private let origin: ContinuousClock.Instant
+
+    public init() {
+        self.origin = ContinuousClock.now
+    }
+
+    public func now() async -> Double {
+        let elapsed: Duration = ContinuousClock.now - origin
+        let parts: (seconds: Int64, attoseconds: Int64) = elapsed.components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+    }
+
+    public func sleep(seconds: Double) async throws {
+        guard seconds > 0 else {
+            try Task.checkCancellation()
+            return
+        }
+        let nanoseconds: Double = min(seconds, 3600) * 1e9
+        try await Task.sleep(nanoseconds: UInt64(nanoseconds))
+    }
+}
+
+/// What the queue answers for one request.
+public enum QueueResult: Sendable, Equatable {
+    /// 2xx or 404 (the provider decides what a 404 means).
+    case response(HTTPResponse)
+    /// 429/503 after the retries, offline, timeout or cancelled. Never "not found" (DATA_SOURCES "busy").
+    case busy(retryAfterSeconds: Double?)
+    /// Any other status or transport failure: not retried now.
+    case failed
+}
+
+/// The single scheduler for every web source (ADR 0012, ADR 0031 #4, `docs/DATA_SOURCES.md`).
+///
+/// - One request in flight per host, a minimum spacing between the starts of two requests to the same host
+///   (MusicBrainz 1.1 s, iTunes 3.1 s, Cover Art Archive 1.0 s, any other host 1.0 s). Different hosts run in parallel.
+/// - Waiting requests are served `visible` first, then `background`, each in arrival order.
+/// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, capped); a `Retry-After`
+///   above the cap, or the last retry, answers `.busy` with that value so the caller can schedule a later attempt.
+/// - Offline, timeout and task cancellation answer `.busy(nil)` promptly.
+/// - Every request carries `User-Agent: Sonance/<version> ( https://github.com/Sirio02/sonance-ios )`, never an email.
+/// The queue never logs URLs (they carry name tokens).
+public actor ProviderQueue {
+    public enum Priority: Sendable, Equatable {
+        /// The user is looking at the result (review screen, a track on screen).
+        case visible
+        /// Library work (recognition of pending tracks, covers).
+        case background
+    }
+
+    /// Spacing, retries and back-off. `standard` holds the values of `docs/DATA_SOURCES.md` and the probe.
+    public struct Policy: Sendable, Equatable {
+        /// Minimum seconds between two request starts, by host (exact host or any subdomain of it).
+        public var spacingSeconds: [String: Double]
+        /// Spacing for a host not in `spacingSeconds`.
+        public var fallbackSpacingSeconds: Double
+        /// Retries after the first 429/503 (so at most `maxRetries + 1` requests).
+        public var maxRetries: Int
+        /// First back-off delay; doubled at every retry.
+        public var backoffBaseSeconds: Double
+        /// No single wait is longer than this; a longer `Retry-After` answers busy at once.
+        public var backoffCapSeconds: Double
+
+        public init(
+            spacingSeconds: [String: Double],
+            fallbackSpacingSeconds: Double,
+            maxRetries: Int,
+            backoffBaseSeconds: Double,
+            backoffCapSeconds: Double
+        ) {
+            self.spacingSeconds = spacingSeconds
+            self.fallbackSpacingSeconds = fallbackSpacingSeconds
+            self.maxRetries = maxRetries
+            self.backoffBaseSeconds = backoffBaseSeconds
+            self.backoffCapSeconds = backoffCapSeconds
+        }
+
+        /// MusicBrainz sheds search load with `503 + Retry-After: 1`; the probe found a 2 s floor kinder (S0.6).
+        public static let standard: Policy = Policy(
+            spacingSeconds: [
+                "musicbrainz.org": 1.1,
+                "itunes.apple.com": 3.1,
+                "coverartarchive.org": 1.0,
+            ],
+            fallbackSpacingSeconds: 1.0,
+            maxRetries: 3,
+            backoffBaseSeconds: 2,
+            backoffCapSeconds: 60
+        )
+
+        func spacing(forHost host: String) -> Double {
+            if let exact: Double = spacingSeconds[host] {
+                return exact
+            }
+            for (domain, seconds) in spacingSeconds where host.hasSuffix("." + domain) {
+                return seconds
+            }
+            return fallbackSpacingSeconds
+        }
+
+        /// Wait before retry number `attempt` (0-based): base × 2^attempt, at least `retryAfter`, at most the cap.
+        func backoff(attempt: Int, retryAfter: Double?) -> Double {
+            let doubling: Double = Double(1 << min(max(attempt, 0), 20))
+            let exponential: Double = backoffBaseSeconds * doubling
+            return min(backoffCapSeconds, max(retryAfter ?? 0, exponential))
+        }
+    }
+
+    private struct Waiter {
+        let id: UInt64
+        let priority: Priority
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    public nonisolated let userAgent: String
+    private let transport: any HTTPTransport
+    private let clock: any QueueClock
+    private let policy: Policy
+
+    /// Hosts with a request in flight (or handed over to the next waiter).
+    private var activeHosts: Set<String> = []
+    /// Requests waiting for their host, visible first.
+    private var waiters: [String: [Waiter]] = [:]
+    /// Start time of the last request, by host.
+    private var lastStart: [String: Double] = [:]
+    private var nextWaiterID: UInt64 = 0
+
+    /// `version` is the app's marketing version (CFBundleShortVersionString).
+    public init(
+        version: String,
+        transport: any HTTPTransport = URLSessionTransport(),
+        clock: any QueueClock = ContinuousQueueClock(),
+        policy: Policy = .standard
+    ) {
+        self.userAgent = ProviderQueue.userAgent(version: version)
+        self.transport = transport
+        self.clock = clock
+        self.policy = policy
+    }
+
+    /// The identifying User-Agent of `docs/DATA_SOURCES.md`: a URL, never an email.
+    public static func userAgent(version: String) -> String {
+        return "Sonance/\(version) ( https://github.com/Sirio02/sonance-ios )"
+    }
+
+    /// Sends `request` when its host is free and spaced, retrying 429/503. Cancellation-aware.
+    public func perform(_ request: HTTPRequest, priority: Priority) async -> QueueResult {
+        let host: String = ProviderQueue.hostKey(of: request.url)
+        var outgoing: HTTPRequest = request
+        for name in outgoing.headers.keys where name.lowercased() == "user-agent" {
+            outgoing.headers[name] = nil
+        }
+        outgoing.headers["User-Agent"] = userAgent
+        let acquired: Bool = await acquire(host: host, priority: priority)
+        guard acquired else {
+            return .busy(retryAfterSeconds: nil)
+        }
+        let result: QueueResult = await sendHoldingHost(outgoing, host: host)
+        release(host: host)
+        return result
+    }
+
+    /// Requests waiting for `host` (tests).
+    func waitingCount(host: String) -> Int {
+        return waiters[host]?.count ?? 0
+    }
+
+    // MARK: - Sending
+
+    private func sendHoldingHost(_ request: HTTPRequest, host: String) async -> QueueResult {
+        var attempt: Int = 0
+        while true {
+            if let last: Double = lastStart[host] {
+                let now: Double = await clock.now()
+                let wait: Double = last + policy.spacing(forHost: host) - now
+                if wait > 0 {
+                    do {
+                        try await clock.sleep(seconds: wait)
+                    } catch {
+                        return .busy(retryAfterSeconds: nil)
+                    }
+                }
+            }
+            if Task.isCancelled {
+                return .busy(retryAfterSeconds: nil)
+            }
+            lastStart[host] = await clock.now()
+
+            let response: HTTPResponse
+            do {
+                response = try await transport.send(request)
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    return .busy(retryAfterSeconds: nil)
+                }
+                if let transportError: HTTPError = error as? HTTPError,
+                   transportError == .offline || transportError == .timeout {
+                    return .busy(retryAfterSeconds: nil)
+                }
+                return .failed
+            }
+
+            switch response.status {
+            case 200..<300, 404:
+                return .response(response)
+            case 429, 503:
+                let retryAfter: Double? = ProviderQueue.retryAfterSeconds(response.headers["retry-after"])
+                if attempt >= policy.maxRetries {
+                    return .busy(retryAfterSeconds: retryAfter)
+                }
+                if let requested: Double = retryAfter, requested > policy.backoffCapSeconds {
+                    return .busy(retryAfterSeconds: requested)
+                }
+                let delay: Double = policy.backoff(attempt: attempt, retryAfter: retryAfter)
+                do {
+                    try await clock.sleep(seconds: delay)
+                } catch {
+                    return .busy(retryAfterSeconds: nil)
+                }
+                attempt += 1
+            default:
+                return .failed
+            }
+        }
+    }
+
+    /// `Retry-After` in seconds (the delta form; the HTTP-date form is ignored).
+    static func retryAfterSeconds(_ header: String?) -> Double? {
+        guard let text: String = header?.trimmingCharacters(in: .whitespaces), !text.isEmpty else {
+            return nil
+        }
+        guard let seconds: Double = Double(text), seconds.isFinite, seconds >= 0 else {
+            return nil
+        }
+        return seconds
+    }
+
+    static func hostKey(of url: URL) -> String {
+        return (url.host ?? "").lowercased()
+    }
+
+    // MARK: - Host slots
+
+    /// Takes the host slot, waiting behind earlier requests (visible ones first). False when cancelled.
+    private func acquire(host: String, priority: Priority) async -> Bool {
+        if Task.isCancelled {
+            return false
+        }
+        if !activeHosts.contains(host) {
+            activeHosts.insert(host)
+            return true
+        }
+        nextWaiterID &+= 1
+        let id: UInt64 = nextWaiterID
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                enqueue(Waiter(id: id, priority: priority, continuation: continuation), host: host)
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id: id, host: host) }
+        }
+    }
+
+    private func enqueue(_ waiter: Waiter, host: String) {
+        if Task.isCancelled {
+            waiter.continuation.resume(returning: false)
+            return
+        }
+        if !activeHosts.contains(host) {
+            activeHosts.insert(host)
+            waiter.continuation.resume(returning: true)
+            return
+        }
+        var queue: [Waiter] = waiters[host] ?? []
+        if waiter.priority == .visible,
+           let firstBackground: Int = queue.firstIndex(where: { (other: Waiter) -> Bool in other.priority == .background }) {
+            queue.insert(waiter, at: firstBackground)
+        } else {
+            queue.append(waiter)
+        }
+        waiters[host] = queue
+    }
+
+    private func cancelWaiter(id: UInt64, host: String) {
+        guard var queue: [Waiter] = waiters[host],
+              let index: Int = queue.firstIndex(where: { (other: Waiter) -> Bool in other.id == id }) else {
+            return
+        }
+        let waiter: Waiter = queue.remove(at: index)
+        waiters[host] = queue.isEmpty ? nil : queue
+        waiter.continuation.resume(returning: false)
+    }
+
+    /// Hands the slot to the next waiter, or frees the host.
+    private func release(host: String) {
+        if var queue: [Waiter] = waiters[host], !queue.isEmpty {
+            let next: Waiter = queue.removeFirst()
+            waiters[host] = queue.isEmpty ? nil : queue
+            next.continuation.resume(returning: true)
+        } else {
+            waiters[host] = nil
+            activeHosts.remove(host)
+        }
+    }
+}

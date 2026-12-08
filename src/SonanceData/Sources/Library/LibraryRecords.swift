@@ -69,6 +69,10 @@ public struct NewTrack: Sendable, Equatable {
     public var addedAt: Int64?
     /// Cheap dedup key of the file (ADR 0030 #4); nil for a track that did not come through the import pipeline.
     public var partialKey: PartialKey?
+    /// "<batch id>/" + `ImportPath.folder` of the import path, kept for "applica alla cartella" (the batch id keeps two
+    /// imports that both hold an "Album/" folder apart). Nil for a track that did not come from a scanned source
+    /// (picked or opened files). Local only, never logged.
+    public var sourceFolder: String?
 
     public init(
         contentHash: String,
@@ -92,7 +96,8 @@ public struct NewTrack: Sendable, Equatable {
         replayGain: ReplayGainValues = ReplayGainValues(),
         itunnormGainDB: Double? = nil,
         addedAt: Int64? = nil,
-        partialKey: PartialKey? = nil
+        partialKey: PartialKey? = nil,
+        sourceFolder: String? = nil
     ) {
         self.contentHash = contentHash
         self.fileExtension = fileExtension
@@ -116,6 +121,7 @@ public struct NewTrack: Sendable, Equatable {
         self.itunnormGainDB = itunnormGainDB
         self.addedAt = addedAt
         self.partialKey = partialKey
+        self.sourceFolder = sourceFolder
     }
 }
 
@@ -147,6 +153,12 @@ public struct TrackRecord: Sendable, Equatable {
     public let itunnormGainDB: Double?
     public let addedAt: Int64
     public let updatedAt: Int64
+    /// Folder of the import path ("" top level), nil when unknown.
+    public let sourceFolder: String?
+    /// MusicBrainz release-group id of the track's album (`album.mbid`).
+    public let releaseGroupMBID: String?
+    /// File name in Library/Covers of the track's album, nil until a cover was stored.
+    public let coverFile: String?
 }
 
 public struct ArtistRecord: Sendable, Equatable {
@@ -171,6 +183,8 @@ public struct AlbumRecord: Sendable, Equatable {
     public let sideBreaks: String?
     public let trackCount: Int
     public let createdAt: Int64
+    /// File name in Library/Covers, nil until a cover was stored (migration 3).
+    public let coverFile: String?
 }
 
 /// Sort orders of the paged track list.

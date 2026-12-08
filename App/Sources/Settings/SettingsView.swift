@@ -36,6 +36,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                MetadataSection()
                 Section("Informazioni") {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
                 }
@@ -50,6 +51,39 @@ struct SettingsView: View {
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
         }
+    }
+}
+
+/// "Metadati online" (ADR 0031 #7): the global switch and one per source, all on by default. Turning one on asks the
+/// recognizer to look at waiting tracks again.
+private struct MetadataSection: View {
+    @AppStorage(RecognitionSettings.onlineKey) private var online: Bool = true
+    @AppStorage(RecognitionSettings.musicBrainzKey) private var musicBrainz: Bool = true
+    @AppStorage(RecognitionSettings.iTunesKey) private var iTunes: Bool = true
+    @AppStorage(RecognitionSettings.coverArtKey) private var coverArt: Bool = true
+
+    var body: some View {
+        Section {
+            Toggle("Cerca online", isOn: $online)
+                .accessibilityIdentifier("metadata.online")
+            Toggle("MusicBrainz (riconoscimento)", isOn: $musicBrainz)
+                .disabled(!online)
+                .accessibilityIdentifier("metadata.musicbrainz")
+            Toggle("iTunes (verifica)", isOn: $iTunes)
+                .disabled(!online)
+                .accessibilityIdentifier("metadata.itunes")
+            Toggle("Cover Art Archive (copertine)", isOn: $coverArt)
+                .disabled(!online)
+                .accessibilityIdentifier("metadata.coverart")
+        } header: {
+            Text("Metadati online")
+        } footer: {
+            Text("Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi.")
+        }
+        .onChange(of: online) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
+        .onChange(of: musicBrainz) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
+        .onChange(of: iTunes) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
+        .onChange(of: coverArt) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
     }
 }
 
