@@ -81,6 +81,8 @@ struct ImportProgress: Sendable, Equatable {
     var session: ImportSessionStats = ImportSessionStats()
     /// Why the batch stopped, with `.failed`; nil otherwise. A code: the UI shows localized text.
     var failure: ImportFailure? = nil
+    /// Counts the failures since launch (set with `.failed`): the UI closes one failure, not a batch for good.
+    var failureSerial: Int = 0
 
     /// Scanning or importing (not paused, not idle).
     var isRunning: Bool { return phase == .scanning || phase == .importing }

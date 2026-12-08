@@ -311,6 +311,66 @@
         }
       }
     },
+    "Importazione interrotta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import stopped"
+          }
+        }
+      }
+    },
+    "Archivio dell'app non disponibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App storage unavailable"
+          }
+        }
+      }
+    },
+    "Spazio esaurito sull'iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone storage is full"
+          }
+        }
+      }
+    },
+    "Errore del database della libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library database error"
+          }
+        }
+      }
+    },
+    "Errore di archiviazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage error"
+          }
+        }
+      }
+    },
+    "I file in coda riprendono quando torni nell'app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued files resume when you return to the app"
+          }
+        }
+      }
+    },
     "Importo %lld di %lld": {
       "localizations": {
         "en": {

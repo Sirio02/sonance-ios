@@ -338,3 +338,33 @@ ship `sqlite3.h` + `libsqlite3.tbd`; Linux CI installs `libsqlite3-dev` when the
   `fileImporter`s on one view are a known SwiftUI trap). NOT CONFIRMED on device until the first run.
 - `View.swipeActions(edge:allowsFullSwipe:content:)` (iOS 15), `Text(_:format: .byteCount(style:))` (iOS 15),
   `ViewThatFits(in:)` (iOS 16), `ContentUnavailableView(_:systemImage:)` (iOS 17). The UI tests use `-import.demo`.
+
+## Import pipeline (slice 4.2, ADR 0030; recorded 2026-12-08; target iOS 26.0)
+Availability from the Apple documentation JSON (developer.apple.com, 2026-12-08); all of these compiled in the CI
+Release build of `dcfd891` (Xcode 26.6, Swift 6 strict). Device behaviour is NOT CONFIRMED until the post-C4 run.
+- CryptoKit `SHA256()` (iOS 13), `update(data:)` and `finalize() -> SHA256.Digest` (iOS 13): incremental hash while
+  copying to `Staging/` (`ImportWorker`), so a file is read once for copy + content hash.
+- `FileHandle(forReadingFrom:)` / `(forWritingTo:)` (iOS 4), `seek(toOffset:) throws` (iOS 13), `read(upToCount:)
+  throws -> Data?` (iOS 13.4): throwing variants only; nil or empty `Data` = end of file. Partial key = size +
+  first/last 1 MiB.
+- `NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt:options:error:byAccessor:)` (iOS 5): synchronous,
+  called off the main actor; needed for files of File Provider / SMB sources.
+- `URL.startAccessingSecurityScopedResource() -> Bool` (iOS 8), balanced by `stop…` in `ImportAccess.end()`.
+  `bookmarkData(options:includingResourceValuesForKeys:relativeTo:)` (iOS 8) with `options: []`
+  (`.withSecurityScope` is macOS only: on iOS a bookmark of a scoped URL carries the scope) and
+  `URL(resolvingBookmarkData:options:relativeTo:bookmarkDataIsStale:)` to resume a batch after a relaunch; a
+  bookmark that no longer resolves fails the rest of the batch as unreadable. Stale bookmarks are not refreshed
+  (NOT CONFIRMED whether iOS needs it for SMB shares).
+- `AVURLAsset(url:)` + `load(.hasProtectedContent)` (async `load(_:isolation:)`, iOS 15; `hasProtectedContent` iOS
+  4.2): DRM files go to the Inbox as `drm`.
+- `AVAudioFile(forReading:)` (iOS 8), `length`, `processingFormat`, `framePosition`, `read(into:frameCount:) throws`
+  (iOS 8): validation opens the file and decodes its tail (truncated files are rejected).
+- ImageIO `CGImageSourceCreateWithData`, `CGImageSourceCreateThumbnailAtIndex(_:_:_:) -> CGImage?` (iOS 4) with
+  `kCGImageSourceCreateThumbnailFromImageAlways`, `…WithTransform`, `kCGImageSourceShouldCacheImmediately`,
+  `kCGImageSourceThumbnailMaxPixelSize`: the cover is decoded small for the palette, never at full size.
+- `URLResourceValues.isExcludedFromBackup: Bool?` (iOS 8), set with `setResourceValues` on `Audio/`, `Staging/`
+  and every stored file (ADR 0022 #2).
+- `UIApplication.beginBackgroundTask(withName:expirationHandler:) -> UIBackgroundTaskIdentifier` (iOS 7; the handler
+  is `@MainActor @Sendable` in the iOS 26 SDK) and `endBackgroundTask(_:)` (iOS 4): `ImportCoordinator` asks for
+  the short background time while a batch runs; on expiry it requests the pause and ends the task inside the
+  handler (the grace period ends when the handler returns).

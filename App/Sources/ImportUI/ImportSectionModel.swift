@@ -3,7 +3,7 @@ import Observation
 import SonanceCore
 
 /// What the Home import UI reads (slice 4.2): the live `ImportCoordinator`, or a fixed demo snapshot when the launch
-/// argument `-import.demo <progress|summary|inbox>` is present (UI tests only; no real import runs, names invented).
+/// argument `-import.demo <progress|summary|inbox|failed>` is present (UI tests only; no real import runs, names invented).
 @MainActor
 @Observable
 final class ImportSectionModel {
@@ -11,6 +11,7 @@ final class ImportSectionModel {
         case progress
         case summary
         case inbox
+        case failed
     }
 
     static let demoKey: String = "import.demo"
@@ -21,6 +22,8 @@ final class ImportSectionModel {
     private var dismissedBatchID: Int64? = nil
     /// Demo snapshots have no batch ID: remember the close separately.
     private var summaryClosedWithoutID: Bool = false
+    /// The failure (`ImportProgress.failureSerial`) whose card the user closed.
+    private var dismissedFailureSerial: Int? = nil
 
     init() {
         let raw: String? = UserDefaults.standard.string(forKey: ImportSectionModel.demoKey)
@@ -50,6 +53,14 @@ final class ImportSectionModel {
             snapshot.filesPerMinute = 410
         case .inbox:
             break
+        case .failed:
+            snapshot.phase = .failed
+            snapshot.failure = .outOfSpace
+            snapshot.total = 465
+            snapshot.imported = 120
+            snapshot.duplicates = 3
+            snapshot.failed = 2
+            snapshot.queued = 340
         }
         return snapshot
     }
@@ -66,6 +77,20 @@ final class ImportSectionModel {
         if let id: Int64 = current.batchID, id == dismissedBatchID { return nil }
         if current.batchID == nil && summaryClosedWithoutID { return nil }
         return current
+    }
+
+    /// A batch that stopped on a storage or database error and whose card has not been closed yet. Closing it hides
+    /// that failure only: any later failure (another batch, or the same batch failing again at a later foreground)
+    /// has a new `failureSerial` and shows again.
+    var failure: ImportProgress? {
+        let current: ImportProgress = progress
+        if current.phase != .failed { return nil }
+        if current.failureSerial == dismissedFailureSerial { return nil }
+        return current
+    }
+
+    func dismissFailure() {
+        dismissedFailureSerial = progress.failureSerial
     }
 
     func dismissSummary() {

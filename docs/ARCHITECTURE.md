@@ -20,14 +20,14 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-1
 | `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
-| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema v1 + `LibraryStore` actor (one writer, FTS5 search, keyset paging) | `CSQLite`, Core |
+| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping | `CSQLite`, Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, Diagnostics UI, Settings, spike labs | all of the above |
 | `Widget/`, `Shared/` | iOS | widget + Live Activity, values shared without an App Group (ADR 0014) | — |
 
 Planned (ADR 0012, created by their first user): `SonanceServices` (recognition providers, queue, artwork) in
-Phase 4; `SonanceData` grows import (4.2: `import_item`, migration 2) and recognition caches (4.3).
+Phase 4; `SonanceData` grows recognition caches (4.3).
 
 ## Audio path (ADR 0008, 0016, rules in `.claude/rules/audio.md`)
 ```
@@ -65,6 +65,15 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   (`content_hash` unique = dedup key and stored file name), `track_artist` (primary/featured, ordered),
   `track_search` (FTS5, `unicode61 remove_diacritics 2`, prefix 2/3) kept in sync by the store in the same
   transaction. Keys for dedup/sort from `SearchKey` (NFC, case and diacritic folding).
+- Import (ADR 0030): `App/Sources/Import/`. Sources (`ImportSource`: folder/SMB share with a bookmark, picked
+  files, an opened/shared URL, the `Documents/` inbox filled by iTunes File Sharing) are listed into an
+  `import_batch` of `import_item`s; one serial `Importer` actor drains the queue off the main actor: probe (size +
+  partial key) → dedup (full SHA-256 confirms) → hashed copy in `Staging/` → decoder validation → tags + cover →
+  move to `Audio/<sha256>.<ext>` → track + item done in one transaction → album palette. Rejected files go to the
+  Inbox with a reason; storage/database errors stop the batch as `.failed` (retried once per batch and
+  foreground). Resumable after a kill (`start()`), paused in the background (`ImportCoordinator`, background
+  task). Progress is a coalesced `AsyncStream<ImportProgress>` with counts only. UI: `App/Sources/ImportUI/`
+  (Importa menu, progress/summary/failed cards, Inbox list).
 
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback
@@ -75,6 +84,7 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 `App/Sources/Spike/*`, `Vinyl/VinylLab.swift`, `VinylDials.swift`, `Shell/ShellLab.swift` are reachable only from
 Impostazioni → Avanzate → Laboratori. They are replaced by product code as each phase lands; `DiscView` v1 with
 `DiscSkin` (3.3) is the first product version of the disc (the player screen around it is still the spike).
+Since 4.2 shared files go to the import pipeline, so `TagLab` gets no input (kept as a record, retired in Phase 5).
 
 ## Design system and brand (ADR 0024-0026, `docs/DESIGN.md`)
 Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`, motion in

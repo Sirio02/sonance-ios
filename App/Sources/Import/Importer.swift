@@ -57,6 +57,8 @@ actor Importer {
     /// Batches that stopped on an error since the last foreground: the drain skips them, so a batch is tried at most
     /// once per foreground and a new batch does not wait behind a failed one.
     private var failedBatchesThisForeground: Set<Int64> = []
+    /// Failures since launch (`ImportProgress.failureSerial`).
+    private var failureSerial: Int = 0
     /// Covers whose palette could not be stored in the current batch (counted, never thrown).
     private var paletteFailures: Int = 0
     private var stopMode: StopMode = .none
@@ -448,6 +450,8 @@ actor Importer {
             // next foreground (`resumeUnfinished`), at most once per batch and foreground.
             progress.phase = .failed
             progress.failure = failure ?? .storage
+            failureSerial += 1
+            progress.failureSerial = failureSerial
             progress.currentIndex = 0
             publish(force: true)
         }

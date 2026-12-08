@@ -20,7 +20,13 @@ struct ImportSectionView: View {
     var body: some View {
         Section {
             importMenu
-            if model.progress.phase != .idle {
+            if model.progress.phase == .failed {
+                if let failed: ImportProgress = model.failure {
+                    ImportFailedCard(progress: failed, onClose: { model.dismissFailure() })
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(theme.background)
+                }
+            } else if model.progress.phase != .idle {
                 ImportProgressCard(progress: model.progress, onCancel: { model.cancel() })
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
@@ -181,6 +187,62 @@ private struct ImportProgressCard: View {
         let counts: String = String(
             localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
         return head + ". " + counts
+    }
+}
+
+/// A batch that stopped on a storage or database error: what it did so far and why it stopped. No retry button: the
+/// queued files resume by themselves at the next foreground.
+private struct ImportFailedCard: View {
+    let progress: ImportProgress
+    let onClose: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Importazione interrotta")
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                Text(reasonText)
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textPrimary)
+                Text("I file in coda riprendono quando torni nell'app")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textSecondary)
+                ImportCounts(progress: progress, showSpeed: false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Importazione interrotta"))
+            .accessibilityValue(Text(spokenValue))
+
+            Button(action: onClose) {
+                Text("Chiudi")
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .tint(theme.accent)
+            .accessibilityIdentifier("import.failed.close")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("import.failed")
+    }
+
+    private var reasonText: String {
+        switch progress.failure {
+        case .storageUnavailable: return String(localized: "Archivio dell'app non disponibile")
+        case .outOfSpace: return String(localized: "Spazio esaurito sull'iPhone")
+        case .database: return String(localized: "Errore del database della libreria")
+        case .storage, .none: return String(localized: "Errore di archiviazione")
+        }
+    }
+
+    private var spokenValue: String {
+        let counts: String = String(
+            localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
+        return reasonText + ". " + counts
     }
 }
 

@@ -48,14 +48,16 @@ final class TagLab {
         return lines.joined(separator: "\n")
     }
 
-    /// Analyses the last received file (`SpikeStorage.currentTrack`). The file is copied to a temporary
+    /// Analyses the last received file (`SpikeStorage.currentTrack`). Since slice 4.2 nothing sets that file any
+    /// more (shared and opened files go to the import pipeline), so the lab reports "nothing received": it is kept as
+    /// a Gate 0b record and retired in Phase 5. The file is copied to a temporary
     /// file first (a share arriving mid-analysis replaces `current.*`), and the analysis is keyed by the
     /// size and modification date of what was copied: pressing the button again for the same file
     /// replaces its analysis, a different file adds one (up to `maxAnalyses`).
     func analyzeReceived() {
         guard !isBusy else { return }
         guard let url = SpikeStorage.currentTrack else {
-            status = "Nessun file ricevuto da analizzare."
+            status = "Nessun file da analizzare: dalla 4.2 i file condivisi vanno all'import (lab inattivo)."
             return
         }
         isBusy = true

@@ -114,6 +114,12 @@ final class StatesUITests: XCTestCase {
         let large = launch(["import.demo": "progress"], contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
         XCTAssertTrue(large.descendants(matching: .any)["import.progress"].waitForExistence(timeout: 10))
         keep("53-importa-avanzamento-testo-grande", large)
+        large.terminate()
+
+        let failed = launch(["import.demo": "failed"])
+        XCTAssertTrue(failed.descendants(matching: .any)["import.failed"].waitForExistence(timeout: 10),
+                      "missing failed card")
+        keep("54-importa-interrotta", failed)
     }
 
     /// English: tab bar, Settings, theme names.
