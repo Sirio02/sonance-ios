@@ -134,7 +134,7 @@ final class ImporterTests: XCTestCase {
         // Counts.
         let progress: ImportProgress = await importer.currentProgress()
         XCTAssertEqual(progress.phase, ImportProgress.Phase.idle)
-        XCTAssertEqual(progress.total, 14)
+        XCTAssertEqual(progress.total, 13)  // 8 imported + 1 duplicate + 4 failed
         XCTAssertEqual(progress.imported, 8)
         XCTAssertEqual(progress.duplicates, 1)
         XCTAssertEqual(progress.failed, 4)
