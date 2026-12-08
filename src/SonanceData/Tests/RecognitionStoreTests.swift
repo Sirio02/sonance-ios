@@ -65,7 +65,7 @@ final class RecognitionStoreTests: XCTestCase {
         let db: SQLiteConnection = try SQLiteConnection.openInMemory()
         try db.configureForLibrary()
         let result: MigrationResult = try Migrator(LibrarySchema.migrations).migrate(db)
-        XCTAssertEqual(result.to, 3)
+        XCTAssertEqual(result.to, LibrarySchema.latestVersion)
         for (table, column) in [
             ("track", "source_folder"), ("track", "rec_attempts"), ("track", "rec_next_at"), ("album", "cover_file"),
         ] {
@@ -126,7 +126,7 @@ final class RecognitionStoreTests: XCTestCase {
         }
         let store: LibraryStore = try LibraryStore(databaseURL: url)
         let inspector: SQLiteConnection = try SQLiteConnection(path: url.path)
-        XCTAssertEqual(try inspector.readUserVersion(), 3)
+        XCTAssertEqual(try inspector.readUserVersion(), LibrarySchema.latestVersion)
         XCTAssertTrue(try noForeignKeyViolations(inspector))
         var folders: [String?] = []
         for id: Int64 in 1...5 {

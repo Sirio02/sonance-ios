@@ -81,6 +81,7 @@ public actor LibraryStore {
         let size: Int = LibraryStore.clamp(limit, 1, 5000)
         var sql: String = "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)"
         var arguments: [Argument] = []
+        var rows: [TrackRecord] = []
         switch sort {
         case .title:
             if let position: TrackPageCursor = cursor {
@@ -96,19 +97,68 @@ public actor LibraryStore {
                 arguments = [.integer(position.number), .integer(position.id)]
             }
             sql += " ORDER BY t.added_at DESC, t.id DESC LIMIT ?"
+        case .artist:
+            if let position: TrackPageCursor = cursor {
+                guard position.sort == .artist else { throw LibraryError.invalidCursor }
+            }
+            rows = try artistSortedRows(after: cursor, count: size + 1)
         }
-        arguments.append(.integer(Int64(size) + 1))  // one extra row tells whether another page exists
-        var rows: [TrackRecord] = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
-            return LibraryStore.decodeTrack(row)
+        if sort != .artist {
+            arguments.append(.integer(Int64(size) + 1))  // one extra row tells whether another page exists
+            rows = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+                return LibraryStore.decodeTrack(row)
+            }
         }
         var next: TrackPageCursor? = nil
         if rows.count > size {
             rows.removeLast(rows.count - size)
             if let last: TrackRecord = rows.last {
-                next = TrackPageCursor(sort: sort, textKey: last.titleKey, number: last.addedAt, id: last.id)
+                next = TrackPageCursor(
+                    sort: sort, textKey: sort == .artist ? last.artistKey : last.titleKey, number: last.addedAt,
+                    id: last.id, secondaryKey: sort == .artist ? last.titleKey : "")
             }
         }
         return TrackPage(rows: try attachArtists(rows), next: next)
+    }
+
+    /// `count` rows of the artist order after `cursor`: first the tracks that have an artist by (artist_key,
+    /// title_key, id), then the ones without (artist_key = '') by (title_key, id). Two index range scans, so no
+    /// sort step; the second runs only when the first did not fill the page. A cursor with an empty `textKey` is
+    /// inside the no-artist group.
+    private func artistSortedRows(after cursor: TrackPageCursor?, count: Int) throws -> [TrackRecord] {
+        var rows: [TrackRecord] = []
+        let inNoArtistGroup: Bool = cursor != nil && (cursor?.textKey ?? "").isEmpty
+        if !inNoArtistGroup {
+            var sql: String = "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE "
+            var arguments: [Argument] = []
+            if let position: TrackPageCursor = cursor {
+                sql += "(t.artist_key, t.title_key, t.id) > (?, ?, ?)"
+                arguments = [.text(position.textKey), .text(position.secondaryKey), .integer(position.id)]
+            } else {
+                sql += "t.artist_key > ''"
+            }
+            sql += " ORDER BY t.artist_key, t.title_key, t.id LIMIT ?"
+            arguments.append(.integer(Int64(count)))
+            rows = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+                return LibraryStore.decodeTrack(row)
+            }
+        }
+        let missing: Int = count - rows.count
+        if missing > 0 {
+            var sql: String = "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE t.artist_key = ''"
+            var arguments: [Argument] = []
+            if inNoArtistGroup, let position: TrackPageCursor = cursor {
+                sql += " AND (t.title_key, t.id) > (?, ?)"
+                arguments = [.text(position.secondaryKey), .integer(position.id)]
+            }
+            sql += " ORDER BY t.title_key, t.id LIMIT ?"
+            arguments.append(.integer(Int64(missing)))
+            let rest: [TrackRecord] = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+                return LibraryStore.decodeTrack(row)
+            }
+            rows += rest
+        }
+        return rows
     }
 
     /// Full-text search over title, artists and album: accent and case insensitive, the last word matches as a
@@ -190,56 +240,210 @@ public actor LibraryStore {
 
     /// Every album with its track count, by title.
     public func albums() throws -> [AlbumRecord] {
-        let sql: String = """
-            SELECT al.id, al.title, al.album_artist_id, ar.name, al.year, al.mbid, al.palette, al.side_breaks,
-                   al.created_at, (SELECT count(*) FROM track t WHERE t.album_id = al.id), al.cover_file
-            FROM album al LEFT JOIN artist ar ON ar.id = al.album_artist_id
-            ORDER BY al.title_key, al.id
-            """
+        let sql: String = "SELECT \(LibraryStore.albumColumns) \(LibraryStore.albumFrom) ORDER BY al.title_key, al.id"
         return try query(sql) { (row: SQLiteStatement) -> AlbumRecord in
-            var reader: RowReader = RowReader(statement: row)
-            let id: Int64 = reader.integer()
-            let title: String = reader.text()
-            let artistID: Int64? = reader.optionalInteger()
-            let artistName: String? = reader.optionalText()
-            let year: Int? = reader.optionalInt()
-            let mbid: String? = reader.optionalText()
-            let paletteText: String? = reader.optionalText()
-            let sideBreaks: String? = reader.optionalText()
-            let createdAt: Int64 = reader.integer()
-            let count: Int = Int(clamping: reader.integer())
-            let coverFile: String? = reader.optionalText()
-            var palette: PressingPalette? = nil
-            if let text: String = paletteText {
-                palette = PaletteCodec.decode(text)
-            }
-            return AlbumRecord(
-                id: id, title: title, albumArtistID: artistID, albumArtistName: artistName, year: year, mbid: mbid,
-                palette: palette, sideBreaks: sideBreaks, trackCount: count, createdAt: createdAt, coverFile: coverFile)
+            return LibraryStore.decodeAlbum(row)
         }
     }
 
     /// Every artist with its number of tracks, by name. A track counts once for an artist that is credited on it
     /// and/or is the album artist of its album, so an album-only artist ("Various Artists") is not at zero.
     public func artists() throws -> [ArtistRecord] {
-        let sql: String = """
-            SELECT a.id, a.name, a.mbid, a.created_at,
-                   (SELECT count(*) FROM track_artist ta WHERE ta.artist_id = a.id)
-                   + (SELECT count(*) FROM track t JOIN album al ON al.id = t.album_id
-                      WHERE al.album_artist_id = a.id
-                        AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id))
-            FROM artist a
-            ORDER BY a.name_key, a.id
-            """
+        let sql: String = "SELECT \(LibraryStore.artistColumns) \(LibraryStore.artistFrom) ORDER BY a.name_key, a.id"
         return try query(sql) { (row: SQLiteStatement) -> ArtistRecord in
-            var reader: RowReader = RowReader(statement: row)
-            let id: Int64 = reader.integer()
-            let name: String = reader.text()
-            let mbid: String? = reader.optionalText()
-            let createdAt: Int64 = reader.integer()
-            let count: Int = Int(clamping: reader.integer())
-            return ArtistRecord(id: id, name: name, mbid: mbid, trackCount: count, createdAt: createdAt)
+            return LibraryStore.decodeArtist(row)
         }
+    }
+
+    // MARK: - Browsing reads (slice 4.4, ADR 0032)
+
+    /// One album (same fields and track count as `albums()`), nil for an unknown id.
+    public func album(id: Int64) throws -> AlbumRecord? {
+        let rows: [AlbumRecord] = try query(
+            "SELECT \(LibraryStore.albumColumns) \(LibraryStore.albumFrom) WHERE al.id = ?", [.integer(id)]
+        ) { (row: SQLiteStatement) -> AlbumRecord in
+            return LibraryStore.decodeAlbum(row)
+        }
+        return rows.first
+    }
+
+    /// One artist (same fields and track count as `artists()`), nil for an unknown id.
+    public func artist(id: Int64) throws -> ArtistRecord? {
+        let rows: [ArtistRecord] = try query(
+            "SELECT \(LibraryStore.artistColumns) \(LibraryStore.artistFrom) WHERE a.id = ?", [.integer(id)]
+        ) { (row: SQLiteStatement) -> ArtistRecord in
+            return LibraryStore.decodeArtist(row)
+        }
+        return rows.first
+    }
+
+    /// The tracks of an album by disc and track number (a missing number sorts after the numbered ones), then title.
+    public func tracks(albumID: Int64) throws -> [TrackRecord] {
+        let rows: [TrackRecord] = try query(
+            """
+            SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)
+            WHERE t.album_id = ?
+            ORDER BY (t.disc_no IS NULL), t.disc_no, (t.track_no IS NULL), t.track_no, t.title_key, t.id
+            """,
+            [.integer(albumID)]
+        ) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows)
+    }
+
+    /// The tracks of an artist: credited on them (primary or featured) or on an album the artist is the album artist
+    /// of, each once. Ordered by album (title key, then album id; tracks without an album last), disc, track number
+    /// (missing numbers last), title, id. `limit` is clamped to 1...100,000.
+    public func tracks(artistID: Int64, limit: Int) throws -> [TrackRecord] {
+        let size: Int = LibraryStore.clamp(limit, 1, 100_000)
+        let rows: [TrackRecord] = try query(
+            """
+            SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)
+            WHERE EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = ?)
+               OR al.album_artist_id = ?
+            ORDER BY (al.title_key IS NULL), al.title_key, t.album_id, (t.disc_no IS NULL), t.disc_no,
+                     (t.track_no IS NULL), t.track_no, t.title_key, t.id
+            LIMIT ?
+            """,
+            [.integer(artistID), .integer(artistID), .integer(Int64(size))]
+        ) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows)
+    }
+
+    /// The albums of an artist: the artist is the album artist, or is credited on at least one track of the album.
+    /// Oldest year first (no year last), then title key, id. Track counts are those of `albums()` (all tracks).
+    public func albums(artistID: Int64) throws -> [AlbumRecord] {
+        let sql: String = """
+            SELECT \(LibraryStore.albumColumns) \(LibraryStore.albumFrom)
+            WHERE al.album_artist_id = ?
+               OR EXISTS (SELECT 1 FROM track t JOIN track_artist c ON c.track_id = t.id
+                          WHERE t.album_id = al.id AND c.artist_id = ?)
+            ORDER BY (al.year IS NULL), al.year, al.title_key, al.id
+            """
+        return try query(sql, [.integer(artistID), .integer(artistID)]) { (row: SQLiteStatement) -> AlbumRecord in
+            return LibraryStore.decodeAlbum(row)
+        }
+    }
+
+    /// Albums whose title key contains the folded input (`SearchKey.make`); keys that start with it come first, then
+    /// by key. Empty (or blank) input gives []. `limit` is clamped to 1...200.
+    public func searchAlbums(_ userInput: String, limit: Int) throws -> [AlbumRecord] {
+        let folded: String = LibraryStore.foldedNeedle(userInput)
+        if folded.isEmpty { return [] }
+        let size: Int = LibraryStore.clamp(limit, 1, 200)
+        let escaped: String = LibraryStore.escapeLike(folded)
+        let sql: String = """
+            SELECT \(LibraryStore.albumColumns) \(LibraryStore.albumFrom)
+            WHERE al.title_key LIKE ? ESCAPE '\\'
+            ORDER BY CASE WHEN al.title_key LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, al.title_key, al.id
+            LIMIT ?
+            """
+        return try query(
+            sql, [.text("%" + escaped + "%"), .text(escaped + "%"), .integer(Int64(size))]
+        ) { (row: SQLiteStatement) -> AlbumRecord in
+            return LibraryStore.decodeAlbum(row)
+        }
+    }
+
+    /// Artists whose name key contains the folded input; keys that start with it come first, then by key. Empty
+    /// input gives []. `limit` is clamped to 1...200.
+    public func searchArtists(_ userInput: String, limit: Int) throws -> [ArtistRecord] {
+        let folded: String = LibraryStore.foldedNeedle(userInput)
+        if folded.isEmpty { return [] }
+        let size: Int = LibraryStore.clamp(limit, 1, 200)
+        let escaped: String = LibraryStore.escapeLike(folded)
+        let sql: String = """
+            SELECT \(LibraryStore.artistColumns) \(LibraryStore.artistFrom)
+            WHERE a.name_key LIKE ? ESCAPE '\\'
+            ORDER BY CASE WHEN a.name_key LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, a.name_key, a.id
+            LIMIT ?
+            """
+        return try query(
+            sql, [.text("%" + escaped + "%"), .text(escaped + "%"), .integer(Int64(size))]
+        ) { (row: SQLiteStatement) -> ArtistRecord in
+            return LibraryStore.decodeArtist(row)
+        }
+    }
+
+    /// `limit` (1...5000) tracks in random order (a new draw on every call).
+    public func randomTracks(limit: Int) throws -> [TrackRecord] {
+        let size: Int = LibraryStore.clamp(limit, 1, 5000)
+        let rows: [TrackRecord] = try query(
+            "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) ORDER BY random() LIMIT ?",
+            [.integer(Int64(size))]
+        ) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows)
+    }
+
+    /// `SearchKey.make` of the input, cut to 200 characters (SQLite refuses a LIKE pattern over 50,000 bytes).
+    static func foldedNeedle(_ userInput: String) -> String {
+        return String(SearchKey.make(userInput).prefix(200))
+    }
+
+    /// Escapes `\`, `%` and `_` for a LIKE pattern that declares `ESCAPE '\'`.
+    static func escapeLike(_ text: String) -> String {
+        var result: String = ""
+        for character: Character in text {
+            if character == "\\" || character == "%" || character == "_" {
+                result.append("\\")
+            }
+            result.append(character)
+        }
+        return result
+    }
+
+    static let albumColumns: String = """
+        al.id, al.title, al.album_artist_id, ar.name, al.year, al.mbid, al.palette, al.side_breaks, \
+        al.created_at, (SELECT count(*) FROM track t WHERE t.album_id = al.id), al.cover_file
+        """
+
+    static let albumFrom: String = "FROM album al LEFT JOIN artist ar ON ar.id = al.album_artist_id"
+
+    static func decodeAlbum(_ row: SQLiteStatement) -> AlbumRecord {
+        var reader: RowReader = RowReader(statement: row)
+        let id: Int64 = reader.integer()
+        let title: String = reader.text()
+        let artistID: Int64? = reader.optionalInteger()
+        let artistName: String? = reader.optionalText()
+        let year: Int? = reader.optionalInt()
+        let mbid: String? = reader.optionalText()
+        let paletteText: String? = reader.optionalText()
+        let sideBreaks: String? = reader.optionalText()
+        let createdAt: Int64 = reader.integer()
+        let count: Int = Int(clamping: reader.integer())
+        let coverFile: String? = reader.optionalText()
+        var palette: PressingPalette? = nil
+        if let text: String = paletteText {
+            palette = PaletteCodec.decode(text)
+        }
+        return AlbumRecord(
+            id: id, title: title, albumArtistID: artistID, albumArtistName: artistName, year: year, mbid: mbid,
+            palette: palette, sideBreaks: sideBreaks, trackCount: count, createdAt: createdAt, coverFile: coverFile)
+    }
+
+    static let artistColumns: String = """
+        a.id, a.name, a.mbid, a.created_at, \
+        (SELECT count(*) FROM track_artist ta WHERE ta.artist_id = a.id) \
+        + (SELECT count(*) FROM track t JOIN album al ON al.id = t.album_id \
+           WHERE al.album_artist_id = a.id \
+             AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id))
+        """
+
+    static let artistFrom: String = "FROM artist a"
+
+    static func decodeArtist(_ row: SQLiteStatement) -> ArtistRecord {
+        var reader: RowReader = RowReader(statement: row)
+        let id: Int64 = reader.integer()
+        let name: String = reader.text()
+        let mbid: String? = reader.optionalText()
+        let createdAt: Int64 = reader.integer()
+        let count: Int = Int(clamping: reader.integer())
+        return ArtistRecord(id: id, name: name, mbid: mbid, trackCount: count, createdAt: createdAt)
     }
 
     // MARK: - Writes
@@ -305,6 +509,7 @@ public actor LibraryStore {
             )
             _ = try self.run("DELETE FROM track_artist WHERE track_id = ?", [.integer(trackID)])
             try self.writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
+            try self.writeArtistKey(trackID: trackID, credits: credits)
             try self.refreshSearchRow(trackID: trackID)
             try self.removeOrphans(before)
         }
@@ -396,7 +601,10 @@ public actor LibraryStore {
             .optionalReal(new.itunnormGainDB),
             .integer(new.addedAt ?? now), .integer(now),
         ]
-        let partial: [Argument] = [.optionalText(new.partialKey?.canonical), .optionalText(new.sourceFolder)]
+        let partial: [Argument] = [
+            .optionalText(new.partialKey?.canonical), .optionalText(new.sourceFolder),
+            .text(credits.first?.key ?? ""),
+        ]
         _ = try run(
             """
             INSERT INTO track (
@@ -404,8 +612,8 @@ public actor LibraryStore {
                 title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
                 rec_state, rec_score, rec_source, rec_reason, recording_mbid,
                 rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
-                added_at, updated_at, partial_key, source_folder
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                added_at, updated_at, partial_key, source_folder, artist_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             identity + descriptive + recognition + loudness + partial
         )
@@ -484,6 +692,16 @@ public actor LibraryStore {
                 [.integer(trackID), .integer(artistIDs[position]), .text(credit.role.rawValue), .integer(Int64(position))]
             )
         }
+    }
+
+    /// Sets `track.artist_key` to the key of the credit at position 0 ("" without credits). Every write that
+    /// replaces the credits of an existing track calls this right after `writeCredits` (the insert writes the key
+    /// with the row).
+    func writeArtistKey(trackID: Int64, credits: [CleanCredit]) throws {
+        _ = try run(
+            "UPDATE track SET artist_key = ? WHERE id = ?",
+            [.text(credits.first?.key ?? ""), .integer(trackID)]
+        )
     }
 
     /// Rewrites the full-text row of a track from the tables (delete + insert, so it also repairs a missing row).
@@ -570,7 +788,7 @@ public actor LibraryStore {
         t.title, t.title_key, t.version, t.album_id, al.title, t.track_no, t.disc_no, t.year, t.genre, t.source_name, \
         t.rec_state, t.rec_score, t.rec_source, t.rec_reason, t.recording_mbid, \
         t.rg_track_gain, t.rg_track_peak, t.rg_album_gain, t.rg_album_peak, t.itunnorm_gain_db, \
-        t.added_at, t.updated_at, t.source_folder, al.mbid, al.cover_file
+        t.added_at, t.updated_at, t.source_folder, al.mbid, al.cover_file, t.artist_key
         """
 
     static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
@@ -613,6 +831,7 @@ public actor LibraryStore {
         let sourceFolder: String? = reader.optionalText()
         let releaseGroupMBID: String? = reader.optionalText()
         let coverFile: String? = reader.optionalText()
+        let artistKey: String = reader.text()
         // An unknown state can only come from a damaged file (a newer app's database is refused at open):
         // surface the track in the Inbox instead of failing the whole list.
         let recognition: RecognitionState =
@@ -626,7 +845,7 @@ public actor LibraryStore {
             year: year, genre: genre, sourceName: sourceName, recognition: recognition,
             recordingMBID: recordingMBID, replayGain: replayGain, itunnormGainDB: itunnorm,
             addedAt: addedAt, updatedAt: updatedAt, sourceFolder: sourceFolder,
-            releaseGroupMBID: releaseGroupMBID, coverFile: coverFile)
+            releaseGroupMBID: releaseGroupMBID, coverFile: coverFile, artistKey: artistKey)
     }
 
     func trackID(contentHash: String) throws -> Int64? {

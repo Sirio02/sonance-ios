@@ -159,6 +159,8 @@ public struct TrackRecord: Sendable, Equatable {
     public let releaseGroupMBID: String?
     /// File name in Library/Covers of the track's album, nil until a cover was stored.
     public let coverFile: String?
+    /// `SearchKey` of the name of the credit at position 0 ("" for a track without credits). The artist sort key.
+    public let artistKey: String
 }
 
 public struct ArtistRecord: Sendable, Equatable {
@@ -193,14 +195,19 @@ public enum TrackSort: Sendable, Equatable {
     case title
     /// Newest first ("Appena aggiunti"): `added_at` descending, then id descending.
     case recentlyAdded
+    /// `artist_key`, then `title_key`, then id; tracks without an artist come after all the others (by title).
+    case artist
 }
 
 /// Position in a keyset-paged list. Opaque: obtain it from `TrackPage.next`, pass it back unchanged.
 public struct TrackPageCursor: Sendable, Equatable {
     let sort: TrackSort
+    /// Title key (`.title`) or artist key (`.artist`; "" while inside the no-artist group).
     let textKey: String
     let number: Int64
     let id: Int64
+    /// Title key of the last row for `.artist`; unused by the other sorts.
+    var secondaryKey: String = ""
 }
 
 /// One page of tracks. `next` is nil on the last page.

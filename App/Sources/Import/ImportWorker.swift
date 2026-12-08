@@ -5,6 +5,7 @@ import Foundation
 import ImageIO
 import SonanceAudio
 import SonanceCore
+import UniformTypeIdentifiers
 
 // The blocking and decoding steps of the import (ADR 0030): file reads with coordination, hashing, staging copy,
 // validation, tags and the cover. Everything here is `@concurrent` (runs on the global executor, never on the main
@@ -321,6 +322,11 @@ enum ImportWorker {
         guard let image: RGBAImage = ImportCover.thumbnail(from: bytes, side: 64) else { return nil }
         return PaletteExtractor().extract(image)
     }
+
+    /// The album cover file of an embedded cover (ADR 0032 #5): longest side at most 600 px, JPEG quality 0.85.
+    @concurrent static func coverJPEG(fromCover bytes: [UInt8]) async -> Data? {
+        return ImportCover.jpeg(from: bytes, side: 600, quality: 0.85)
+    }
 }
 
 // MARK: - Cover
@@ -360,5 +366,28 @@ enum ImportCover {
         }
         if !drawn { return nil }
         return RGBAImage(width: width, height: height, pixels: pixels)
+    }
+
+    /// The cover re-encoded as JPEG, longest side at most `side` pixels (never upscaled). Nil for data ImageIO
+    /// cannot decode or encode.
+    static func jpeg(from bytes: [UInt8], side: Int, quality: Double) -> Data? {
+        if bytes.isEmpty || bytes.count > maximumBytes || side <= 0 { return nil }
+        guard let source: CGImageSource = CGImageSourceCreateWithData(Data(bytes) as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        guard let image: CGImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let output: NSMutableData = NSMutableData()
+        guard let destination: CGImageDestination = CGImageDestinationCreateWithData(
+            output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 }

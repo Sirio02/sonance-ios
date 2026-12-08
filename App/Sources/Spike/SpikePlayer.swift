@@ -116,6 +116,8 @@ final class SpikePlayer {
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var commandsInstalled = false
+    /// Slice 4.4 play bridge (ADR 0032 #6): titles and artists of the loaded library list, by engine index.
+    @ObservationIgnored private var libraryTitles: [(title: String, artist: String?)] = []
 
     init() {
         observeSession()
@@ -185,6 +187,7 @@ final class SpikePlayer {
 
     func received(_ file: ReceivedFile) {
         lastReceived = file
+        libraryTitles = []
         engine?.pause()
         loadedURL = nil
         isPlaying = false
@@ -243,22 +246,57 @@ final class SpikePlayer {
 
     /// The engine with the current source loaded (the shared track, else the test tone), looping.
     private func preparedEngine() -> PlaybackEngine? {
-        let current: PlaybackEngine
-        if let engine {
-            current = engine
-        } else {
-            do {
-                current = try PlaybackEngine()
-            } catch {
-                DiagLog.log("engine: init FAILED (\((error as NSError).code))")
-                return nil
-            }
-            current.setEQPreset(bassBoost ? .bassBoost : .flat)
-            current.onStateChange = { [weak self] in self?.engineStateChanged() }
-            engine = current
-        }
+        guard let current: PlaybackEngine = createdEngine() else { return nil }
         if loadedURL == nil { load(into: current) }
         return loadedURL == nil ? nil : current
+    }
+
+    /// The engine, created on first use, with nothing loaded by this call.
+    private func createdEngine() -> PlaybackEngine? {
+        if let engine { return engine }
+        let current: PlaybackEngine
+        do {
+            current = try PlaybackEngine()
+        } catch {
+            DiagLog.log("engine: init FAILED (\((error as NSError).code))")
+            return nil
+        }
+        current.setEQPreset(bassBoost ? .bassBoost : .flat)
+        current.onStateChange = { [weak self] in self?.engineStateChanged() }
+        engine = current
+        return current
+    }
+
+    /// Slice 4.4 play bridge (ADR 0032 #6, replaced by the Phase 5 queue): plays `urls` from `startIndex`.
+    /// Returns false when the engine or a file could not be loaded (logged with codes only).
+    @discardableResult
+    func playLibrary(_ urls: [URL], titles: [(title: String, artist: String?)], startIndex: Int) -> Bool {
+        guard !urls.isEmpty, urls.indices.contains(startIndex), let current: PlaybackEngine = createdEngine() else {
+            return false
+        }
+        current.pause()
+        do {
+            try current.load(urls, startIndex: startIndex, repeatAll: false, playing: false)
+        } catch {
+            loadedURL = nil
+            sourceLabel = "errore di caricamento"
+            DiagLog.log("engine: library load FAILED (\((error as NSError).code)) count=\(urls.count)")
+            stateChanged()
+            return false
+        }
+        loadedURL = urls[startIndex]
+        libraryTitles = titles
+        sourceLabel = "libreria"
+        DiagLog.log("player: library list count=\(urls.count) start=\(startIndex)")
+        play()
+        return isPlaying
+    }
+
+    /// Title and artist of the playing library track, nil for the tone or a shared file.
+    private var currentLibraryTitle: (title: String, artist: String?)? {
+        guard sourceLabel == "libreria", let index: Int = engine?.currentIndex, libraryTitles.indices.contains(index)
+        else { return nil }
+        return libraryTitles[index]
     }
 
     private func load(into engine: PlaybackEngine) {
@@ -330,9 +368,10 @@ final class SpikePlayer {
     }
 
     private func updateNowPlaying() {
+        let library: (title: String, artist: String?)? = currentLibraryTitle
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "Brano di prova",
-            MPMediaItemPropertyArtist: "Sonance",
+            MPMediaItemPropertyTitle: library?.title ?? "Brano di prova",
+            MPMediaItemPropertyArtist: library.map { $0.artist ?? "" } ?? "Sonance",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: engine?.currentTime ?? 0,
         ]

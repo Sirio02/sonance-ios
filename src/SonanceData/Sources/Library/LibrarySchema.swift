@@ -12,6 +12,7 @@ public enum LibrarySchema {
         Migration(version: 2, name: "import: track.partial_key, import_batch, import_item", sql: LibrarySchema.migration2),
         Migration(
             version: 3, name: "recognition: cache, candidates, aliases, track/album columns", sql: LibrarySchema.migration3),
+        Migration(version: 4, name: "browsing: track.artist_key and its index", sql: LibrarySchema.migration4),
     ]
 
     // Conventions for every table below:
@@ -224,5 +225,20 @@ public enum LibrarySchema {
             WHERE i.track_id = track.id AND i.state = 'done' AND b.source_kind IN ('folder', 'inbox')
             ORDER BY i.id DESC LIMIT 1
         );
+        """
+
+    // Migration 4 (slice 4.4, ADR 0032 #3): the artist sort of the track list.
+    // - `track.artist_key` is `SearchKey.make` of the name of the credit at position 0 ("" for a track without
+    //   credits). `artist.name_key` is the same key (the store creates artists by `SearchKey` of the name), so the
+    //   backfill copies it. The store keeps the column right on every write that changes credits.
+    // - The list shows tracks with no artist after all others; the store reads the "" group as a second phase, so the
+    //   index is walked by (artist_key, title_key, id) without a sort step.
+    static let migration4: String = """
+        ALTER TABLE track ADD COLUMN artist_key TEXT NOT NULL DEFAULT '';
+        UPDATE track SET artist_key = COALESCE((
+            SELECT a.name_key FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+            WHERE ta.track_id = track.id AND ta.position = 0
+        ), '');
+        CREATE INDEX track_by_artist ON track(artist_key, title_key, id);
         """
 }

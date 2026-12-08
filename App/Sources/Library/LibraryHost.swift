@@ -12,6 +12,9 @@ final class LibraryHost {
     private(set) var store: LibraryStore?
     /// One line for the Diagnostics report: schema version and track count, or the error kind. No paths.
     private(set) var summary: String = "in apertura"
+    /// Bumped whenever the library content may have changed (import batch, recognition, review edit): the library
+    /// screens reload when it changes (ADR 0032 #2).
+    private(set) var revision: Int = 0
     private var started: Bool = false
 
     private init() {}
@@ -26,6 +29,7 @@ final class LibraryHost {
             do {
                 let (store, tracks): (LibraryStore, Int) = try await opening.value
                 self?.store = store
+                self?.noteChange()
                 self?.summary = "schema v\(LibrarySchema.latestVersion) · \(tracks) brani"
                 DiagLog.log("library open schema=\(LibrarySchema.latestVersion) tracks=\(tracks)")
                 ImportCoordinator.shared.storeOpened(store)  // slice 4.2: resume imports, scan the Documents inbox
@@ -36,6 +40,10 @@ final class LibraryHost {
                 DiagLog.log("library open failed: \(text)")
             }
         }
+    }
+
+    func noteChange() {
+        revision &+= 1
     }
 
     /// SQLite and migration errors carry codes and SQLite's own message (never bound values or paths). Anything

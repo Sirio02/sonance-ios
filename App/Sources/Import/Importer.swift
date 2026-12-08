@@ -68,6 +68,8 @@ actor Importer {
     private var lastPublish: ContinuousClock.Instant? = nil
     /// Albums whose palette was already set in the current batch (a cover is decoded once per album).
     private var paletteDone: Set<Int64> = []
+    /// Albums whose cover file was handled in the current batch (saved, or already present).
+    private var coverDone: Set<Int64> = []
     private let continuation: AsyncStream<ImportProgress>.Continuation
     /// Latest progress, coalesced (only the newest value is kept). One consumer.
     nonisolated let progressUpdates: AsyncStream<ImportProgress>
@@ -421,8 +423,13 @@ actor Importer {
         return albums.map { (album: AlbumRecord) -> ImportedAlbumInfo in
             return ImportedAlbumInfo(
                 title: album.title, albumArtist: album.albumArtistName, trackCount: album.trackCount,
-                hasPalette: album.palette != nil)
+                hasPalette: album.palette != nil, coverFile: album.coverFile)
         }
+    }
+
+    /// The file a cover name stands for (tests).
+    func coverURL(fileName: String) -> URL {
+        return layout.coverURL(fileName: fileName)
     }
 
     /// Number of files in `Staging/` (must be 0 when idle).
@@ -530,6 +537,7 @@ actor Importer {
         defer { access.end() }
 
         paletteDone.removeAll()
+        coverDone.removeAll()
         let clock: ContinuousClock = ContinuousClock()
         let startedAt: ContinuousClock.Instant = clock.now
         var lastTick: ContinuousClock.Instant = startedAt
@@ -807,7 +815,29 @@ actor Importer {
                 }
             }
         }
+        // 9. The album cover file (ADR 0032 #5), once per album: only when the album has none yet. A failure only
+        //    costs the thumbnail (the lists draw the blank pressing).
+        if let albumID: Int64 = record.albumID, !coverDone.contains(albumID), let cover: TagArtwork = tags.artwork {
+            coverDone.insert(albumID)
+            await saveCover(cover.bytes, albumID: albumID)
+        }
         return ItemOutcome.imported(bytes: file.byteSize)
+    }
+
+    private func saveCover(_ bytes: [UInt8], albumID: Int64) async {
+        guard let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID), info.coverFile == nil,
+            let jpeg: Data = await ImportWorker.coverJPEG(fromCover: bytes)
+        else { return }
+        layout.prepareCoversDirectory()
+        let fileName: String = "\(albumID)-e.jpg"
+        let url: URL = layout.coverURL(fileName: fileName)
+        do {
+            try jpeg.write(to: url, options: .atomic)
+            LibraryLayout.excludeFromBackup(url)
+            try await store.setAlbumCover(albumID: albumID, fileName: fileName)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// The `NewTrack` of an imported file: `tagged` when title and artist came from tags, otherwise `pending`

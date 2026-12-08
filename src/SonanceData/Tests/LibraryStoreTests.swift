@@ -57,16 +57,16 @@ final class LibraryStoreTests: XCTestCase {
         try db.configureForLibrary()
         let migrator: Migrator = try Migrator(LibrarySchema.migrations)
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
-        XCTAssertEqual(LibrarySchema.latestVersion, 3)
+        XCTAssertEqual(LibrarySchema.latestVersion, 4)
         let result: MigrationResult = try migrator.migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 3))
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 4))
         for table: String in ["artist", "album", "track", "track_artist", "track_search"] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'")
             XCTAssertEqual(found, 1, "missing table \(table)")
         }
         for index: String in [
             "track_by_title", "track_by_added", "track_by_album", "track_by_state", "track_artist_by_artist",
-            "album_by_artist",
+            "album_by_artist", "track_by_artist",
         ] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = '\(index)'")
             XCTAssertEqual(found, 1, "missing index \(index)")
@@ -75,7 +75,7 @@ final class LibraryStoreTests: XCTestCase {
         try db.execute("INSERT INTO track_search(rowid, title, artists, album) VALUES (1, 'Perch\u{00E9}', '', '')")
         XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM track_search WHERE track_search MATCH 'perche'"), 1)
         // Planner uses the prefix and keyset indexes (no full sort).
-        XCTAssertEqual(try db.readUserVersion(), 3)
+        XCTAssertEqual(try db.readUserVersion(), 4)
     }
 
     func testEnginePlansKeysetPagingOnIndexes() throws {
@@ -861,12 +861,29 @@ final class LibraryStoreTests: XCTestCase {
         let afterPage: Date = Date()
         let inbox: [TrackRecord] = try await store.tracks(inState: [.pending], limit: 5000)
         let afterInbox: Date = Date()
+        let artistPage: TrackPage = try await store.tracks(sort: .artist, after: nil, limit: 200)
+        let afterArtistPage: Date = Date()
+        let albumHits: [AlbumRecord] = try await store.searchAlbums("album 14", limit: 50)
+        let afterAlbumSearch: Date = Date()
+        let artistHits: [ArtistRecord] = try await store.searchArtists("artist 6", limit: 50)
+        let afterArtistSearch: Date = Date()
+        let random: [TrackRecord] = try await store.randomTracks(limit: 500)
+        let afterRandom: Date = Date()
 
         func milliseconds(_ from: Date, _ to: Date) -> Int { return Int(to.timeIntervalSince(from) * 1000) }
         print("[LibraryStoreTests] 10,000 tracks: insert \(milliseconds(started, afterInsert)) ms, "
             + "search \(milliseconds(afterInsert, afterSearch)) ms (\(hits.count) hits), "
             + "page of 100 \(milliseconds(afterSearch, afterPage)) ms, "
-            + "inbox \(milliseconds(afterPage, afterInbox)) ms (\(inbox.count) rows)")
+            + "inbox \(milliseconds(afterPage, afterInbox)) ms (\(inbox.count) rows), "
+            + "artist page of 200 \(milliseconds(afterInbox, afterArtistPage)) ms, "
+            + "searchAlbums \(milliseconds(afterArtistPage, afterAlbumSearch)) ms (\(albumHits.count) rows), "
+            + "searchArtists \(milliseconds(afterAlbumSearch, afterArtistSearch)) ms (\(artistHits.count) rows), "
+            + "random 500 \(milliseconds(afterArtistSearch, afterRandom)) ms (\(random.count) rows)")
+        XCTAssertEqual(artistPage.rows.count, 200)
+        XCTAssertEqual(artistPage.rows.first?.artistKey, "artist 0")
+        XCTAssertEqual(albumHits.count, 50)
+        XCTAssertEqual(artistHits.count, 50)
+        XCTAssertEqual(random.count, 500)
 
         let count: Int = try await store.trackCount()
         XCTAssertEqual(count, 10_000)

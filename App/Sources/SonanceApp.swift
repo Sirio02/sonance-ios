@@ -28,6 +28,7 @@ struct SonanceApp: App {
         MetricsSubscriber.shared.start()
         BrandFont.applyNavigationBarTitles()
         LibraryHost.shared.start()  // opens + migrates the library DB off the main actor (ADR 0029)
+        LibraryPlayback.shared.attach(spikePlayer)  // slice 4.4 play bridge (ADR 0032 #6)
         DiagLog.log("launch state=\(Self.launchState)")
     }
 

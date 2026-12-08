@@ -165,6 +165,7 @@ final class ImportCoordinator {
         if wasRunning && !update.isRunning {
             refreshInboxCount()
             RecognitionCoordinator.shared.kick()  // the batch's untagged tracks are pending now
+            LibraryHost.shared.noteChange()
         }
         if !update.isRunning && backgroundTask != .invalid {
             endBackgroundTask()

@@ -174,6 +174,7 @@ extension LibraryStore {
         if !credits.isEmpty {
             _ = try run("DELETE FROM track_artist WHERE track_id = ?", [.integer(trackID)])
             try writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
+            try writeArtistKey(trackID: trackID, credits: credits)
         }
         if let albumID: Int64 = resolved.albumID ?? currentAlbumID {
             if let groupID: String = LibraryStore.nonEmpty(match.releaseGroupMBID) {

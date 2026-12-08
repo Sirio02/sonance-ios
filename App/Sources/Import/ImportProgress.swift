@@ -143,4 +143,6 @@ struct ImportedAlbumInfo: Sendable, Equatable {
     let albumArtist: String?
     let trackCount: Int
     let hasPalette: Bool
+    /// Cover file name in `Covers/` (ADR 0032 #5), nil when none was saved.
+    var coverFile: String? = nil
 }

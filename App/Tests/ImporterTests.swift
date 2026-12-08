@@ -189,6 +189,17 @@ final class ImporterTests: XCTestCase {
         // The embedded cover became the album's pressing palette.
         let covered: ImportedAlbumInfo? = albums.first { (album: ImportedAlbumInfo) -> Bool in album.title == "Sintetico Vol. 1" }
         XCTAssertEqual(covered?.hasPalette, true)
+        // ... and the album's cover file: a JPEG in Covers/, excluded from backup (ADR 0032 #5).
+        let coverName: String? = covered?.coverFile
+        XCTAssertNotNil(coverName)
+        if let name: String = coverName {
+            XCTAssertTrue(name.hasSuffix("-e.jpg"))
+            let coverURL: URL = await importer.coverURL(fileName: name)
+            let jpeg: Data = try Data(contentsOf: coverURL)
+            XCTAssertEqual(Array(jpeg.prefix(2)), [0xFF, 0xD8], "JPEG start of image")
+            XCTAssertTrue(LibraryLayout.isExcludedFromBackup(coverURL))
+        }
+        XCTAssertNil(first?.coverFile, "no embedded cover, no file")
 
         // Inbox: reasons, newest first.
         let inbox: [InboxEntry] = await importer.inboxEntries()

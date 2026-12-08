@@ -21,6 +21,7 @@ final class RecognitionCoordinator {
     private(set) var libraryStore: LibraryStore? = nil
     private var observing: Task<Void, Never>? = nil
     private var session: Recognizer.Session = Recognizer.Session()
+    private var lastCounts: RecognitionCounts? = nil
 
     private init() {}
 
@@ -75,6 +76,11 @@ final class RecognitionCoordinator {
     }
 
     private func apply(_ counts: RecognitionCounts) {
+        // Recognition rewrites titles and artists: the library screens reload when the counts moved.
+        if counts != lastCounts {
+            lastCounts = counts
+            LibraryHost.shared.noteChange()
+        }
         reviewCount = counts.inbox + counts.toVerify
         let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
         let off: String = settings.canRecognize ? "" : " · ricerche online disattivate"
