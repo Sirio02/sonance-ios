@@ -164,6 +164,7 @@ private struct ImportProgressCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
         .transaction { (transaction: inout Transaction) in transaction.animation = nil }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.progress")
     }
 
@@ -227,6 +228,7 @@ private struct ImportFailedCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.failed")
     }
 
@@ -276,6 +278,7 @@ private struct ImportSummaryCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.summary")
     }
 
