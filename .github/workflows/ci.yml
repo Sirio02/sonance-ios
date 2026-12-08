@@ -79,6 +79,22 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/unit.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
+      # -quiet hides assertion messages and the bundle cannot be read on Windows: print the failures here.
+      - name: Failure details
+        if: failure()
+        run: |
+          test -d "$RUNNER_TEMP/unit.xcresult" || exit 0
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/unit.xcresult" \
+            | python3 -c 'import json,sys
+          def walk(n, path):
+              name = n.get("name", "")
+              if n.get("nodeType") == "Failure Message":
+                  print(" / ".join(path[-2:]), "::", name)
+              for c in n.get("children", []):
+                  walk(c, path + [name])
+          for t in json.load(sys.stdin).get("testNodes", []):
+              walk(t, [])'
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
