@@ -27,6 +27,7 @@ struct SonanceApp: App {
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
         BrandFont.applyNavigationBarTitles()
+        LibraryHost.shared.start()  // opens + migrates the library DB off the main actor (ADR 0029)
         DiagLog.log("launch state=\(Self.launchState)")
     }
 
