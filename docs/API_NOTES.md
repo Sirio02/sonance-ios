@@ -331,3 +331,10 @@ ship `sqlite3.h` + `libsqlite3.tbd`; Linux CI installs `libsqlite3-dev` when the
 - `FileManager.url(for:in:appropriateFor:create:)` (iOS 4.0+) for Application Support, `URL.appending(path:directoryHint:)`
   (iOS 16+). A `CocoaError`'s description includes `NSFilePath`: Diagnostics shows only its domain and code.
 - `Task.detached(priority:operation:)` (Swift 5.5+) opens the library off the main actor at launch.
+
+## Import UI (slice 4.2, recorded 2026-12-08; target iOS 26.0)
+- SwiftUI `fileImporter(isPresented:allowedContentTypes:allowsMultipleSelection:onCompletion:)` with `UTType.folder`
+  (single) and `UTType.audio` (multiple): one modifier whose types and selection mode follow a `@State` (two
+  `fileImporter`s on one view are a known SwiftUI trap). NOT CONFIRMED on device until the first run.
+- `View.swipeActions(edge:allowsFullSwipe:content:)` (iOS 15), `Text(_:format: .byteCount(style:))` (iOS 15),
+  `ViewThatFits(in:)` (iOS 16), `ContentUnavailableView(_:systemImage:)` (iOS 17). The UI tests use `-import.demo`.

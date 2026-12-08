@@ -1,0 +1,108 @@
+import Foundation
+import Observation
+import SonanceCore
+
+/// What the Home import UI reads (slice 4.2): the live `ImportCoordinator`, or a fixed demo snapshot when the launch
+/// argument `-import.demo <progress|summary|inbox>` is present (UI tests only; no real import runs, names invented).
+@MainActor
+@Observable
+final class ImportSectionModel {
+    enum Demo: String {
+        case progress
+        case summary
+        case inbox
+    }
+
+    static let demoKey: String = "import.demo"
+
+    private let coordinator: ImportCoordinator = ImportCoordinator.shared
+    private let demo: Demo?
+    /// The batch whose summary the user closed.
+    private var dismissedSummary: ImportProgress? = nil
+
+    init() {
+        let raw: String? = UserDefaults.standard.string(forKey: ImportSectionModel.demoKey)
+        demo = raw.flatMap { (value: String) -> Demo? in Demo(rawValue: value) }
+    }
+
+    var progress: ImportProgress {
+        guard let demo: Demo = demo else { return coordinator.progress }
+        var snapshot: ImportProgress = ImportProgress()
+        switch demo {
+        case .progress:
+            snapshot.phase = .importing
+            snapshot.total = 1200
+            snapshot.currentIndex = 123
+            snapshot.imported = 98
+            snapshot.duplicates = 11
+            snapshot.failed = 13
+            snapshot.queued = 1078
+            snapshot.filesPerMinute = 420
+        case .summary:
+            snapshot.phase = .idle
+            snapshot.total = 1200
+            snapshot.imported = 1090
+            snapshot.duplicates = 96
+            snapshot.failed = 14
+            snapshot.filesPerMinute = 410
+        case .inbox:
+            break
+        }
+        return snapshot
+    }
+
+    var failedInboxCount: Int {
+        if demo != nil { return Self.demoEntries.count }
+        return coordinator.failedInboxCount
+    }
+
+    /// A finished batch whose summary has not been closed yet.
+    var summary: ImportProgress? {
+        let current: ImportProgress = progress
+        if current.phase != .idle || current.total <= 0 { return nil }
+        if current == dismissedSummary { return nil }
+        return current
+    }
+
+    func dismissSummary() {
+        dismissedSummary = progress
+    }
+
+    func cancel() {
+        if demo == nil { coordinator.cancel() }
+    }
+
+    func importFolder(_ url: URL) {
+        coordinator.importFolder(url)
+    }
+
+    func importFiles(_ urls: [URL]) {
+        coordinator.importFiles(urls)
+    }
+
+    func loadEntries() async -> [InboxEntry] {
+        if demo != nil { return Self.demoEntries }
+        return await coordinator.inboxEntries()
+    }
+
+    func dismiss(entry: InboxEntry) async {
+        if demo != nil { return }
+        await coordinator.dismissInboxEntry(id: entry.id)
+    }
+
+    /// Invented names and sizes for the UI-test states.
+    private static let demoEntries: [InboxEntry] = [
+        InboxEntry(id: 1, fileName: "traccia-prova-01.m4a", reason: .unreadable, byteSize: 4_812_345,
+                   failedAt: 1_765_000_000_000, sourceKind: nil),
+        InboxEntry(id: 2, fileName: "registrazione-vuota.mp3", reason: .empty, byteSize: 0,
+                   failedAt: 1_765_000_100_000, sourceKind: nil),
+        InboxEntry(id: 3, fileName: "demo-troncata.flac", reason: .truncated, byteSize: 12_300_000,
+                   failedAt: 1_765_000_200_000, sourceKind: nil),
+        InboxEntry(id: 4, fileName: "esempio-protetto.m4p", reason: .drm, byteSize: 7_654_321,
+                   failedAt: 1_765_000_300_000, sourceKind: nil),
+        InboxEntry(id: 5, fileName: "documento-di-prova.pdf", reason: .unsupported, byteSize: 250_000,
+                   failedAt: 1_765_000_400_000, sourceKind: nil),
+        InboxEntry(id: 6, fileName: "nome-con-un-titolo-molto-lungo-inventato-per-provare-il-ritorno-a-capo.wav",
+                   reason: .noMatch, byteSize: 30_100_000, failedAt: 1_765_000_500_000, sourceKind: nil),
+    ]
+}

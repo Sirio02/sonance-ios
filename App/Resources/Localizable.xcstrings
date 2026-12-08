@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "%lld doppioni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld duplicates"
+          }
+        }
+      }
+    },
+    "%lld file/min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files/min"
+          }
+        }
+      }
+    },
+    "%lld importati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld imported"
+          }
+        }
+      }
+    },
+    "%lld importati, %lld doppioni, %lld in Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld imported, %2$lld duplicates, %3$lld in Inbox"
+          }
+        }
+      }
+    },
+    "%lld in Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in Inbox"
+          }
+        }
+      }
+    },
+    "Annulla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
     "Apre il player": {
       "localizations": {
         "en": {
@@ -121,6 +181,26 @@
         }
       }
     },
+    "Cartella…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder…"
+          }
+        }
+      }
+    },
+    "Cerco i file…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for files…"
+          }
+        }
+      }
+    },
     "Chiudi": {
       "localizations": {
         "en": {
@@ -141,6 +221,46 @@
         }
       }
     },
+    "Dati in conflitto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflicting data"
+          }
+        }
+      }
+    },
+    "File vuoto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty file"
+          }
+        }
+      }
+    },
+    "File…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files…"
+          }
+        }
+      }
+    },
+    "Formato non supportato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported format"
+          }
+        }
+      }
+    },
     "Home": {
       "localizations": {
         "en": {
@@ -151,12 +271,102 @@
         }
       }
     },
+    "Illeggibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable"
+          }
+        }
+      }
+    },
+    "Importa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "Importazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "Importazione conclusa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import finished"
+          }
+        }
+      }
+    },
+    "Importo %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Importo %lld di %lld, %lld per cento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing %1$lld of %2$lld, %3$lld percent"
+          }
+        }
+      }
+    },
     "Impostazioni": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "In pausa: riprende al prossimo avvio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: resumes at the next launch"
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
+    "Inbox vuota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox is empty"
           }
         }
       }
@@ -231,6 +441,16 @@
         }
       }
     },
+    "Nessuna corrispondenza": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No match"
+          }
+        }
+      }
+    },
     "Notte": {
       "localizations": {
         "en": {
@@ -251,12 +471,52 @@
         }
       }
     },
+    "Poco sicuro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low confidence"
+          }
+        }
+      }
+    },
+    "Protetto (DRM)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected (DRM)"
+          }
+        }
+      }
+    },
     "Riduci": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Minimize"
+          }
+        }
+      }
+    },
+    "Rimuovere un file lo toglie dall'Inbox. Il file viene eliminato solo se proviene dalla cartella Documenti di Sonance; gli altri restano dove sono.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing a file takes it off the Inbox. The file is deleted only if it came from Sonance's Documents folder; others stay where they are."
+          }
+        }
+      }
+    },
+    "Rimuovi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
           }
         }
       }
@@ -357,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Drag in a circle to scratch, tap to play or pause"
+          }
+        }
+      }
+    },
+    "Troncato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Truncated"
           }
         }
       }

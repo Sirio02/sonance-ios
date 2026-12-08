@@ -126,7 +126,7 @@ final class ImporterTests: XCTestCase {
         let queued: ImportEnqueueResult = await importer.importFolder(source)
         XCTAssertFalse(queued.listingFailed)
         XCTAssertNotNil(queued.batchID)
-        XCTAssertEqual(queued.queued, 12)
+        XCTAssertEqual(queued.queued, 11)  // 11 audio candidates; .txt and .ogg are counted as unsupported
         XCTAssertEqual(queued.unsupported, 2)
         XCTAssertEqual(queued.skipped, 1, "only cover.png: hidden files are never listed")
         await importer.waitUntilIdle()
@@ -216,7 +216,7 @@ final class ImporterTests: XCTestCase {
         _ = await importer.importFolder(source)
         await importer.waitUntilIdle()
         let again: ImportEnqueueResult = await importer.importFolder(source)
-        XCTAssertEqual(again.queued, 12)
+        XCTAssertEqual(again.queued, 11)
         await importer.waitUntilIdle()
 
         let progress: ImportProgress = await importer.currentProgress()

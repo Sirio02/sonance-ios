@@ -86,6 +86,36 @@ final class StatesUITests: XCTestCase {
         keep("31-testo-grande-impostazioni", app)
     }
 
+    /// Import (slice 4.2): the progress card, the finished summary and the Inbox list, from a fixed demo snapshot
+    /// (`import.demo`, ImportSectionModel); no real import runs.
+    func testImport() {
+        let progress = launch(["import.demo": "progress", "theme": "crema"])
+        XCTAssertTrue(progress.descendants(matching: .any)["import.progress"].waitForExistence(timeout: 10),
+                      "missing progress card")
+        keep("50-importa-avanzamento", progress)
+        progress.terminate()
+
+        let summary = launch(["import.demo": "summary"])
+        XCTAssertTrue(summary.descendants(matching: .any)["import.summary"].waitForExistence(timeout: 10),
+                      "missing summary card")
+        keep("51-importa-riepilogo", summary)
+        summary.terminate()
+
+        let inbox = launch(["import.demo": "inbox"])
+        let row = inbox.descendants(matching: .any)["import.inbox"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing Inbox row")
+        row.tap()
+        XCTAssertTrue(inbox.descendants(matching: .any)["import.inbox.list"].waitForExistence(timeout: 10),
+                      "the Inbox list did not open")
+        settle(seconds: 0.5)
+        keep("52-importa-inbox", inbox)
+        inbox.terminate()
+
+        let large = launch(["import.demo": "progress"], contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        XCTAssertTrue(large.descendants(matching: .any)["import.progress"].waitForExistence(timeout: 10))
+        keep("53-importa-avanzamento-testo-grande", large)
+    }
+
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")

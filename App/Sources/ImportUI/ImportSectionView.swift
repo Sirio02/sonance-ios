@@ -1,0 +1,215 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The import entry of Home (slice 4.2): the "Importa" menu, the progress or summary card and the Inbox row. It is
+/// the first section of Home's list; the full Home arrives in slice 4.4.
+struct ImportSectionView: View {
+    let model: ImportSectionModel
+    @Environment(\.theme) private var theme
+
+    private enum PickerKind {
+        case folder
+        case files
+    }
+
+    @State private var picker: PickerKind? = nil
+
+    var body: some View {
+        Section {
+            importMenu
+            if model.progress.phase != .idle {
+                ImportProgressCard(progress: model.progress, onCancel: { model.cancel() })
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(theme.background)
+            } else if let summary: ImportProgress = model.summary {
+                ImportSummaryCard(progress: summary, onClose: { model.dismissSummary() })
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(theme.background)
+            }
+            if model.failedInboxCount > 0 {
+                NavigationLink {
+                    InboxView(model: model)
+                } label: {
+                    HStack {
+                        Label("Inbox", systemImage: "tray")
+                            .foregroundStyle(theme.textPrimary)
+                        Spacer()
+                        Text("\(model.failedInboxCount)")
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("import.inbox")
+                .listRowBackground(theme.background)
+                .listRowSeparatorTint(theme.separator)
+            }
+        }
+        .fileImporter(
+            isPresented: Binding<Bool>(
+                get: { picker != nil },
+                set: { (shown: Bool) in if !shown { picker = nil } }),
+            allowedContentTypes: picker == .folder ? [UTType.folder] : [UTType.audio],
+            allowsMultipleSelection: picker == .files
+        ) { (result: Result<[URL], Error>) in
+            guard case .success(let urls) = result else { return }
+            if picker == .folder {
+                if let first: URL = urls.first { model.importFolder(first) }
+            } else {
+                model.importFiles(urls)
+            }
+        }
+    }
+
+    private var importMenu: some View {
+        Menu {
+            Button {
+                picker = .folder
+            } label: {
+                Label("Cartella…", systemImage: "folder")
+            }
+            Button {
+                picker = .files
+            } label: {
+                Label("File…", systemImage: "music.note")
+            }
+        } label: {
+            Label("Importa", systemImage: "square.and.arrow.down")
+                .foregroundStyle(theme.accent)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .accessibilityIdentifier("import.menu")
+        .listRowBackground(theme.background)
+        .listRowSeparatorTint(theme.separator)
+    }
+}
+
+/// The three counters and the speed, on one line or stacked when the text is large.
+private struct ImportCounts: View {
+    let progress: ImportProgress
+    let showSpeed: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { items }
+            VStack(alignment: .leading, spacing: 4) { items }
+        }
+        .font(.subheadline)
+        .foregroundStyle(theme.textSecondary)
+    }
+
+    @ViewBuilder private var items: some View {
+        Text("\(progress.imported) importati")
+        Text("\(progress.duplicates) doppioni")
+        Text("\(progress.failed) in Inbox")
+        if showSpeed {
+            Text("\(progress.filesPerMinute) file/min")
+        }
+    }
+}
+
+/// Non-blocking progress while a batch runs. Updates arrive a few times a second: nothing here animates.
+private struct ImportProgressCard: View {
+    let progress: ImportProgress
+    let onCancel: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                title
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                if progress.phase == .paused {
+                    Text("In pausa: riprende al prossimo avvio")
+                        .font(.subheadline)
+                        .foregroundStyle(theme.textSecondary)
+                } else if progress.phase == .scanning || progress.total <= 0 {
+                    ProgressView()
+                        .tint(theme.accent)
+                } else {
+                    ProgressView(value: progress.fraction)
+                        .tint(theme.accent)
+                }
+                ImportCounts(progress: progress, showSpeed: progress.phase == .importing)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Importazione"))
+            .accessibilityValue(Text(spokenValue))
+
+            Button(action: onCancel) {
+                Text("Annulla")
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .tint(theme.accent)
+            .accessibilityIdentifier("import.cancel")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .transaction { (transaction: inout Transaction) in transaction.animation = nil }
+        .accessibilityIdentifier("import.progress")
+    }
+
+    @ViewBuilder private var title: some View {
+        if progress.phase == .scanning || progress.total <= 0 {
+            Text("Cerco i file…")
+        } else {
+            Text("Importo \(progress.currentIndex) di \(progress.total)")
+        }
+    }
+
+    private var spokenValue: String {
+        if progress.phase == .paused {
+            return String(localized: "In pausa: riprende al prossimo avvio")
+        }
+        if progress.phase == .scanning || progress.total <= 0 {
+            return String(localized: "Cerco i file…")
+        }
+        let percent: Int = Int((progress.fraction * 100).rounded())
+        let head: String = String(localized: "Importo \(progress.currentIndex) di \(progress.total), \(percent) per cento")
+        let counts: String = String(
+            localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
+        return head + ". " + counts
+    }
+}
+
+/// What a finished batch did, until the user closes it.
+private struct ImportSummaryCard: View {
+    let progress: ImportProgress
+    let onClose: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Importazione conclusa")
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                ImportCounts(progress: progress, showSpeed: false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Importazione conclusa"))
+            .accessibilityValue(Text(spokenValue))
+
+            Button(action: onClose) {
+                Text("Chiudi")
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .tint(theme.accent)
+            .accessibilityIdentifier("import.summary.close")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("import.summary")
+    }
+
+    private var spokenValue: String {
+        String(localized: "\(progress.imported) importati, \(progress.duplicates) doppioni, \(progress.failed) in Inbox")
+    }
+}

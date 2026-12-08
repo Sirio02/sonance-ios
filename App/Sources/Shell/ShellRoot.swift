@@ -124,25 +124,31 @@ private struct PlayerLayer: View {
 /// Home: 500 synthetic rows to scroll and drag the mini-vinyl over (no real names).
 struct HomeTab: View {
     @Environment(\.theme) private var theme
+    @State private var importModel: ImportSectionModel = ImportSectionModel()
 
     var body: some View {
         NavigationStack {
-            List(1...500, id: \.self) { index in
-                HStack(spacing: 12) {
-                    Image(systemName: "music.note")
-                        .foregroundStyle(theme.textSecondary)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Brano \(Self.number(index))")
-                            .foregroundStyle(theme.textPrimary)
-                        Text("Artista di prova")
-                            .font(.caption)
-                            .foregroundStyle(theme.textSecondary)
+            List {
+                ImportSectionView(model: importModel)
+                Section {
+                    ForEach(1...500, id: \.self) { index in
+                        HStack(spacing: 12) {
+                            Image(systemName: "music.note")
+                                .foregroundStyle(theme.textSecondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Brano \(Self.number(index))")
+                                    .foregroundStyle(theme.textPrimary)
+                                Text("Artista di prova")
+                                    .font(.caption)
+                                    .foregroundStyle(theme.textSecondary)
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .listRowBackground(theme.background)
+                        .listRowSeparatorTint(theme.separator)
                     }
                 }
-                .frame(minHeight: 44)
-                .listRowBackground(theme.background)
-                .listRowSeparatorTint(theme.separator)
             }
             .listStyle(.plain)
             .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
