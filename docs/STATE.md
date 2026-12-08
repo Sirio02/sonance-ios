@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Current task: **slice 4.1** (plan in
+Updated: 2026-12-08 · Phase: **4 — Library** · Slices 4.0-4.1 done (12-08) · Current task: **slice 4.2** (plan in
 `reports/phase-3.md`); C4 runs in parallel and must close before slice 4.5 (ADR 0020, amended 12-06).
 
 ## Done
@@ -21,6 +21,13 @@ Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Cur
   `DatabaseEngineTests` on the Simulator (FTS5 + WAL in Application Support); Linux CI installs `libsqlite3-dev`
   every run (image lacks it); `app-ui-engineer` agent; cable = Documents inbox via iTunes File Sharing (ADR 0022 #4).
   Review: 1 important (FK cascade on table rebuild) + 5 nits, all fixed; CI + UI smoke green; no visual change.
+- **Slice 4.1** (12-08): schema v1 (`artist`, `album`, `track`, `track_artist`, FTS5 `track_search`), `LibraryStore`
+  actor, Core helpers `SearchKey` (Latin/Greek-only diacritic folding, format scalars dropped), `RecognitionState`,
+  `FTSQuery`, `PaletteCodec`; `LibraryHost` opens the DB at launch off the main actor (Diagnostics "Libreria").
+  CI macOS, 10,000 tracks on a WAL file: insert 5.2 s (one transaction per track: batch in 4.2), search < 1 ms,
+  page of 100 1 ms, Inbox 10 ms. Review: 2 important (Inbox filter vs decoder, diacritics merging non-Latin
+  names) + 7 nits, fixed except: a compilation without album-artist tags splits per track artist (4.2 groups it
+  by folder/batch). IPA #29 not installed (C4).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
@@ -30,18 +37,19 @@ Updated: 2026-12-08 · Phase: **4 — Library** · Slice 4.0 done (12-08) · Cur
    let it expire, reinstall, read the sentinels (`docs/checklist-2.2.md` point 9). Not moved: no manual renew,
    12-13 19:55 is C4. Then ADR 0022 Accepted, `docs/SIDELOAD_WINDOWS.md` §4-5 updated. Device tests of 4.2-4.4
    are batched after C4.
-3. **Slice 4.1** on branch `wip/slice-4.1` (plan: `reports/phase-3.md`; SPEC 12 line 380 entities, SPEC 9.1-9.2,
-   SPEC 10; ADR 0011, 0012 seams `Track.recognition` / `MetadataCache` / `Album.sideBreaks` / `Track.envelope`,
-   0021, 0022, 0029): library model + schema as migration 1 (FTS5 search table kept in sync), one serial writer
-   actor owning the connection, DB at `Application Support/Library/sonance.sqlite`, Linux tests (`data-engineer`).
-   App tests must not pass SonanceData objects between app and test code (the test bundle links its own copy).
+3. **Slice 4.2** on branch `wip/slice-4.2` (SPEC 9.1 lines 293-303; ADR 0009, 0012 `ImportSource`, 0019, 0022,
+   0029): import pipeline (ADR 0030), folder picker (also SMB), multi-file picker, Share / "Apri con", Documents
+   inbox (`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`, iTunes File Sharing = cable), copy into
+   `Application Support/Library/Audio` named by SHA-256, dedup (partial key, then full hash), resume after crash,
+   validation → Inbox, tags + palette from embedded covers; minimal import UI (`app-ui-engineer`). Device tests
+   after C4. App tests must not pass SonanceData objects between app and test code (own copy in the test bundle).
 4. Loop for code slices: commit → push branch → watch CI (`gh run rerun <id> --failed` on runner-capacity
    cancellations) → UI smoke + IPA at the end (`gh workflow run ci.yml --ref <branch>`,
    `gh workflow run build-ipa.yml --ref <branch>`; never bump the build number). Before a push:
    `powershell -NoProfile -ExecutionPolicy Bypass -File tools/ci/Test-PersonalData.ps1`. Slice end:
    `/code-review` + checklist, `qa-engineer` on the StatesUITests screenshots, then fast-forward `main`.
 5. Installed: build **27** (12-06, slice 3.4). Signing expires **12-13 19:55**. Slice 4.0 IPA = Build IPA #28 (commit
-   before the review fixes), NOT installed (C4); the IPA to install after C4 comes from the latest slice. Device check pending after C4: Diagnostics line "Database" (iOS SQLite version, FTS5).
+   before the review fixes), NOT installed (C4); IPA #29 (slice 4.1) not installed either; the IPA to install after C4 comes from the latest slice. Device check pending after C4: Diagnostics line "Database" (iOS SQLite version, FTS5).
 
 ## Live decisions (ADR)
 0001 stack A · 0002 public repo, `macos-26`, Xcode 26.6 / Swift 6.3 · 0003 iOS 26.0 · 0004 own components · 0006
