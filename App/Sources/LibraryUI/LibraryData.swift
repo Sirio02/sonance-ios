@@ -46,38 +46,38 @@ enum LibraryData {
 
     static func albums() async throws -> [AlbumTile] {
         if LibraryDemo.mode != nil { return LibraryDemo.albumTiles() }
-        let records: [AlbumRecord] = try await store().albums()
+        let records: [AlbumRecord] = try await openStore().albums()
         return records.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
     }
 
     static func artists() async throws -> [ArtistRow] {
         if LibraryDemo.mode != nil { return LibraryDemo.artistRows() }
-        let records: [ArtistRecord] = try await store().artists()
+        let records: [ArtistRecord] = try await openStore().artists()
         return records.map { (record: ArtistRecord) -> ArtistRow in ArtistRow(record) }
     }
 
     static func tracks(albumID: Int64) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return LibraryDemo.tracks(albumID: albumID) }
-        let records: [TrackRecord] = try await store().tracks(albumID: albumID)
+        let records: [TrackRecord] = try await openStore().tracks(albumID: albumID)
         return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
     }
 
     static func tracks(artistID: Int64, limit: Int) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return Array(LibraryDemo.tracks(artistID: artistID).prefix(limit)) }
-        let records: [TrackRecord] = try await store().tracks(artistID: artistID, limit: limit)
+        let records: [TrackRecord] = try await openStore().tracks(artistID: artistID, limit: limit)
         return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
     }
 
     static func albums(artistID: Int64) async throws -> [AlbumTile] {
         if LibraryDemo.mode != nil { return LibraryDemo.albums(artistID: artistID) }
-        let records: [AlbumRecord] = try await store().albums(artistID: artistID)
+        let records: [AlbumRecord] = try await openStore().albums(artistID: artistID)
         return records.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
     }
 
     /// "Appena aggiunti": the newest tracks.
     static func recent(limit: Int) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return Array(LibraryDemo.rows(sort: .recent).prefix(limit)) }
-        let page: TrackPage = try await store().tracks(sort: .recentlyAdded, after: nil, limit: limit)
+        let page: TrackPage = try await openStore().tracks(sort: .recentlyAdded, after: nil, limit: limit)
         return page.rows.map { (record: TrackRecord) -> TrackRow in TrackRow(record, sort: .recentlyAdded) }
     }
 
