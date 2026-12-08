@@ -13,9 +13,8 @@ on branch `wip/slice-4.4` (pushed, `main` not moved). C4 runs in parallel, close
   "Da verificare · 72%" repeats the first candidate's percent, "Cerca online" has no hint that it gates the others.
 - **Slices 4.0-4.1** (12-08): ADR 0029 system SQLite (`src/CSQLite`, WAL, FTS5, `user_version` migrations);
   `SonanceData`, `LibraryStore` actor; Linux CI installs `libsqlite3-dev`. 10,000 tracks: search < 1 ms, page 1 ms.
-- **Slice 4.2** (12-08, IPA #32): ADR 0030 import pipeline (`App/Sources/Import/`, `ImportUI/`, ARCHITECTURE
-  "Import"); migration 2; sources folder/SMB, files, "Apri con"/Share, Documents inbox; Inbox; progress/summary/
-  failed cards; screenshots 50-54; two `/code-review` passes; QA ok.
+- **Slice 4.2** (12-08, IPA #32): ADR 0030 import pipeline (ARCHITECTURE "Import"), migration 2, folder/SMB, files,
+  Share, Documents inbox, Inbox, progress/summary/failed cards, screenshots 50-54, two reviews, QA ok.
 - **Slice 4.3** (12-08, IPA #33): ADR 0031 recognition. Core `NameFold`/`NameParser`/`RecognitionScorer` (port of
   the probe; corpus `tests/fixtures/filenames.tsv`, 1036 invented names, floors 95%); new `SonanceServices`
   (transport, per-host `ProviderQueue`, MusicBrainz/iTunes/Cover Art Archive, `RecognitionEngine`, Linux-tested);
