@@ -1,0 +1,746 @@
+import Foundation
+import SonanceCore
+
+/// Wall clock in milliseconds since 1970 (the unit of every time column).
+public enum LibraryClock {
+    public static func nowMilliseconds() -> Int64 {
+        let milliseconds: Double = (Date().timeIntervalSince1970 * 1000).rounded()
+        return Int64(exactly: milliseconds) ?? 0
+    }
+}
+
+/// The library database (ADR 0029 #6): one serial writer that owns the only connection. Everything public is
+/// `async` from outside the actor and returns Sendable values.
+///
+/// Every write is one transaction that includes the full-text row, so the index never disagrees with the tables.
+/// Albums and artists are found or created by `SearchKey` (NFC, case, accents, typographic punctuation); the first
+/// spelling seen is the display name. Artists and albums left without tracks are removed by the writes that orphan
+/// them. The store never logs or throws titles, artists or file names (`LibraryError`).
+public actor LibraryStore {
+    private let connection: SQLiteConnection
+    private let clock: @Sendable () -> Int64
+    /// Prepared statements by SQL text. Every use resets the statement first and again when done.
+    private var statements: [String: SQLiteStatement] = [:]
+
+    // MARK: - Opening
+
+    /// Opens (creating if needed) the database file, applies the library settings (WAL, foreign keys) and migrates
+    /// to `LibrarySchema.latestVersion`. The caller creates the directory. Throws `SQLiteError` or `MigrationError`
+    /// (a database from a newer app is refused, never changed).
+    public init(
+        databaseURL: URL,
+        clock: @escaping @Sendable () -> Int64 = { LibraryClock.nowMilliseconds() }
+    ) throws {
+        let opened: SQLiteConnection = try SQLiteConnection(path: databaseURL.path)
+        try LibraryStore.prepare(opened)
+        self.connection = opened
+        self.clock = clock
+    }
+
+    private init(inMemoryClock clock: @escaping @Sendable () -> Int64) throws {
+        let opened: SQLiteConnection = try SQLiteConnection.openInMemory()
+        try LibraryStore.prepare(opened)
+        self.connection = opened
+        self.clock = clock
+    }
+
+    /// A private in-memory library (tests).
+    public static func inMemory(
+        clock: @escaping @Sendable () -> Int64 = { LibraryClock.nowMilliseconds() }
+    ) throws -> LibraryStore {
+        return try LibraryStore(inMemoryClock: clock)
+    }
+
+    private static func prepare(_ connection: SQLiteConnection) throws {
+        try connection.configureForLibrary()
+        let migrator: Migrator = try Migrator(LibrarySchema.migrations)
+        try migrator.migrate(connection)
+    }
+
+    // MARK: - Reads
+
+    public func trackCount() throws -> Int {
+        let counts: [Int] = try query("SELECT count(*) FROM track") { (row: SQLiteStatement) -> Int in
+            return Int(clamping: row.columnInt64(at: 0))
+        }
+        return counts.first ?? 0
+    }
+
+    public func track(id: Int64) throws -> TrackRecord? {
+        return try loadTrack(id: id)
+    }
+
+    public func track(contentHash: String) throws -> TrackRecord? {
+        guard let id: Int64 = try trackID(contentHash: contentHash) else { return nil }
+        return try loadTrack(id: id)
+    }
+
+    /// One page of the library in `sort` order, `limit` rows (1...5000) after `cursor` (nil: from the start).
+    /// Concurrent inserts and deletes never repeat or skip a row that was already behind the cursor.
+    public func tracks(sort: TrackSort, after cursor: TrackPageCursor?, limit: Int) throws -> TrackPage {
+        let size: Int = LibraryStore.clamp(limit, 1, 5000)
+        var sql: String = "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)"
+        var arguments: [Argument] = []
+        switch sort {
+        case .title:
+            if let position: TrackPageCursor = cursor {
+                guard position.sort == .title else { throw LibraryError.invalidCursor }
+                sql += " WHERE (t.title_key, t.id) > (?, ?)"
+                arguments = [.text(position.textKey), .integer(position.id)]
+            }
+            sql += " ORDER BY t.title_key, t.id LIMIT ?"
+        case .recentlyAdded:
+            if let position: TrackPageCursor = cursor {
+                guard position.sort == .recentlyAdded else { throw LibraryError.invalidCursor }
+                sql += " WHERE (t.added_at, t.id) < (?, ?)"
+                arguments = [.integer(position.number), .integer(position.id)]
+            }
+            sql += " ORDER BY t.added_at DESC, t.id DESC LIMIT ?"
+        }
+        arguments.append(.integer(Int64(size) + 1))  // one extra row tells whether another page exists
+        var rows: [TrackRecord] = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        var next: TrackPageCursor? = nil
+        if rows.count > size {
+            rows.removeLast(rows.count - size)
+            if let last: TrackRecord = rows.last {
+                next = TrackPageCursor(sort: sort, textKey: last.titleKey, number: last.addedAt, id: last.id)
+            }
+        }
+        return TrackPage(rows: try attachArtists(rows), next: next)
+    }
+
+    /// Full-text search over title, artists and album: accent and case insensitive, the last word matches as a
+    /// prefix, best `bm25` match first (title weighs most). Any input is safe; input without a word gives [].
+    public func search(_ userInput: String, limit: Int) throws -> [TrackRecord] {
+        guard let match: String = FTSQuery.make(from: userInput) else { return [] }
+        let size: Int = LibraryStore.clamp(limit, 1, 1000)
+        let sql: String = """
+            SELECT \(LibraryStore.trackColumns)
+            FROM track_search
+            JOIN track t ON t.id = track_search.rowid
+            LEFT JOIN album al ON al.id = t.album_id
+            WHERE track_search MATCH ?
+            ORDER BY bm25(track_search, 10.0, 5.0, 2.0), t.id
+            LIMIT ?
+            """
+        let rows: [TrackRecord] = try query(sql, [.text(match), .integer(Int64(size))]) {
+            (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows)
+    }
+
+    /// Tracks whose recognition state is one of `kinds`, oldest import first (the Inbox order).
+    public func tracks(inState kinds: [RecognitionKind], limit: Int = 5000) throws -> [TrackRecord] {
+        var unique: [RecognitionKind] = []
+        for kind: RecognitionKind in kinds where !unique.contains(kind) {
+            unique.append(kind)
+        }
+        if unique.isEmpty { return [] }
+        let size: Int = LibraryStore.clamp(limit, 1, 100_000)
+        let marks: String = Array(repeating: "?", count: unique.count).joined(separator: ", ")
+        let sql: String = """
+            SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)
+            WHERE t.rec_state IN (\(marks))
+            ORDER BY t.added_at, t.id
+            LIMIT ?
+            """
+        var arguments: [Argument] = unique.map { (kind: RecognitionKind) -> Argument in .text(kind.rawValue) }
+        arguments.append(.integer(Int64(size)))
+        let rows: [TrackRecord] = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows)
+    }
+
+    /// Every album with its track count, by title.
+    public func albums() throws -> [AlbumRecord] {
+        let sql: String = """
+            SELECT al.id, al.title, al.album_artist_id, ar.name, al.year, al.mbid, al.palette, al.side_breaks,
+                   al.created_at, (SELECT count(*) FROM track t WHERE t.album_id = al.id)
+            FROM album al LEFT JOIN artist ar ON ar.id = al.album_artist_id
+            ORDER BY al.title_key, al.id
+            """
+        return try query(sql) { (row: SQLiteStatement) -> AlbumRecord in
+            var reader: RowReader = RowReader(statement: row)
+            let id: Int64 = reader.integer()
+            let title: String = reader.text()
+            let artistID: Int64? = reader.optionalInteger()
+            let artistName: String? = reader.optionalText()
+            let year: Int? = reader.optionalInt()
+            let mbid: String? = reader.optionalText()
+            let paletteText: String? = reader.optionalText()
+            let sideBreaks: String? = reader.optionalText()
+            let createdAt: Int64 = reader.integer()
+            let count: Int = Int(clamping: reader.integer())
+            var palette: PressingPalette? = nil
+            if let text: String = paletteText {
+                palette = PaletteCodec.decode(text)
+            }
+            return AlbumRecord(
+                id: id, title: title, albumArtistID: artistID, albumArtistName: artistName, year: year, mbid: mbid,
+                palette: palette, sideBreaks: sideBreaks, trackCount: count, createdAt: createdAt)
+        }
+    }
+
+    /// Every artist with its number of credits, by name.
+    public func artists() throws -> [ArtistRecord] {
+        let sql: String = """
+            SELECT a.id, a.name, a.mbid, a.created_at,
+                   (SELECT count(*) FROM track_artist ta WHERE ta.artist_id = a.id)
+            FROM artist a
+            ORDER BY a.name_key, a.id
+            """
+        return try query(sql) { (row: SQLiteStatement) -> ArtistRecord in
+            var reader: RowReader = RowReader(statement: row)
+            let id: Int64 = reader.integer()
+            let name: String = reader.text()
+            let mbid: String? = reader.optionalText()
+            let createdAt: Int64 = reader.integer()
+            let count: Int = Int(clamping: reader.integer())
+            return ArtistRecord(id: id, name: name, mbid: mbid, trackCount: count, createdAt: createdAt)
+        }
+    }
+
+    // MARK: - Writes
+
+    /// Inserts a track with its artists, album and full-text row in one transaction.
+    /// A second file with the same content hash throws `LibraryError.duplicate(existingID:)` and writes nothing.
+    public func insertTrack(_ new: NewTrack) throws -> TrackRecord {
+        if new.contentHash.isEmpty { throw LibraryError.emptyContentHash }
+        let now: Int64 = clock()
+        let id: Int64 = try connection.transaction { () throws -> Int64 in
+            if let existing: Int64 = try self.trackID(contentHash: new.contentHash) {
+                throw LibraryError.duplicate(existingID: existing)
+            }
+            return try self.insertRows(new, now: now)
+        }
+        guard let record: TrackRecord = try loadTrack(id: id) else { throw LibraryError.notFound }
+        return record
+    }
+
+    /// Sets the recognition state (and the time of the change).
+    public func setRecognition(trackID: Int64, state: RecognitionState) throws {
+        let row: RecognitionRow = state.row
+        let changed: Int = try run(
+            """
+            UPDATE track SET rec_state = ?, rec_score = ?, rec_source = ?, rec_reason = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            [
+                .text(row.state), .optionalReal(row.score), .optionalText(row.source), .optionalText(row.reason),
+                .integer(clock()), .integer(trackID),
+            ]
+        )
+        if changed == 0 { throw LibraryError.notFound }
+    }
+
+    /// Replaces title, version, credits, album and year of a track. Credits and album are re-resolved by key, the
+    /// full-text row is rewritten, and an album or artist that no track uses any more is removed.
+    @discardableResult
+    public func updateMetadata(
+        trackID: Int64,
+        title: String,
+        version: String?,
+        artists: [ArtistCredit],
+        album: AlbumRef?,
+        year: Int?
+    ) throws -> TrackRecord {
+        let now: Int64 = clock()
+        try connection.transaction { () throws -> Void in
+            let before: Neighbours = try self.neighbours(ofTrack: trackID)
+            guard before.exists else { throw LibraryError.notFound }
+            let credits: [CleanCredit] = LibraryStore.cleanCredits(artists)
+            let resolved: Resolved = try self.resolve(credits: credits, album: album, year: year, now: now)
+            _ = try self.run(
+                """
+                UPDATE track SET title = ?, title_key = ?, version = ?, album_id = ?, year = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                [
+                    .text(title), .text(SearchKey.make(title)), .optionalText(version), .optionalInteger(resolved.albumID),
+                    .optionalInt(year), .integer(now), .integer(trackID),
+                ]
+            )
+            _ = try self.run("DELETE FROM track_artist WHERE track_id = ?", [.integer(trackID)])
+            try self.writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
+            try self.refreshSearchRow(trackID: trackID)
+            try self.removeOrphans(before)
+        }
+        guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
+        return record
+    }
+
+    /// Deletes a track, its credits (cascade) and its full-text row, then removes the albums and artists it leaves
+    /// without tracks. Returns false when there was no such track. The audio file is the caller's business.
+    @discardableResult
+    public func deleteTrack(id: Int64) throws -> Bool {
+        return try connection.transaction { () throws -> Bool in
+            let before: Neighbours = try self.neighbours(ofTrack: id)
+            guard before.exists else { return false }
+            _ = try self.run("DELETE FROM track_search WHERE rowid = ?", [.integer(id)])
+            let removed: Int = try self.run("DELETE FROM track WHERE id = ?", [.integer(id)])
+            try self.removeOrphans(before)
+            return removed > 0
+        }
+    }
+
+    /// Stores (or, with nil, clears) the pressing palette of an album.
+    public func setPalette(albumID: Int64, _ palette: PressingPalette?) throws {
+        var value: Argument = .null
+        if let palette: PressingPalette = palette {
+            value = .text(PaletteCodec.encode(palette))
+        }
+        let changed: Int = try run("UPDATE album SET palette = ? WHERE id = ?", [value, .integer(albumID)])
+        if changed == 0 { throw LibraryError.notFound }
+    }
+
+    // MARK: - Insert and resolve helpers
+
+    private struct CleanCredit {
+        let name: String
+        let key: String
+        let role: ArtistRole
+    }
+
+    private struct Resolved {
+        let artistIDs: [Int64]
+        let albumID: Int64?
+    }
+
+    /// What a track points at before a change: used to remove albums and artists the change orphans.
+    private struct Neighbours {
+        var exists: Bool = false
+        var albumID: Int64? = nil
+        var artistIDs: [Int64] = []
+        var albumArtistID: Int64? = nil
+    }
+
+    /// Trims names, drops empty ones and repeated artists (first wins), keeps the order.
+    private static func cleanCredits(_ credits: [ArtistCredit]) -> [CleanCredit] {
+        var result: [CleanCredit] = []
+        var seen: Set<String> = []
+        for credit: ArtistCredit in credits {
+            let name: String = credit.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key: String = SearchKey.make(name)
+            if key.isEmpty || seen.contains(key) { continue }
+            seen.insert(key)
+            result.append(CleanCredit(name: name, key: key, role: credit.role))
+        }
+        return result
+    }
+
+    private func insertRows(_ new: NewTrack, now: Int64) throws -> Int64 {
+        let credits: [CleanCredit] = LibraryStore.cleanCredits(new.artists)
+        let resolved: Resolved = try resolve(credits: credits, album: new.album, year: new.year, now: now)
+        let row: RecognitionRow = new.recognition.row
+        let identity: [Argument] = [
+            .text(new.contentHash), .text(new.fileExtension), .integer(new.byteSize),
+            .optionalInt(new.durationMs), .optionalInt(new.sampleRate), .optionalInt(new.channels),
+            .optionalText(new.codec),
+        ]
+        let descriptive: [Argument] = [
+            .text(new.title), .text(SearchKey.make(new.title)), .optionalText(new.version),
+            .optionalInteger(resolved.albumID), .optionalInt(new.trackNumber), .optionalInt(new.discNumber),
+            .optionalInt(new.year), .optionalText(new.genre), .optionalText(new.sourceName),
+        ]
+        let recognition: [Argument] = [
+            .text(row.state), .optionalReal(row.score), .optionalText(row.source), .optionalText(row.reason),
+            .optionalText(new.recordingMBID),
+        ]
+        let loudness: [Argument] = [
+            .optionalReal(new.replayGain.trackGainDB), .optionalReal(new.replayGain.trackPeak),
+            .optionalReal(new.replayGain.albumGainDB), .optionalReal(new.replayGain.albumPeak),
+            .optionalReal(new.itunnormGainDB),
+            .integer(new.addedAt ?? now), .integer(now),
+        ]
+        _ = try run(
+            """
+            INSERT INTO track (
+                content_hash, file_ext, byte_size, duration_ms, sample_rate, channels, codec,
+                title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
+                rec_state, rec_score, rec_source, rec_reason, recording_mbid,
+                rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
+                added_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            identity + descriptive + recognition + loudness
+        )
+        let trackID: Int64 = connection.lastInsertRowID
+        try writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
+        try refreshSearchRow(trackID: trackID)
+        return trackID
+    }
+
+    /// Finds or creates the artists and the album of a track.
+    private func resolve(credits: [CleanCredit], album: AlbumRef?, year: Int?, now: Int64) throws -> Resolved {
+        var artistIDs: [Int64] = []
+        for credit: CleanCredit in credits {
+            artistIDs.append(try findOrCreateArtist(name: credit.name, key: credit.key, now: now))
+        }
+        var albumID: Int64? = nil
+        if let ref: AlbumRef = album {
+            let titleKey: String = SearchKey.make(ref.title)
+            if !titleKey.isEmpty {
+                var albumArtistID: Int64? = nil
+                let explicitName: String = (ref.artist ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let explicitKey: String = SearchKey.make(explicitName)
+                if !explicitKey.isEmpty {
+                    albumArtistID = try findOrCreateArtist(name: explicitName, key: explicitKey, now: now)
+                } else if let firstPrimary: Int = credits.firstIndex(where: { (c: CleanCredit) -> Bool in c.role == .primary }) {
+                    // No explicit album artist: the track's first primary artist.
+                    albumArtistID = artistIDs[firstPrimary]
+                }
+                albumID = try findOrCreateAlbum(
+                    title: ref.title.trimmingCharacters(in: .whitespacesAndNewlines), key: titleKey,
+                    artistID: albumArtistID, year: year, now: now)
+            }
+        }
+        return Resolved(artistIDs: artistIDs, albumID: albumID)
+    }
+
+    private func findOrCreateArtist(name: String, key: String, now: Int64) throws -> Int64 {
+        let found: [Int64] = try query("SELECT id FROM artist WHERE name_key = ?", [.text(key)]) {
+            (row: SQLiteStatement) -> Int64 in
+            return row.columnInt64(at: 0)
+        }
+        if let id: Int64 = found.first { return id }
+        _ = try run(
+            "INSERT INTO artist (name, name_key, created_at) VALUES (?, ?, ?)",
+            [.text(name), .text(key), .integer(now)]
+        )
+        return connection.lastInsertRowID
+    }
+
+    /// `album_artist_id IS ?` (not `=`) so that "no artist" also matches: UNIQUE does not dedup NULLs.
+    private func findOrCreateAlbum(title: String, key: String, artistID: Int64?, year: Int?, now: Int64) throws -> Int64 {
+        let found: [Int64] = try query(
+            "SELECT id FROM album WHERE title_key = ? AND album_artist_id IS ?",
+            [.text(key), .optionalInteger(artistID)]
+        ) { (row: SQLiteStatement) -> Int64 in
+            return row.columnInt64(at: 0)
+        }
+        if let id: Int64 = found.first {
+            if let year: Int = year {
+                _ = try run("UPDATE album SET year = ? WHERE id = ? AND year IS NULL", [.integer(Int64(year)), .integer(id)])
+            }
+            return id
+        }
+        _ = try run(
+            "INSERT INTO album (title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, ?, ?)",
+            [.text(title), .text(key), .optionalInteger(artistID), .optionalInt(year), .integer(now)]
+        )
+        return connection.lastInsertRowID
+    }
+
+    private func writeCredits(trackID: Int64, credits: [CleanCredit], artistIDs: [Int64]) throws {
+        for (position, credit) in credits.enumerated() {
+            _ = try run(
+                "INSERT INTO track_artist (track_id, artist_id, role, position) VALUES (?, ?, ?, ?)",
+                [.integer(trackID), .integer(artistIDs[position]), .text(credit.role.rawValue), .integer(Int64(position))]
+            )
+        }
+    }
+
+    /// Rewrites the full-text row of a track from the tables (delete + insert, so it also repairs a missing row).
+    private func refreshSearchRow(trackID: Int64) throws {
+        let heads: [(String, String)] = try query(
+            "SELECT t.title, al.title FROM track t LEFT JOIN album al ON al.id = t.album_id WHERE t.id = ?",
+            [.integer(trackID)]
+        ) { (row: SQLiteStatement) -> (String, String) in
+            return (row.columnText(at: 0) ?? "", row.columnText(at: 1) ?? "")
+        }
+        guard let head: (String, String) = heads.first else { return }
+        let names: [String] = try query(
+            """
+            SELECT a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+            WHERE ta.track_id = ? ORDER BY ta.position
+            """,
+            [.integer(trackID)]
+        ) { (row: SQLiteStatement) -> String in
+            return row.columnText(at: 0) ?? ""
+        }
+        _ = try run("DELETE FROM track_search WHERE rowid = ?", [.integer(trackID)])
+        _ = try run(
+            "INSERT INTO track_search (rowid, title, artists, album) VALUES (?, ?, ?, ?)",
+            [.integer(trackID), .text(head.0), .text(names.joined(separator: " ")), .text(head.1)]
+        )
+    }
+
+    // MARK: - Orphans
+
+    private func neighbours(ofTrack id: Int64) throws -> Neighbours {
+        var result: Neighbours = Neighbours()
+        let heads: [(Int64?, Int64?)] = try query(
+            """
+            SELECT t.album_id, al.album_artist_id FROM track t LEFT JOIN album al ON al.id = t.album_id
+            WHERE t.id = ?
+            """,
+            [.integer(id)]
+        ) { (row: SQLiteStatement) -> (Int64?, Int64?) in
+            var reader: RowReader = RowReader(statement: row)
+            let albumID: Int64? = reader.optionalInteger()
+            let albumArtistID: Int64? = reader.optionalInteger()
+            return (albumID, albumArtistID)
+        }
+        guard let head: (Int64?, Int64?) = heads.first else { return result }
+        result.exists = true
+        result.albumID = head.0
+        result.albumArtistID = head.1
+        result.artistIDs = try query("SELECT artist_id FROM track_artist WHERE track_id = ?", [.integer(id)]) {
+            (row: SQLiteStatement) -> Int64 in
+            return row.columnInt64(at: 0)
+        }
+        return result
+    }
+
+    /// Removes the album, then the artists, that `before` pointed at and that nothing uses now (album first: an
+    /// album can be the last reference to its artist).
+    private func removeOrphans(_ before: Neighbours) throws {
+        if let albumID: Int64 = before.albumID {
+            _ = try run(
+                "DELETE FROM album WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE album_id = ?)",
+                [.integer(albumID), .integer(albumID)]
+            )
+        }
+        var candidates: [Int64] = before.artistIDs
+        if let albumArtist: Int64 = before.albumArtistID, !candidates.contains(albumArtist) {
+            candidates.append(albumArtist)
+        }
+        for artistID: Int64 in candidates {
+            _ = try run(
+                """
+                DELETE FROM artist WHERE id = ?
+                AND NOT EXISTS (SELECT 1 FROM track_artist WHERE artist_id = ?)
+                AND NOT EXISTS (SELECT 1 FROM album WHERE album_artist_id = ?)
+                """,
+                [.integer(artistID), .integer(artistID), .integer(artistID)]
+            )
+        }
+    }
+
+    // MARK: - Loading
+
+    private static let trackColumns: String = """
+        t.id, t.content_hash, t.file_ext, t.byte_size, t.duration_ms, t.sample_rate, t.channels, t.codec, \
+        t.title, t.title_key, t.version, t.album_id, al.title, t.track_no, t.disc_no, t.year, t.genre, t.source_name, \
+        t.rec_state, t.rec_score, t.rec_source, t.rec_reason, t.recording_mbid, \
+        t.rg_track_gain, t.rg_track_peak, t.rg_album_gain, t.rg_album_peak, t.itunnorm_gain_db, \
+        t.added_at, t.updated_at
+        """
+
+    private static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
+
+    /// Reads the columns of `trackColumns` in order. Credits are attached separately.
+    private static func decodeTrack(_ row: SQLiteStatement) -> TrackRecord {
+        var reader: RowReader = RowReader(statement: row)
+        let id: Int64 = reader.integer()
+        let contentHash: String = reader.text()
+        let fileExtension: String = reader.text()
+        let byteSize: Int64 = reader.integer()
+        let durationMs: Int? = reader.optionalInt()
+        let sampleRate: Int? = reader.optionalInt()
+        let channels: Int? = reader.optionalInt()
+        let codec: String? = reader.optionalText()
+        let title: String = reader.text()
+        let titleKey: String = reader.text()
+        let version: String? = reader.optionalText()
+        let albumID: Int64? = reader.optionalInteger()
+        let albumTitle: String? = reader.optionalText()
+        let trackNumber: Int? = reader.optionalInt()
+        let discNumber: Int? = reader.optionalInt()
+        let year: Int? = reader.optionalInt()
+        let genre: String? = reader.optionalText()
+        let sourceName: String? = reader.optionalText()
+        let state: String = reader.text()
+        let score: Double? = reader.optionalReal()
+        let source: String? = reader.optionalText()
+        let reason: String? = reader.optionalText()
+        let recordingMBID: String? = reader.optionalText()
+        let replayGain: ReplayGainValues = ReplayGainValues(
+            trackGainDB: reader.optionalReal(),
+            trackPeak: reader.optionalReal(),
+            albumGainDB: reader.optionalReal(),
+            albumPeak: reader.optionalReal()
+        )
+        let itunnorm: Double? = reader.optionalReal()
+        let addedAt: Int64 = reader.integer()
+        let updatedAt: Int64 = reader.integer()
+        // An unknown state can only come from a damaged file (a newer app's database is refused at open):
+        // surface the track in the Inbox instead of failing the whole list.
+        let recognition: RecognitionState =
+            RecognitionState(state: state, score: score, source: source, reason: reason)
+            ?? RecognitionState.inbox(reason: .unreadable)
+        return TrackRecord(
+            id: id, contentHash: contentHash, fileExtension: fileExtension, byteSize: byteSize,
+            durationMs: durationMs, sampleRate: sampleRate, channels: channels, codec: codec,
+            title: title, titleKey: titleKey, version: version, artists: [],
+            albumID: albumID, albumTitle: albumTitle, trackNumber: trackNumber, discNumber: discNumber,
+            year: year, genre: genre, sourceName: sourceName, recognition: recognition,
+            recordingMBID: recordingMBID, replayGain: replayGain, itunnormGainDB: itunnorm,
+            addedAt: addedAt, updatedAt: updatedAt)
+    }
+
+    private func trackID(contentHash: String) throws -> Int64? {
+        let found: [Int64] = try query("SELECT id FROM track WHERE content_hash = ?", [.text(contentHash)]) {
+            (row: SQLiteStatement) -> Int64 in
+            return row.columnInt64(at: 0)
+        }
+        return found.first
+    }
+
+    private func loadTrack(id: Int64) throws -> TrackRecord? {
+        let rows: [TrackRecord] = try query(
+            "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE t.id = ?",
+            [.integer(id)]
+        ) { (row: SQLiteStatement) -> TrackRecord in
+            return LibraryStore.decodeTrack(row)
+        }
+        return try attachArtists(rows).first
+    }
+
+    /// Fills `artists` of each record (one small indexed query per track, same prepared statement).
+    private func attachArtists(_ rows: [TrackRecord]) throws -> [TrackRecord] {
+        var result: [TrackRecord] = rows
+        for index in result.indices {
+            result[index].artists = try query(
+                """
+                SELECT ta.artist_id, a.name, ta.role, ta.position
+                FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+                WHERE ta.track_id = ? ORDER BY ta.position
+                """,
+                [.integer(result[index].id)]
+            ) { (row: SQLiteStatement) -> TrackArtist in
+                var reader: RowReader = RowReader(statement: row)
+                let artistID: Int64 = reader.integer()
+                let name: String = reader.text()
+                let roleText: String = reader.text()
+                let position: Int = Int(clamping: reader.integer())
+                return TrackArtist(
+                    artistID: artistID, name: name, role: ArtistRole(rawValue: roleText) ?? .primary, position: position)
+            }
+        }
+        return result
+    }
+
+    // MARK: - Statement plumbing
+
+    private enum Argument {
+        case integer(Int64)
+        case real(Double)
+        case text(String)
+        case null
+
+        static func optionalInteger(_ value: Int64?) -> Argument {
+            if let value: Int64 = value { return .integer(value) }
+            return .null
+        }
+
+        static func optionalInt(_ value: Int?) -> Argument {
+            if let value: Int = value { return .integer(Int64(value)) }
+            return .null
+        }
+
+        static func optionalReal(_ value: Double?) -> Argument {
+            if let value: Double = value, value.isFinite { return .real(value) }
+            return .null
+        }
+
+        static func optionalText(_ value: String?) -> Argument {
+            if let value: String = value { return .text(value) }
+            return .null
+        }
+    }
+
+    /// Positional reader over the columns of the current row.
+    private struct RowReader {
+        let statement: SQLiteStatement
+        var index: Int = 0
+
+        init(statement: SQLiteStatement) {
+            self.statement = statement
+        }
+
+        mutating func integer() -> Int64 {
+            defer { index += 1 }
+            return statement.columnInt64(at: index)
+        }
+
+        mutating func optionalInteger() -> Int64? {
+            defer { index += 1 }
+            return statement.isNull(at: index) ? nil : statement.columnInt64(at: index)
+        }
+
+        mutating func optionalInt() -> Int? {
+            defer { index += 1 }
+            return statement.isNull(at: index) ? nil : Int(clamping: statement.columnInt64(at: index))
+        }
+
+        mutating func optionalReal() -> Double? {
+            defer { index += 1 }
+            return statement.isNull(at: index) ? nil : statement.columnDouble(at: index)
+        }
+
+        mutating func text() -> String {
+            defer { index += 1 }
+            return statement.columnText(at: index) ?? ""
+        }
+
+        mutating func optionalText() -> String? {
+            defer { index += 1 }
+            return statement.columnText(at: index)
+        }
+    }
+
+    /// The prepared statement for `sql` with `arguments` bound (1-based), reset and cleared first.
+    private func bound(_ sql: String, _ arguments: [Argument]) throws -> SQLiteStatement {
+        let statement: SQLiteStatement
+        if let cached: SQLiteStatement = statements[sql] {
+            statement = cached
+            statement.reset()
+            statement.clearBindings()
+        } else {
+            statement = try connection.prepare(sql)
+            statements[sql] = statement
+        }
+        for (offset, argument) in arguments.enumerated() {
+            let position: Int = offset + 1
+            switch argument {
+            case .integer(let value): try statement.bindInt64(value, at: position)
+            case .real(let value): try statement.bindDouble(value, at: position)
+            case .text(let value): try statement.bindText(value, at: position)
+            case .null: try statement.bindNull(at: position)
+            }
+        }
+        return statement
+    }
+
+    /// Runs a write to completion and returns the number of rows it changed.
+    private func run(_ sql: String, _ arguments: [Argument] = []) throws -> Int {
+        let statement: SQLiteStatement = try bound(sql, arguments)
+        defer { statement.reset() }
+        while try statement.step() {}
+        return connection.changes
+    }
+
+    /// Runs a read and maps every row. `map` must not run another query on the same SQL text.
+    private func query<T>(
+        _ sql: String,
+        _ arguments: [Argument] = [],
+        _ map: (SQLiteStatement) throws -> T
+    ) throws -> [T] {
+        let statement: SQLiteStatement = try bound(sql, arguments)
+        defer { statement.reset() }
+        var result: [T] = []
+        while try statement.step() {
+            result.append(try map(statement))
+        }
+        return result
+    }
+
+    private static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int {
+        return min(max(value, low), high)
+    }
+}

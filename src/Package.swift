@@ -25,8 +25,9 @@ var targets: [Target] = [
     // System SQLite (headers + libsqlite3 from the SDK / distro) exposed through a C module map. No `pkgConfig`:
     // a Homebrew sqlite3.pc on a macOS runner must never leak macOS paths into the iOS build (default paths suffice).
     .systemLibrary(name: "CSQLite", path: "CSQLite"),
-    // Database layer (ADR 0029): connection, statements, migrator. No library schema here (slice 4.1).
-    .target(name: "SonanceData", dependencies: ["CSQLite"], path: "SonanceData/Sources"),
+    // Database layer (ADR 0029): connection, statements, migrator, and the library schema + store (slice 4.1), which
+    // uses the pure library types of SonanceCore (recognition state, search key, FTS query, palette codec).
+    .target(name: "SonanceData", dependencies: ["CSQLite", "SonanceCore"], path: "SonanceData/Sources"),
     .testTarget(name: "SonanceCoreTests", dependencies: ["SonanceCore"], path: "SonanceCore/Tests"),
     .testTarget(
         name: "SonanceFixturesTests",
@@ -34,7 +35,11 @@ var targets: [Target] = [
         path: "SonanceFixtures/Tests"
     ),
     .testTarget(name: "SonanceDiagnosticsTests", dependencies: ["SonanceDiagnostics"], path: "SonanceDiagnostics/Tests"),
-    .testTarget(name: "SonanceDataTests", dependencies: ["SonanceData"], path: "SonanceData/Tests"),
+    .testTarget(
+        name: "SonanceDataTests",
+        dependencies: ["SonanceData", "SonanceCore"],
+        path: "SonanceData/Tests"
+    ),
     .testTarget(
         name: "SonanceDSPTests",
         dependencies: ["SonanceDSP", "SonanceCore"],

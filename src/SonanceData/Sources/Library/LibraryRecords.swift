@@ -1,0 +1,191 @@
+import SonanceCore
+
+// Sendable value types of the library (slice 4.1). Output records are built by `LibraryStore`; inputs have public
+// initializers. Times are milliseconds since 1970.
+
+/// Role of an artist on a track.
+public enum ArtistRole: String, Sendable, Equatable {
+    case primary
+    case featured
+}
+
+/// One credit on input: the artist's display name and role. The position is the index in the array.
+public struct ArtistCredit: Sendable, Equatable {
+    public var name: String
+    public var role: ArtistRole
+
+    public init(name: String, role: ArtistRole = .primary) {
+        self.name = name
+        self.role = role
+    }
+}
+
+/// The album a track belongs to, on input. Albums are matched by `SearchKey` of the title plus the album artist.
+public struct AlbumRef: Sendable, Equatable {
+    public var title: String
+    /// Album artist. When nil the store uses the track's first primary artist (none: an album without an artist).
+    public var artist: String?
+
+    public init(title: String, artist: String? = nil) {
+        self.title = title
+        self.artist = artist
+    }
+}
+
+/// One credit on output.
+public struct TrackArtist: Sendable, Equatable {
+    public let artistID: Int64
+    public let name: String
+    public let role: ArtistRole
+    /// 0-based display position.
+    public let position: Int
+}
+
+/// Input of `LibraryStore.insertTrack`.
+public struct NewTrack: Sendable, Equatable {
+    public var contentHash: String
+    public var fileExtension: String
+    public var byteSize: Int64
+    public var durationMs: Int?
+    public var sampleRate: Int?
+    public var channels: Int?
+    public var codec: String?
+    public var title: String
+    public var version: String?
+    public var artists: [ArtistCredit]
+    public var album: AlbumRef?
+    public var trackNumber: Int?
+    public var discNumber: Int?
+    public var year: Int?
+    public var genre: String?
+    /// Original file name: local only, for the Inbox and re-recognition. Never logged.
+    public var sourceName: String?
+    public var recognition: RecognitionState
+    public var recordingMBID: String?
+    public var replayGain: ReplayGainValues
+    public var itunnormGainDB: Double?
+    /// Nil: the store's clock.
+    public var addedAt: Int64?
+
+    public init(
+        contentHash: String,
+        fileExtension: String,
+        byteSize: Int64,
+        title: String,
+        version: String? = nil,
+        artists: [ArtistCredit] = [],
+        album: AlbumRef? = nil,
+        durationMs: Int? = nil,
+        sampleRate: Int? = nil,
+        channels: Int? = nil,
+        codec: String? = nil,
+        trackNumber: Int? = nil,
+        discNumber: Int? = nil,
+        year: Int? = nil,
+        genre: String? = nil,
+        sourceName: String? = nil,
+        recognition: RecognitionState = .pending,
+        recordingMBID: String? = nil,
+        replayGain: ReplayGainValues = ReplayGainValues(),
+        itunnormGainDB: Double? = nil,
+        addedAt: Int64? = nil
+    ) {
+        self.contentHash = contentHash
+        self.fileExtension = fileExtension
+        self.byteSize = byteSize
+        self.durationMs = durationMs
+        self.sampleRate = sampleRate
+        self.channels = channels
+        self.codec = codec
+        self.title = title
+        self.version = version
+        self.artists = artists
+        self.album = album
+        self.trackNumber = trackNumber
+        self.discNumber = discNumber
+        self.year = year
+        self.genre = genre
+        self.sourceName = sourceName
+        self.recognition = recognition
+        self.recordingMBID = recordingMBID
+        self.replayGain = replayGain
+        self.itunnormGainDB = itunnormGainDB
+        self.addedAt = addedAt
+    }
+}
+
+/// A track as stored. `envelope` is not loaded (a later slice owns it).
+public struct TrackRecord: Sendable, Equatable {
+    public let id: Int64
+    public let contentHash: String
+    public let fileExtension: String
+    public let byteSize: Int64
+    public let durationMs: Int?
+    public let sampleRate: Int?
+    public let channels: Int?
+    public let codec: String?
+    public let title: String
+    /// `SearchKey` of the title (sort key).
+    public let titleKey: String
+    public let version: String?
+    public internal(set) var artists: [TrackArtist]
+    public let albumID: Int64?
+    public let albumTitle: String?
+    public let trackNumber: Int?
+    public let discNumber: Int?
+    public let year: Int?
+    public let genre: String?
+    public let sourceName: String?
+    public let recognition: RecognitionState
+    public let recordingMBID: String?
+    public let replayGain: ReplayGainValues
+    public let itunnormGainDB: Double?
+    public let addedAt: Int64
+    public let updatedAt: Int64
+}
+
+public struct ArtistRecord: Sendable, Equatable {
+    public let id: Int64
+    public let name: String
+    public let mbid: String?
+    /// Credits of this artist on tracks (primary and featured).
+    public let trackCount: Int
+    public let createdAt: Int64
+}
+
+public struct AlbumRecord: Sendable, Equatable {
+    public let id: Int64
+    public let title: String
+    public let albumArtistID: Int64?
+    public let albumArtistName: String?
+    public let year: Int?
+    public let mbid: String?
+    /// Nil when never set or when the stored text is not a valid `PaletteCodec` string.
+    public let palette: PressingPalette?
+    /// Opaque text written by the import slices (ADR 0012 `Album.sideBreaks`).
+    public let sideBreaks: String?
+    public let trackCount: Int
+    public let createdAt: Int64
+}
+
+/// Sort orders of the paged track list.
+public enum TrackSort: Sendable, Equatable {
+    /// `title_key`, then id.
+    case title
+    /// Newest first ("Appena aggiunti"): `added_at` descending, then id descending.
+    case recentlyAdded
+}
+
+/// Position in a keyset-paged list. Opaque: obtain it from `TrackPage.next`, pass it back unchanged.
+public struct TrackPageCursor: Sendable, Equatable {
+    let sort: TrackSort
+    let textKey: String
+    let number: Int64
+    let id: Int64
+}
+
+/// One page of tracks. `next` is nil on the last page.
+public struct TrackPage: Sendable, Equatable {
+    public let rows: [TrackRecord]
+    public let next: TrackPageCursor?
+}
