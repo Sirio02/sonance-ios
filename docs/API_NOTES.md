@@ -364,6 +364,8 @@ Release build of `dcfd891` (Xcode 26.6, Swift 6 strict). Device behaviour is NOT
   `kCGImageSourceThumbnailMaxPixelSize`: the cover is decoded small for the palette, never at full size.
 - `URLResourceValues.isExcludedFromBackup: Bool?` (iOS 8), set with `setResourceValues` on `Audio/`, `Staging/`
   and every stored file (ADR 0022 #2).
+- `URLResourceValues.volumeAvailableCapacityForImportantUsage: Int64?` (iOS 11, key
+  `.volumeAvailableCapacityForImportantUsageKey`): a storage error is shown as "Spazio esaurito" only below 200 MB.
 - `UIApplication.beginBackgroundTask(withName:expirationHandler:) -> UIBackgroundTaskIdentifier` (iOS 7; the handler
   is `@MainActor @Sendable` in the iOS 26 SDK) and `endBackgroundTask(_:)` (iOS 4): `ImportCoordinator` asks for
   the short background time while a batch runs; on expiry it requests the pause and ends the task inside the

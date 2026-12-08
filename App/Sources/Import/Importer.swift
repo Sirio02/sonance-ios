@@ -121,13 +121,31 @@ actor Importer {
         _ = await scanDocumentsInbox()
     }
 
-    /// Back in the foreground: continues unfinished batches (a paused one, or one that stopped on an error: it is
-    /// tried once per foreground, never in a loop) and allows the delayed rescans again.
+    /// The scene became active: continues unfinished batches. Only after a real stay in the background
+    /// (`enteredBackground`, `pause`) does it retry batches that failed and allow the delayed rescans again, so
+    /// pulling down Control Center or answering a system alert never retries a failed batch.
     func resumeUnfinished() {
+        let fromBackground: Bool = !inForeground
         inForeground = true
-        rescansSinceForeground = 0
-        failedBatchesThisForeground.removeAll()
+        if fromBackground {
+            rescansSinceForeground = 0
+            failedBatchesThisForeground.removeAll()
+        }
         kick()
+    }
+
+    /// The app went to the background (whether or not an import runs): no more delayed rescans until it is back.
+    func enteredBackground() {
+        inForeground = false
+        rescanTask?.cancel()
+        rescanTask = nil
+    }
+
+    /// The background grace ran out: pauses, unless the app is already back in the foreground (a pause request that
+    /// arrives late must not stop the drain `resumeUnfinished` just started).
+    func backgroundTimeExpired() async {
+        if inForeground { return }
+        await pause()
     }
 
     /// Stops after the current file without losing anything; the queue stays and `resumeUnfinished` continues it.
@@ -148,6 +166,10 @@ actor Importer {
     /// cancelled Documents batch are remembered (path and size): a later scan does not queue them again until the
     /// file changes or disappears.
     func cancelAll() async {
+        // A Documents scan in flight would store its batch after the cancel: let it finish, then cancel that too.
+        if let scan: Task<ImportEnqueueResult, Never> = documentsScan {
+            _ = await scan.value
+        }
         stopMode = .cancel
         rescanTask?.cancel()
         rescanTask = nil
@@ -205,6 +227,9 @@ actor Importer {
         documentsScan = task
         let result: ImportEnqueueResult = await task.value
         documentsScan = nil
+        // A scan that queued files means a copy is still arriving: it earns a fresh rescan budget, so a long cable
+        // copy is followed to its end while the app stays open.
+        if result.queued > 0 { rescansSinceForeground = 0 }
         if result.deferred > 0 {
             scheduleRescan()
         }
@@ -304,6 +329,14 @@ actor Importer {
             if result.unsupported > 0 {
                 session.failed += result.unsupported
                 session.failedByReason[InboxReason.unsupported.rawValue, default: 0] += result.unsupported
+                // A copy iOS made in `Documents/Inbox/` for "Apri con" goes away whatever the outcome.
+                for item: NewImportItem in items where item.failure != nil {
+                    if let url: URL = source.fileURL(forRelativePath: item.relativePath),
+                        source.shouldDiscardOriginal(at: url, failed: true)
+                    {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                }
             }
         } catch {
             DiagLog.log("import: batch not stored (\(Importer.errorCode(error)))")
@@ -412,17 +445,21 @@ actor Importer {
 
     private func drain() async {
         defer { drainTask = nil }
+        // The result of the last batch that ran decides what is shown. A failed batch does not end the drain: the
+        // batches behind it still run (each failed one is skipped until the next foreground).
         var outcome: RunResult = .finished
+        var halted: Bool = false
         repeat {
             rerunRequested = false
-            while !Task.isCancelled && outcome == .finished {
+            while !Task.isCancelled {
                 let batches: [ImportBatchRecord]
                 do {
                     batches = try await store.unfinishedImportBatches()
                 } catch {
                     DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-                    failure = Importer.failure(for: error)
+                    failure = failure(for: error)
                     outcome = .failed
+                    halted = true
                     break
                 }
                 let skipped: Set<Int64> = failedBatchesThisForeground
@@ -431,8 +468,12 @@ actor Importer {
                 }) else { break }
                 outcome = await run(batch)
                 if outcome == .failed { failedBatchesThisForeground.insert(batch.id) }
+                if outcome == .stopped {
+                    halted = true
+                    break
+                }
             }
-        } while rerunRequested && !Task.isCancelled && outcome == .finished
+        } while rerunRequested && !Task.isCancelled && !halted
         switch outcome {
         case .finished:
             // A drain that found only batches already failed in this foreground leaves the failure on screen.
@@ -464,7 +505,7 @@ actor Importer {
             counts = try await store.importCounts(batchID: batch.id)
         } catch {
             DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-            failure = Importer.failure(for: error)
+            failure = failure(for: error)
             return .failed
         }
         // The progress names this batch before anything can fail, so a `.failed` snapshot shows its counts.
@@ -504,7 +545,7 @@ actor Importer {
                 items = try await store.nextQueuedImportItems(batchID: batch.id, limit: 32)
             } catch {
                 DiagLog.log("import: store read failed (\(Importer.errorCode(error)))")
-                failure = Importer.failure(for: error)
+                failure = failure(for: error)
                 return .failed
             }
             if items.isEmpty { break }
@@ -517,7 +558,7 @@ actor Importer {
                     outcome = try await process(item, source: source)
                 } catch {
                     DiagLog.log("import: stopped, storage or database error (\(Importer.errorCode(error)))")
-                    failure = Importer.failure(for: error)
+                    failure = failure(for: error)
                     return .failed
                 }
                 do {
@@ -547,7 +588,7 @@ actor Importer {
                     counts.queued = max(0, counts.queued - 1)
                 } catch {
                     DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-                    failure = Importer.failure(for: error)
+                    failure = failure(for: error)
                     return .failed
                 }
                 var failureFlag: Bool? = nil
@@ -594,7 +635,7 @@ actor Importer {
             try await store.setImportBatchState(batchID: batch.id, .finished)
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-            failure = Importer.failure(for: error)
+            failure = failure(for: error)
             return .failed
         }
         sources[batch.id] = nil
@@ -638,7 +679,7 @@ actor Importer {
             return .finished
         } catch {
             DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
-            failure = Importer.failure(for: error)
+            failure = failure(for: error)
             return .failed
         }
     }
@@ -864,14 +905,21 @@ actor Importer {
         return "\(bridged.domain) \(bridged.code)"
     }
 
-    /// Why the `.failed` phase stopped, as a code the UI turns into localized text.
-    private static func failure(for error: Error) -> ImportFailure {
-        if error is ImportPipelineError { return .outOfSpace }
+    /// Why the `.failed` phase stopped, as a code the UI turns into localized text. "Out of space" only when the
+    /// error says so or the volume really is nearly full: a failed copy or move has other causes too.
+    private func failure(for error: Error) -> ImportFailure {
         if error is SQLiteError || error is LibraryError { return .database }
         let bridged: NSError = error as NSError
         if bridged.domain == NSCocoaErrorDomain && bridged.code == CocoaError.Code.fileWriteOutOfSpace.rawValue {
             return .outOfSpace
         }
-        return .storage
+        return Importer.volumeNearlyFull(at: layout.root) ? .outOfSpace : .storage
+    }
+
+    /// Less than 200 MB left for important use on the library's volume (unknown counts as not full).
+    private static func volumeNearlyFull(at url: URL) -> Bool {
+        let values: URLResourceValues? = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let available: Int64 = values?.volumeAvailableCapacityForImportantUsage else { return false }
+        return available < 200_000_000
     }
 }

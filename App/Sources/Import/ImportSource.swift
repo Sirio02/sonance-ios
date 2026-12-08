@@ -73,8 +73,9 @@ enum DirectoryScanner {
 
     /// Recursive listing of regular files. Top-level folders named in `excludedTopLevelFolders`, hidden items,
     /// packages and system junk folders are not entered.
-    /// With `minimumAge` set, files modified less than that many seconds ago (or in the future) are left out and
-    /// counted in `deferred`: a copy in progress must not be read half written.
+    /// With `minimumAge` set, files modified less than that many seconds ago are left out and counted in
+    /// `deferred`: a copy in progress must not be read half written. A date in the future (a PC clock ahead) counts
+    /// as settled, or the file would be deferred forever; the size check before import still catches a growing file.
     static func list(root: URL, excludedTopLevelFolders: [String], minimumAge: TimeInterval? = nil) throws -> ImportFileList {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants]
@@ -113,7 +114,8 @@ enum DirectoryScanner {
             guard values.isRegularFile == true else { continue }
             if let minimumAge: TimeInterval = minimumAge {
                 let modified: Date = values.contentModificationDate ?? now
-                if now.timeIntervalSince(modified) < minimumAge {
+                let age: TimeInterval = now.timeIntervalSince(modified)
+                if age >= 0 && age < minimumAge {
                     deferred += 1
                     continue
                 }

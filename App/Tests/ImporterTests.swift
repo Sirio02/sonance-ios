@@ -401,8 +401,15 @@ final class ImporterTests: XCTestCase {
         _ = await importer.importOpenedURL(bad)
         await importer.waitUntilIdle()
         XCTAssertFalse(exists(bad))
+        // Unsupported (rejected before the queue).
+        let other: URL = documents.appendingPathComponent("Inbox/voice.ogg")
+        try write([0x4F, 0x67, 0x67, 0x53, 0, 2, 0, 0], "Inbox/voice.ogg", in: documents)
+        let rejected: ImportEnqueueResult = await importer.importOpenedURL(other)
+        XCTAssertEqual(rejected.unsupported, 1)
+        await importer.waitUntilIdle()
+        XCTAssertFalse(exists(other))
         let inbox: [InboxEntry] = await importer.inboxEntries()
-        XCTAssertEqual(inbox.count, 1, "the rejection is still listed")
+        XCTAssertEqual(inbox.count, 2, "the rejections are still listed")
         let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
         XCTAssertEqual(tracks.count, 1)
         // A file opened in place somewhere else is never touched.
@@ -482,6 +489,17 @@ final class ImporterTests: XCTestCase {
         XCTAssertNotEqual(failedAgain.batchID, firstBatch)
 
         try FileManager.default.removeItem(at: audio)
+        // Becoming active without a stay in the background (Control Center, an alert) retries nothing.
+        await importer.resumeUnfinished()
+        await importer.waitUntilIdle()
+        let stillFailed: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(stillFailed.phase, .failed)
+        XCTAssertEqual(stillFailed.failureSerial, failedAgain.failureSerial, "no new failure, no retry")
+        let none: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(none.count, 0)
+
+        // A real foreground retries both batches once.
+        await importer.enteredBackground()
         await importer.resumeUnfinished()
         await importer.waitUntilIdle()
         let done: ImportProgress = await importer.currentProgress()
@@ -530,6 +548,20 @@ final class ImporterTests: XCTestCase {
         }
         XCTAssertEqual(imported, 1)
         XCTAssertFalse(exists(documents.appendingPathComponent("fresh.wav")))
+    }
+
+    func testADocumentsFileDatedInTheFutureIsNotDeferredForever() async throws {
+        try write(try infoWAV(title: "Ahead", artist: "Banda Quattordici", album: "Clock", salt: 170), "ahead.wav", in: documents)
+        let file: URL = documents.appendingPathComponent("ahead.wav")
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: file.path)
+        let importer: Importer = try Importer.standalone(
+            root: library, documentsRoot: documents, documentsMinimumAge: 1.5, rescanDelay: .seconds(2))
+        let scan: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertEqual(scan.deferred, 0)
+        XCTAssertEqual(scan.queued, 1)
+        await importer.waitUntilIdle()
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 1)
     }
 
     func testADocumentsFileWhoseSizeChangedAfterTheListingIsDeferredThenPickedUp() async throws {
