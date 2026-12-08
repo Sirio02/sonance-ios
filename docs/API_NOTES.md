@@ -321,3 +321,13 @@ ship `sqlite3.h` + `libsqlite3.tbd`; Linux CI installs `libsqlite3-dev` when the
   `memory`); `foreign_keys` is per connection and a no-op inside a transaction (so not inside a migration).
 - FTS5: detected by creating a temp virtual table. Simulator value from `DatabaseEngineTests`; device value NOT
   CONFIRMED until the first install after C4 (Diagnostics report line "Database").
+
+## Library text keys and app wiring (slice 4.1, recorded 2026-12-08; target iOS 26.0)
+- `StringProtocol.precomposedStringWithCanonicalMapping` (NFC; Foundation, iOS 2.0+) and
+  `StringProtocol.folding(options: String.CompareOptions, locale: Locale?) -> String` (iOS 2.0+): both exist in
+  swift-corelibs-foundation, so `SearchKey` (SonanceCore) builds and is tested on Linux. Diacritic folding is applied
+  only to Latin and Greek bases (`.diacriticInsensitive` alone would merge distinct Japanese/Cyrillic/Indic names).
+  Source: Apple Foundation reference; Linux behaviour CONFIRMED by the Linux CI tests of slice 4.1.
+- `FileManager.url(for:in:appropriateFor:create:)` (iOS 4.0+) for Application Support, `URL.appending(path:directoryHint:)`
+  (iOS 16+). A `CocoaError`'s description includes `NSFilePath`: Diagnostics shows only its domain and code.
+- `Task.detached(priority:operation:)` (Swift 5.5+) opens the library off the main actor at launch.

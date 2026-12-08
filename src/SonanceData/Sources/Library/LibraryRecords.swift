@@ -23,7 +23,8 @@ public struct ArtistCredit: Sendable, Equatable {
 /// The album a track belongs to, on input. Albums are matched by `SearchKey` of the title plus the album artist.
 public struct AlbumRef: Sendable, Equatable {
     public var title: String
-    /// Album artist. When nil the store uses the track's first primary artist (none: an album without an artist).
+    /// Album artist. When nil the store uses the track's first primary artist (none: an album without an artist),
+    /// so an untagged compilation splits per track artist until the import (4.2) supplies the album artist.
     public var artist: String?
 
     public init(title: String, artist: String? = nil) {
@@ -148,7 +149,7 @@ public struct ArtistRecord: Sendable, Equatable {
     public let id: Int64
     public let name: String
     public let mbid: String?
-    /// Credits of this artist on tracks (primary and featured).
+    /// Distinct tracks with this artist credited (primary or featured) or as the album artist of their album.
     public let trackCount: Int
     public let createdAt: Int64
 }

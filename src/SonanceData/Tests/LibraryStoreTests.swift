@@ -657,6 +657,106 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(fine?.recognition, .tagged)
     }
 
+    func testInboxFilterFollowsTheDecoderForDamagedRows() async throws {
+        let url: URL = databaseURL()
+        let store: LibraryStore = try LibraryStore(databaseURL: url)
+        let goodInbox: TrackRecord = try await store.insertTrack(
+            makeTrack(1, recognition: .inbox(reason: .drm), addedAt: 1))
+        let goodAccepted: TrackRecord = try await store.insertTrack(
+            makeTrack(2, recognition: .autoAccepted(score: 0.9, source: "musicbrainz"), addedAt: 2))
+        let goodVerify: TrackRecord = try await store.insertTrack(
+            makeTrack(3, recognition: .toVerify(score: 0.6, source: "itunes"), addedAt: 3))
+        let unknownState: TrackRecord = try await store.insertTrack(makeTrack(4, recognition: .tagged, addedAt: 4))
+        let nullScore: TrackRecord = try await store.insertTrack(
+            makeTrack(5, recognition: .autoAccepted(score: 0.9, source: "musicbrainz"), addedAt: 5))
+        let nullSource: TrackRecord = try await store.insertTrack(
+            makeTrack(6, recognition: .toVerify(score: 0.6, source: "itunes"), addedAt: 6))
+        let badReason: TrackRecord = try await store.insertTrack(
+            makeTrack(7, recognition: .inbox(reason: .noMatch), addedAt: 7))
+        let nullReason: TrackRecord = try await store.insertTrack(
+            makeTrack(8, recognition: .inbox(reason: .empty), addedAt: 8))
+        let infinite: TrackRecord = try await store.insertTrack(
+            makeTrack(9, recognition: .autoAccepted(score: 0.9, source: "musicbrainz"), addedAt: 9))
+        let raw: SQLiteConnection = try SQLiteConnection(path: url.path)
+        try raw.execute("UPDATE track SET rec_state = 'state_from_the_future' WHERE id = \(unknownState.id)")
+        try raw.execute("UPDATE track SET rec_score = NULL WHERE id = \(nullScore.id)")
+        try raw.execute("UPDATE track SET rec_source = NULL WHERE id = \(nullSource.id)")
+        try raw.execute("UPDATE track SET rec_reason = 'reason_from_the_future' WHERE id = \(badReason.id)")
+        try raw.execute("UPDATE track SET rec_reason = NULL WHERE id = \(nullReason.id)")
+        try raw.execute("UPDATE track SET rec_score = 9e999 WHERE id = \(infinite.id)")
+        let damaged: [Int64] = [unknownState.id, nullScore.id, nullSource.id, badReason.id, nullReason.id, infinite.id]
+
+        // Every damaged row decodes as inbox / unreadable ...
+        for id: Int64 in damaged {
+            let record: TrackRecord? = try await store.track(id: id)
+            XCTAssertEqual(record?.recognition, .inbox(reason: .unreadable), "id \(id)")
+        }
+        // ... and the Inbox filter returns exactly those rows plus the valid inbox row, in import order.
+        let inbox: [TrackRecord] = try await store.tracks(inState: [.inbox])
+        XCTAssertEqual(inbox.map { (r: TrackRecord) -> Int64 in r.id }, [goodInbox.id] + damaged)
+        // They never show under the other kinds.
+        let accepted: [TrackRecord] = try await store.tracks(inState: [.autoAccepted])
+        XCTAssertEqual(accepted.map { (r: TrackRecord) -> Int64 in r.id }, [goodAccepted.id])
+        let verify: [TrackRecord] = try await store.tracks(inState: [.toVerify])
+        XCTAssertEqual(verify.map { (r: TrackRecord) -> Int64 in r.id }, [goodVerify.id])
+        let tagged: [TrackRecord] = try await store.tracks(inState: [.tagged, .pending, .userConfirmed])
+        XCTAssertTrue(tagged.isEmpty)
+        // Mixed kinds: valid rows of the other kinds join, damaged rows still only through .inbox.
+        let mixed: [TrackRecord] = try await store.tracks(inState: [.toVerify, .inbox])
+        XCTAssertEqual(
+            mixed.map { (r: TrackRecord) -> Int64 in r.id },
+            [goodInbox.id, goodVerify.id] + damaged
+        )
+        // A page of the whole library agrees with the filter: no row decodes as inbox without being returned.
+        let page: TrackPage = try await store.tracks(sort: .title, after: nil, limit: 100)
+        let decodedInbox: [Int64] = page.rows.filter { (r: TrackRecord) -> Bool in
+            if case .inbox = r.recognition { return true }
+            return false
+        }.map { (r: TrackRecord) -> Int64 in r.id }.sorted()
+        XCTAssertEqual(decodedInbox, inbox.map { (r: TrackRecord) -> Int64 in r.id }.sorted())
+    }
+
+    // MARK: - Artist counts and title trimming
+
+    func testAlbumOnlyArtistCountsTheTracksOfItsAlbums() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await store.insertTrack(makeTrack(
+            1, artists: [ArtistCredit(name: "Lead One")], album: AlbumRef(title: "Mixtape", artist: "Various Invented")))
+        _ = try await store.insertTrack(makeTrack(
+            2, artists: [ArtistCredit(name: "Lead Two")], album: AlbumRef(title: "Mixtape", artist: "Various Invented")))
+        // Credited on its own track AND album artist of that track's album: counted once.
+        _ = try await store.insertTrack(makeTrack(
+            3, artists: [ArtistCredit(name: "Various Invented")], album: AlbumRef(title: "Mixtape", artist: "Various Invented")))
+        // Credited on a track of somebody else's album (featured): one more.
+        _ = try await store.insertTrack(makeTrack(
+            4, artists: [ArtistCredit(name: "Lead One"), ArtistCredit(name: "Various Invented", role: .featured)],
+            album: AlbumRef(title: "Own Record")))
+        let artists: [ArtistRecord] = try await store.artists()
+        func count(_ name: String) -> Int? {
+            return artists.first { (a: ArtistRecord) -> Bool in a.name == name }?.trackCount
+        }
+        XCTAssertEqual(count("Various Invented"), 4)
+        XCTAssertEqual(count("Lead One"), 2)
+        XCTAssertEqual(count("Lead Two"), 1)
+    }
+
+    func testTitlesAreTrimmedOnInsertAndUpdate() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let inserted: TrackRecord = try await store.insertTrack(makeTrack(1, title: " \n\t Padded Title \r\n"))
+        XCTAssertEqual(inserted.title, "Padded Title")
+        XCTAssertEqual(inserted.titleKey, "padded title")
+        let hits: [TrackRecord] = try await store.search("padded title", limit: 5)
+        XCTAssertEqual(names(hits), ["Padded Title"])
+        let updated: TrackRecord = try await store.updateMetadata(
+            trackID: inserted.id, title: "\t  Renamed Song \n", version: nil, artists: [], album: nil, year: nil)
+        XCTAssertEqual(updated.title, "Renamed Song")
+        XCTAssertEqual(updated.titleKey, "renamed song")
+        let renamed: [TrackRecord] = try await store.search("renamed song", limit: 5)
+        XCTAssertEqual(names(renamed), ["Renamed Song"])
+        let page: TrackPage = try await store.tracks(sort: .title, after: nil, limit: 5)
+        XCTAssertEqual(names(page.rows), ["Renamed Song"])
+    }
+
     // MARK: - Palette
 
     func testPaletteRoundTripAndClear() async throws {
@@ -738,7 +838,8 @@ final class LibraryStoreTests: XCTestCase {
     // MARK: - Scale
 
     func testTenThousandTracksBulkInsertSearchAndPage() async throws {
-        let store: LibraryStore = try LibraryStore.inMemory()
+        // A file database (WAL, one real commit per insert) so the timing reflects the device path.
+        let store: LibraryStore = try LibraryStore(databaseURL: databaseURL("bulk.sqlite"))
         let started: Date = Date()
         let words: [String] = ["Sea", "Hill", "Lake", "Wind", "Fire"]
         for number in 0..<10_000 {

@@ -133,6 +133,11 @@ public actor LibraryStore {
     }
 
     /// Tracks whose recognition state is one of `kinds`, oldest import first (the Inbox order).
+    ///
+    /// The filter follows the same rule as the decoder (`decodeTrack`): a row counts as a kind only if its payload
+    /// is valid for it (a score and a source for auto_accepted / to_verify, a known reason for inbox). Rows the
+    /// decoder cannot read (unknown state, missing payload) are shown as `.inbox(.unreadable)`, so they are returned
+    /// for `.inbox` and for no other kind.
     public func tracks(inState kinds: [RecognitionKind], limit: Int = 5000) throws -> [TrackRecord] {
         var unique: [RecognitionKind] = []
         for kind: RecognitionKind in kinds where !unique.contains(kind) {
@@ -140,19 +145,47 @@ public actor LibraryStore {
         }
         if unique.isEmpty { return [] }
         let size: Int = LibraryStore.clamp(limit, 1, 100_000)
-        let marks: String = Array(repeating: "?", count: unique.count).joined(separator: ", ")
+        var conditions: [String] = unique.map { (kind: RecognitionKind) -> String in
+            return LibraryStore.validRowPredicate(kind)
+        }
+        if unique.contains(.inbox) {
+            conditions.append(LibraryStore.damagedRowPredicate())
+        }
         let sql: String = """
             SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)
-            WHERE t.rec_state IN (\(marks))
+            WHERE \(conditions.joined(separator: " OR "))
             ORDER BY t.added_at, t.id
             LIMIT ?
             """
-        var arguments: [Argument] = unique.map { (kind: RecognitionKind) -> Argument in .text(kind.rawValue) }
-        arguments.append(.integer(Int64(size)))
-        let rows: [TrackRecord] = try query(sql, arguments) { (row: SQLiteStatement) -> TrackRecord in
+        let rows: [TrackRecord] = try query(sql, [.integer(Int64(size))]) { (row: SQLiteStatement) -> TrackRecord in
             return LibraryStore.decodeTrack(row)
         }
         return try attachArtists(rows)
+    }
+
+    /// SQL (over alias `t`) true for a row that `RecognitionState(row:)` decodes as `kind`. Built from enum raw
+    /// values only, never from user input.
+    private static func validRowPredicate(_ kind: RecognitionKind) -> String {
+        switch kind {
+        case .pending, .tagged, .userConfirmed:
+            return "t.rec_state = '\(kind.rawValue)'"
+        case .autoAccepted, .toVerify:
+            return "(t.rec_state = '\(kind.rawValue)' AND t.rec_score IS NOT NULL AND abs(t.rec_score) < 9e999 "
+                + "AND t.rec_source IS NOT NULL)"
+        case .inbox:
+            let reasons: String = InboxReason.allCases.map { (reason: InboxReason) -> String in
+                return "'\(reason.rawValue)'"
+            }.joined(separator: ", ")
+            return "(t.rec_state = 'inbox' AND COALESCE(t.rec_reason, '') IN (\(reasons)))"
+        }
+    }
+
+    /// SQL true for a row that decodes as no kind at all (shown as `.inbox(.unreadable)`).
+    private static func damagedRowPredicate() -> String {
+        let valid: String = RecognitionKind.allCases.map { (kind: RecognitionKind) -> String in
+            return LibraryStore.validRowPredicate(kind)
+        }.joined(separator: " OR ")
+        return "NOT (\(valid))"
     }
 
     /// Every album with its track count, by title.
@@ -185,11 +218,15 @@ public actor LibraryStore {
         }
     }
 
-    /// Every artist with its number of credits, by name.
+    /// Every artist with its number of tracks, by name. A track counts once for an artist that is credited on it
+    /// and/or is the album artist of its album, so an album-only artist ("Various Artists") is not at zero.
     public func artists() throws -> [ArtistRecord] {
         let sql: String = """
             SELECT a.id, a.name, a.mbid, a.created_at,
                    (SELECT count(*) FROM track_artist ta WHERE ta.artist_id = a.id)
+                   + (SELECT count(*) FROM track t JOIN album al ON al.id = t.album_id
+                      WHERE al.album_artist_id = a.id
+                        AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id))
             FROM artist a
             ORDER BY a.name_key, a.id
             """
@@ -249,6 +286,7 @@ public actor LibraryStore {
         year: Int?
     ) throws -> TrackRecord {
         let now: Int64 = clock()
+        let cleanTitle: String = title.trimmingCharacters(in: .whitespacesAndNewlines)
         try connection.transaction { () throws -> Void in
             let before: Neighbours = try self.neighbours(ofTrack: trackID)
             guard before.exists else { throw LibraryError.notFound }
@@ -260,7 +298,7 @@ public actor LibraryStore {
                 WHERE id = ?
                 """,
                 [
-                    .text(title), .text(SearchKey.make(title)), .optionalText(version), .optionalInteger(resolved.albumID),
+                    .text(cleanTitle), .text(SearchKey.make(cleanTitle)), .optionalText(version), .optionalInteger(resolved.albumID),
                     .optionalInt(year), .integer(now), .integer(trackID),
                 ]
             )
@@ -336,13 +374,14 @@ public actor LibraryStore {
         let credits: [CleanCredit] = LibraryStore.cleanCredits(new.artists)
         let resolved: Resolved = try resolve(credits: credits, album: new.album, year: new.year, now: now)
         let row: RecognitionRow = new.recognition.row
+        let title: String = new.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let identity: [Argument] = [
             .text(new.contentHash), .text(new.fileExtension), .integer(new.byteSize),
             .optionalInt(new.durationMs), .optionalInt(new.sampleRate), .optionalInt(new.channels),
             .optionalText(new.codec),
         ]
         let descriptive: [Argument] = [
-            .text(new.title), .text(SearchKey.make(new.title)), .optionalText(new.version),
+            .text(title), .text(SearchKey.make(title)), .optionalText(new.version),
             .optionalInteger(resolved.albumID), .optionalInt(new.trackNumber), .optionalInt(new.discNumber),
             .optionalInt(new.year), .optionalText(new.genre), .optionalText(new.sourceName),
         ]
@@ -390,7 +429,8 @@ public actor LibraryStore {
                 if !explicitKey.isEmpty {
                     albumArtistID = try findOrCreateArtist(name: explicitName, key: explicitKey, now: now)
                 } else if let firstPrimary: Int = credits.firstIndex(where: { (c: CleanCredit) -> Bool in c.role == .primary }) {
-                    // No explicit album artist: the track's first primary artist.
+                    // No explicit album artist: the track's first primary artist. A compilation without album-artist
+                    // tags therefore splits per track artist; slice 4.2 groups it with folder / batch context.
                     albumArtistID = artistIDs[firstPrimary]
                 }
                 albumID = try findOrCreateAlbum(

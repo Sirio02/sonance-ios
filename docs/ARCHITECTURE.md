@@ -1,7 +1,7 @@
 # Architecture
 
 Map of the code as it is, with pointers to the ADRs that decided it. Not a spec: when this file and an ADR
-disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.0 (2026-12-08).
+disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-12-08).
 
 ## Build and targets
 - `project.yml` (XcodeGen, never edit the `.xcodeproj`) → targets `Sonance` (app), `SonanceWidget` (static widget
@@ -17,17 +17,17 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.0 (2026-1
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
-| `SonanceData` | pure, Linux | SQLite wrapper (connection, statements, errors), migrator, engine probe; library schema from 4.1 (ADR 0029) | `CSQLite` (system SQLite module map) |
+| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema v1 + `LibraryStore` actor (one writer, FTS5 search, keyset paging) | `CSQLite`, Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, Diagnostics UI, Settings, spike labs | all of the above |
 | `Widget/`, `Shared/` | iOS | widget + Live Activity, values shared without an App Group (ADR 0014) | — |
 
 Planned (ADR 0012, created by their first user): `SonanceServices` (recognition providers, queue, artwork) in
-Phase 4; `SonanceData` grows the library schema (4.1) and import (4.2, storage root ADR 0022).
+Phase 4; `SonanceData` grows import (4.2: `import_item`, migration 2) and recognition caches (4.3).
 
 ## Audio path (ADR 0008, 0016, rules in `.claude/rules/audio.md`)
 ```
@@ -59,7 +59,12 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   every web source listed in `docs/DATA_SOURCES.md` first. Probes in `tools/api-probe/` (PowerShell).
 - Storage: library in Application Support, audio excluded from backups (ADR 0022, Proposed until C4).
 - Database: system SQLite through `src/CSQLite`, own wrapper in `SonanceData`, WAL, FTS5, migrations keyed by
-  `user_version` (ADR 0029). Linux CI installs `libsqlite3-dev` only when the image lacks the headers.
+  `user_version` (ADR 0029). Linux CI installs `libsqlite3-dev` (the image lacks the headers).
+- Library DB: `Application Support/Library/sonance.sqlite`, opened at launch off the main actor by
+  `App/Sources/Library/LibraryHost` (Diagnostics line "Libreria"). Schema v1: `artist`, `album`, `track`
+  (`content_hash` unique = dedup key and stored file name), `track_artist` (primary/featured, ordered),
+  `track_search` (FTS5, `unicode61 remove_diacritics 2`, prefix 2/3) kept in sync by the store in the same
+  transaction. Keys for dedup/sort from `SearchKey` (NFC, case and diacritic folding).
 
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback

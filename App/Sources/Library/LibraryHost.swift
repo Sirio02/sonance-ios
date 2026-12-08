@@ -29,12 +29,21 @@ final class LibraryHost {
                 self?.summary = "schema v\(LibrarySchema.latestVersion) · \(tracks) brani"
                 DiagLog.log("library open schema=\(LibrarySchema.latestVersion) tracks=\(tracks)")
             } catch {
-                // SQLite, migration and library errors carry codes and SQLite messages only, never paths.
-                let text: String = String(describing: error)
+                let text: String = LibraryHost.describe(error)
                 self?.summary = "ERRORE \(text)"
                 DiagLog.log("library open failed: \(text)")
             }
         }
+    }
+
+    /// SQLite and migration errors carry codes and SQLite's own message (never bound values or paths). Anything
+    /// else (FileManager's CocoaError includes the file path in its description) is reduced to domain and code.
+    nonisolated private static func describe(_ error: Error) -> String {
+        if let sqlite = error as? SQLiteError { return sqlite.description }
+        if let migration = error as? MigrationError { return String(describing: migration) }
+        if let library = error as? LibraryError { return String(describing: library) }
+        let bridged: NSError = error as NSError
+        return "\(bridged.domain) \(bridged.code)"
     }
 
     nonisolated private static func open() async throws -> (LibraryStore, Int) {
