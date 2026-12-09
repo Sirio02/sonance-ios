@@ -29,9 +29,6 @@ final class CoverCache: @unchecked Sendable {
 }
 
 enum CoverLoader {
-    /// `Covers/` of the real library; resolved once.
-    private static let layout: LibraryLayout? = try? LibraryLayout.standard()
-
     /// The cached thumbnail, or decodes it off the main actor. Nil when the file is missing or unreadable.
     static func thumbnail(file: String, pixels: Int) async -> UIImage? {
         if let hit: UIImage = CoverCache.shared.image(file: file, pixels: pixels) { return hit }
@@ -45,18 +42,12 @@ enum CoverLoader {
     }
 
     private static func decode(file: String, pixels: Int) -> UIImage? {
-        guard let layout: LibraryLayout = layout else { return nil }
+        guard let layout: LibraryLayout = LibraryLayout.current else { return nil }
         let url: URL = layout.coverURL(fileName: file)
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source: CGImageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary)
         else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-        ]
-        guard let image: CGImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: pixels, cacheImmediately: true)
         else { return nil }
         return UIImage(cgImage: image)
     }

@@ -244,21 +244,3 @@ final class DiscView: UIView {
         layers.setAngle(angle)
     }
 }
-
-/// SwiftUI host of a `DiscView` (not hit-testable: the caller adds gestures around it).
-struct DiscViewRepresentable: UIViewRepresentable {
-    let model: DiscModel
-    var showsShadow = false
-    var onFrame: (@MainActor (Double, Double) -> Void)?
-
-    func makeUIView(context: Context) -> DiscView {
-        let view = DiscView(model: model)
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ uiView: DiscView, context: Context) {
-        uiView.showsShadow = showsShadow
-        uiView.onFrame = onFrame
-    }
-}

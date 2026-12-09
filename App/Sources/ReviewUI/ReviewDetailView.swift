@@ -86,7 +86,7 @@ struct ReviewDetailView: View {
                     Text(ReviewText.status(item.recognition))
                     if let ms: Int = item.durationMs {
                         Text("·").accessibilityHidden(true)
-                        Text(ReviewText.duration(ms: ms))
+                        Text(LibraryText.duration(ms: ms))
                     }
                 }
                 .font(.subheadline)
@@ -212,15 +212,9 @@ struct ReviewDetailView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(spoken(candidate)))
 
-            Button {
+            CardButton(title: "Usa questa") {
                 use(candidate)
-            } label: {
-                Text("Usa questa")
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
             }
-            .buttonStyle(.bordered)
-            .tint(theme.accent)
             .disabled(busy)
             .accessibilityLabel(Text("Usa questa: \(candidate.title), \(candidate.artist)"))
         }

@@ -5,7 +5,7 @@ extension InboxReason {
     /// Short Italian reason shown in the Inbox list (English in the string catalog).
     var title: LocalizedStringKey {
         switch self {
-        case .lowConfidence: return "Poco sicuro"
+        case .lowConfidence: return "Corrispondenza incerta"
         case .noMatch: return "Nessuna corrispondenza"
         case .conflict: return "Dati in conflitto"
         case .unreadable: return "Illeggibile"
@@ -57,10 +57,6 @@ struct InboxView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -68,7 +64,7 @@ struct InboxView: View {
                 ContentUnavailableView("Inbox vuota", systemImage: "tray")
             }
         }
-        .accessibilityIdentifier("import.inbox.list")
+        .libraryList(identifier: "import.inbox.list")
         .task {
             entries = await model.loadEntries()
             loaded = true

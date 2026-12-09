@@ -168,13 +168,6 @@ final class ShellLab {
         persist()
     }
 
-    func cancelTransition() {
-        guard transitionRunning else { return }
-        stats.transitions.cancel()
-        transitionRunning = false
-        enter(settledActivity())
-    }
-
     func beginDrag(at time: Double) {
         dragRunning = true
         dragStartedAt = time

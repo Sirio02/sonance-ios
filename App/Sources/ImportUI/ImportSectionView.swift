@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The import entry of Home (slice 4.2): the "Importa" menu, the progress or summary card and the Inbox row. It is
-/// the first section of Home's list; the full Home arrives in slice 4.4.
+/// The import entry of Home: the "Importa" menu, the progress or summary card and the Inbox row. It is the first
+/// section of Home's list.
 struct ImportSectionView: View {
     let model: ImportSectionModel
     @Environment(\.theme) private var theme
@@ -171,18 +171,10 @@ private struct ImportProgressCard: View {
             .accessibilityLabel(Text("Importazione"))
             .accessibilityValue(Text(spokenValue))
 
-            Button(action: onCancel) {
-                Text("Annulla")
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
-            }
-            .buttonStyle(.bordered)
-            .tint(theme.accent)
-            .accessibilityIdentifier("import.cancel")
+            CardButton(title: "Annulla", action: onCancel)
+                .accessibilityIdentifier("import.cancel")
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .cardContainer()
         .transaction { (transaction: inout Transaction) in transaction.animation = nil }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.progress")
@@ -240,18 +232,10 @@ private struct ImportFailedCard: View {
             .accessibilityLabel(Text("Importazione interrotta"))
             .accessibilityValue(Text(spokenValue))
 
-            Button(action: onClose) {
-                Text("Chiudi")
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
-            }
-            .buttonStyle(.bordered)
-            .tint(theme.accent)
-            .accessibilityIdentifier("import.failed.close")
+            CardButton(title: "Chiudi", action: onClose)
+                .accessibilityIdentifier("import.failed.close")
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .cardContainer()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.failed")
     }
@@ -298,18 +282,10 @@ private struct ImportSummaryCard: View {
             .accessibilityLabel(Text("Importazione conclusa"))
             .accessibilityValue(Text(spokenValue))
 
-            Button(action: onClose) {
-                Text("Chiudi")
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
-            }
-            .buttonStyle(.bordered)
-            .tint(theme.accent)
-            .accessibilityIdentifier("import.summary.close")
+            CardButton(title: "Chiudi", action: onClose)
+                .accessibilityIdentifier("import.summary.close")
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .cardContainer()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import.summary")
     }

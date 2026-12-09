@@ -70,7 +70,7 @@ final class TrackListModel {
     }
 
     /// Sort of the rows currently on screen (`loadedSort` is the one requested).
-    private var shownSort: TrackSortChoice? = nil
+    @ObservationIgnored private var shownSort: TrackSortChoice? = nil
 
     private func reload(revision: Int? = nil) {
         task?.cancel()
@@ -106,6 +106,7 @@ final class TrackListModel {
         var collected: [TrackRow] = []
         var cursor: TrackPageCursor? = nil
         var limit: Int = TrackListModel.firstPageSize
+        var isFirstPage: Bool = true
         do {
             while true {
                 let page: TrackLoader.Page = try await TrackLoader.page(
@@ -113,7 +114,12 @@ final class TrackListModel {
                 if Task.isCancelled { return }
                 collected.append(contentsOf: page.rows)
                 cursor = page.next
-                if progressive { apply(collected, sort: choice) }
+                // Only the first page is applied while loading (rows appear fast); the full list lands once, at the end,
+                // so the rows and sections are not rebuilt over a growing array after every page.
+                if progressive && isFirstPage && cursor != nil {
+                    apply(collected, sort: choice)
+                }
+                isFirstPage = false
                 guard cursor != nil, !page.rows.isEmpty else { break }
                 limit = TrackListModel.pageSize
             }
@@ -129,22 +135,37 @@ final class TrackListModel {
 
     private func apply(_ newRows: [TrackRow], sort choice: TrackSortChoice) {
         rows = newRows
-        if choice.hasIndex {
-            let built: [AlphaSection] = AlphaIndex.sections(
-                forKeys: newRows.map { (row: TrackRow) -> String in row.sortKey })
-            sections = built.map { (section: AlphaSection) -> ListSection in
-                ListSection(id: newRows[section.start].id, letter: section.letter, range: section.range)
-            }
-            var seen: Set<String> = []
-            var targets: [StripTarget] = []
-            for section: AlphaSection in built where seen.insert(section.letter).inserted {
-                targets.append(StripTarget(letter: section.letter, rowID: newRows[section.start].id))
-            }
-            stripTargets = targets
-        } else {
-            sections = newRows.isEmpty ? [] : [ListSection(id: newRows[0].id, letter: "", range: 0..<newRows.count)]
-            stripTargets = []
-        }
+        let layout: ListLayout = TrackListModel.layout(of: newRows, indexed: choice.hasIndex)
+        sections = layout.sections
+        stripTargets = layout.stripTargets
         state = newRows.isEmpty ? .empty : .loaded
+    }
+}
+
+extension TrackListModel {
+    /// The sections and strip targets of a loaded list (pure: no state).
+    struct ListLayout: Equatable {
+        let sections: [ListSection]
+        let stripTargets: [StripTarget]
+    }
+
+    /// `indexed` lists get one section per letter (`AlphaIndex`, rows already in sort-key order) and a strip target
+    /// per distinct letter; the others one section without a letter and no strip.
+    static func layout(of rows: [TrackRow], indexed: Bool) -> ListLayout {
+        guard !rows.isEmpty else { return ListLayout(sections: [], stripTargets: []) }
+        guard indexed else {
+            return ListLayout(sections: [ListSection(id: rows[0].id, letter: "", range: 0..<rows.count)], stripTargets: [])
+        }
+        let built: [AlphaSection] = AlphaIndex.sections(forKeys: rows.map { (row: TrackRow) -> String in row.sortKey })
+        let sections: [ListSection] = built.map { (section: AlphaSection) -> ListSection in
+            ListSection(id: rows[section.start].id, letter: section.letter, range: section.range)
+        }
+        // Each letter once, pointing at the first row of its first section.
+        let targets: [StripTarget] = AlphaIndex.stripLetters(built).compactMap { (letter: String) -> StripTarget? in
+            guard let first: AlphaSection = built.first(where: { (section: AlphaSection) -> Bool in section.letter == letter })
+            else { return nil }
+            return StripTarget(letter: letter, rowID: rows[first.start].id)
+        }
+        return ListLayout(sections: sections, stripTargets: targets)
     }
 }

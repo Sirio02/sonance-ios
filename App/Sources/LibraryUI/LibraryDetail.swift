@@ -19,13 +19,15 @@ struct AlbumDetailView: View {
 
     var body: some View {
         let revision: Int = LibraryHost.shared.revision
+        let severalDiscs: Bool = AlbumOrder.hasSeveralDiscs(
+            tracks.map { (row: TrackRow) -> Int? in row.discNumber })
         List {
             header
             PlayButtonsRow(rows: tracks, identifier: "album")
                 .listRowBackground(theme.background)
             if failed {
-                Text("Non riesco a leggere la libreria")
-                    .foregroundStyle(theme.textSecondary)
+                LibraryErrorView(retry: { Task { await load() } })
+                    .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
             ForEach(discs) { (group: DiscGroup) in
@@ -34,7 +36,7 @@ struct AlbumDetailView: View {
                         AlbumTrackButton(row: row, albumArtist: album.artist, tracks: tracks)
                     }
                 } header: {
-                    if discs.count > 1 {
+                    if severalDiscs {
                         SectionTitle(text: "Disco \(group.id)")
                     }
                 }
@@ -119,11 +121,7 @@ private struct AlbumTrackButton: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button {
-            if let index: Int = tracks.firstIndex(where: { (c: TrackRow) -> Bool in c.id == row.id }) {
-                LibraryPlayback.shared.play(tracks, startAt: index)
-            }
-        } label: {
+        PlayableTrackButton(row: row, identifier: "album.track.\(row.id)", rows: { tracks }) {
             HStack(spacing: 12) {
                 Text(row.trackNumber.map { (n: Int) -> String in String(n) } ?? "–")
                     .font(.subheadline.monospacedDigit())
@@ -156,13 +154,6 @@ private struct AlbumTrackButton: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .listRowBackground(theme.background)
-        .listRowSeparatorTint(theme.separator)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LibraryText.spoken(row))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("album.track.\(row.id)")
     }
 }
 
@@ -198,8 +189,8 @@ struct ArtistDetailView: View {
             PlayButtonsRow(rows: tracks, identifier: "artist")
                 .listRowBackground(theme.background)
             if failed {
-                Text("Non riesco a leggere la libreria")
-                    .foregroundStyle(theme.textSecondary)
+                LibraryErrorView(retry: { Task { await load() } })
+                    .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
             if !albums.isEmpty {
@@ -230,20 +221,9 @@ struct ArtistDetailView: View {
             if !tracks.isEmpty {
                 Section {
                     ForEach(tracks) { (row: TrackRow) in
-                        Button {
-                            if let index: Int = tracks.firstIndex(where: { (c: TrackRow) -> Bool in c.id == row.id }) {
-                                LibraryPlayback.shared.play(tracks, startAt: index)
-                            }
-                        } label: {
+                        PlayableTrackButton(row: row, identifier: "artist.track.\(row.id)", rows: { tracks }) {
                             TrackRowView(row: row)
                         }
-                        .buttonStyle(.plain)
-                        .listRowBackground(theme.background)
-                        .listRowSeparatorTint(theme.separator)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(LibraryText.spoken(row))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("artist.track.\(row.id)")
                     }
                 } header: {
                     SectionTitle(text: "Brani")

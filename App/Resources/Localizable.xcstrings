@@ -241,16 +241,6 @@
         }
       }
     },
-    "Artista di prova": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Test artist"
-          }
-        }
-      }
-    },
     "Artista sconosciuto": {
       "localizations": {
         "en": {
@@ -337,16 +327,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tracks, albums, artists"
-          }
-        }
-      }
-    },
-    "Brano %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Track %@"
           }
         }
       }
@@ -781,16 +761,6 @@
         }
       }
     },
-    "La libreria arriverà in una fase successiva.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The library comes in a later phase."
-          }
-        }
-      }
-    },
     "La tua libreria è vuota": {
       "localizations": {
         "en": {
@@ -997,16 +967,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playlists"
-          }
-        }
-      }
-    },
-    "Poco sicuro": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Low confidence"
           }
         }
       }
@@ -1417,6 +1377,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "same length"
+          }
+        }
+      }
+    },
+    "Firma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature"
+          }
+        }
+      }
+    },
+    "Ricordamelo un giorno prima": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind me one day before"
+          }
+        }
+      }
+    },
+    "Scade %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires %@."
+          }
+        }
+      }
+    },
+    "Collega l'iPhone al PC e reinstalla con Sideloadly (guida: docs/SIDELOAD_WINDOWS.md).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect the iPhone to the PC and reinstall with Sideloadly (guide: docs/SIDELOAD_WINDOWS.md)."
+          }
+        }
+      }
+    },
+    "Scadenza della firma sconosciuta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature expiry unknown"
+          }
+        }
+      }
+    },
+    "Firma scaduta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature expired"
+          }
+        }
+      }
+    },
+    "La firma scade tra %lld h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signature expires in %lld h"
+          }
+        }
+      }
+    },
+    "Firma valida ancora %lld g %lld h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature valid for %lld d %lld h more"
+          }
+        }
+      }
+    },
+    "Metadati: MusicBrainz · Copertine: Cover Art Archive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metadata: MusicBrainz · Covers: Cover Art Archive"
+          }
+        }
+      }
+    },
+    "Diagnostica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        }
+      }
+    },
+    "HUD prestazioni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performance HUD"
+          }
+        }
+      }
+    },
+    "Frame, memoria, buffer audio e callback in sovrimpressione. Spento non misura nulla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames, memory, audio buffers and callbacks on screen. When off, nothing is measured."
+          }
+        }
+      }
+    },
+    "Aggiorna report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh report"
+          }
+        }
+      }
+    },
+    "Condividi report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share report"
+          }
+        }
+      }
+    },
+    "Condividi file di log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share log file"
+          }
+        }
+      }
+    },
+    "Prova uscita anomala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abnormal exit test"
+          }
+        }
+      }
+    },
+    "Chiudi l'app come un crash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the app like a crash"
+          }
+        }
+      }
+    },
+    "Serve a verificare il marcatore (al prossimo avvio il report dice «ANOMALA») e se MetricKit consegna il report del crash. Riapri l'app subito dopo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks the marker (at the next launch the report says «ANOMALA») and whether MetricKit delivers the crash report. Reopen the app right after."
+          }
+        }
+      }
+    },
+    "Laboratori": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labs"
+          }
+        }
+      }
+    },
+    "Laboratori degli spike": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spike labs"
+          }
+        }
+      }
+    },
+    "Prove della Fase 1: riproduzione, shell, vinile, Live Activity, background.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase 1 tests: playback, shell, vinyl, Live Activity, background."
+          }
+        }
+      }
+    },
+    "Chiudere l'app come un crash?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the app like a crash?"
+          }
+        }
+      }
+    },
+    "Chiudi ora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close now"
           }
         }
       }

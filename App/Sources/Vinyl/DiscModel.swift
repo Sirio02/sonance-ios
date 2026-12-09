@@ -111,10 +111,6 @@ final class DiscModel {
         }
     }
 
-    func removeTextureObserver(_ owner: AnyObject) {
-        observers[ObjectIdentifier(owner)] = nil
-    }
-
     /// Marks a gesture of `owner` as active or finished. A render requested meanwhile waits
     /// until no gesture is active.
     func setGestureActive(_ active: Bool, for owner: AnyObject) {
@@ -129,8 +125,6 @@ final class DiscModel {
             }
         }
     }
-
-    var isGestureActive: Bool { !gestureOwners.isEmpty }
 
     /// Palette and texture are computed off the main thread (SPEC 7.2) and applied on the main
     /// actor; the previous texture stays until the new one is ready, and a result superseded by a

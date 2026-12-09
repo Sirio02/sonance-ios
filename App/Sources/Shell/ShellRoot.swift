@@ -12,7 +12,6 @@ struct ShellRoot: View {
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
-    let tagLab: TagLab
 
     @AppStorage("shell.hud") private var showHUD = false
     @State private var tab: ShellTab = .home
@@ -72,7 +71,7 @@ struct ShellRoot: View {
                 PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
             }
             tabPage(.settings) {
-                SettingsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
+                SettingsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
             }
         }
     }

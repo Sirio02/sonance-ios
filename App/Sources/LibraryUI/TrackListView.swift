@@ -81,13 +81,8 @@ struct TrackListScaffold<Header: View>: View {
                 header
                 content
             }
-            .listStyle(.plain)
-            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+            .libraryList(identifier: "library.tracks")
             .contentMargins(.trailing, showsStrip ? 22 : 0, for: .scrollContent)
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("library.tracks")
             .accessibilityRotor("Lettere") {
                 ForEach(voiceOver ? model.stripTargets : []) { (target: TrackListModel.StripTarget) in
                     AccessibilityRotorEntry(LocalizedStringResource(stringLiteral: target.letter), id: target.rowID, in: rotorSpace)
@@ -149,21 +144,9 @@ struct TrackListScaffold<Header: View>: View {
             .listRowBackground(theme.background)
             .accessibilityIdentifier("library.empty")
         case .error:
-            VStack(spacing: 12) {
-                Text("Non riesco a leggere la libreria")
-                    .font(.headline)
-                    .foregroundStyle(theme.textPrimary)
-                Button {
-                    model.retry()
-                } label: {
-                    Text("Riprova")
-                }
-                .buttonStyle(LibraryButtonStyle(prominent: false))
-                .accessibilityIdentifier("library.retry")
-            }
-            .frame(maxWidth: .infinity)
-            .listRowSeparator(.hidden)
-            .listRowBackground(theme.background)
+            LibraryErrorView(retry: { model.retry() })
+                .listRowSeparator(.hidden)
+                .listRowBackground(theme.background)
         case .loaded:
             ForEach(model.sections) { (section: TrackListModel.ListSection) in
                 Section {
@@ -172,12 +155,7 @@ struct TrackListScaffold<Header: View>: View {
                     }
                 } header: {
                     if !section.letter.isEmpty {
-                        Text(section.letter)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(theme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(theme.background)
-                            .accessibilityAddTraits(.isHeader)
+                        SectionTitle(verbatim: section.letter)
                     }
                 }
             }
@@ -190,25 +168,12 @@ private struct TrackButton: View {
     let row: TrackRow
     let model: TrackListModel
     let rotorSpace: Namespace.ID
-    @Environment(\.theme) private var theme
 
     var body: some View {
-        Button {
-            let rows: [TrackRow] = model.rows
-            if let index: Int = rows.firstIndex(where: { (candidate: TrackRow) -> Bool in candidate.id == row.id }) {
-                LibraryPlayback.shared.play(rows, startAt: index)
-            }
-        } label: {
+        PlayableTrackButton(row: row, identifier: "library.track.\(row.id)", rows: { model.rows }) {
             TrackRowView(row: row)
         }
-        .buttonStyle(.plain)
-        .listRowBackground(theme.background)
-        .listRowSeparatorTint(theme.separator)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LibraryText.spoken(row))
-        .accessibilityAddTraits(.isButton)
         .accessibilityRotorEntry(id: row.id, in: rotorSpace)
-        .accessibilityIdentifier("library.track.\(row.id)")
     }
 }
 

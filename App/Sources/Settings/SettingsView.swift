@@ -8,7 +8,6 @@ struct SettingsView: View {
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
-    let tagLab: TagLab
     private let diagnostics = DiagnosticsCenter.shared
     private let themeStore = ThemeStore.shared
 
@@ -39,10 +38,13 @@ struct SettingsView: View {
                 MetadataSection()
                 Section("Informazioni") {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
+                    Text("Metadati: MusicBrainz · Copertine: Cover Art Archive")
+                        .font(.footnote)
+                        .foregroundStyle(themeStore.colors.textSecondary)
                 }
                 Section {
                     NavigationLink("Avanzate") {
-                        AdvancedView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
+                        AdvancedView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
                     }
                 }
             }
@@ -88,6 +90,7 @@ private struct MetadataSection: View {
 }
 
 /// Days and hours left on the free signature; orange in the last 3 days, red in the last 24 hours.
+/// The theme has no warning tokens, so the system orange/red stay (they adapt to light and dark).
 private struct SigningRow: View {
     let countdown: SigningCountdown
 
@@ -109,7 +112,7 @@ private struct SigningRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var title: String {
+    private var title: LocalizedStringKey {
         guard let parts = countdown.daysAndHours else { return "Scadenza della firma sconosciuta" }
         switch countdown.level {
         case .expired: return "Firma scaduta"
@@ -142,7 +145,6 @@ struct AdvancedView: View {
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
-    let tagLab: TagLab
     @Bindable private var diagnostics = DiagnosticsCenter.shared
     @State private var report = ""
     @State private var confirmCrash = false
@@ -167,16 +169,15 @@ struct AdvancedView: View {
                 ) {
                     confirmCrash = true
                 }
-                Text("Serve a verificare il marcatore (al prossimo avvio il report dice «ANOMALA») e se MetricKit"
-                    + " consegna il report del crash. Riapri l'app subito dopo.")
+                Text("Serve a verificare il marcatore (al prossimo avvio il report dice «ANOMALA») e se MetricKit consegna il report del crash. Riapri l'app subito dopo.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section("Laboratori") {
                 NavigationLink("Laboratori degli spike") {
-                    LabsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell, tagLab: tagLab)
+                    LabsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
                 }
-                Text("Prove della Fase 1: riproduzione, shell, vinile, tag, riconoscimento, Live Activity, background.")
+                Text("Prove della Fase 1: riproduzione, shell, vinile, Live Activity, background.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -194,6 +195,6 @@ struct AdvancedView: View {
 
     private func refresh() {
         DiagLog.flush()
-        report = DiagnosticsReport.make(player: player, vinyl: vinyl, shell: shell, tagLab: tagLab)
+        report = DiagnosticsReport.make(player: player, vinyl: vinyl, shell: shell)
     }
 }

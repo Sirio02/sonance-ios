@@ -6,22 +6,7 @@ import SonanceAudio
 import UIKit
 import WidgetKit
 
-/// What the spike reports about an incoming file, without its name.
-struct ReceivedFile: Sendable {
-    let fileExtension: String
-    let byteCount: Int64?
-    let readable: Bool
-    let arrivedAt: Date
-
-    var summary: String {
-        let size = byteCount.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "?"
-        let ext = fileExtension.isEmpty ? "?" : fileExtension
-        return ".\(ext) · \(size) · \(readable ? "leggibile" : "NON leggibile")"
-            + " · arrivato alle \(arrivedAt.formatted(date: .omitted, time: .standard))"
-    }
-}
-
-/// Keeps only the latest shared file, copied out of the Inbox so it can be played again.
+/// Locates a leftover track of the Phase 1 share spike (nothing writes it any more).
 enum SpikeStorage {
     static var directory: URL {
         URL.applicationSupportDirectory.appending(path: "Spike", directoryHint: .isDirectory)
@@ -30,43 +15,6 @@ enum SpikeStorage {
     static var currentTrack: URL? {
         let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         return items?.first { $0.lastPathComponent.hasPrefix("current.") }
-    }
-
-    static func receive(_ url: URL) -> ReceivedFile {
-        let fm = FileManager.default
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
-        let readable = fm.isReadableFile(atPath: url.path(percentEncoded: false))
-        // Only a-z0-9 up to 8 characters ever reaches the summary, the log and the stored name (public repo).
-        let ext = TagProbe.sanitizedExtension(url)
-        let storedExt = ext == "?" ? "audio" : ext
-        // C4 (ADR 0020): the old track used to be deleted before the copy, so a failed copy left nothing.
-        // Now the new file is copied aside first and the old one goes only after the copy succeeded.
-        let staging = directory.appending(path: "incoming.\(storedExt)")
-        let target = directory.appending(path: "current.\(storedExt)")
-        do {
-            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            // Leftovers of an interrupted share, whatever their extension.
-            let items = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-            for item in items where item.lastPathComponent.hasPrefix("incoming.") { try? fm.removeItem(at: item) }
-            try fm.copyItem(at: url, to: staging)
-            let old = currentTrack
-            // The new track is in place before the old one goes: no failure can leave nothing.
-            if let old, old.lastPathComponent == target.lastPathComponent {
-                _ = try fm.replaceItemAt(target, withItemAt: staging)
-            } else {
-                try fm.moveItem(at: staging, to: target)
-                if let old { try? fm.removeItem(at: old) }
-            }
-            if url.path(percentEncoded: false).contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
-            DiagLog.log("share: received .\(ext), stored (replaced \(old == nil ? "nothing" : "previous"))")
-        } catch {
-            try? fm.removeItem(at: staging)
-            let kept = currentTrack == nil ? "no track kept" : "previous track kept"
-            DiagLog.log("share: received .\(ext), store FAILED (\((error as NSError).code)), \(kept)")
-        }
-        return ReceivedFile(fileExtension: ext, byteCount: size, readable: readable, arrivedAt: .now)
     }
 }
 
@@ -103,7 +51,6 @@ final class SpikePlayer {
     private(set) var routeChanges = 0
     private(set) var backgroundHeartbeats = 0
     private(set) var liveActivityResult = "non provata"
-    private(set) var lastReceived: ReceivedFile?
     /// EQ preset of the S0.2 engine: flat (real bypass) or bass boost.
     private(set) var bassBoost = false
     /// Start of the S0.2 soak measurement (10 minutes, 0 underruns).
@@ -184,16 +131,6 @@ final class SpikePlayer {
         return "\(Int(engine.sampleRate)) Hz · EQ \(engine.isEQBypassed ? "bypass" : engine.eqPreset.rawValue)"
             + " · config change \(engine.configurationChanges) · errori decoder \(engine.decodeFailures)"
             + (engine.lastError.map { " · ultimo errore \($0)" } ?? "")
-    }
-
-    func received(_ file: ReceivedFile) {
-        lastReceived = file
-        libraryTitles = []
-        engine?.pause()
-        loadedURL = nil
-        isPlaying = false
-        sourceLabel = "non caricata"
-        stateChanged()
     }
 
     func scenePhaseChanged(toBackground: Bool) {

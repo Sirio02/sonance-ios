@@ -25,13 +25,6 @@ enum ReviewText {
         let clamped: Double = min(max(score.isFinite ? score : 0, 0), 1)
         return clamped.formatted(.percent.precision(.fractionLength(0)))
     }
-
-    /// "3:34".
-    static func duration(ms: Int) -> String {
-        let total: Int = max(ms, 0) / 1000
-        let seconds: Int = total % 60
-        return "\(total / 60):" + (seconds < 10 ? "0" : "") + "\(seconds)"
-    }
 }
 
 /// The tracks recognition could not settle: Inbox and "da verificare" (ADR 0031 #8).
@@ -56,10 +49,6 @@ struct ReviewListView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
         .navigationTitle("Da rivedere")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -67,7 +56,7 @@ struct ReviewListView: View {
                 ContentUnavailableView("Niente da rivedere", systemImage: "checkmark.circle")
             }
         }
-        .accessibilityIdentifier("review.list")
+        .libraryList(identifier: "review.list")
         // `onAppear` also runs when the detail pops, so the list reloads after every action.
         .onAppear {
             Task { await reload() }

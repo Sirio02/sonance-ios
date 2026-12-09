@@ -1,14 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// Spikes S0.1b (background audio, lock screen, capability probes, minimal Diagnostics), S0.2
-/// (playback through the scratch engine, EQ, soak counters), S0.3a (vinyl screen: touches, latency),
-/// S0.3b (shell: own tab bar, mini-vinyl, shared transition, SwiftUI overlay) and S0.5 (tag readers).
+/// App entry. `SpikePlayer` (playback through the scratch engine, lock screen, Live Activity, soak counters) and
+/// `VinylLab` (vinyl measurements, engine adapter) are the live player and engine adapter until Phase 5; the shell
+/// (own tab bar, mini-vinyl, shared transition) and the library, import and recognition services hang off them.
 @main
 struct SonanceApp: App {
     @State private var player: SpikePlayer
     @State private var vinyl: VinylLab
-    @State private var tagLab: TagLab
     /// The one disc (S0.3b): texture and angle shared by every disc surface.
     @State private var disc: DiscModel
     @State private var shell: ShellModel
@@ -22,7 +21,6 @@ struct SonanceApp: App {
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)
         _shell = State(initialValue: ShellModel(player: spikePlayer, vinyl: lab, disc: discModel))
-        _tagLab = State(initialValue: TagLab())
         DiagnosticsCenter.shared.start(launchedInBackground: UIApplication.shared.applicationState == .background)
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
@@ -44,7 +42,7 @@ struct SonanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell, tagLab: tagLab)
+            ShellRoot(player: player, vinyl: vinyl, discModel: disc, shell: shell)
                 .onOpenURL { url in
                     // Share and "Apri con" go to the import pipeline (ADR 0030 #1); the spike storage no longer
                     // receives shared files.

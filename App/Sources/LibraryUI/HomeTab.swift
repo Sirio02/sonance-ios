@@ -53,19 +53,12 @@ private struct HomeHeader: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(recent) { (row: TrackRow) in
-                            Button {
-                                if let index: Int = recent.firstIndex(where: { (c: TrackRow) -> Bool in c.id == row.id }) {
-                                    LibraryPlayback.shared.play(recent, startAt: index)
-                                }
-                            } label: {
+                            PlayableTrackButton(
+                                row: row, identifier: "home.recent.\(row.id)", inList: false, rows: { recent }
+                            ) {
                                 StripCard(
                                     file: row.coverFile, palette: nil, title: row.title, subtitle: row.artist, size: 120)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(LibraryText.spoken(row))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityIdentifier("home.recent.\(row.id)")
                         }
                     }
                     .padding(.horizontal, 16)

@@ -196,7 +196,7 @@ struct AlbumsGridView: View {
             case .loading:
                 ProgressView().tint(theme.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .error:
-                BrowseErrorView(retry: { model.retry() })
+                LibraryErrorView(retry: { model.retry() }, fillsHeight: true)
             case .loaded:
                 if model.items.isEmpty {
                     ContentUnavailableView(
@@ -271,7 +271,7 @@ struct ArtistsListView: View {
             case .loading:
                 ProgressView().tint(theme.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .error:
-                BrowseErrorView(retry: { model.retry() })
+                LibraryErrorView(retry: { model.retry() }, fillsHeight: true)
             case .loaded:
                 if model.items.isEmpty {
                     ContentUnavailableView(
@@ -298,8 +298,11 @@ struct ArtistsListView: View {
     }
 }
 
-struct BrowseErrorView: View {
-    let retry: () -> Void
+/// "Non riesco a leggere la libreria" with a retry button, shared by every library screen. Callers add their own
+/// list-row modifiers when it sits in a list.
+struct LibraryErrorView: View {
+    let retry: @MainActor () -> Void
+    var fillsHeight: Bool = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -312,8 +315,9 @@ struct BrowseErrorView: View {
             }
             .buttonStyle(LibraryButtonStyle(prominent: false))
             .frame(maxWidth: 240)
+            .accessibilityIdentifier("library.retry")
         }
         .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? CGFloat.infinity : nil)
     }
 }

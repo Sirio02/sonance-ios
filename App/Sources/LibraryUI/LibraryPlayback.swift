@@ -18,7 +18,19 @@ final class LibraryPlayback {
     /// Called once at launch with the app's player.
     func attach(_ player: SpikePlayer) {
         self.player = player
-        layout = try? LibraryLayout.standard()
+        layout = LibraryLayout.current
+    }
+
+    /// The rows handed to the engine: from the tapped row to the end, at most `windowSize`, leaving out rows without
+    /// a stored file (empty hash) and rows whose file `fileExists` says is gone. Pure: the caller checks the disk.
+    static func windowRows(_ rows: [TrackRow], startAt index: Int, fileExists: (TrackRow) -> Bool) -> [TrackRow] {
+        guard rows.indices.contains(index) else { return [] }
+        let end: Int = min(rows.count, index + windowSize)
+        var window: [TrackRow] = []
+        for row: TrackRow in rows[index..<end] where !row.contentHash.isEmpty && fileExists(row) {
+            window.append(row)
+        }
+        return window
     }
 
     /// Plays `rows` from `index` (demo rows have no file: nothing happens). Returns false when nothing plays.
@@ -26,15 +38,15 @@ final class LibraryPlayback {
     func play(_ rows: [TrackRow], startAt index: Int) -> Bool {
         guard let player: SpikePlayer = player, let layout: LibraryLayout = layout, rows.indices.contains(index)
         else { return false }
-        // A window of the list around the tapped row: from it to the end, at most `windowSize` rows.
-        let end: Int = min(rows.count, index + LibraryPlayback.windowSize)
-        var urls: [URL] = []
-        var titles: [(title: String, artist: String?)] = []
-        for row: TrackRow in rows[index..<end] where !row.contentHash.isEmpty {
+        let window: [TrackRow] = LibraryPlayback.windowRows(rows, startAt: index) { (row: TrackRow) -> Bool in
             let url: URL = layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension)
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
-            urls.append(url)
-            titles.append((title: row.title, artist: row.artist))
+            return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        }
+        let urls: [URL] = window.map { (row: TrackRow) -> URL in
+            layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension)
+        }
+        let titles: [(title: String, artist: String?)] = window.map { (row: TrackRow) -> (title: String, artist: String?) in
+            (title: row.title, artist: row.artist)
         }
         guard !urls.isEmpty else { return false }
         if player.playLibrary(urls, titles: titles, startIndex: 0) { return true }

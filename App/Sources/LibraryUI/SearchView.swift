@@ -108,20 +108,9 @@ struct SearchResultsView: View {
             if !results.tracks.isEmpty {
                 Section {
                     ForEach(results.tracks) { (row: TrackRow) in
-                        Button {
-                            if let index: Int = results.tracks.firstIndex(where: { (c: TrackRow) -> Bool in c.id == row.id }) {
-                                LibraryPlayback.shared.play(results.tracks, startAt: index)
-                            }
-                        } label: {
+                        PlayableTrackButton(row: row, identifier: "search.track.\(row.id)", rows: { results.tracks }) {
                             TrackRowView(row: row)
                         }
-                        .buttonStyle(.plain)
-                        .listRowBackground(theme.background)
-                        .listRowSeparatorTint(theme.separator)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(LibraryText.spoken(row))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("search.track.\(row.id)")
                     }
                 } header: {
                     SectionTitle(text: "Brani")
@@ -160,23 +149,26 @@ struct SearchResultsView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
-        .scrollContentBackground(.hidden)
-        .background(theme.background)
+        .libraryList(identifier: "search.results")
         .scrollDismissesKeyboard(.interactively)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("search.results")
     }
 }
 
 /// A section header with an opaque theme background (a pinned header must not show the rows under it).
 struct SectionTitle: View {
-    let text: LocalizedStringKey
+    private let title: Text
     @Environment(\.theme) private var theme
 
+    init(text: LocalizedStringKey) {
+        title = Text(text)
+    }
+
+    init(verbatim: String) {
+        title = Text(verbatim)
+    }
+
     var body: some View {
-        Text(text)
+        title
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
