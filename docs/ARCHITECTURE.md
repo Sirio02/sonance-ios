@@ -1,7 +1,7 @@
 # Architecture
 
 Map of the code as it is, with pointers to the ADRs that decided it. Not a spec: when this file and an ADR
-disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-12-08).
+disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and the 12-09 review.
 
 ## Build and targets
 - `project.yml` (XcodeGen, never edit the `.xcodeproj`) → targets `Sonance` (app), `SonanceWidget` (static widget
@@ -9,7 +9,7 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-1
 - `src/Package.swift` = local package **SonanceKit** (ADR 0016). Pure modules build and test on Linux CI
   (ADR 0015); Apple-only modules are added to the package only on Apple platforms.
 - Strings: Italian source (`developmentLanguage: it`), English in `App/Resources/Localizable.xcstrings` (ADR 0028).
-- CI: `.github/workflows/ci.yml` (Linux tests, C2 codegen gate, privacy gate, app tests, UI smoke + state
+- CI: `.github/workflows/ci.yml` (Linux and macOS package tests, C2 codegen gate, privacy gate, app tests, UI smoke + state
   screenshots `StatesUITests` on dispatch, inspected by the `qa-engineer` agent),
   `build-ipa.yml` (unsigned IPA; build number = run number). ADR 0023, budget in `reports/ci-budget.md`.
 
@@ -20,12 +20,12 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated at slice 4.1 (2026-1
 | `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
-| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
-| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine` (ADR 0031) | Core |
+| `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
+| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers | DSP, Core |
-| `App/` | iOS | SwiftUI shell, vinyl views, library UI (Home, Libreria, search), Diagnostics UI, Settings, spike labs | all of the above |
-| `Widget/`, `Shared/` | iOS | widget + Live Activity, values shared without an App Group (ADR 0014) | — |
+| `App/` | iOS | SwiftUI shell, vinyl views, library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
+| `Widget/`, `Shared/` | iOS | still the S0.1b probe widget (App Group / keychain probes, `SpikeShared`, `SharedKeychain`); the product widget (static, ADR 0014) replaces it | — |
 
 
 ## Audio path (ADR 0008, 0016, rules in `.claude/rules/audio.md`)
@@ -66,7 +66,7 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   transaction. Keys for dedup/sort from `SearchKey` (NFC, case and diacritic folding).
 - Import (ADR 0030): `App/Sources/Import/`. Sources (`ImportSource`: folder/SMB share with a bookmark, picked
   files, an opened/shared URL, the `Documents/` inbox filled by iTunes File Sharing) are listed into an
-  `import_batch` of `import_item`s; one serial `Importer` actor drains the queue off the main actor: probe (size +
+  `import_batch` of `import_item`s; one serial `Importer` actor (`Importer.swift` + `+Drain`, `+Item`) drains the queue off the main actor: probe (size +
   partial key) → dedup (full SHA-256 confirms) → hashed copy in `Staging/` → decoder validation → tags + cover →
   move to `Audio/<sha256>.<ext>` → track + item done in one transaction → album palette. Rejected files go to the
   Inbox with a reason; storage/database errors stop the batch as `.failed` (retried once per batch and
@@ -88,8 +88,11 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   VoiceOver rotor); `BrowseModel` loads albums and artists; all read through `LibraryData` (store, or the invented
   `LibraryDemo` with `-library.demo 1|empty`). `LibraryHost.revision` bumps on every library change (recognition
   bumps coalesced to one per 5 s) and visible models reload. `LibraryTab` (Brani | Album | Artisti | Playlist),
-  album/artist pages (`LibraryDetail`), `SearchView` (FTS5 tracks + folded album/artist keys, 150 ms debounce).
-  `CoverThumbnail`: ImageIO decode at display size off the main actor, `NSCache` ~24 MB, blank pressed disc when
+  album/artist pages (`LibraryDetail`), search (`SearchModel` + `SearchResultsView` in `SearchView.swift`: FTS5
+  tracks + folded album/artist keys, 150 ms debounce). Shared pieces: `PlayableTrackButton` (tap-to-play rows),
+  `LibraryErrorView`, `libraryList(identifier:)`, `Design/CardStyle.swift` (cards and their button).
+  `CoverThumbnail`: ImageIO decode at display size off the main actor (`Library/ImageDownsampling.swift`, shared
+  with the import's cover code), `NSCache` ~24 MB, blank pressed disc when
   there is no cover; embedded covers saved at import in `Covers/`. `LibraryPlayback` is the throwaway play bridge
   until Phase 5 (12-file window into `PlaybackEngine.load`).
 
@@ -98,11 +101,17 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, no personal data), MetricKit
 crash payloads. Measurements for SPEC 12/19 come from here.
 
-## Spike code still in the app
-`App/Sources/Spike/*`, `Vinyl/VinylLab.swift`, `VinylDials.swift`, `Shell/ShellLab.swift` are reachable only from
-Impostazioni → Avanzate → Laboratori. They are replaced by product code as each phase lands; `DiscView` v1 with
-`DiscSkin` (3.3) is the first product version of the disc (the player screen around it is still the spike).
-Since 4.2 shared files go to the import pipeline, so `TagLab` gets no input (kept as a record, retired in Phase 5).
+## Spike code still in the app (read before deleting anything)
+- **Live, not throwaway:** `Spike/SpikePlayer.swift` is the app's only player (engine, Now Playing, remote
+  commands; `LibraryPlayback` and `ShellModel` drive it) and `Vinyl/VinylLab.swift` is the engine adapter the disc
+  uses (`DiscModel`, `ScratchTouchView`, `ShellModel`). Both are replaced by the Phase 5 player and queue.
+  `Spike/BackgroundProbes.swift` (`MaintenanceTask`, `MetricsSubscriber`) is registered at launch and supplies the
+  MetricKit crash payloads: keep it at least until C4 is read (`docs/BACKLOG.md`).
+- **Lab-only** (Impostazioni → Avanzate → Laboratori): `Settings/LabsView.swift`, `Vinyl/VinylDials.swift`,
+  `Shell/ShellLab.swift`, the player screen around the disc (`VinylScreen`). `DiscView` v1 with `DiscSkin` (3.3) is
+  product code.
+- **Widget:** `Widget/` + `Shared/` are still the S0.1b probes (see the modules table).
+- Removed on 12-09: `TagLab`, `ShazamLab` (no fingerprint, user decision 12-05), the share-receive chain.
 
 ## Design system and brand (ADR 0024-0026, `docs/DESIGN.md`)
 Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`, motion in
