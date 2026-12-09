@@ -1,6 +1,6 @@
 # STATE
 
-Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 done, `main` = end of 4.4 ·
+Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
 **Next: slice 4.5, only after C4 closes** (ADR 0020). C4 ends 12-13 19:55 at the latest.
 
 ## Done
@@ -17,7 +17,7 @@ Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 
   throwaway play bridge `LibraryPlayback` (12-file window) until Phase 5; screenshots 58-63 (`testLibrary`);
   `/code-review` high 10 fixed; QA: Libreria large title was hidden by a top `safeAreaInset` (fixed: stack), sort
   menu hidden on an empty library; the rest deferred (`docs/BACKLOG.md`).
-- **Review 12-09** (branch `wip/review-1`, user-approved scope): session context (`slice-close` skill now holds the
+- **Review 12-09** (merged to `main`, user-approved scope): session context (`slice-close` skill now holds the
   review checklist, agents and CLAUDE.md updated), docs aligned with code (ARCHITECTURE spike section, ADR status
   lines, API_NOTES), Settings in English + data-source credits, TagLab/ShazamLab/share-receive removed, dead code,
   `LibraryStore`/`Importer` split by area, shared UI components, track list applies only first + final page, new
