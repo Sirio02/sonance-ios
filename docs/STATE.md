@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-08 (session s15, end) · Phase: **4 — Library** · Slices 4.0-4.3 done · **Slice 4.4 IN PROGRESS**
-on branch `wip/slice-4.4` (pushed, `main` not moved). C4 runs in parallel, closes before 4.5 (ADR 0020).
+Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 done, `main` = end of 4.4 ·
+**Next: slice 4.5, only after C4 closes** (ADR 0020). C4 ends 12-13 19:55 at the latest.
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -20,31 +20,35 @@ on branch `wip/slice-4.4` (pushed, `main` not moved). C4 runs in parallel, close
   (transport, per-host `ProviderQueue`, MusicBrainz/iTunes/Cover Art Archive, `RecognitionEngine`, Linux-tested);
   migration 3; app `Recognizer` + `RecognitionCoordinator` (see ARCHITECTURE "Recognition"); "Metadati online"
   switches; "Da rivedere" list/detail; screenshots 55-57; `/code-review` 10 fixed; QA ok.
+- **Slice 4.4** (12-09, IPA #34): ADR 0032 library browsing. Migration 4 `track.artist_key` + album/artist reads
+  (`LibraryBrowseTests`); embedded covers saved at import; `App/Sources/LibraryUI/` (Home, Libreria Brani/Album/
+  Artisti/Playlist "in arrivo", album/artist pages, search, A–Z + rotor, `CoverThumbnail`, demo `-library.demo`);
+  throwaway play bridge `LibraryPlayback` (12-file window) until Phase 5; screenshots 58-63 (`testLibrary`);
+  `/code-review` high 10 fixed; QA: Libreria large title was hidden by a top `safeAreaInset` (fixed: stack), sort
+  menu hidden on an empty library. To Phase 5 from 4.4 QA: last grid/list row under the search bar + mini-vinyl
+  (needs bottom clearance for both), search clear button close to the mini-vinyl, empty Libreria has no "go to
+  Home" button, search shot shows only "Brani" (Album/Artisti sections not seen in a screenshot), title repeated
+  on the album page (bar + heading). CI flake seen once: Simulator audio server RPC timeout at launch
+  (`AURemoteIO::Initialize` abort) → a launch never shows the tab bar; rerun fixes it (`launch-failed` shot now).
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
-1. Ask the user to paste `/usage`; note it in the Fable log (not done in s15: the session started at step 3).
+1. Ask the user to paste `/usage`; note it in the Fable log.
 2. **C4:** build 27 installed 12-06, expiry **12-13 19:55**, Sideloadly auto-refresh on. **No install until C4
    closes.** Around 12-11/12 ask the expiry in Settings > Firma. Moved: auto-refresh VERIFIED; then auto-refresh off,
    let it expire, reinstall, read the sentinels (`docs/checklist-2.2.md` point 9). Not moved: 12-13 19:55 is C4.
    Then ADR 0022 Accepted, `docs/SIDELOAD_WINDOWS.md` §4-5. Device tests of 4.2-4.4 are batched after C4.
-3. **Slice 4.4 (resume here)** — ADR 0032. Written and pushed on `wip/slice-4.4` (last `5d524db`): migration 4
-   `track.artist_key` + browse reads (`LibraryBrowseTests`), embedded covers saved at import, play bridge
-   (`LibraryPlayback`, 12-file window), `App/Sources/LibraryUI/` (Home, Libreria, album/artist pages, search, A–Z,
-   `CoverThumbnail`, demo `-library.demo 1|empty`), `testLibrary` screenshots 58-63, API_NOTES. `/code-review` high:
-   10 findings, all fixed (`c2664ac`). Linux + macOS package tests green. Left when stopped: CI runs 48101876298
-   (push) and 48101878991 (dispatch with UI smoke) on `5d524db` were still queued; the app build had failed only on
-   `LibraryData.swift` (`store()` → `openStore()`, fixed in `5d524db`). To do: check those runs (`gh run view`; if
-   stale, `gh workflow run ci.yml --ref wip/slice-4.4`), fix compile/UI-test errors, download `ui-smoke-screenshots`
-   (manifest.json maps 58-63) → `qa-engineer`, fix copy, `build-ipa.yml` → IPA number in STATE, ARCHITECTURE
-   ("Library UI" bullet + LibraryUI module), STATE "Done" entry, fast-forward `main`.
+3. **Slice 4.5** (after C4 only; `reports/phase-3.md`): backup (ADR 0011), trial with the real library, measure
+   SPEC 19 #5, Phase 4 report. First install the latest IPA (#34) and run the batched device checks (point 5).
 4. Code loop: privacy script (`tools/ci/Test-PersonalData.ps1`) → push branch → CI (`gh run rerun <id> --failed` on
    capacity cancellations; failures under "Failure details"; UI smoke runs only on `gh workflow run ci.yml`, its
    failures are in the `ui-smoke-screenshots` artifact) → never bump the build number.
-5. Installed: build **27** (12-06). Built, NOT installed (C4): IPA #28 (4.0), #29 (4.1), #32 (4.2), #33 (4.3). After C4 install
+5. Installed: build **27** (12-06). Built, NOT installed (C4): IPA #28 (4.0), #29 (4.1), #32 (4.2), #33 (4.3), #34 (4.4). After C4 install
    the latest slice's IPA; device checks: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
    (speed), iTunes File Sharing (does it keep the PC mtime? NOT CONFIRMED), Share from another app, resume after a
    kill, failed card wording; 4.3: real recognition rate on the untagged library, MusicBrainz spacing in practice,
-   offline pause, "Da rivedere" flow, covers on the vinyl, Diagnostics "Riconoscimento".
+   offline pause, "Da rivedere" flow, covers on the vinyl, Diagnostics "Riconoscimento"; 4.4: list fluidity and
+   memory with the real library, A–Z strip + VoiceOver rotor on unrendered rows (NOT CONFIRMED), covers in lists,
+   tap-to-play window, search speed, Libreria title on the device.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -60,7 +64,7 @@ root (Proposed) · 0023 CI gates · 0024-0028 brand + design · 0029 database ·
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
 - 12-06: Phase 3 gate passed; I-11..I-13 discarded; Phase 4 plan approved; C4 in parallel with 4.0-4.4, no installs
   until then. Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
-- 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path. 12-08: stop mid-4.4.
+- 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.
 
 ## Open questions for the user: GitHub "Keep my email private" on? Real file names export. Era UI name.
 ## Standing reminders for the user
@@ -77,4 +81,4 @@ skipped; no retry UI yet) · cancelled "Apri con" copies stay in `Documents/Inbo
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 0B plan 2% · 12-02 s4 kernel 5% · 12-05 s9 Gate 0b 8%. Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%.
 - Session starts (opus, no Fable): s10 20%/9% · s12 36%/6% · s13 53%/6% · s14 40%/20% · s15 (pasted at 4.3 start)
-  14% session, Fable $4. s15 used no Fable (4.2 end, 4.3, half of 4.4).
+  14% session, Fable $4. s15 used no Fable (4.2 end, 4.3, half of 4.4) · s16 6%/9% (12-09, 4.4 close-out).
