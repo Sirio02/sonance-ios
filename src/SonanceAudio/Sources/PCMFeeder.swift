@@ -486,8 +486,11 @@ final class PCMFeeder: @unchecked Sendable {
                 startFrame = -contextCount
             }
             let value: [Float] = samples.withUnsafeBufferPointer { (buffer: UnsafeBufferPointer<Float>) -> [Float] in
-                // No base address means no samples: nothing to read, so the guard stays unwritten.
-                guard let base: UnsafePointer<Float> = buffer.baseAddress else { return [] }
+                // No base address means no samples (cannot happen: `wanted > 0` above): write a silent guard so
+                // every channel stays consistent with the returned guard length.
+                guard let base: UnsafePointer<Float> = buffer.baseAddress else {
+                    return [Float](repeating: 0, count: guardCount)
+                }
                 let source = PCMWindow(
                     channel0: base, channel1: nil, startFrame: startFrame,
                     frameCount: buffer.count, trackFrameCount: Int.max)
@@ -499,7 +502,6 @@ final class PCMFeeder: @unchecked Sendable {
                         step: ratio)
                 }
             }
-            guard value.count == guardCount else { return 0 }
             // Head guard: just before core frame 0. Tail guard: just after the last core frame.
             let destination = atStart ? core - guardCount : core + window.frameCount
             for g in 0..<guardCount { destination[g] = value[g] }

@@ -6,6 +6,12 @@ import XCTest
 /// card hides that card only.
 @MainActor
 final class ImportSectionModelTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // A crashed earlier run may have left the key in the host app's defaults.
+        UserDefaults.standard.removeObject(forKey: ImportSectionModel.demoKey)
+    }
+
     override func tearDown() {
         UserDefaults.standard.removeObject(forKey: ImportSectionModel.demoKey)
         super.tearDown()

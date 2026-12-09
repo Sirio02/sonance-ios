@@ -36,6 +36,7 @@ final class LibraryPlayback {
     /// Plays `rows` from `index` (demo rows have no file: nothing happens). Returns false when nothing plays.
     @discardableResult
     func play(_ rows: [TrackRow], startAt index: Int) -> Bool {
+        if layout == nil { layout = LibraryLayout.current }  // a failed resolve at launch is retried here
         guard let player: SpikePlayer = player, let layout: LibraryLayout = layout, rows.indices.contains(index)
         else { return false }
         let window: [TrackRow] = LibraryPlayback.windowRows(rows, startAt: index) { (row: TrackRow) -> Bool in

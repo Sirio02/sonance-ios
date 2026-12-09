@@ -1461,12 +1461,12 @@
         }
       }
     },
-    "Metadati: MusicBrainz · Copertine: Cover Art Archive": {
+    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Metadata: MusicBrainz · Covers: Cover Art Archive"
+            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive"
           }
         }
       }

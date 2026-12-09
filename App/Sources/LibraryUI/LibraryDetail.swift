@@ -16,6 +16,8 @@ struct AlbumDetailView: View {
     @State private var discs: [DiscGroup] = []
     @State private var loaded: Bool = false
     @State private var failed: Bool = false
+    /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
+    @State private var attempt: Int = 0
 
     var body: some View {
         let revision: Int = LibraryHost.shared.revision
@@ -26,7 +28,7 @@ struct AlbumDetailView: View {
             PlayButtonsRow(rows: tracks, identifier: "album")
                 .listRowBackground(theme.background)
             if failed {
-                LibraryErrorView(retry: { Task { await load() } })
+                LibraryErrorView(retry: { attempt += 1 })
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
@@ -45,7 +47,7 @@ struct AlbumDetailView: View {
         .libraryList(identifier: "album.detail")
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: revision) { await load() }
+        .task(id: "\(revision).\(attempt)") { await load() }
     }
 
     private var header: some View {
@@ -166,6 +168,8 @@ struct ArtistDetailView: View {
     @State private var albums: [AlbumTile] = []
     @State private var tracks: [TrackRow] = []
     @State private var failed: Bool = false
+    /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
+    @State private var attempt: Int = 0
 
     var body: some View {
         let revision: Int = LibraryHost.shared.revision
@@ -189,7 +193,7 @@ struct ArtistDetailView: View {
             PlayButtonsRow(rows: tracks, identifier: "artist")
                 .listRowBackground(theme.background)
             if failed {
-                LibraryErrorView(retry: { Task { await load() } })
+                LibraryErrorView(retry: { attempt += 1 })
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
@@ -233,7 +237,7 @@ struct ArtistDetailView: View {
         .libraryList(identifier: "artist.detail")
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: revision) { await load() }
+        .task(id: "\(revision).\(attempt)") { await load() }
     }
 
     private func load() async {

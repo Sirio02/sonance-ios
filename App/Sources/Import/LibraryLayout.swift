@@ -17,9 +17,9 @@ struct LibraryLayout: Sendable, Equatable {
         return LibraryLayout(root: support.appending(path: "Library", directoryHint: .isDirectory))
     }
 
-    /// `standard()` resolved once, for readers that only need the paths (nil when the system gives no Application
-    /// Support folder). The database sits at `databaseURL` (`LibraryHost` opens it from `standard()`).
-    static let current: LibraryLayout? = try? LibraryLayout.standard()
+    /// `standard()` for readers that only need the paths (nil when the system gives no Application Support folder
+    /// right now). Resolved on every read, so a transient failure does not stick for the life of the process.
+    static var current: LibraryLayout? { return try? LibraryLayout.standard() }
 
     var databaseURL: URL { return root.appending(path: "sonance.sqlite", directoryHint: .notDirectory) }
     var audioDirectory: URL { return root.appending(path: "Audio", directoryHint: .isDirectory) }

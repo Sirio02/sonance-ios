@@ -21,3 +21,8 @@ it ships. Source in brackets.
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
   is read, then decide. [review 12-09]
+
+## Slice 4.5 (measure on the device)
+- Track list: during the first load only the first page (200 rows) shows until every page is in (then the full
+  list, A–Z strip and rotor appear at once). Measure the gap with the real library; if it is visible, add a
+  "loading more" footer or apply pages again. [review 12-09]

@@ -38,7 +38,7 @@ struct SettingsView: View {
                 MetadataSection()
                 Section("Informazioni") {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
-                    Text("Metadati: MusicBrainz · Copertine: Cover Art Archive")
+                    Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive")
                         .font(.footnote)
                         .foregroundStyle(themeStore.colors.textSecondary)
                 }
