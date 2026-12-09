@@ -37,7 +37,7 @@ final class DiagnosticsCenter {
     private(set) var markerRecord: ExitMarker.Record?
     private(set) var places: [Place] = []
     private(set) var signing: SigningInfo?
-    private(set) var reminderStatus = "promemoria non programmato"
+    private(set) var reminderStatus: String = String(localized: "promemoria non programmato")
 
     private let marker = ExitMarker(
         fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/exit.json")
@@ -125,18 +125,19 @@ final class DiagnosticsCenter {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else {
-            reminderStatus = status == .notDetermined ? "promemoria non programmato" : "notifiche non permesse"
+            reminderStatus = status == .notDetermined
+                ? String(localized: "promemoria non programmato") : String(localized: "notifiche non permesse")
             return
         }
         center.removePendingNotificationRequests(withIdentifiers: [Self.reminderID])
         let now = Date.now
         guard let date = countdown(now: now).reminderDate(now: now) else {
-            reminderStatus = "nessun promemoria: scadenza ignota o troppo vicina"
+            reminderStatus = String(localized: "nessun promemoria: scadenza ignota o troppo vicina")
             return
         }
         let content = UNMutableNotificationContent()
-        content.title = "Sonance: rinnova la firma"
-        content.body = "La firma scade domani. Collega l'iPhone al PC e reinstalla con Sideloadly."
+        content.title = String(localized: "Sonance: rinnova la firma")
+        content.body = String(localized: "La firma scade domani. Collega l'iPhone al PC e reinstalla con Sideloadly.")
         content.sound = .default
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let request = UNNotificationRequest(
@@ -145,9 +146,11 @@ final class DiagnosticsCenter {
         )
         do {
             try await center.add(request)
-            reminderStatus = "promemoria: \(date.formatted(date: .abbreviated, time: .shortened))"
+            let when: String = date.formatted(date: .abbreviated, time: .shortened)
+            reminderStatus = String(localized: "promemoria: \(when)")
         } catch {
-            reminderStatus = "promemoria non programmato (errore \((error as NSError).code))"
+            let code: Int = (error as NSError).code
+            reminderStatus = String(localized: "promemoria non programmato (errore \(code))")
         }
     }
 

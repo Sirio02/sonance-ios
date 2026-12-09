@@ -1610,6 +1610,76 @@
           }
         }
       }
+    },
+    "promemoria non programmato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reminder not scheduled"
+          }
+        }
+      }
+    },
+    "notifiche non permesse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notifications not allowed"
+          }
+        }
+      }
+    },
+    "nessun promemoria: scadenza ignota o troppo vicina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no reminder: expiry unknown or too close"
+          }
+        }
+      }
+    },
+    "Sonance: rinnova la firma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonance: renew the signature"
+          }
+        }
+      }
+    },
+    "La firma scade domani. Collega l'iPhone al PC e reinstalla con Sideloadly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signature expires tomorrow. Connect the iPhone to the PC and reinstall with Sideloadly."
+          }
+        }
+      }
+    },
+    "promemoria: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reminder: %@"
+          }
+        }
+      }
+    },
+    "promemoria non programmato (errore %lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reminder not scheduled (error %lld)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
