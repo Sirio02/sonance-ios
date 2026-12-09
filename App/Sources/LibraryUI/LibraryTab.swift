@@ -32,10 +32,12 @@ struct LibraryTab: View {
     var body: some View {
         NavigationStack {
             SearchScope {
-                content
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        picker
-                    }
+                // A plain stack, not `safeAreaInset(edge: .top)`: on iOS 26 the top inset hid the large title
+                // (CI screenshots 59-63, run 48372405575).
+                VStack(spacing: 0) {
+                    picker
+                    content
+                }
             }
             .navigationTitle("Libreria")
         }

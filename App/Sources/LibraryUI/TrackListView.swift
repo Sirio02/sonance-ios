@@ -106,22 +106,29 @@ struct TrackListScaffold<Header: View>: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Ordina per", selection: sortBinding) {
-                        ForEach(TrackSortChoice.allCases) { (choice: TrackSortChoice) in
-                            Text(choice.label).tag(choice)
-                        }
-                    }
-                } label: {
-                    Label("Ordina", systemImage: "arrow.up.arrow.down")
+            // Sorting means nothing on an empty (or not yet loaded) library.
+            if model.state == .loaded {
+                ToolbarItem(placement: .topBarTrailing) {
+                    sortMenu
                 }
-                .accessibilityIdentifier("library.sort")
             }
         }
         .task(id: revision) {
             model.load(revision: revision)
         }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Ordina per", selection: sortBinding) {
+                ForEach(TrackSortChoice.allCases) { (choice: TrackSortChoice) in
+                    Text(choice.label).tag(choice)
+                }
+            }
+        } label: {
+            Label("Ordina", systemImage: "arrow.up.arrow.down")
+        }
+        .accessibilityIdentifier("library.sort")
     }
 
     @ViewBuilder private var content: some View {
