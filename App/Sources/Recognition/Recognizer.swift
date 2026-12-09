@@ -69,7 +69,7 @@ actor Recognizer {
             rerunRequested = true
             return
         }
-        if pausedUntil > StoreResponseCache.nowMs() { return }
+        if pausedUntil > LibraryClock.nowMilliseconds() { return }
         drainTask = Task(priority: .background) { await self.drain() }
     }
 
@@ -99,7 +99,7 @@ actor Recognizer {
         let exponent: Int = min(consecutiveBusy, 5)
         consecutiveBusy += 1
         let seconds: Double = max(min(60 * Double(1 << exponent), 1800), retryAfter ?? 0)
-        pausedUntil = StoreResponseCache.nowMs() + Int64(seconds * 1000)
+        pausedUntil = LibraryClock.nowMilliseconds() + Int64(seconds * 1000)
         resumeTask?.cancel()
         resumeTask = Task(priority: .background) {
             try? await Task.sleep(for: .seconds(seconds))
@@ -120,10 +120,6 @@ actor Recognizer {
         }
     }
 
-    func currentSession() -> Session {
-        return session
-    }
-
     // MARK: - Drain
 
     private func drain() async {
@@ -136,7 +132,7 @@ actor Recognizer {
             }
         }
         layout.prepareCoversDirectory()
-        _ = try? await store.pruneMetadataCache(now: StoreResponseCache.nowMs())
+        _ = try? await store.pruneMetadataCache(now: LibraryClock.nowMilliseconds())
         repeat {
             rerunRequested = false
             outer: while !Task.isCancelled && inForeground {
@@ -144,7 +140,7 @@ actor Recognizer {
                 guard settings.canRecognize else { break }
                 let items: [RecognitionWorkItem]
                 do {
-                    items = try await store.pendingRecognition(now: StoreResponseCache.nowMs(), limit: 16)
+                    items = try await store.pendingRecognition(now: LibraryClock.nowMilliseconds(), limit: 16)
                 } catch {
                     DiagLog.log("recognition: store read failed")
                     break
@@ -206,12 +202,12 @@ actor Recognizer {
             await engine.recognize(name: name, durationMs: item.durationMs ?? 0, priority: .background)
         // Cancelled by the background: the answer may be a cancellation, not a verdict. Write nothing.
         if Task.isCancelled || !inForeground { return .unchanged }
-        let version: String? = Recognizer.versionText(name.versions)
+        let version: String? = RecognitionRules.versionText(name.versions)
         switch result.decision {
         case .accepted(let best, let alternatives):
             let outcome: Outcome = await save(
                 item, state: .autoAccepted(score: best.score, source: best.entry.source.rawValue),
-                match: Recognizer.match(best, version: version), candidates: [best] + alternatives, count: \.accepted)
+                match: AppliedMatch(matching: best, version: version), candidates: [best] + alternatives, count: \.accepted)
             if outcome == .changed {
                 await fetchCoverIfNeeded(trackID: item.trackID, candidate: best, settings: settings)
             }
@@ -220,15 +216,15 @@ actor Recognizer {
             // No cover for an unconfirmed match: a wrong album must not get its cover and palette (ADR 0031 #6).
             return await save(
                 item, state: .toVerify(score: best.score, source: best.entry.source.rawValue),
-                match: Recognizer.match(best, version: version), candidates: [best] + alternatives, count: \.toVerify)
+                match: AppliedMatch(matching: best, version: version), candidates: [best] + alternatives, count: \.toVerify)
         case .review(let reason, let candidates):
             return await save(item, state: .inbox(reason: reason), match: nil, candidates: candidates, count: \.review)
         case .retryLater(let after):
             if item.attempts + 1 >= Recognizer.maxAttempts {
                 return await save(item, state: .inbox(reason: .noMatch), match: nil, candidates: [], count: \.review)
             }
-            let delay: Double = Recognizer.retryDelaySeconds(attempts: item.attempts, retryAfter: after)
-            let until: Int64 = StoreResponseCache.nowMs() + Int64(delay * 1000)
+            let delay: Double = RecognitionRules.retryDelaySeconds(attempts: item.attempts, retryAfter: after)
+            let until: Int64 = LibraryClock.nowMilliseconds() + Int64(delay * 1000)
             do {
                 try await store.deferRecognition(trackID: item.trackID, until: until)
                 session.deferred += 1
@@ -293,34 +289,5 @@ actor Recognizer {
             try? await store.setPalette(albumID: albumID, palette)
         }
         session.covers += 1
-    }
-
-    // MARK: - Helpers
-
-    /// The match to apply. An iTunes-only acceptance gives title and artists only (iTunes terms: matching only).
-    static func match(_ candidate: ScoredCandidate, version: String?) -> AppliedMatch {
-        var applied: AppliedMatch = AppliedMatch(StoredCandidate(candidate, rank: 0), version: version)
-        if !candidate.entry.source.isMusicBrainz {
-            applied.albumTitle = nil
-            applied.albumArtist = nil
-            applied.year = nil
-            applied.recordingMBID = nil
-            applied.releaseGroupMBID = nil
-        }
-        return applied
-    }
-
-    /// "live" → "Live", "remastered" → "Remastered"; nil when the name carries no version word.
-    static func versionText(_ versions: [String]) -> String? {
-        if versions.isEmpty { return nil }
-        return versions.map { (word: String) -> String in word.prefix(1).uppercased() + word.dropFirst() }
-            .joined(separator: " ")
-    }
-
-    /// Exponential: 1, 2, 4 ... minutes, at most 6 hours, never less than the provider's Retry-After.
-    static func retryDelaySeconds(attempts: Int, retryAfter: Double?) -> Double {
-        let exponent: Int = min(max(attempts, 0), 9)
-        let backoff: Double = min(60 * Double(1 << exponent), 6 * 3600)
-        return max(backoff, retryAfter ?? 0)
     }
 }

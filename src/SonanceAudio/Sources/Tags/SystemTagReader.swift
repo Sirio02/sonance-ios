@@ -1,5 +1,5 @@
-// The three tag readers the S0.5 spike compares: AVFoundation, AudioToolbox and our own parsers
-// (SonanceCore/Tags). Apple-only. None of them returns anything but a `TagSet` plus key names and short
+// The tag readers of the import pipeline (ADR 0019, 0030; origin: spike S0.5): AVFoundation, AudioToolbox and our own
+// parsers (SonanceCore/Tags). Apple-only. None of them returns anything but a `TagSet` plus key names and short
 // notes; nothing here prints or logs a tag value.
 
 import AVFoundation
@@ -8,9 +8,6 @@ import Foundation
 import SonanceCore
 
 public enum SystemTagReader {
-    /// Largest piece of metadata our reader loads in one go (`ParserLimits.maxElementBytes`, 64 MiB).
-    public static let ownReadCap: Int = ParserLimits.maxElementBytes
-
     // MARK: AVFoundation
 
     /// Tags as AVFoundation exposes them: the unified `metadata` plus every available format

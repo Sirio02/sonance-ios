@@ -19,6 +19,7 @@ public enum PlatterMath {
     }
 
     /// Degrees of rotation per second of audio.
+    /// Test support.
     public static func degreesPerSecond(rpm: Double) -> Double {
         rpm * 6.0
     }
@@ -39,6 +40,7 @@ public enum PlatterMath {
     }
 
     /// Signed shortest distance between two angles in degrees, in `[-180, 180]`.
+    /// Test support.
     public static func angularDistanceDegrees(_ a: Double, _ b: Double) -> Double {
         var d = (a - b).truncatingRemainder(dividingBy: 360.0)
         if d > 180.0 { d -= 360.0 }

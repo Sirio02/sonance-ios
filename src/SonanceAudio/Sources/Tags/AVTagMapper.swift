@@ -1,4 +1,4 @@
-// Maps what AVFoundation exposes for one metadata item onto a `TagSet` (spike S0.5). The item itself is
+// Maps what AVFoundation exposes for one metadata item onto a `TagSet` (import pipeline, ADR 0019 and 0030; origin: spike S0.5). The item itself is
 // not Sendable and its values load asynchronously, so `SystemTagReader` first copies everything it needs
 // into a plain `MetadataItemInfo`; this mapper is pure and testable without AVFoundation.
 

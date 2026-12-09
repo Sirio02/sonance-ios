@@ -166,6 +166,8 @@ public struct MiniVinylLayout: Sendable, Equatable {
         LayoutRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
     }
 
+    /// Not `CoreMath.clamp`: a non-finite value (NaN, infinity) maps to the midpoint here, where `CoreMath.clamp`
+    /// would pass NaN through; a persisted or computed position must always land inside the free area.
     private static func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double {
         guard value.isFinite else { return (low + high) / 2 }
         return min(max(value, low), high)

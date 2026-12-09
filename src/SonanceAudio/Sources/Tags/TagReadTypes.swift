@@ -1,4 +1,4 @@
-// Types shared by the tag readers and the real-file probe (spike S0.5, SPEC 9). Apple-only module, no values
+// Types shared by the tag readers and the real-file probe (import pipeline, ADR 0019 and 0030; SPEC 9; origin: spike S0.5). Apple-only module, no values
 // of real files are ever stored in the report types (public repo, personal data).
 
 import Foundation

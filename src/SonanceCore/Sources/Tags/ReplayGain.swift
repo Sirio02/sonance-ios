@@ -1,4 +1,4 @@
-// ReplayGain and iTunNORM string parsing (spike S0.5, SPEC 8). Pure, no Foundation.
+// ReplayGain and iTunNORM string parsing (import pipeline, ADR 0019 and 0030; SPEC 8; origin: spike S0.5). Pure, no Foundation.
 
 public enum ReplayGain {
     /// "-6.54 dB", "+1.20 dB", "-6.54", "\u{2212}6.54 dB" (U+2212 minus), "1.2dB". Nil when malformed.

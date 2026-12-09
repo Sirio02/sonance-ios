@@ -93,7 +93,7 @@ final class RecognitionCoordinator {
     func refreshCounts() {
         guard let store: LibraryStore = libraryStore else { return }
         Task { [weak self] in
-            guard let counts: RecognitionCounts = try? await store.recognitionCounts(now: StoreResponseCache.nowMs())
+            guard let counts: RecognitionCounts = try? await store.recognitionCounts(now: LibraryClock.nowMilliseconds())
             else { return }
             self?.apply(counts)
         }

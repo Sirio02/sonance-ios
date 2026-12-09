@@ -1,4 +1,4 @@
-// RIFF/WAVE tag reader: LIST/INFO text chunks and an embedded ID3v2 chunk (spike S0.5).
+// RIFF/WAVE tag reader: LIST/INFO text chunks and an embedded ID3v2 chunk (import pipeline, ADR 0019 and 0030; origin: spike S0.5).
 // Pure, no Foundation, never traps on bad input.
 //
 // LIST/INFO: INAM title, IART artist, IPRD album, ICRD date (first four digits = year), IGNR genre,

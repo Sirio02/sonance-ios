@@ -57,12 +57,10 @@ final class LibraryHost {
     }
 
     nonisolated private static func open() async throws -> (LibraryStore, Int) {
-        let support: URL = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        )
-        let directory: URL = support.appending(path: "Library", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let store: LibraryStore = try LibraryStore(databaseURL: directory.appending(path: "sonance.sqlite"))
+        // The same paths as before: `Application Support/Library/sonance.sqlite` (see `LibraryLayout.standard()`).
+        let layout: LibraryLayout = try LibraryLayout.standard()
+        try FileManager.default.createDirectory(at: layout.root, withIntermediateDirectories: true)
+        let store: LibraryStore = try LibraryStore(databaseURL: layout.databaseURL)
         let tracks: Int = try await store.trackCount()
         return (store, tracks)
     }

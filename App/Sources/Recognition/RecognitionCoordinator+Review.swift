@@ -137,7 +137,7 @@ extension RecognitionCoordinator {
             allArtists: match.artists.map { (credit: ArtistCredit) -> String in credit.name }, title: match.title,
             version: match.version, album: match.albumTitle, albumArtist: match.albumArtist,
             recordingMBID: match.recordingMBID, releaseGroupMBID: match.releaseGroupMBID,
-            createdAt: StoreResponseCache.nowMs())
+            createdAt: LibraryClock.nowMilliseconds())
         _ = try? await store.saveAlias(alias)
     }
 }

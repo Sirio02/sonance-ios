@@ -13,7 +13,7 @@ struct StoreResponseCache: ResponseCache {
 
     func cachedBody(provider: String, url: URL) async -> CachedBody? {
         let found: CachedResponse? = try? await store.cachedResponse(
-            provider: provider, requestKey: StoreResponseCache.key(url), now: StoreResponseCache.nowMs())
+            provider: provider, requestKey: StoreResponseCache.key(url), now: LibraryClock.nowMilliseconds())
         guard let cached: CachedResponse = found else { return nil }
         switch cached.status {
         case .hit:
@@ -27,16 +27,12 @@ struct StoreResponseCache: ResponseCache {
     func save(provider: String, url: URL, body: Data, isMiss: Bool) async {
         _ = try? await store.storeResponse(
             provider: provider, requestKey: StoreResponseCache.key(url), status: isMiss ? .miss : .hit,
-            body: isMiss ? nil : body, now: StoreResponseCache.nowMs(),
+            body: isMiss ? nil : body, now: LibraryClock.nowMilliseconds(),
             ttlMs: isMiss ? StoreResponseCache.missTTLMs : StoreResponseCache.hitTTLMs)
     }
 
     static func key(_ url: URL) -> String {
         let digest: SHA256.Digest = SHA256.hash(data: Data(url.absoluteString.utf8))
         return digest.map { (byte: UInt8) -> String in String(format: "%02x", byte) }.joined()
-    }
-
-    static func nowMs() -> Int64 {
-        return Int64((Date().timeIntervalSince1970 * 1000).rounded())
     }
 }

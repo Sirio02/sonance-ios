@@ -22,8 +22,7 @@ public struct ContinuousQueueClock: QueueClock {
 
     public func now() async -> Double {
         let elapsed: Duration = ContinuousClock.now - origin
-        let parts: (seconds: Int64, attoseconds: Int64) = elapsed.components
-        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+        return elapsed.totalSeconds
     }
 
     public func sleep(seconds: Double) async throws {
@@ -115,6 +114,7 @@ public actor ProviderQueue {
         }
 
         /// Wait before retry number `attempt` (0-based): base × 2^attempt, at least `retryAfter`, at most the cap.
+        /// Same doubling idea as `RecognitionRules.retryDelaySeconds`, for another purpose: this one is per request.
         func backoff(attempt: Int, retryAfter: Double?) -> Double {
             let doubling: Double = Double(1 << min(max(attempt, 0), 20))
             let exponential: Double = backoffBaseSeconds * doubling

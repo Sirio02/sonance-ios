@@ -292,17 +292,14 @@ extension LibraryStore {
         let list: String = unique.map { (kind: RecognitionKind) -> String in
             return "'\(kind.rawValue)'"
         }.joined(separator: ", ")
-        let rows: [TrackRecord] = try query(
+        return try trackRows(
             """
             SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom)
             WHERE t.source_folder = ? AND t.rec_state IN (\(list))
             ORDER BY t.added_at, t.id LIMIT ?
             """,
             [.text(folder), .integer(Int64(size))]
-        ) { (row: SQLiteStatement) -> TrackRecord in
-            return LibraryStore.decodeTrack(row)
-        }
-        return try attachArtists(rows)
+        )
     }
 
     // MARK: - Aliases
@@ -362,6 +359,7 @@ extension LibraryStore {
     }
 
     /// Forgets a remembered choice. Returns false when there was none.
+    /// Test support.
     @discardableResult
     public func deleteAlias(nameKey: String) throws -> Bool {
         return try run("DELETE FROM name_alias WHERE name_key = ?", [.text(nameKey)]) > 0

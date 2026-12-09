@@ -1,4 +1,4 @@
-// One row of the S0.5 table "tag read yes/no" per format and reader. Pure, no Foundation.
+// One field of the tag "read yes/no" table per format and reader (ADR 0019; origin: spike S0.5). Pure, no Foundation.
 
 public enum TagField: String, Sendable, CaseIterable {
     case title

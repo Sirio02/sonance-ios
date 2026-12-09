@@ -59,10 +59,6 @@ public struct ScratchKernel: Sendable {
         config = newConfig.sanitized()
     }
 
-    public mutating func configurePlatter(_ newConfig: PlatterConfig) {
-        platter.configure(newConfig)
-    }
-
     public mutating func apply(_ command: ScratchCommand) {
         switch command {
         case .handBegin(let timestamp):

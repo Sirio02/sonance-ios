@@ -153,6 +153,9 @@ public struct RecognitionScorer: Sendable {
         return ranked
     }
 
+    /// Token coverage from which two titles (both ways) or two first artists (either way) count as the same.
+    static let sameSongCoverage: Double = 0.8
+
     /// Probe `Test-SameSong`: same song key, or main titles cover each other (>= 0.8 both ways) and the first
     /// credited artists cover one another (>= 0.8 either way).
     public func sameSong(_ a: ScoredCandidate, _ b: ScoredCandidate) -> Bool {
@@ -161,10 +164,10 @@ public struct RecognitionScorer: Sendable {
         let titleB: [String] = NameFold.tokens(NameFold.mainTitle(b.entry.title))
         let artistA: [String] = NameFold.tokens(Self.firstArtist(a.entry.primaryArtist))
         let artistB: [String] = NameFold.tokens(Self.firstArtist(b.entry.primaryArtist))
-        if NameFold.coverage(need: titleA, have: titleB) < 0.8 { return false }
-        if NameFold.coverage(need: titleB, have: titleA) < 0.8 { return false }
-        return NameFold.coverage(need: artistA, have: artistB) >= 0.8
-            || NameFold.coverage(need: artistB, have: artistA) >= 0.8
+        if NameFold.coverage(need: titleA, have: titleB) < Self.sameSongCoverage { return false }
+        if NameFold.coverage(need: titleB, have: titleA) < Self.sameSongCoverage { return false }
+        return NameFold.coverage(need: artistA, have: artistB) >= Self.sameSongCoverage
+            || NameFold.coverage(need: artistB, have: artistA) >= Self.sameSongCoverage
     }
 
     /// The text before the first "&", ",", or whole word "feat" / "ft" / "x" (probe: `-split` on those, first piece).

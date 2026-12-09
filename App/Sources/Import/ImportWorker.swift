@@ -341,15 +341,8 @@ enum ImportCover {
         if bytes.isEmpty || bytes.count > maximumBytes || side <= 0 { return nil }
         let data: CFData = Data(bytes) as CFData
         guard let source: CGImageSource = CGImageSourceCreateWithData(data, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
-        ]
-        guard let image: CGImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
+        guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: side, cacheImmediately: true)
+        else { return nil }
         let width: Int = image.width
         let height: Int = image.height
         if width <= 0 || height <= 0 || width > 4096 || height > 4096 { return nil }
@@ -373,14 +366,8 @@ enum ImportCover {
     static func jpeg(from bytes: [UInt8], side: Int, quality: Double) -> Data? {
         if bytes.isEmpty || bytes.count > maximumBytes || side <= 0 { return nil }
         guard let source: CGImageSource = CGImageSourceCreateWithData(Data(bytes) as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
-        ]
-        guard let image: CGImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
+        guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: side, cacheImmediately: false)
+        else { return nil }
         let output: NSMutableData = NSMutableData()
         guard let destination: CGImageDestination = CGImageDestinationCreateWithData(
             output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)

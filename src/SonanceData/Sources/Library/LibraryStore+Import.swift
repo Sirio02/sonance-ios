@@ -191,6 +191,7 @@ extension LibraryStore {
     }
 
     /// Items of a batch in one state, in enqueue order, up to `limit` (1...100,000).
+    /// Test support.
     public func importItems(batchID: Int64, state: ImportItemState, limit: Int = 100_000) throws -> [ImportItemRecord] {
         let size: Int = LibraryStore.clamp(limit, 1, 100_000)
         return try query(
@@ -215,6 +216,7 @@ extension LibraryStore {
     }
 
     /// The file is in the library as `trackID`.
+    /// Test support (the import writes it inside `importTrack`).
     public func markImportItemDone(itemID: Int64, trackID: Int64, albumArtistTagged: Bool) throws {
         try updateImportItem(
             itemID: itemID, state: .done, reason: nil, trackID: trackID, albumArtistTagged: albumArtistTagged)
@@ -331,13 +333,10 @@ extension LibraryStore {
     /// Tracks whose partial key equals `key`, oldest first (usually none or one). A match is only a candidate: the
     /// importer confirms it with the full hash.
     public func tracks(partialKey key: PartialKey) throws -> [TrackRecord] {
-        let rows: [TrackRecord] = try query(
+        return try trackRows(
             "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE t.partial_key = ? ORDER BY t.id",
             [.text(key.canonical)]
-        ) { (row: SQLiteStatement) -> TrackRecord in
-            return LibraryStore.decodeTrack(row)
-        }
-        return try attachArtists(rows)
+        )
     }
 
     // MARK: - Compilations

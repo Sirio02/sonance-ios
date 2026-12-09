@@ -1,4 +1,4 @@
-// MP4 / M4A tag reader: moov > udta > meta > ilst (spike S0.5, SPEC 9.2). Pure, no Foundation,
+// MP4 / M4A tag reader: moov > udta > meta > ilst (import pipeline, ADR 0019 and 0030; SPEC 9.2; origin: spike S0.5). Pure, no Foundation,
 // never traps on bad input.
 //
 // Items: (c)nam title, (c)ART artist, (c)alb album, aART album artist, (c)day year, (c)gen genre,

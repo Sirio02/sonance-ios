@@ -335,10 +335,8 @@ public struct PlatterModel: Sendable {
     // MARK: Derived values
 
     public var playheadSeconds: Double { playhead / config.sourceSampleRate }
-    public var ghostPlayheadSeconds: Double { ghostPlayhead / config.sourceSampleRate }
     /// Source frames travelled per output frame (signed). This is what the reader needs.
     public var sourceStep: Double { rate * frameRatio }
-    public var isHandEngaged: Bool { mode == .hand }
     /// Disc angle in degrees, `[0, 360)`: a function of the playhead only (SPEC 7.2).
     public var angleDegrees: Double { PlatterMath.angleDegrees(playheadSeconds: playheadSeconds, rpm: config.rpm) }
     /// Unwrapped disc angle in turns.

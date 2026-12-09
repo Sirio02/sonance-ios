@@ -1,4 +1,4 @@
-// ID3v2.3 / ID3v2.4 reader (spike S0.5, SPEC 9.2). Pure, no Foundation, never traps on bad input.
+// ID3v2.3 / ID3v2.4 reader (import pipeline, ADR 0019 and 0030; SPEC 9.2; origin: spike S0.5). Pure, no Foundation, never traps on bad input.
 //
 // Supported: tag header with unsynchronisation (v2.3 whole tag, v2.4 per-frame flag), extended header
 // (skipped), footer (counted in `totalSize`), text encodings 0 Latin-1 / 1 UTF-16 with BOM / 2 UTF-16BE /

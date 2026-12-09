@@ -53,10 +53,6 @@ extension Array where Element == UInt8 {
     mutating func appendLatin1(_ text: String) {
         append(contentsOf: FixtureBytes.latin1(text))
     }
-
-    mutating func appendUTF8(_ text: String) {
-        append(contentsOf: Array(text.utf8))
-    }
 }
 
 enum FixtureBytes {

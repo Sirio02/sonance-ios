@@ -1,4 +1,4 @@
-// The real-file part of the S0.5 probe: reads a shared file with the three readers and reports only yes/no
+// The real-file part of the tag probe (ADR 0019; origin: spike S0.5): reads a shared file with the three readers and reports only yes/no
 // per field. The synthetic-fixture probe (write, grade, decode checks) lives in the test target.
 
 import AVFoundation

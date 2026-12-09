@@ -1,4 +1,4 @@
-// FLAC metadata reader: STREAMINFO, VORBIS_COMMENT, PICTURE (spike S0.5, SPEC 9.2; format: RFC 9639).
+// FLAC metadata reader: STREAMINFO, VORBIS_COMMENT, PICTURE (import pipeline, ADR 0019 and 0030; SPEC 9.2; format: RFC 9639; origin: spike S0.5).
 // Pure, no Foundation, never traps on bad input. Audio frames are not touched.
 
 /// One `KEY=value` pair of a Vorbis comment block, in file order. Keys are case-insensitive.

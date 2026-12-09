@@ -1,4 +1,4 @@
-// PlaybackEngine: the scratchable deck on AVAudioEngine (ADR 0016, spike S0.2).
+// PlaybackEngine: the scratchable deck on AVAudioEngine (ADR 0016; origin: spike S0.2).
 // The kernel is always in the path; decoding, gapless queue and track changes are ours
 // (docs/design/platter-dsp.md, sections 8 and 11).
 
@@ -6,7 +6,7 @@ import AVFoundation
 import SonanceCore
 import SonanceDSP
 
-/// EQ presets of the spike (SPEC 8 lists more; they plug in here).
+/// The EQ presets (SPEC 8 lists more; they plug in here).
 public enum EQPreset: String, Sendable, CaseIterable {
     case flat
     case bassBoost
@@ -133,6 +133,8 @@ public final class PlaybackEngine {
     /// The session's own preference before Sonance's first request (restored by `nil`).
     private var originalPreferredIOBuffer: Double?
     #endif
+    // `nonisolated(unsafe)`: appended only on the main actor when observation is installed and read in `deinit`,
+    // which is nonisolated and runs after the last reference is gone, so nothing can race with it.
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
     public init(configuration: Configuration = Configuration()) throws {

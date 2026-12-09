@@ -18,6 +18,8 @@ import SonanceCore
 import SonanceDSP
 import Synchronization
 
+/// `@unchecked Sendable`: every mutable member is touched only on its private serial queue (background mode) or by
+/// the single caller of `service()` (synchronous mode), never from two threads at once.
 final class PCMFeeder: @unchecked Sendable {
     enum Mode: Sendable {
         case background
@@ -483,18 +485,21 @@ final class PCMFeeder: @unchecked Sendable {
                 samples = (0..<contextCount).map { core[window.frameCount - contextCount + $0] } + neighbour[channel]
                 startFrame = -contextCount
             }
-            let value: [Float] = samples.withUnsafeBufferPointer { buffer in
+            let value: [Float] = samples.withUnsafeBufferPointer { (buffer: UnsafeBufferPointer<Float>) -> [Float] in
+                // No base address means no samples: nothing to read, so the guard stays unwritten.
+                guard let base: UnsafePointer<Float> = buffer.baseAddress else { return [] }
                 let source = PCMWindow(
-                    channel0: buffer.baseAddress, channel1: nil, startFrame: startFrame,
+                    channel0: base, channel1: nil, startFrame: startFrame,
                     frameCount: buffer.count, trackFrameCount: Int.max)
                 return (0..<guardCount).map { g in
                     let seconds = atStart ? Double(g - guardCount) / rate : Double(g) / rate
                     let origin = atStart ? Double(neighbourFrames) : 0
                     return VariableRateReader.read(
-                        samples: buffer.baseAddress!, window: source, position: origin + seconds * neighbourRate,
+                        samples: base, window: source, position: origin + seconds * neighbourRate,
                         step: ratio)
                 }
             }
+            guard value.count == guardCount else { return 0 }
             // Head guard: just before core frame 0. Tail guard: just after the last core frame.
             let destination = atStart ? core - guardCount : core + window.frameCount
             for g in 0..<guardCount { destination[g] = value[g] }

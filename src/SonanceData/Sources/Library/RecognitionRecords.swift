@@ -95,6 +95,19 @@ public struct AppliedMatch: Sendable, Equatable {
             releaseGroupMBID: candidate.releaseGroupMBID)
     }
 
+    /// The match to apply for a scored catalog entry (rank 0 candidate rules). An iTunes-only acceptance gives title
+    /// and artists only (iTunes terms: matching only), so album, year and MusicBrainz ids are dropped.
+    public init(matching candidate: ScoredCandidate, version: String?) {
+        self.init(StoredCandidate(candidate, rank: 0), version: version)
+        if !candidate.entry.source.isMusicBrainz {
+            self.albumTitle = nil
+            self.albumArtist = nil
+            self.year = nil
+            self.recordingMBID = nil
+            self.releaseGroupMBID = nil
+        }
+    }
+
     /// Credits from a name alias, same rule as the candidate initializer.
     public init(_ alias: NameAlias) {
         var names: [String] = alias.allArtists

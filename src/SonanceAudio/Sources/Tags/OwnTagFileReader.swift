@@ -1,4 +1,4 @@
-// Our tag reader for files on disk (spike S0.5): it never loads a whole file. It walks the container by
+// Our tag reader for files on disk (import pipeline, ADR 0019 and 0030; origin: spike S0.5): it never loads a whole file. It walks the container by
 // seeking (ID3 header, FLAC metadata blocks, RIFF chunk headers, top-level MP4 boxes), reads only the
 // metadata it needs (each piece capped at `ParserLimits.maxElementBytes`) and feeds the pure parsers of
 // SonanceCore with the assembled slices. Truncated or oversized files set `capped`, they never trap.

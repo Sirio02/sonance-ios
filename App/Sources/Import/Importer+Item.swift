@@ -1,0 +1,201 @@
+import CryptoKit
+import Foundation
+import SonanceCore
+import SonanceData
+
+/// One file of the import queue (ADR 0030 #8): probe, dedup, stage, validate, tags, move, insert, palette and cover.
+/// Split from `Importer.swift`; the state lives in the actor.
+extension Importer {
+    // MARK: - One file
+
+    func process(_ item: ImportItemRecord, source: any ImportSource) async throws -> ItemOutcome {
+        guard let url: URL = source.fileURL(forRelativePath: item.relativePath) else {
+            return ItemOutcome.failed(.unreadable)
+        }
+        let fileName: String = ImportPath.fileName(of: item.relativePath)
+        let ext: String = ImportIO.safeExtension(ImportCandidate.fileExtension(of: fileName))
+
+        // 1. Size, emptiness and the partial key: 2 MiB of reading at most.
+        let probed: StepResult<PartialKey> = await ImportWorker.probe(url)
+        let key: PartialKey
+        switch probed {
+        case .value(let found): key = found
+        case .failed(let reason): return ItemOutcome.failed(reason)
+        case .cancelled: return ItemOutcome.cancelled
+        case .storage: throw ImportPipelineError.storage
+        }
+        // A Documents file whose size is not the one listed is still being copied (iTunes): leave it for the next scan.
+        let watchesGrowth: Bool = source.kind == .documentsInbox
+        if watchesGrowth && key.size != item.byteSize { return ItemOutcome.deferred }
+
+        // 2. A partial match is confirmed by the full hash before the file counts as a duplicate.
+        let candidates: [TrackRecord] = try await store.tracks(partialKey: key)
+        if !candidates.isEmpty {
+            let hashed: StepResult<String> = await ImportWorker.fullDigest(url)
+            switch hashed {
+            case .value(let digest):
+                if let match: TrackRecord = candidates.first(where: { (track: TrackRecord) -> Bool in track.contentHash == digest }) {
+                    return ItemOutcome.duplicate(trackID: match.id)
+                }
+            case .failed(let reason): return ItemOutcome.failed(reason)
+            case .cancelled: return ItemOutcome.cancelled
+            case .storage: throw ImportPipelineError.storage
+            }
+        }
+
+        // 3. Copy to Staging, hashing in the same pass.
+        let stagingURL: URL = layout.stagingDirectory.appending(path: "\(UUID().uuidString).\(ext)", directoryHint: .notDirectory)
+        defer { try? FileManager.default.removeItem(at: stagingURL) }  // gone already after a successful move
+        let staged: StepResult<StagedFile> = await ImportWorker.stage(from: url, to: stagingURL)
+        let file: StagedFile
+        switch staged {
+        case .value(let copied): file = copied
+        case .failed(let reason): return ItemOutcome.failed(reason)
+        case .cancelled: return ItemOutcome.cancelled
+        case .storage: throw ImportPipelineError.storage
+        }
+        if file.byteSize == 0 { return ItemOutcome.failed(.empty) }
+        if watchesGrowth && file.byteSize != key.size { return ItemOutcome.deferred }
+        if let existing: TrackRecord = try await store.track(contentHash: file.digest) {
+            return ItemOutcome.duplicate(trackID: existing.id)
+        }
+
+        // 4. The decoder must open it, it must not be protected, and its tail must decode.
+        let validation: ValidationOutcome = await ImportWorker.validate(stagingURL)
+        let facts: AudioFacts
+        switch validation {
+        case .valid(let found): facts = found
+        case .invalid(let reason): return ItemOutcome.failed(reason)
+        }
+
+        // 5. Tags and cover.
+        let tags: TagSet = await ImportWorker.readTags(stagingURL)
+        if Task.isCancelled { return ItemOutcome.cancelled }
+
+        // 6. Into the library under its hash. A file of that name that is already there is an earlier, interrupted
+        //    import of the same bytes: it is kept.
+        let manager: FileManager = FileManager.default
+        let destination: URL = layout.audioURL(contentHash: file.digest, fileExtension: ext)
+        var placed: Bool = false
+        if !manager.fileExists(atPath: destination.path(percentEncoded: false)) {
+            do {
+                try manager.moveItem(at: stagingURL, to: destination)
+                placed = true
+            } catch {
+                throw ImportPipelineError.storage
+            }
+        }
+        LibraryLayout.excludeFromBackup(destination)
+
+        // 7. The track and its item, in one transaction: a crash can never leave a stored track with a queued item.
+        // "Modifica per cartella" (ADR 0031 #8): the folder inside its batch, so two imports that both hold an
+        // "Album/" folder stay apart. Picked and opened files have no meaningful folder.
+        var sourceFolder: String? = nil
+        if source.kind == .folder || source.kind == .documentsInbox {
+            sourceFolder = "\(item.batchID)/" + ImportPath.folder(of: item.relativePath)
+        }
+        let new: NewTrack = Importer.makeTrack(
+            tags: tags, facts: facts, file: file, extension: ext, fileName: fileName, partialKey: key,
+            sourceFolder: sourceFolder)
+        let tagged: Bool = ImportTagText.clean(tags.albumArtist) != nil
+        let record: TrackRecord
+        do {
+            record = try await store.importTrack(new, itemID: item.id, albumArtistTagged: tagged)
+        } catch LibraryError.duplicate(let existingID) {
+            if placed { try? manager.removeItem(at: destination) }
+            return ItemOutcome.duplicate(trackID: existingID)
+        } catch {
+            if placed { try? manager.removeItem(at: destination) }
+            throw error
+        }
+
+        // 8. The pressing palette of the album, once per album and batch. A failure only costs the palette (the disc
+        //    falls back to the default pressing): it is counted, never thrown, and never stops the import.
+        if let albumID: Int64 = record.albumID, !paletteDone.contains(albumID), let cover: TagArtwork = tags.artwork {
+            if let palette: PressingPalette = await ImportWorker.palette(fromCover: cover.bytes) {
+                do {
+                    try await store.setPalette(albumID: albumID, palette)
+                    paletteDone.insert(albumID)
+                } catch {
+                    paletteFailures += 1
+                }
+            }
+        }
+        // 9. The album cover file (ADR 0032 #5), once per album: only when the album has none yet. A failure only
+        //    costs the thumbnail (the lists draw the blank pressing).
+        if let albumID: Int64 = record.albumID, !coverDone.contains(albumID), let cover: TagArtwork = tags.artwork {
+            // Done once the album has a cover; a bad image lets the album's next track try its own.
+            if await saveCover(cover.bytes, albumID: albumID) { coverDone.insert(albumID) }
+        }
+        return ItemOutcome.imported(bytes: file.byteSize)
+    }
+
+    /// True when the album has a cover afterwards (saved now or already there).
+    private func saveCover(_ bytes: [UInt8], albumID: Int64) async -> Bool {
+        guard let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID) else { return false }
+        if info.coverFile != nil { return true }
+        guard let jpeg: Data = await ImportWorker.coverJPEG(fromCover: bytes) else { return false }
+        layout.prepareCoversDirectory()
+        // The image's own hash in the name: an album id SQLite reuses never shows a deleted album's cached cover.
+        let digest: String = SHA256.hash(data: jpeg).prefix(6).map { (byte: UInt8) -> String in
+            String(format: "%02x", byte)
+        }.joined()
+        let fileName: String = "\(albumID)-\(digest)-e.jpg"
+        let url: URL = layout.coverURL(fileName: fileName)
+        do {
+            try jpeg.write(to: url, options: .atomic)
+            LibraryLayout.excludeFromBackup(url)
+            try await store.setAlbumCover(albumID: albumID, fileName: fileName)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            return false
+        }
+    }
+
+    /// The `NewTrack` of an imported file: `tagged` when title and artist came from tags, otherwise `pending`
+    /// (slice 4.3 recognizes it) with the file name as the provisional title.
+    private static func makeTrack(
+        tags: TagSet,
+        facts: AudioFacts,
+        file: StagedFile,
+        extension ext: String,
+        fileName: String,
+        partialKey: PartialKey,
+        sourceFolder: String?
+    ) -> NewTrack {
+        var credits: [ArtistCredit] = []
+        for (index, name) in ImportTagText.artistNames(from: tags.artist).enumerated() {
+            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
+        }
+        let tagTitle: String? = ImportTagText.clean(tags.title)
+        var title: String = tagTitle ?? ImportTagText.baseName(ofFileName: fileName)
+        if ImportTagText.clean(title) == nil { title = "Senza titolo" }
+        var album: AlbumRef? = nil
+        if let albumTitle: String = ImportTagText.clean(tags.album) {
+            album = AlbumRef(title: albumTitle, artist: ImportTagText.clean(tags.albumArtist))
+        }
+        let recognition: RecognitionState = (tagTitle != nil && !credits.isEmpty) ? RecognitionState.tagged : RecognitionState.pending
+        return NewTrack(
+            contentHash: file.digest,
+            fileExtension: ext,
+            byteSize: file.byteSize,
+            title: title,
+            artists: credits,
+            album: album,
+            durationMs: facts.durationMs,
+            sampleRate: facts.sampleRate,
+            channels: facts.channels,
+            codec: facts.codec,
+            trackNumber: tags.trackNumber,
+            discNumber: tags.discNumber,
+            year: tags.year,
+            genre: ImportTagText.clean(tags.genre),
+            sourceName: fileName,
+            recognition: recognition,
+            replayGain: tags.replayGain,
+            itunnormGainDB: tags.iTunNormGainDB,
+            partialKey: partialKey,
+            sourceFolder: sourceFolder)
+    }
+}

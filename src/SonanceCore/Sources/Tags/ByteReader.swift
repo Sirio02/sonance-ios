@@ -1,4 +1,4 @@
-// Bounds-checked byte cursor for the tag parsers (spike S0.5). Pure, no Foundation.
+// Bounds-checked byte cursor for the tag parsers (import pipeline, ADR 0019 and 0030; origin: spike S0.5). Pure, no Foundation.
 // Every read returns nil instead of trapping when the data is too short.
 
 public enum ParserLimits {
@@ -37,11 +37,6 @@ public struct ByteReader: Sendable {
         guard count >= 0, count <= remaining else { return false }
         position += count
         return true
-    }
-
-    public func peekU8() -> UInt8? {
-        guard position < limit else { return nil }
-        return bytes[position]
     }
 
     public mutating func readU8() -> UInt8? {

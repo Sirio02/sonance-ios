@@ -1,4 +1,4 @@
-// Tag value types shared by every tag reader (spike S0.5, SPEC 9.2). Pure, no Foundation.
+// Tag value types shared by every tag reader (import pipeline, ADR 0019 and 0030; SPEC 9.2; origin: spike S0.5). Pure, no Foundation.
 
 /// Embedded picture (cover art).
 public struct TagArtwork: Sendable, Equatable {

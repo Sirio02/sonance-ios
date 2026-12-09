@@ -63,6 +63,7 @@ public struct MigrationResult: Equatable, Sendable {
     }
 
     /// True when at least one migration was applied.
+    /// Test support.
     public var didMigrate: Bool { return to != from }
 }
 
