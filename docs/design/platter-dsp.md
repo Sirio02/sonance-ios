@@ -1,7 +1,7 @@
 # PlatterModel and the SonanceDSP kernel
 
-Status: design + implementation of the local half of spike S0.2 (2026-12-02). Not compiled yet: no Swift
-toolchain on the development PC (see "Unverified"). Implements ADR 0008; respects ADR 0002, 0007, 0012 and
+Status: design + implementation of the local half of spike S0.2 (2026-12-02). Since then built and tested on
+Linux and macOS CI (ADR 0015, 0016); the "Unverified" notes below are historical. Implements ADR 0008; respects ADR 0002, 0007, 0012 and
 SPEC 7.2, 7.3, 8, 19 #1, #2, #17. The `AVAudioEngine` integration is out of scope and plugs into section 8.
 
 ## 1. Layout

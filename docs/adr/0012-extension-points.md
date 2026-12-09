@@ -29,6 +29,12 @@ Status: **Accepted** (slice 2.4, 2026-12-06; draft at Gate 0a). Implements SPEC 
 | `Album.sideBreaks`, `Track.envelope` | SonanceData | computed at import | Side A/B, grooves, loudness | Phase 4 |
 | `SigningInfo` / capabilities | App (ADR 0014) | Live Activity yes, static widget, no shared container | widget, Live Activity | in code |
 
+   **Realized as (Phase 4, 2026-12-09):** `ImportSource` is a protocol in `App/Sources/Import/` (kinds in
+   SonanceCore `ImportSourceKind`); `RecognitionProvider` became the concrete `MusicBrainzProvider` and
+   `ITunesProvider` driven by `RecognitionEngine` (SonanceServices); `ArtworkProvider` = embedded cover at import
+   + `CoverArtProvider`; `MetadataCache` = `ResponseCache` protocol + app `StoreResponseCache` (table
+   `metadata_cache`); `OnlinePolicy` = app `RecognitionSettings`; `FingerprintProvider` not built (no fingerprint,
+   user decision 2026-12-05). ADR 0030, 0031 hold the details.
 3. **Module names** (`SonanceData`, `SonanceServices`) follow SPEC 14. Each is created by the phase that first
    needs it, pure parts in SonanceCore so they test on Linux (ADR 0015).
 

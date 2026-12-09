@@ -1,6 +1,6 @@
 # 0008 — One physical platter model and a pure-Swift DSP kernel
 
-Status: Accepted as design direction (Gate 0a, 2026-11-30). Validated or revised in S0.2 / S0.3a.
+Status: Accepted as design direction (Gate 0a, 2026-11-30). Validated in S0.2 / S0.3a; realized by ADR 0016, 0017.
 
 ## Context
 The user wants a DJ feel with motor brake/start, backspin and slip mode all in the core. Modelling each as a

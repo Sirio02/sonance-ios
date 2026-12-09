@@ -17,6 +17,8 @@ terms checked, before its first call (ADR 0012). API details and verification da
   - Visible items before background work, across hosts.
   - Cancellable, and the app keeps working offline.
   - Spacing (ADR 0031): musicbrainz.org 1.1 s, itunes.apple.com 3.1 s, coverartarchive.org 1.0 s; backoff cap 60 s.
+    Cover Art Archive answers with a redirect to the image on archive.org, followed by the transport inside the same
+    coverartarchive.org slot (no separate spacing).
 - **Busy is not "not found":** an import never fails because a provider sheds load; a busy track stays
   `pending` with a retry time (`track.rec_next_at`).
 - **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,

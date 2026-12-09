@@ -1,6 +1,6 @@
 # 0001 — Stack: native Swift/SwiftUI (prior A)
 
-Status: Accepted as prior at Gate 0a (2026-11-30). To be confirmed or replaced at Gate 0b.
+Status: Accepted as prior at Gate 0a (2026-11-30). Confirmed at Gate 0b (ADR 0020, 2026-12-05).
 
 ## Context
 Xcode and the iOS SDK exist only on macOS; development happens on Windows at zero cost. The heart of the app

@@ -36,7 +36,8 @@ Checked 2026-12-01 (scout, Apple docs and developer forums).
   immediately (iOS 15+); test on a physical device. CONFIRMED.
   https://developer.apple.com/documentation/metrickit/mxmetricmanager
 - Delivery gated by "Share iPhone Analytics" / "Share With App Developers": NOT CONFIRMED (Apple is silent).
-- Delivery to development-signed (`get-task-allow`) builds and first-payload delay: NOT CONFIRMED.
+- Delivery to development-signed (`get-task-allow`) builds: crash diagnostics CONFIRMED (slice 2.2, one payload 3 s
+  after relaunch); hang payloads and first-metric delay NOT CONFIRMED.
 - `BGTaskScheduler.submit(_:)`: submitting an identifier that is already pending replaces the earlier request;
   max 10 processing requests pending. CONFIRMED.
   https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler/submit(_:)
@@ -74,15 +75,16 @@ those is marked NOT CONFIRMED.
 - `UIAccessibility.isReduceMotionEnabled` (iOS 8+) / SwiftUI `@Environment(\.accessibilityReduceMotion)`.
 - SwiftUI `accessibilityAdjustableAction(_:)` (VoiceOver swipe up/down; disc = skip +-10 s) and
   `Text.lineLimit(_:reservesSpace:)` (iOS 16+; fixed-height status so the disc never recenters mid-gesture).
-- Drawing and layers used by the S0.3a disc (signatures checked by the CI iOS type-check, all long-standing):
+- Drawing and layers used by the S0.3a disc (signatures checked by the CI iOS type-check, all long-standing; some
+  no longer used since ADR 0018, e.g. `preferredRange`):
   `UIGraphicsImageRenderer` + `UIGraphicsImageRendererFormat.preferredRange`, `CGImage(width:height:...provider:...)`
   with `CGDataProvider(data:)`, `CGContext.drawRadialGradient`, `CAGradientLayer.type = .conic` (iOS 12+),
   `CAShapeLayer` masks, `CALayer.setAffineTransform` inside `CATransaction.setDisableActions(true)`,
   `minificationFilter = .trilinear`. Info.plist `CADisableMinimumFrameDurationOnPhone = true` unlocks 120 Hz
   `CADisplayLink` rates on ProMotion iPhones (no effect at 60 Hz; "not verified", ADR 0007).
 - Off-main disc texture (S0.3a, build 5): `CGContext(data:width:height:bitsPerComponent:bytesPerRow:space:bitmapInfo:)`
-  + `makeImage()`, Core Text (`CTFontCreateUIFontForLanguage`, `CTLineCreateWithAttributedString`, `CTLineDraw`,
-  `CTFontGetAscent`), `Task.detached(priority:)`. CoreGraphics bitmap contexts are safe off the main thread (UIKit
+  + `makeImage()`, Core Text (`CTFontCreateUIFontForLanguage`, `CTLineCreateWithAttributedString`; `CTLineDraw`
+  and `CTFontGetAscent` no longer used), `Task.detached(priority:)`. CoreGraphics bitmap contexts are safe off the main thread (UIKit
   drawing is not); the CGImage crosses actors in an `@unchecked Sendable` box. Signatures checked by CI type-check.
 
 ## Root overlay and shared transition (spike S0.3b, 2026-12-05)
@@ -182,8 +184,8 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
 - About 1 request/s per IP; over-rate answers HTTP 503 (musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting).
 - User-Agent `App/<ver> ( contact-url )` is accepted: the repo URL is enough, no email.
 - Recording search fields: `recording`, `artist`, `dur` (milliseconds), `status`, `primarytype`, `secondarytype`
-  (musicbrainz.org/doc/MusicBrainz_API/Search). Lucene range syntax `dur:[a TO b]` NOT CONFIRMED (verify in the
-  probe).
+  (musicbrainz.org/doc/MusicBrainz_API/Search). Lucene range syntax `dur:[a TO b]` CONFIRMED by the probe
+  (`reports/spike-0.md`) and used in `MusicBrainzProvider`.
 - Lookup `inc=`: releases, release-groups, isrcs, artist-credits, media, tags; `fmt=json`.
 - License: core data CC0, supplementary data CC BY-NC-SA 3.0 (musicbrainz.org/doc/MusicBrainz_License).
 - Cover Art Archive: no key, no published limit, 503 when overused; image license NOT CONFIRMED.
@@ -372,8 +374,8 @@ Availability from the Apple documentation JSON (2026-12-08). `SonanceServices` a
 - `URLSession.data(for:delegate:) async throws -> (Data, URLResponse)` (iOS 15) on a session made from
   `URLSessionConfiguration.ephemeral` (iOS 7): no cookies, no URL cache, 20 s request timeout. On Linux the type
   lives in `FoundationNetworking` (`#if canImport(FoundationNetworking)`); whether `URLSession` is `Sendable` there
-  differs by release, so the session sits in a small box with an explained `@unchecked Sendable`. NOT CONFIRMED:
-  `URLError.Code.dnsLookupFailed` on Linux (CI decides).
+  differs by release, so the session sits in a small box with an explained `@unchecked Sendable`. `URLError.Code.dnsLookupFailed`
+  compiles on Linux (CI green since slice 4.3).
 - `URLComponents` (iOS 8) and RFC 3986 percent-encoding for query values; Lucene special characters escaped in
   MusicBrainz search terms.
 - `ContinuousClock` (iOS 16): per-host spacing keeps counting while the device sleeps.

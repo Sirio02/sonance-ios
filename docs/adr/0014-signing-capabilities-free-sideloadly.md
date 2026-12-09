@@ -17,7 +17,7 @@ iPhone 15 with iOS 26.2.1, through the in-app Diagnostics report (`reports/spike
 | Shared keychain access group | no | profile lists 1 keychain group with a wildcard, but writes to `<TEAM>.<bundle>.shared` fail with `-34018` (missing entitlement) in app and widget: the signed binary only gets its default group |
 | Signing expiry readable in app | yes | `embedded.mobileprovision`, exactly 7 days |
 | `BGProcessingTask` | yes | 12 runs on 2026-12-02 01:16-06:50 UTC, about every 30 min (night, app in background); none during the day |
-| MetricKit | yes (metrics) | 1 metric payload after ~24 h; 0 diagnostic payloads (crash/hang delivery not verified) |
+| MetricKit | yes (metrics) | 1 metric payload after ~24 h; crash diagnostics delivered (slice 2.2, `reports/slice-2.2.md` #8); hangs not verified |
 
 ## Decision
 `SigningCapabilities` for v1:

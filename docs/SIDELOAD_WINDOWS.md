@@ -83,8 +83,9 @@ nessuno l'ha ancora osservato qui. Per provarlo:
 
 - **Errore di rete durante la build su GitHub** (download di uno strumento): rilancia l'esecuzione
   ("Re-run failed jobs").
-- **Il brano di prova è sparito dopo un'installazione** (build 4): causa **NON CONFERMATA**, ipotesi nel Gate C4.
-  Prima di installare una build nuova, considera che i file importati potrebbero andare persi finché C4 non è chiusa.
+- **Il brano di prova è sparito dopo un'installazione** (build 4): con ogni probabilità un errore dell'app
+  ("cancella prima di copiare"), corretto nella slice 2.2; da allora le reinstallazioni hanno tenuto tutti i file
+  (`reports/slice-2.2.md`). Resta da verificare solo cosa succede quando la firma scade (Gate C4, sezione 5).
 - **L'app non parte dopo l'installazione:** autorizza il profilo sviluppatore (sezione 3, passo 6).
 
 ## Cosa NON fare

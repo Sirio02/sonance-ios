@@ -1,6 +1,6 @@
 # 0009 — Receiving audio from other apps without a Share Extension
 
-Status: Accepted (Gate 0a, 2026-11-30). Mechanism to be confirmed in S0.1a.
+Status: Accepted (Gate 0a, 2026-11-30). Mechanism confirmed in S0.1a (`reports/spike-0.md`).
 
 ## Context
 The user wants to receive audio shared from other apps (for example WhatsApp -> Share -> Sonance). The user
