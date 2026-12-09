@@ -16,9 +16,9 @@ final class RecognitionRulesTests: XCTestCase {
         XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 1, retryAfter: nil), 120)
         XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 2, retryAfter: nil), 240)
         XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 8, retryAfter: nil), 15_360)
-        // 60 * 2^9 = 30,720 s, still under six hours; the exponent is capped at 9.
-        XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 9, retryAfter: nil), 30_720)
-        XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 50, retryAfter: nil), 30_720)
+        // 60 * 2^9 = 30,720 s is over six hours: the six-hour cap (21,600 s) wins from attempt 9 on.
+        XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 9, retryAfter: nil), 21_600)
+        XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 50, retryAfter: nil), 21_600)
         XCTAssertLessThanOrEqual(RecognitionRules.retryDelaySeconds(attempts: 50, retryAfter: nil), 6 * 3600)
     }
 
