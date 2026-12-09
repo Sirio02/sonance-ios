@@ -19,7 +19,12 @@ final class StatesUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", contentSize]
         }
         app.launch()
-        XCTAssertTrue(app.buttons["tab.home"].waitForExistence(timeout: 15), "the app did not launch")
+        let launched: Bool = app.buttons["tab.home"].waitForExistence(timeout: 15)
+        if !launched {
+            // Readable from Windows (the failure text is only in the xcresult): what the screen showed instead.
+            keep("launch-failed", app)
+        }
+        XCTAssertTrue(launched, "the app did not launch")
         return app
     }
 
@@ -194,7 +199,11 @@ final class StatesUITests: XCTestCase {
         let field = search.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "missing the search field")
         field.tap()
-        field.typeText("aurora")
+        // iOS 26: tapping the toolbar field presents the active search field, a second element; type into
+        // whichever field holds the keyboard focus.
+        let focused = search.searchFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 10), "the search field did not take the focus")
+        focused.typeText("aurora")
         XCTAssertTrue(search.descendants(matching: .any)["search.results"].waitForExistence(timeout: 10),
                       "missing the search results")
         settle(seconds: 0.8)

@@ -398,3 +398,6 @@ Availability from the Apple documentation JSON (2026-12-08).
 - `sensoryFeedback(_:trigger:)` (iOS 17) for the A–Z strip ticks; `ContentUnavailableView.search(text:)` (iOS 17);
   `searchable(text:prompt:)`, `ScrollViewReader.scrollTo(_:anchor:)`, `contentMargins(_:_:for:)` (iOS 17).
 - Swift 6.2 `@concurrent` on async functions that must leave the caller's actor (list page conversion, decoding).
+- XCTest (UI tests only): `XCUIElementAttributes.hasKeyboardFocus` (Xcode 7+), used as the predicate
+  `hasKeyboardFocus == true` on `searchFields`. On iOS 26 tapping a toolbar `.searchable` field presents a second,
+  focused search field (seen in CI run 48367615242): type into the focused one.
