@@ -1,0 +1,23 @@
+# Backlog (deferred findings, by target phase)
+
+Items found in QA or review and deliberately deferred. Read it when planning the target phase; remove an item when
+it ships. Source in brackets.
+
+## Phase 5 (player, queue, polish)
+- 179 ms stall at first play; 128 MB while playing (measured in Phase 3). [phase-3]
+- Mini-vinyl parked at the top covers titles; parked at the bottom it covers the last grid/list row and the search
+  bar's right end: lists need bottom clearance for both, the search clear button sits close to the disc. [3, 4.4 QA]
+- Dark-theme bordered button text on its pill ~3.6:1 and "Usa questa" on tint ~3.9:1 (need 4.5:1): one token
+  change for the class. [4.2, 4.3 QA]
+- "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
+  separator. [4.2 QA]
+- "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first
+  candidate's percent; "Cerca online" has no hint that it gates the other candidates. [4.3 QA]
+- Empty Libreria has no "go to Home" button (needs a tab-selection action from the shell). Album page shows the
+  title twice (bar + heading). Search results: Album/Artisti sections not yet seen in a screenshot. [4.4 QA]
+- `SpikePlayer` (App/Sources/Spike) and `VinylLab` are the live player and engine adapter: the Phase 5 queue
+  replaces `SpikePlayer` and `LibraryPlayback` (rename/move then). The widget is still the S0.1b probe. [review 12-09]
+
+## After C4 closes
+- `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
+  is read, then decide. [review 12-09]

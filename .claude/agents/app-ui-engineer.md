@@ -17,9 +17,11 @@ Reference files (read only the parts you need)
   (363-381), §19 acceptance (605-626). Read-only.
 - `docs/DESIGN.md` and ADR `0026-*` (OKLCH tokens, four themes, Fraunces, motion), `0028-*` (Reduce Motion,
   string catalog, screenshot loop), `0018-*` (root overlay, own tab bar, one shared disc), `0004-*` (own
-  components), `0029-*` (database; you read data through the API the data layer exposes).
+  components), `0029-*` (database; you read data through the API the data layer exposes), `0030-*` (import),
+  `0032-*` (library browsing).
 - Code: `App/Sources/Design/` (`Theme.swift`, `BrandFont.swift`: use these, never raw colours or fonts),
-  `App/Sources/Shell/` (`ShellRoot`, `SonanceTabBar`, `MiniVinylOverlay`), `src/SonanceCore/Sources/DesignTokens.swift`,
+  `App/Sources/Shell/` (`ShellRoot`, `SonanceTabBar`, `MiniVinylOverlay`), your screens in `App/Sources/LibraryUI/`,
+  `ImportUI/`, `ReviewUI/`, `Settings/`, `src/SonanceCore/Sources/DesignTokens.swift`,
   `MotionTokens.swift`, `App/Resources/Localizable.xcstrings`, `App/UITests/StatesUITests.swift`.
 - `docs/API_NOTES.md`: every Apple API you use for the first time must be listed there (ask the architect).
 - Precedence: latest ADR > `docs/SPEC.md` > everything else.

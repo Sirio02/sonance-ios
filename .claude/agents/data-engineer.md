@@ -1,6 +1,6 @@
 ---
 name: data-engineer
-description: Use for metadata and import work - tag parsers (ID3v2, MP4 ilst, FLAC Vorbis comments/PICTURE, RIFF), ReplayGain/iTunNORM, synthetic fixture writers, filename parser, library model and import pipeline. Not for audio rendering or UI.
+description: Use for metadata, library and import work - tag parsers (ID3v2, MP4 ilst, FLAC Vorbis comments/PICTURE, RIFF), ReplayGain/iTunNORM, synthetic fixture writers, SQLite database and LibraryStore (SonanceData), import pipeline, recognition (NameParser, scorer, SonanceServices providers) and import pipeline. Not for audio rendering or UI.
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 effort: high
@@ -15,10 +15,12 @@ no clever generics). `SonanceCore` and other pure targets build on Linux CI (swi
 Reference files (read only the parts you need)
 - `docs/SPEC.md` §8 formats and loudness (266-272), §9 import and recognition (291-332), §12 (363-381),
   §19 (605-626). Read-only.
-- `docs/adr/0016-*` (package layout: SonanceCore/DSP pure, SonanceAudio Apple-only), `0015-*` (Linux CI).
-- `reports/phase-0b.md` §1 (spike scope and exit criteria). Precedence: latest ADR > `docs/SPEC.md` > the rest.
-- Existing style: `src/SonanceCore/Sources/*.swift`, tests in `src/SonanceCore/Tests`, Apple fixtures in
-  `src/SonanceAudio/Tests/Fixtures.swift`. XCTest, not swift-testing.
+- `docs/adr/0016-*` (package layout), `0015-*` (Linux CI), `0019-*` (tags), `0029-*` (SQLite, migrations),
+  `0030-*` (import pipeline), `0031-*` (recognition), `0032-*` (library browsing). Precedence: latest ADR >
+  `docs/SPEC.md` > the rest. Map: `docs/ARCHITECTURE.md` "Modules" and "Data and services".
+- Existing style: `src/SonanceCore`, `src/SonanceData`, `src/SonanceServices` (sources + `Tests`), app side in
+  `App/Sources/Import/` and `App/Sources/Recognition/`. Synthetic writers: `src/SonanceFixtures/Sources`.
+  XCTest, not swift-testing. Web sources must be listed in `docs/DATA_SOURCES.md` first.
 
 Parser rules
 - Untrusted input: every read is bounds-checked; truncated, oversized or malicious data returns nil/partial result,

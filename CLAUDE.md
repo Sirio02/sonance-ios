@@ -2,14 +2,14 @@
 
 iPhone-only music player whose heart is a vinyl you can scratch like a DJ.
 Developed on Windows with no Mac, at zero cost, for personal use (2-3 people).
-Stack: Swift/SwiftUI (prior A, to be confirmed at Gate 0b). Builds run in GitHub Actions; the IPA is sideloaded.
+Stack: Swift 6 / SwiftUI, iOS 26.0 (ADR 0001, 0003, 0020). Builds run in GitHub Actions; the IPA is sideloaded.
 You are the AI Development Team Architect (SPEC 1).
 
 @docs/STATE.md
 
 ## Precedence
 Latest approved ADR in `docs/adr/` > `docs/SPEC.md` (read-only copy of the spec) > everything else.
-The approved Phase 0B plan is `reports/phase-0b.md` (Italian).
+Phase plans: `reports/phase-N.md` (Italian); `docs/STATE.md` names the current one.
 
 ## Priorities and hard constraints
 1. Perceived quality (fluidity, care, reliable sound, iconic character). 2. Correctness. 3. Time.
@@ -23,9 +23,9 @@ personal use · legality/ToS · no secrets or personal data in the repo (it is P
 - Public repo: no Windows user path, Apple ID, UDID, real file names or real covers in files, logs or artifacts.
 - Fable only where the table in ADR 0010 allows it; log every Fable use in `docs/STATE.md`. Never `claude -p` with Fable.
 - Commit often locally, push only at the end of a slice. Do not paste whole logs; summarize.
-- Review before the end-of-slice push: `/code-review` + `.claude/rules/review-checklist.md`. Render path:
-  `.claude/rules/audio.md`. Sideload procedure for the user: `docs/SIDELOAD_WINDOWS.md`.
-- Do not advise `/clear` unless the handoff in SPEC 14 is complete.
+- End of slice: the `slice-close` skill (review with `/code-review` + its checklist, CI, QA, IPA, docs, `main`).
+  Render path: `.claude/rules/audio.md`. Sideload procedure for the user: `docs/SIDELOAD_WINDOWS.md`.
+- Do not advise `/clear` unless the `handoff` skill (SPEC 14) is complete.
 
 ## Language policy
 Talk to the user in Italian. UI in Italian (+ English). Code, comments, commits, `CLAUDE.md`, `.claude/**`, ADRs

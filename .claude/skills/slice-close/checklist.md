@@ -1,10 +1,4 @@
----
-paths:
-  - "**/*.swift"
-  - "project.yml"
-  - ".github/workflows/**"
----
-# Review checklist (SPEC 16; reviewer = `/code-review` + this list, ADR 0020)
+# Review checklist (SPEC 16; reviewer = `/code-review` + this list, ADR 0020; step 2 of `SKILL.md`)
 
 Before every push at the end of a slice, run `/code-review` on the slice diff, then walk this list. Report each
 finding as file:line. Mark a point "n/a" only when the diff cannot touch it.
@@ -36,8 +30,8 @@ finding as file:line. Mark a point "n/a" only when the diff cannot touch it.
    - UI strings localizable, Italian and English.
 8. **Battery:** no timers or display links running off-screen or while paused; background work only when the
    feature needs it (audio, BGProcessingTask, ADR 0014).
-9. **Correctness and tests:** new pure logic lives in `SonanceCore`/`SonanceDSP` with Linux tests; regressions get
-   a test; edge cases (empty, huge, malformed input) covered.
+9. **Correctness and tests:** new pure logic lives in a pure package (`SonanceCore`, `SonanceDSP`, `SonanceData`,
+   `SonanceServices`) with Linux tests; regressions get a test; edge cases (empty, huge, malformed input) covered.
 10. **Project rules:**
     - no `.xcodeproj` edits (XcodeGen only);
     - LF line endings;
