@@ -76,3 +76,4 @@ ID change · personal data in a public repo.
 - 11-30 0B plan 2% · 12-02 s4 kernel 5% · 12-05 s9 Gate 0b 8%. Phase 1 used 2/2; Phases 2-4 only after 2
   failed tries; amber 70%, red 90%.
 - Session starts (opus, no Fable; session %/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 (4.4 close-out + review).
+- 12-10 s17 · main agent on Fable 5.2 (the user's model choice) · planning only, no code changed · bar not noted.
