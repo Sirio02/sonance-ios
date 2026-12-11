@@ -403,3 +403,14 @@ Availability from the Apple documentation JSON (2026-12-08).
 - XCTest (UI tests only): `XCUIElementAttributes.hasKeyboardFocus` (Xcode 7+), used as the predicate
   `hasKeyboardFocus == true` on `searchFields`. On iOS 26 tapping a toolbar `.searchable` field presents a second,
   focused search field (seen in CI run 48367615242): type into the focused one.
+
+## Backup and restore (slice 4.5, ADR 0033; recorded 2026-12-12; target iOS 26.0)
+Existence and availability checked by the compiler (deployment target 26.0, CI) and by tests where noted.
+- SQLite `VACUUM INTO ?` (SQLite 3.27, 2019; the system SQLite of iOS 26 is newer): consistent snapshot of the
+  live WAL database in one read transaction; `user_version` travels with it (`SnapshotTests`, Linux and macOS CI).
+- `FileManager.replaceItemAt(_:withItemAt:backupItemName:options:) -> URL?` (iOS 4 as `replaceItemAtURL`): the
+  restored database and repaired audio files replace the live ones atomically on the same volume.
+- `UIApplication.isIdleTimerDisabled` (iOS 2): on while a backup or a restore copy runs, off when it ends.
+- `UIApplication.beginBackgroundTask(withName:expirationHandler:)`: as in the import (above), for the copy.
+- `NSFileCoordinator` reading and writing on the folder the user picks (`fileImporter` with `[.folder]`, iOS 14):
+  NOT CONFIRMED on an SMB share or a file provider; device check of 4.5.
