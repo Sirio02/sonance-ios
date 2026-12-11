@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
-**Next: slice 4.5, only after C4 closes** (ADR 0020). C4 ends 12-13 19:55 at the latest.
+Updated: 2026-12-11 (session s18, handoff) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
+**Next: close C4 on the Diagnostics report (step 2), then slice 4.5.** Auto-refresh verified 12-11.
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -11,30 +11,28 @@ Updated: 2026-12-09 (session s16) · Phase: **4 — Library** · Slices 4.0-4.4 
   search < 1 ms, page 1 ms); ADR 0030 import (folder/SMB, files, Share, Documents inbox, Inbox, screenshots 50-54);
   ADR 0031 recognition (`NameParser`/`RecognitionScorer` on 1036 invented names, floors 95%; `SonanceServices`;
   "Da rivedere", "Metadati online", screenshots 55-57). Each slice: `/code-review` fixed, QA ok.
-- **Slice 4.4** (12-09, IPA #34): ADR 0032 library browsing. Migration 4 `track.artist_key` + album/artist reads
-  (`LibraryBrowseTests`); embedded covers saved at import; `App/Sources/LibraryUI/` (Home, Libreria Brani/Album/
-  Artisti/Playlist "in arrivo", album/artist pages, search, A–Z + rotor, `CoverThumbnail`, demo `-library.demo`);
-  throwaway play bridge `LibraryPlayback` (12-file window) until Phase 5; screenshots 58-63 (`testLibrary`);
-  `/code-review` high 10 fixed; QA: Libreria large title was hidden by a top `safeAreaInset` (fixed: stack), sort
-  menu hidden on an empty library; the rest deferred (`docs/BACKLOG.md`).
-- **Review 12-09** (merged to `main`, user-approved scope): session context (`slice-close` skill now holds the
-  review checklist, agents and CLAUDE.md updated), docs aligned with code (ARCHITECTURE spike section, ADR status
-  lines, API_NOTES), Settings in English + data-source credits, TagLab/ShazamLab/share-receive removed, dead code,
-  `LibraryStore`/`Importer` split by area, shared UI components, track list applies only first + final page, new
-  tests (app: track list layout, play window, import cards; packages: recognition rules, applied match, durations).
+- **Slice 4.4** (12-09, IPA #34): ADR 0032 library browsing (Home, Libreria, album/artist pages, search, A–Z,
+  covers, play bridge `LibraryPlayback` until Phase 5, screenshots 58-63); review + QA fixed, rest in BACKLOG.
+- **Review 12-09** (on `main`): `slice-close` skill, agents/CLAUDE.md/docs aligned with code, Settings in English +
+  source credits, lab code and dead code removed, `LibraryStore`/`Importer` split, shared UI pieces, new tests.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **C4:** build 27 installed 12-06, expiry **12-13 19:55**, Sideloadly auto-refresh on. **No install until C4
-   closes.** Around 12-11/12 ask the expiry in Settings > Firma. Moved: auto-refresh VERIFIED; then auto-refresh off,
-   let it expire, reinstall, read the sentinels (`docs/checklist-2.2.md` point 9). Not moved: 12-13 19:55 is C4.
-   Then ADR 0022 Accepted, `docs/SIDELOAD_WINDOWS.md` §4-5. Device tests of 4.2-4.4 are batched after C4.
+2. **C4 (close first):** 12-11 Sideloadly auto-refresh re-signed build 27 (iPhone on the cable, Sideloadly open):
+   expiry 12-13 19:55 → **12-18 22:37**. User decision 12-11: no deliberate expiry; close C4 if the report after
+   this re-sign shows the 4 lines `persistenza <posto>: presente` (Sonance → Impostazioni → Avanzate → Diagnostica
+   → "Aggiorna report"; ask the user). All `presente` → ADR 0022 table row "auto-refresh re-sign 12-11: kept ×4",
+   expired period not observed (residual risk), Status Accepted; ADR 0020 amendment "C4 closed 12-11";
+   `SIDELOAD_WINDOWS.md` §4 B verified (drop the "Verifica entro 12-12" box), §5 expiry line; checklist-2.2 point 9
+   "non eseguito (decisione 12-11)". Any `NUOVA` → C4 stays open, backup before the real library (ADR 0022 #6).
+   Keep auto-refresh on; PC on and iPhone on the cable before 12-18 22:37.
 3. **Slice 4.5** (after C4 only; `reports/phase-3.md`): backup (ADR 0011), trial with the real library, measure
-   SPEC 19 #5, Phase 4 report. First install the latest IPA and run the batched device checks (point 5). Phase 4
+   SPEC 19 #5, Phase 4 report. First build a fresh IPA from `main` (`build-ipa.yml`; #34 predates the 12-09
+   review), install it, run the batched device checks (point 5). Phase 4
    gate: no Fable (ADR 0010): `/code-review` + checklist as at gate 3, or `principal-engineer` with model opus.
 4. Code loop and slice end: the `slice-close` skill (privacy script, CI, UI smoke artifact, QA, IPA, docs, `main`).
-5. Installed: build **27** (12-06). Built, NOT installed (C4): up to IPA #34 (4.4). After C4 install
-   the latest slice's IPA; device checks: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
+5. Installed: build **27** (12-06, re-signed 12-11). Built, not installed: up to IPA #34. Device checks after
+   the install: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
    (speed), iTunes File Sharing (does it keep the PC mtime? NOT CONFIRMED), Share from another app, resume after a
    kill, failed card wording; 4.3: real recognition rate on the untagged library, MusicBrainz spacing in practice,
    offline pause, "Da rivedere" flow, covers on the vinyl, Diagnostics "Riconoscimento"; 4.4: list fluidity and
@@ -56,12 +54,13 @@ recognition implementation · 0032 library browsing
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
 - 12-06: Phase 3 gate passed; I-11..I-13 discarded; Phase 4 plan approved; C4 in parallel with 4.0-4.4, no installs
   until then. Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
+- 12-11: C4 closes on the Diagnostics report after the auto-refresh re-sign; deliberate expiry skipped.
 - 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.
 
 ## Open questions for the user: GitHub "Keep my email private" on? Real file names export. Era UI name.
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Background App Refresh on · usage
-  credits off, advisor off · during C4 no manual re-sign, no install · PC on, Sideloadly in the tray, iPhone on the
+  credits off, advisor off · until C4 closes no install · PC on, Sideloadly in the tray, iPhone on the
   cable now and then. After the 4.2 install, Documents is visible in Files: do not delete `Diagnostics/` (C4 sentinel).
 
 ## NON CONFERMATO and risks
@@ -69,7 +68,8 @@ Recognition: a user-confirmed MusicBrainz match gets no cover yet (only automati
 one by one are not re-kicked when their `rec_next_at` passes in the same foreground (next kick/foreground does) ·
 NON CONFERMATO: real hit rate · Import: files of a cancelled Documents batch are remembered until their size
 changes (same file re-copied stays skipped; no retry UI yet) · cancelled "Apri con" copies stay in
-`Documents/Inbox/` · MetricKit hang payloads · Deezer ToS (Phase 6) · free-signing changes · library loss on Team
+`Documents/Inbox/` · signing: the expired-profile period itself never observed (C4 by re-sign) · MetricKit hang
+payloads · Deezer ToS (Phase 6) · free-signing changes · library loss on Team
 ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
