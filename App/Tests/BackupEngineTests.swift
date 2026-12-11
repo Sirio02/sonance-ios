@@ -202,8 +202,9 @@ final class BackupEngineTests: XCTestCase {
         XCTAssertNotEqual(first.folderName, second.folderName)
         XCTAssertTrue(second.folderName.hasSuffix(" (2)"))
         // A cancelled third export removes only the folder it made.
+        let third: BackupExportRequest = make()
         let task: Task<BackupSummary, Error> = Task {
-            return try await BackupEngine.export(make(), layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
+            return try await BackupEngine.export(third, layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
         }
         task.cancel()
         _ = try? await task.value
