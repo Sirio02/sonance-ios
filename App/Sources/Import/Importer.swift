@@ -34,6 +34,10 @@ actor Importer {
         /// The file was still changing: its item is removed and the next scan picks the file up.
         case deferred
         case duplicate(trackID: Int64?)
+        /// The file is already a track of the library whose audio file was missing (a backup restored without audio,
+        /// ADR 0033 #4): its bytes are back under the track's name. Counted as imported, stored as a duplicate item
+        /// (the track itself is untouched, so no recognition and no compilation regrouping).
+        case relinked(trackID: Int64, bytes: Int64)
         case failed(InboxReason)
         case cancelled
     }
@@ -291,7 +295,8 @@ actor Importer {
                 continue
             }
             let kind: ImportCandidateKind = ImportCandidate.classify(
-                relativePath: file.relativePath, excludedTopLevelFolders: source.excludedTopLevelFolders)
+                relativePath: file.relativePath, excludedTopLevelFolders: source.excludedTopLevelFolders,
+                excludedTopLevelFolderPrefixes: source.excludedTopLevelFolderPrefixes)
             switch kind {
             case .audio:
                 items.append(NewImportItem(relativePath: file.relativePath, byteSize: file.byteSize))

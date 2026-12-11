@@ -45,6 +45,45 @@ final class ImportCandidateTests: XCTestCase {
         XCTAssertEqual(ImportCandidate.classify(relativePath: "Skipme/a.m4a", excludedTopLevelFolders: ["skipme"]), .skip)
     }
 
+    func testBackupFoldersAreSkippedByPrefixAndTheCorpusFileSilently() {
+        let prefixes: [String] = ImportCandidate.documentsSystemFolderPrefixes
+        XCTAssertEqual(prefixes, ["Sonance backup"])
+        for path: String in [
+            "Sonance backup 2026-12-11 14.30/Audio/aaaa.m4a", "sonance BACKUP x/manifest.json",
+            "Sonance backup/library.sqlite", "SONANCE BACKUP 2026-12-11 14.30 (2)/Covers/c.jpg",
+        ] {
+            XCTAssertEqual(
+                ImportCandidate.classify(
+                    relativePath: path, excludedTopLevelFolders: system, excludedTopLevelFolderPrefixes: prefixes),
+                .skip, path)
+        }
+        // Only a top-level folder that starts with the prefix; without the parameter nothing changes.
+        XCTAssertEqual(
+            ImportCandidate.classify(
+                relativePath: "Music/Sonance backup/a.m4a", excludedTopLevelFolders: system,
+                excludedTopLevelFolderPrefixes: prefixes),
+            .audio("m4a"))
+        XCTAssertEqual(
+            ImportCandidate.classify(
+                relativePath: "My Sonance backup/a.m4a", excludedTopLevelFolders: system,
+                excludedTopLevelFolderPrefixes: prefixes),
+            .audio("m4a"))
+        XCTAssertEqual(ImportCandidate.classify(relativePath: "Sonance backup 1/a.m4a"), .audio("m4a"))
+        // A file (not a folder) that starts with the words is not excluded by the folder rule.
+        XCTAssertEqual(
+            ImportCandidate.classify(
+                relativePath: "Sonance backup notes.txt", excludedTopLevelFolders: system,
+                excludedTopLevelFolderPrefixes: prefixes),
+            .unsupported)
+        XCTAssertTrue(ImportCandidate.isExcludedTopLevelFolder("Logs", folders: system, prefixes: prefixes))
+        XCTAssertTrue(ImportCandidate.isExcludedTopLevelFolder("sonance backup", folders: system, prefixes: prefixes))
+        XCTAssertFalse(ImportCandidate.isExcludedTopLevelFolder("Backup", folders: system, prefixes: prefixes))
+        XCTAssertFalse(ImportCandidate.isExcludedTopLevelFolder("Anything", folders: [], prefixes: [""]))
+        // The corpus file of the Diagnostics measurement: skipped silently, never an Inbox entry.
+        XCTAssertEqual(ImportCandidate.classify(relativePath: "sonance-corpus.tsv"), .skip)
+        XCTAssertEqual(ImportCandidate.classify(relativePath: "Sub/Corpus.TSV"), .skip)
+    }
+
     func testOtherFilesAreUnsupportedAndSideFilesAreSkipped() {
         XCTAssertEqual(ImportCandidate.classify(relativePath: "notes.txt"), .unsupported)
         XCTAssertEqual(ImportCandidate.classify(relativePath: "voice.ogg"), .unsupported)

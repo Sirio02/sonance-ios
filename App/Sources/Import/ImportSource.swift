@@ -46,6 +46,9 @@ protocol ImportSource: Sendable {
     var kind: ImportSourceKind { get }
     /// Top-level folders `ImportCandidate.classify` skips for this source.
     var excludedTopLevelFolders: [String] { get }
+    /// Top-level folders whose name starts with one of these are skipped too (a backup folder in `Documents/`,
+    /// ADR 0033 #5). Empty by default.
+    var excludedTopLevelFolderPrefixes: [String] { get }
     /// Whether the original at `url` is removed once its file left the queue: after a successful ingest or a confirmed
     /// duplicate (`failed` false) for the Documents inbox; after any outcome for a file iOS copied into
     /// `Documents/Inbox/` when it was opened in another app; never for a folder or in-place files.
@@ -61,6 +64,10 @@ protocol ImportSource: Sendable {
     func fileURL(forRelativePath relativePath: String) -> URL?
 }
 
+extension ImportSource {
+    var excludedTopLevelFolderPrefixes: [String] { return [] }
+}
+
 enum ImportSourceError: Error, Sendable {
     case cannotEnumerate
 }
@@ -71,12 +78,18 @@ enum DirectoryScanner {
     /// Upper bound on files of one scan, so a pathological tree cannot exhaust memory.
     static let maximumFiles: Int = 200_000
 
-    /// Recursive listing of regular files. Top-level folders named in `excludedTopLevelFolders`, hidden items,
-    /// packages and system junk folders are not entered.
+    /// Recursive listing of regular files. Top-level folders named in `excludedTopLevelFolders` or starting with one
+    /// of `excludedTopLevelFolderPrefixes`, hidden items, packages and system junk folders are not entered (so a
+    /// backup folder with thousands of audio files is never even walked).
     /// With `minimumAge` set, files modified less than that many seconds ago are left out and counted in
     /// `deferred`: a copy in progress must not be read half written. A date in the future (a PC clock ahead) counts
     /// as settled, or the file would be deferred forever; the size check before import still catches a growing file.
-    static func list(root: URL, excludedTopLevelFolders: [String], minimumAge: TimeInterval? = nil) throws -> ImportFileList {
+    static func list(
+        root: URL,
+        excludedTopLevelFolders: [String],
+        excludedTopLevelFolderPrefixes: [String] = [],
+        minimumAge: TimeInterval? = nil
+    ) throws -> ImportFileList {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants]
         guard let enumerator: FileManager.DirectoryEnumerator = FileManager.default.enumerator(
@@ -88,7 +101,6 @@ enum DirectoryScanner {
             throw ImportSourceError.cannotEnumerate
         }
         let rootComponents: [String] = root.standardizedFileURL.pathComponents
-        let excluded: Set<String> = Set(excludedTopLevelFolders.map { (name: String) -> String in name.lowercased() })
         var files: [ImportListedFile] = []
         var deferred: Int = 0
         let now: Date = Date()
@@ -105,7 +117,9 @@ enum DirectoryScanner {
             guard let values: URLResourceValues = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if values.isDirectory == true {
                 let name: String = (relative.last ?? "").lowercased()
-                let isExcluded: Bool = relative.count == 1 && excluded.contains(name)
+                let isExcluded: Bool = relative.count == 1
+                    && ImportCandidate.isExcludedTopLevelFolder(
+                        name, folders: excludedTopLevelFolders, prefixes: excludedTopLevelFolderPrefixes)
                 if isExcluded || ImportCandidate.ignoredNames.contains(name) {
                     enumerator.skipDescendants()
                 }
@@ -195,6 +209,7 @@ struct DocumentsInboxImportSource: ImportSource {
 
     var kind: ImportSourceKind { return .documentsInbox }
     var excludedTopLevelFolders: [String] { return ImportCandidate.documentsSystemFolders }
+    var excludedTopLevelFolderPrefixes: [String] { return ImportCandidate.documentsSystemFolderPrefixes }
     func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool { return !failed }
 
     func openAccess() -> ImportAccess {
@@ -207,7 +222,8 @@ struct DocumentsInboxImportSource: ImportSource {
 
     func listFiles() throws -> ImportFileList {
         return try DirectoryScanner.list(
-            root: root, excludedTopLevelFolders: excludedTopLevelFolders, minimumAge: minimumAge)
+            root: root, excludedTopLevelFolders: excludedTopLevelFolders,
+            excludedTopLevelFolderPrefixes: excludedTopLevelFolderPrefixes, minimumAge: minimumAge)
     }
 
     func fileURL(forRelativePath relativePath: String) -> URL? {

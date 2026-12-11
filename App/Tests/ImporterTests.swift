@@ -601,6 +601,70 @@ final class ImporterTests: XCTestCase {
         XCTAssertFalse(exists(file), "ingested original deleted")
     }
 
+    // MARK: - Backups and the corpus file (slice 4.5, ADR 0033)
+
+    func testADuplicateWhoseAudioFileIsMissingIsRelinkedNotCounted() async throws {
+        let bytes: [UInt8] = try infoWAV(title: "Relink Me", artist: "Banda Uno", album: "Shelf", salt: 71)
+        try write(bytes, "Shelf/relink.wav", in: source)
+        let importer: Importer = try makeImporter()
+        _ = await importer.importFolder(source)
+        await importer.waitUntilIdle()
+        let first: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(first.count, 1)
+        guard let track: ImportedTrackInfo = first.first else { return XCTFail("one track expected") }
+        let file: URL = audioFolder.appendingPathComponent("\(track.contentHash).\(track.fileExtension)")
+        XCTAssertTrue(exists(file))
+
+        // A backup restored without audio: the track is in the database, its file is not on disk.
+        try FileManager.default.removeItem(at: file)
+        XCTAssertFalse(exists(file))
+        let again: ImportEnqueueResult = await importer.importFolder(source)
+        XCTAssertEqual(again.queued, 1)
+        await importer.waitUntilIdle()
+
+        XCTAssertTrue(exists(file), "the file is back under the track's name")
+        XCTAssertEqual(try sha256Hex(of: file), track.contentHash)
+        let progress: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(progress.imported, 1, "a relink counts as imported")
+        XCTAssertEqual(progress.duplicates, 0)
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 1, "the track itself is not added again")
+        let staging: Int = await importer.stagingFileCount()
+        XCTAssertEqual(staging, 0)
+
+        // Now the file is there: the same import is a plain duplicate.
+        _ = await importer.importFolder(source)
+        await importer.waitUntilIdle()
+        let third: ImportProgress = await importer.currentProgress()
+        XCTAssertEqual(third.imported, 0)
+        XCTAssertEqual(third.duplicates, 1)
+    }
+
+    func testTheDocumentsInboxSkipsBackupFoldersAndTheCorpusFile() async throws {
+        let backup: String = "Sonance backup 2026-12-11 14.30"
+        try write(try infoWAV(title: "In Backup", artist: "Banda Uno", album: "Shelf", salt: 81), "\(backup)/Audio/aaaa.wav", in: documents)
+        try write(Array("{}".utf8), "\(backup)/manifest.json", in: documents)
+        try write(Array("sqlite".utf8), "\(backup)/library.sqlite", in: documents)
+        try write(try infoWAV(title: "In Backup Two", artist: "Banda Uno", album: "Shelf", salt: 82), "sonance backup (2)/Audio/bbbb.wav", in: documents)
+        try write(Array("name\tartists\ttitle\tversion\n".utf8), "sonance-corpus.tsv", in: documents)
+        try write(try infoWAV(title: "Dropped", artist: "Banda Due", album: "Dropbox", salt: 83), "dropped.wav", in: documents)
+        try write(try infoWAV(title: "Mine", artist: "Banda Tre", album: "My Sonance backup", salt: 84), "My Sonance backup/mine.wav", in: documents)
+
+        let importer: Importer = try makeImporter()
+        let scan: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertEqual(scan.queued, 2, "the dropped file and a folder that only contains the words later in its name")
+        XCTAssertEqual(scan.unsupported, 0, "manifest.json and library.sqlite inside a backup are never even listed")
+        await importer.waitUntilIdle()
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 2)
+        XCTAssertTrue(exists(documents.appendingPathComponent("\(backup)/Audio/aaaa.wav")), "a backup is never touched")
+        XCTAssertTrue(exists(documents.appendingPathComponent("\(backup)/manifest.json")))
+        XCTAssertTrue(exists(documents.appendingPathComponent("sonance backup (2)/Audio/bbbb.wav")))
+        XCTAssertTrue(exists(documents.appendingPathComponent("sonance-corpus.tsv")), "the corpus file is never deleted")
+        let inbox: [InboxEntry] = await importer.inboxEntries()
+        XCTAssertEqual(inbox.count, 0, "the corpus file is skipped silently, not an Inbox entry")
+    }
+
     // MARK: - Resume
 
     func testAnInterruptedBatchResumesInANewImporterAndStagingLeftoversAreDeleted() async throws {

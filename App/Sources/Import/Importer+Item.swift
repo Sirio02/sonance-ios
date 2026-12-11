@@ -35,6 +35,11 @@ extension Importer {
             switch hashed {
             case .value(let digest):
                 if let match: TrackRecord = candidates.first(where: { (track: TrackRecord) -> Bool in track.contentHash == digest }) {
+                    // The track is known; if its audio file is gone (a backup restored without audio) the bytes are
+                    // copied back in instead (ADR 0033 #4).
+                    if missingAudioURL(of: match) != nil {
+                        return try await relink(match, from: url)
+                    }
                     return ItemOutcome.duplicate(trackID: match.id)
                 }
             case .failed(let reason): return ItemOutcome.failed(reason)
@@ -57,6 +62,9 @@ extension Importer {
         if file.byteSize == 0 { return ItemOutcome.failed(.empty) }
         if watchesGrowth && file.byteSize != key.size { return ItemOutcome.deferred }
         if let existing: TrackRecord = try await store.track(contentHash: file.digest) {
+            if missingAudioURL(of: existing) != nil {
+                return try placeRelinked(existing, stagedAt: stagingURL, byteSize: file.byteSize)
+            }
             return ItemOutcome.duplicate(trackID: existing.id)
         }
 
@@ -128,6 +136,51 @@ extension Importer {
             if await saveCover(cover.bytes, albumID: albumID) { coverDone.insert(albumID) }
         }
         return ItemOutcome.imported(bytes: file.byteSize)
+    }
+
+    // MARK: - Relink (ADR 0033 #4)
+
+    /// Where the audio file of `track` belongs when that file is missing on disk; nil when it is there, or when the
+    /// stored hash or extension is not what the import writes (a damaged or foreign database never makes a path).
+    func missingAudioURL(of track: TrackRecord) -> URL? {
+        if !Hex.isLowercaseHex(track.contentHash) || track.contentHash.utf8.count != PartialKey.digestHexLength {
+            return nil
+        }
+        if ImportIO.safeExtension(track.fileExtension) != track.fileExtension { return nil }
+        let url: URL = layout.audioURL(contentHash: track.contentHash, fileExtension: track.fileExtension)
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? nil : url
+    }
+
+    /// Copies `original` into `Staging/` (hashing as it goes) and puts it under the name of `track`. A file whose
+    /// bytes are no longer those of the track (it changed since it was hashed) is rejected as unreadable.
+    private func relink(_ track: TrackRecord, from original: URL) async throws -> ItemOutcome {
+        let stagingURL: URL = layout.stagingDirectory.appending(
+            path: "\(UUID().uuidString).\(track.fileExtension)", directoryHint: .notDirectory)
+        defer { try? FileManager.default.removeItem(at: stagingURL) }  // gone already after a successful move
+        let staged: StepResult<StagedFile> = await ImportWorker.stage(from: original, to: stagingURL)
+        switch staged {
+        case .value(let file):
+            if file.digest != track.contentHash { return ItemOutcome.failed(.unreadable) }
+            return try placeRelinked(track, stagedAt: stagingURL, byteSize: file.byteSize)
+        case .failed(let reason): return ItemOutcome.failed(reason)
+        case .cancelled: return ItemOutcome.cancelled
+        case .storage: throw ImportPipelineError.storage
+        }
+    }
+
+    /// Moves a staged copy whose hash is `track`'s into `Audio/` under the track's name. A file that appeared there
+    /// meanwhile is kept and the staged copy is dropped.
+    func placeRelinked(_ track: TrackRecord, stagedAt stagingURL: URL, byteSize: Int64) throws -> ItemOutcome {
+        guard let destination: URL = missingAudioURL(of: track) else {
+            return ItemOutcome.duplicate(trackID: track.id)
+        }
+        do {
+            try FileManager.default.moveItem(at: stagingURL, to: destination)
+        } catch {
+            throw ImportPipelineError.storage
+        }
+        LibraryLayout.excludeFromBackup(destination)
+        return ItemOutcome.relinked(trackID: track.id, bytes: byteSize)
     }
 
     /// True when the album has a cover afterwards (saved now or already there).

@@ -30,10 +30,12 @@ public enum ImportCandidate {
     public static let audioExtensions: Set<String> = ["m4a", "mp3", "flac", "wav", "aif", "aiff", "caf"]
 
     /// Side files of an album folder that are never audio and never an Inbox entry: covers, playlists, rip logs.
-    /// `txt` is deliberately not here: a text file the user dropped is reported as unsupported.
+    /// `txt` is deliberately not here: a text file the user dropped is reported as unsupported. `tsv` is the
+    /// real-name corpus the user may leave in `Documents/` for the Diagnostics measurement (slice 4.5): it is skipped
+    /// silently and never deleted.
     public static let companionExtensions: Set<String> = [
         "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tif", "tiff",
-        "m3u", "m3u8", "pls", "cue", "log", "nfo", "sfv", "md5", "ini", "db", "url", "lnk",
+        "m3u", "m3u8", "pls", "cue", "log", "nfo", "sfv", "md5", "ini", "db", "url", "lnk", "tsv",
     ]
 
     /// Names (any path component, lowercased) that are file-system or sharing junk.
@@ -44,15 +46,35 @@ public enum ImportCandidate {
     /// The app's own top-level folders inside `Documents` (ADR 0030 #2).
     public static let documentsSystemFolders: [String] = ["Logs", "Diagnostics", "Inbox"]
 
+    /// Top-level folders of `Documents` whose name merely starts with one of these (case-insensitively) are the
+    /// app's own too: a backup copied there by cable ("Sonance backup 2026-12-11 14.30") is never imported as new
+    /// tracks (ADR 0033 #5).
+    public static let documentsSystemFolderPrefixes: [String] = [BackupNaming.folderPrefix]
+
+    /// True when a top-level folder `name` is excluded: equal to one of `folders` or starting with one of `prefixes`,
+    /// ignoring case.
+    public static func isExcludedTopLevelFolder(_ name: String, folders: [String], prefixes: [String]) -> Bool {
+        let key: String = name.lowercased()
+        for excluded: String in folders where excluded.lowercased() == key {
+            return true
+        }
+        for prefix: String in prefixes where !prefix.isEmpty && key.hasPrefix(prefix.lowercased()) {
+            return true
+        }
+        return false
+    }
+
     /// Classifies a path relative to the scanned root, "/" separated. Case-insensitive extensions.
     /// - Any component starting with "." (hidden, `._*` AppleDouble, `.DS_Store`, `..`) or named like system
     ///   junk gives `.skip`.
-    /// - A first component equal (case-insensitively) to one of `excludedTopLevelFolders` gives `.skip`, but only
-    ///   when it really is a folder (the path has a second component).
+    /// - A first component equal (case-insensitively) to one of `excludedTopLevelFolders`, or starting with one of
+    ///   `excludedTopLevelFolderPrefixes`, gives `.skip`, but only when it really is a folder (the path has a
+    ///   second component).
     /// Never traps, whatever the input.
     public static func classify(
         relativePath: String,
-        excludedTopLevelFolders: [String] = []
+        excludedTopLevelFolders: [String] = [],
+        excludedTopLevelFolderPrefixes: [String] = []
     ) -> ImportCandidateKind {
         let parts: [Substring] = relativePath.split(separator: "/", omittingEmptySubsequences: true)
         guard let last: Substring = parts.last else { return .skip }
@@ -61,8 +83,9 @@ public enum ImportCandidate {
             if ignoredNames.contains(part.lowercased()) { return .skip }
         }
         if parts.count >= 2, let first: Substring = parts.first {
-            let firstKey: String = first.lowercased()
-            for excluded: String in excludedTopLevelFolders where excluded.lowercased() == firstKey {
+            if isExcludedTopLevelFolder(
+                String(first), folders: excludedTopLevelFolders, prefixes: excludedTopLevelFolderPrefixes)
+            {
                 return .skip
             }
         }

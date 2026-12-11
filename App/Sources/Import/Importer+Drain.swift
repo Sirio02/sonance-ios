@@ -110,6 +110,7 @@ extension Importer {
         var processedThisRun: Int = 0
         var bytesThisRun: Int64 = 0
         var deferredThisRun: Int = 0
+        var relinkedThisRun: Int = 0
         paletteFailures = 0
 
         while true {
@@ -144,6 +145,14 @@ extension Importer {
                         session.imported += 1
                         session.bytesImported += bytes
                         bytesThisRun += bytes
+                    case .relinked(let trackID, let bytes):
+                        // The track was already in the library; only its audio file came back (ADR 0033 #4).
+                        try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
+                        counts.done += 1
+                        session.imported += 1
+                        session.bytesImported += bytes
+                        bytesThisRun += bytes
+                        relinkedThisRun += 1
                     case .deferred:
                         // The item is gone from the batch; the file comes back with the next scan.
                         _ = try await store.deleteImportItem(id: item.id)
@@ -167,7 +176,7 @@ extension Importer {
                 }
                 var failureFlag: Bool? = nil
                 switch outcome {
-                case .imported, .duplicate: failureFlag = false
+                case .imported, .duplicate, .relinked: failureFlag = false
                 case .failed: failureFlag = true
                 case .deferred, .cancelled: failureFlag = nil
                 }
@@ -225,7 +234,7 @@ extension Importer {
                 + " duplicates=\(counts.duplicate) failed=\(counts.failed)"
                 + " reasons=\(ImportSessionStats.reasonText(Importer.reasonStrings(counts.failedByReason)))"
                 + " regrouped=\(regrouped)"
-                + " bytes=\(bytesThisRun) fpm=\(perMinute) deferred=\(deferredThisRun)"
+                + " bytes=\(bytesThisRun) fpm=\(perMinute) deferred=\(deferredThisRun) relinked=\(relinkedThisRun)"
                 + " paletteFailures=\(paletteFailures)")
         publish(force: true)
         return .finished
