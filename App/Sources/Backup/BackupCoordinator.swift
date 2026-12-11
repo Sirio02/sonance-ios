@@ -118,10 +118,13 @@ final class BackupCoordinator {
             state = .failed(message: BackupFailure.storage.message)
             return
         }
+        RestoreGate.begin(layout)  // from here on the import and the recognition leave the database alone
         let id: Int = beginRun()
         state = .staging(BackupProgress())
         task = Task { [weak self] in
             do {
+                await ImportCoordinator.shared.suspendForRestore()
+                await RecognitionCoordinator.shared.suspendForRestore()
                 let summary: BackupSummary = try await BackupEngine.stage(
                     from: folder, layout: layout, latestSchema: LibrarySchema.latestVersion,
                     progress: { (update: BackupProgress) -> Void in
@@ -138,6 +141,14 @@ final class BackupCoordinator {
     func cancel() {
         guard isBusy else { return }
         task?.cancel()
+    }
+
+    /// Throws away a staged restore that has not been applied yet (the library stays as it is) and lets the import and
+    /// the recognition work again.
+    func discardStagedRestore() {
+        guard !isBusy else { return }
+        reopenGate(discardReady: true)
+        if case .readyToRestart = state { state = .idle }
     }
 
     /// Clears a finished or failed state (not `.readyToRestart`, which stays until the app is reopened).
@@ -162,6 +173,16 @@ final class BackupCoordinator {
     }
 
     // MARK: - Internals
+
+    /// Opens `RestoreGate` again (a failed staging, or a staged restore the user discards) and continues the import
+    /// and the recognition that were suspended.
+    private func reopenGate(discardReady: Bool) {
+        if let layout: LibraryLayout = LibraryLayout.current {
+            if discardReady { try? FileManager.default.removeItem(at: layout.restoreDirectory) } else { RestoreGate.endUnlessReady(layout) }
+        }
+        ImportCoordinator.shared.sceneDidBecomeActive()
+        RecognitionCoordinator.shared.sceneDidBecomeActive()
+    }
 
     private func beginRun() -> Int {
         run &+= 1
@@ -218,6 +239,7 @@ final class BackupCoordinator {
     private func operationFailed(_ error: Error, run id: Int, what: String) {
         guard id == run else { return }
         endRun()
+        if what == "restore" { reopenGate(discardReady: false) }
         if let failure: BackupFailure = BackupErrorMapping.failure(for: error), !Task.isCancelled {
             state = .failed(message: failure.message)
             DiagLog.log("backup \(what) failed: \(failure.rawValue)")

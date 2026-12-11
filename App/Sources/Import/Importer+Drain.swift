@@ -8,6 +8,7 @@ extension Importer {
     // MARK: - Drain
 
     func kick() {
+        if RestoreGate.isPending(layout) { return }  // the database is about to be replaced (ADR 0033 #3)
         if drainTask != nil {
             rerunRequested = true
             return

@@ -57,18 +57,16 @@ final class ImportCandidateTests: XCTestCase {
                     relativePath: path, excludedTopLevelFolders: system, excludedTopLevelFolderPrefixes: prefixes),
                 .skip, path)
         }
-        // Only a top-level folder that starts with the prefix; without the parameter nothing changes.
-        XCTAssertEqual(
-            ImportCandidate.classify(
-                relativePath: "Music/Sonance backup/a.m4a", excludedTopLevelFolders: system,
-                excludedTopLevelFolderPrefixes: prefixes),
-            .audio("m4a"))
+        // A backup folder is skipped at any depth and in any source, with or without the parameters.
+        for path: String in ["Music/Sonance backup/a.m4a", "A/B/sonance BACKUP 2026-12-11 14.30/Audio/x.m4a", "Sonance backup 1/a.m4a"] {
+            XCTAssertEqual(ImportCandidate.classify(relativePath: path), .skip, path)
+        }
+        // Only folders whose name starts with the words: a longer name is not enough.
         XCTAssertEqual(
             ImportCandidate.classify(
                 relativePath: "My Sonance backup/a.m4a", excludedTopLevelFolders: system,
                 excludedTopLevelFolderPrefixes: prefixes),
             .audio("m4a"))
-        XCTAssertEqual(ImportCandidate.classify(relativePath: "Sonance backup 1/a.m4a"), .audio("m4a"))
         // A file (not a folder) that starts with the words is not excluded by the folder rule.
         XCTAssertEqual(
             ImportCandidate.classify(

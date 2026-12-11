@@ -45,6 +45,7 @@ final class LibraryHost {
                 RecognitionCoordinator.shared.storeOpened(store)  // slice 4.3: recognize pending tracks
             } catch {
                 let text: String = LibraryHost.describe(error)
+                if error is RestoreOpenError { BackupCoordinator.shared.restoreApplied(.failed(step: "database"), tracks: 0) }
                 self?.summary = "ERRORE \(text)"
                 DiagLog.log("library open failed: \(text)")
             }
@@ -61,6 +62,7 @@ final class LibraryHost {
         if let sqlite = error as? SQLiteError { return sqlite.description }
         if let migration = error as? MigrationError { return String(describing: migration) }
         if let library = error as? LibraryError { return String(describing: library) }
+        if let restore = error as? RestoreOpenError { return String(describing: restore) }
         let bridged: NSError = error as NSError
         return "\(bridged.domain) \(bridged.code)"
     }
@@ -71,6 +73,11 @@ final class LibraryHost {
         try FileManager.default.createDirectory(at: layout.root, withIntermediateDirectories: true)
         // A restore staged by the previous run is applied here, before anything opens the database (ADR 0033 #3).
         let restore: RestoreApplyResult = RestoreApplier.applyPendingRestoreIfAny(layout: layout)
+        // A failed restore step leaves the old database untouched (atomic swap): it opens as it was. Without one, opening
+        // would create an empty library next to a staged restore, so the open is refused instead.
+        if case .failed(let step) = restore, !FileManager.default.fileExists(atPath: layout.databaseURL.path(percentEncoded: false)) {
+            throw RestoreOpenError.notApplied(step: step)
+        }
         let store: LibraryStore = try LibraryStore(databaseURL: layout.databaseURL)
         let tracks: Int = try await store.trackCount()
         return (store, tracks, restore)

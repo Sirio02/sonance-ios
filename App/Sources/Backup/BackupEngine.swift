@@ -94,14 +94,26 @@ enum BackupEngine {
         let baseName: String = BackupNaming.folderName(
             year: components.year ?? 0, month: components.month ?? 0, day: components.day ?? 0,
             hour: components.hour ?? 0, minute: components.minute ?? 0)
-        let folderName: String = BackupNaming.uniqueFolderName(
-            baseName, existing: Set(BackupIO.names(in: request.destination)))
-        let folder: URL = request.destination.appending(path: folderName, directoryHint: .isDirectory)
+        // The folder is created fresh: a name that is taken (listed or not: the listing may have failed) gets the next
+        // suffix, and only a folder this run created is ever deleted.
+        var taken: Set<String> = Set(BackupIO.names(in: request.destination))
+        var chosen: (name: String, url: URL)? = nil
+        for _ in 0..<50 {
+            let candidate: String = BackupNaming.uniqueFolderName(baseName, existing: taken)
+            let candidateURL: URL = request.destination.appending(path: candidate, directoryHint: .isDirectory)
+            if try BackupIO.createFreshDirectory(candidateURL) {
+                chosen = (name: candidate, url: candidateURL)
+                break
+            }
+            taken.insert(candidate)
+        }
+        guard let made: (name: String, url: URL) = chosen else { throw BackupEngineError.failure(.destinationUnavailable) }
+        let folderName: String = made.name
+        let folder: URL = made.url
         var filesCopied: Int = 0
         var manifestAudio: [BackupFileEntry] = []
         var manifestCovers: [BackupFileEntry] = []
         do {
-            try BackupIO.createDirectory(folder)
             tracker.enter(.database)
             try BackupIO.copyToDestination(
                 from: snapshotURL, to: folder.appending(path: BackupValidator.databaseEntry, directoryHint: .notDirectory),
@@ -268,7 +280,9 @@ enum BackupEngine {
         tracker.setTotals(files: 1 + manifest.coverFiles.count + manifest.audioFiles.count, bytes: allBytes)
 
         // Start clean: an earlier staging (or an apply that could not finish) is replaced.
-        try? manager.removeItem(at: layout.restoreDirectory)
+        for leftover: String in BackupIO.names(in: layout.restoreDirectory) {
+            try? manager.removeItem(at: layout.restoreDirectory.appending(path: leftover, directoryHint: .notDirectory))
+        }  // the folder itself stays: it is the gate that keeps the import away from the database
         let restore: URL = layout.restoreDirectory
         let stagedAudio: URL = restore.appending(path: BackupValidator.audioFolder, directoryHint: .isDirectory)
         let stagedCovers: URL = restore.appending(path: BackupValidator.coversFolder, directoryHint: .isDirectory)

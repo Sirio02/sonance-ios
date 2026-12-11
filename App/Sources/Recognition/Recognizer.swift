@@ -65,6 +65,7 @@ actor Recognizer {
     /// Runs the pending tracks that are due (after an import batch, at launch, at foreground, when a switch turns on).
     /// While the providers are paused the resume task will run them.
     func kick() {
+        if RestoreGate.isPending(layout) { return }  // the database is about to be replaced (ADR 0033 #3)
         if drainTask != nil {
             rerunRequested = true
             return

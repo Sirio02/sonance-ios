@@ -120,7 +120,7 @@ enum DirectoryScanner {
                 let isExcluded: Bool = relative.count == 1
                     && ImportCandidate.isExcludedTopLevelFolder(
                         name, folders: excludedTopLevelFolders, prefixes: excludedTopLevelFolderPrefixes)
-                if isExcluded || ImportCandidate.ignoredNames.contains(name) {
+                if isExcluded || ImportCandidate.ignoredNames.contains(name) || BackupNaming.isBackupFolderName(name) {
                     enumerator.skipDescendants()
                 }
                 continue

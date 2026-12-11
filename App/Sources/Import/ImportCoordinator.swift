@@ -110,6 +110,13 @@ final class ImportCoordinator {
         failedInboxCount = await importer.failedInboxCount()
     }
 
+    /// A restore is about to be staged (ADR 0033 #3): stops the running import after its current file and keeps the
+    /// queue. Nothing starts again while `RestoreGate` is closed; `sceneDidBecomeActive` continues once it opens.
+    func suspendForRestore() async {
+        guard let importer: Importer = importer else { return }
+        await importer.pause()
+    }
+
     // MARK: - Scene
 
     func sceneDidBecomeActive() {

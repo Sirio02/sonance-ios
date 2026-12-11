@@ -29,8 +29,8 @@ enum RestoreApplier {
         let stagedSettings: URL = restore.appending(path: BackupValidator.settingsEntry, directoryHint: .notDirectory)
         let plan: RestorePlan = RestorePlanner.plan(
             RestoreListing(
-                stagedAudio: BackupIO.names(in: stagedAudio),
-                libraryAudio: Set(BackupIO.names(in: layout.audioDirectory)),
+                stagedAudio: sizes(in: stagedAudio),
+                libraryAudio: sizes(in: layout.audioDirectory),
                 hasStagedCovers: BackupIO.exists(stagedCovers),
                 hasStagedDatabase: BackupIO.exists(stagedDatabase),
                 hasStagedSettings: BackupIO.exists(stagedSettings)))
@@ -48,8 +48,14 @@ enum RestoreApplier {
         }
         for name: String in plan.audioToMove {
             let destination: URL = layout.audioDirectory.appending(path: name, directoryHint: .notDirectory)
+            let staged: URL = stagedAudio.appending(path: name, directoryHint: .notDirectory)
             do {
-                try manager.moveItem(at: stagedAudio.appending(path: name, directoryHint: .notDirectory), to: destination)
+                if plan.audioToReplace.contains(name) && BackupIO.exists(destination) {
+                    // A live file of another size (truncated or damaged): the verified copy replaces it atomically.
+                    _ = try manager.replaceItemAt(destination, withItemAt: staged)
+                } else {
+                    try manager.moveItem(at: staged, to: destination)
+                }
                 LibraryLayout.excludeFromBackup(destination)
                 moved += 1
             } catch {
@@ -72,19 +78,31 @@ enum RestoreApplier {
             }
         }
 
-        // 3. Database: the write-ahead files of the old one go first, then the file itself is replaced.
+        // 3. Database: swapped atomically (`replaceItemAt`), so the live file is never missing, even if the step
+        //    fails. The old write-ahead files are parked first (a stale one must not meet the new file) and put back
+        //    if the swap fails.
         var databaseReplaced: Bool = false
         if plan.replaceDatabase {
             let live: URL = layout.databaseURL
+            var parked: [(side: URL, parked: URL)] = []
             do {
                 for suffix: String in ["-wal", "-shm"] {
                     let side: URL = layout.root.appending(path: "sonance.sqlite" + suffix, directoryHint: .notDirectory)
-                    if BackupIO.exists(side) { try manager.removeItem(at: side) }
+                    if !BackupIO.exists(side) { continue }
+                    let away: URL = layout.root.appending(path: "sonance.sqlite" + suffix + ".parked", directoryHint: .notDirectory)
+                    try? manager.removeItem(at: away)
+                    try manager.moveItem(at: side, to: away)
+                    parked.append((side: side, parked: away))
                 }
-                if BackupIO.exists(live) { try manager.removeItem(at: live) }
-                try manager.moveItem(at: stagedDatabase, to: live)
+                if BackupIO.exists(live) {
+                    _ = try manager.replaceItemAt(live, withItemAt: stagedDatabase)
+                } else {
+                    try manager.moveItem(at: stagedDatabase, to: live)
+                }
                 databaseReplaced = true
+                for pair: (side: URL, parked: URL) in parked { try? manager.removeItem(at: pair.parked) }
             } catch {
+                for pair: (side: URL, parked: URL) in parked { try? manager.moveItem(at: pair.parked, to: pair.side) }
                 DiagLog.log("restore: database step failed")
                 return .failed(step: "database")
             }
@@ -106,6 +124,17 @@ enum RestoreApplier {
             settingsApplied: settingsApplied)
     }
 
+    /// File names in `folder` with their sizes (regular files only).
+    private static func sizes(in folder: URL) -> [String: Int64] {
+        var result: [String: Int64] = [:]
+        for name: String in BackupIO.names(in: folder) {
+            if let size: Int64 = BackupIO.fileSize(folder.appending(path: name, directoryHint: .notDirectory)) {
+                result[name] = size
+            }
+        }
+        return result
+    }
+
     /// Writes only the preferences of a staged restore (nothing else is touched). Called at the very start of the app,
     /// on the main actor, so the theme of the backup shows from the first frame of the launch that applies it; the
     /// full apply repeats it harmlessly.
@@ -123,4 +152,10 @@ enum RestoreApplier {
         BackupSettings.apply(document, to: defaults)
         return true
     }
+}
+
+/// The library is not opened because a staged restore could not be applied and there is no database to fall back on
+/// (opening would create an empty one). The staged restore stays for the next launch.
+enum RestoreOpenError: Error, Sendable {
+    case notApplied(step: String)
 }

@@ -108,6 +108,8 @@ struct ImportEnqueueResult: Sendable, Equatable {
     var deferred: Int = 0
     /// The source could not be listed.
     var listingFailed: Bool = false
+    /// A restore is staged or waiting for the next launch (`RestoreGate`): nothing was listed, queued or touched.
+    var blockedByRestore: Bool = false
 }
 
 /// A file in the Inbox "Da rivedere" (a failed import). The name is shown on screen only, never logged.

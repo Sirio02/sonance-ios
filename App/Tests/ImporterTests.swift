@@ -665,6 +665,20 @@ final class ImporterTests: XCTestCase {
         XCTAssertEqual(inbox.count, 0, "the corpus file is skipped silently, not an Inbox entry")
     }
 
+    func testAFolderSourceSkipsBackupFoldersAtAnyDepth() async throws {
+        try write(try infoWAV(title: "Real Music", artist: "Banda Uno", album: "Shelf", salt: 91), "Music/real.wav", in: source)
+        try write(try infoWAV(title: "Backed Up", artist: "Banda Uno", album: "Shelf", salt: 92),
+                  "Music/Sonance backup 2026-12-11 14.30/Audio/aaaa.wav", in: source)
+        try write(Array("{}".utf8), "Music/sonance backup old/manifest.json", in: source)
+        let importer: Importer = try makeImporter()
+        let queued: ImportEnqueueResult = await importer.importFolder(source)
+        XCTAssertEqual(queued.queued, 1)
+        XCTAssertEqual(queued.unsupported, 0, "nothing inside a backup folder is listed")
+        await importer.waitUntilIdle()
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.count, 1)
+    }
+
     // MARK: - Resume
 
     func testAnInterruptedBatchResumesInANewImporterAndStagingLeftoversAreDeleted() async throws {

@@ -115,6 +115,21 @@ enum BackupIO {
         }
     }
 
+    /// Creates the folder `url` (parent must exist, nothing is reused). True when this call created it, false when
+    /// something of that name is already there: the caller picks another name and never deletes that folder.
+    static func createFreshDirectory(_ url: URL) throws -> Bool {
+        return try coordinatedWrite(url) { (target: URL) throws -> Bool in
+            if exists(target) { return false }
+            do {
+                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+                return true
+            } catch {
+                if exists(target) { return false }
+                throw BackupIO.writeError(for: error)
+            }
+        }
+    }
+
     /// Writes `bytes` to `url` (write-coordinated, replacing).
     static func writeSmallFile(_ bytes: [UInt8], to url: URL) throws {
         try coordinatedWrite(url) { (target: URL) -> Void in

@@ -209,11 +209,19 @@ final class BackupTests: XCTestCase {
 
     // MARK: - Restore plan
 
-    func testThePlanMovesOnlyWhatTheLibraryLacks() {
-        let plan: RestorePlan = RestorePlanner.plan(RestoreListing(
-            stagedAudio: ["b.m4a", "a.m4a", "c.mp3"], libraryAudio: ["b.m4a", "x.m4a"],
-            hasStagedCovers: true, hasStagedDatabase: true, hasStagedSettings: true))
+    private func listing(
+        staged: [String: Int64], live: [String: Int64], covers: Bool = true, database: Bool = true, settings: Bool = true
+    ) -> RestoreListing {
+        return RestoreListing(
+            stagedAudio: staged, libraryAudio: live, hasStagedCovers: covers, hasStagedDatabase: database,
+            hasStagedSettings: settings)
+    }
+
+    func testThePlanMovesWhatTheLibraryLacksAndSkipsWhatIsThereWithTheSameSize() {
+        let plan: RestorePlan = RestorePlanner.plan(listing(
+            staged: ["b.m4a": 20, "a.m4a": 10, "c.mp3": 30], live: ["b.m4a": 20, "x.m4a": 5]))
         XCTAssertEqual(plan.audioToMove, ["a.m4a", "c.mp3"])
+        XCTAssertEqual(plan.audioToReplace, [])
         XCTAssertEqual(plan.audioAlreadyPresent, ["b.m4a"])
         XCTAssertTrue(plan.replaceCovers)
         XCTAssertTrue(plan.replaceDatabase)
@@ -221,22 +229,29 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(plan.isEmpty)
     }
 
+    func testAStagedFileReplacesALiveFileOfAnotherSize() {
+        // The live file is truncated: staging copied the good one because the sizes differed.
+        let plan: RestorePlan = RestorePlanner.plan(listing(
+            staged: ["a.m4a": 100, "b.m4a": 50], live: ["a.m4a": 40, "b.m4a": 50]))
+        XCTAssertEqual(plan.audioToMove, ["a.m4a"])
+        XCTAssertEqual(plan.audioToReplace, ["a.m4a"])
+        XCTAssertEqual(plan.audioAlreadyPresent, ["b.m4a"])
+    }
+
     func testReplanningAfterAKillGivesTheRemainingSteps() {
         // First run moved a.m4a, then died: the staged folder lost a.m4a and the library gained it.
-        let afterKill: RestorePlan = RestorePlanner.plan(RestoreListing(
-            stagedAudio: ["c.mp3"], libraryAudio: ["a.m4a", "b.m4a"],
-            hasStagedCovers: true, hasStagedDatabase: true, hasStagedSettings: true))
+        let afterKill: RestorePlan = RestorePlanner.plan(listing(staged: ["c.mp3": 3], live: ["a.m4a": 1, "b.m4a": 2]))
         XCTAssertEqual(afterKill.audioToMove, ["c.mp3"])
         // A run that finished everything but the cleanup has nothing left.
-        let done: RestorePlan = RestorePlanner.plan(RestoreListing(
-            stagedAudio: [], libraryAudio: ["a.m4a"], hasStagedCovers: false, hasStagedDatabase: false, hasStagedSettings: false))
+        let done: RestorePlan = RestorePlanner.plan(listing(
+            staged: [:], live: ["a.m4a": 1], covers: false, database: false, settings: false))
         XCTAssertTrue(done.isEmpty)
     }
 
-    func testThePlanIgnoresUnsafeAndRepeatedStagedNames() {
-        let plan: RestorePlan = RestorePlanner.plan(RestoreListing(
-            stagedAudio: ["../evil.m4a", "ok.m4a", "ok.m4a", ".hidden", "a/b"], libraryAudio: [],
-            hasStagedCovers: false, hasStagedDatabase: false, hasStagedSettings: false))
+    func testThePlanIgnoresUnsafeStagedNames() {
+        let plan: RestorePlan = RestorePlanner.plan(listing(
+            staged: ["../evil.m4a": 1, "ok.m4a": 1, ".hidden": 1, "a/b": 1], live: [:],
+            covers: false, database: false, settings: false))
         XCTAssertEqual(plan.audioToMove, ["ok.m4a"])
         XCTAssertFalse(plan.replaceCovers)
         XCTAssertFalse(plan.replaceDatabase)

@@ -187,6 +187,55 @@ final class BackupEngineTests: XCTestCase {
         }
     }
 
+    func testASecondExportInTheSameMinuteNeverTouchesTheFirst() async throws {
+        let importer: Importer = try await filledImporter()
+        let layout: LibraryLayout = LibraryLayout(root: library)
+        let store: LibraryStore = await importer.store
+        let moment: Date = Date()
+        func make() -> BackupExportRequest {
+            return BackupExportRequest(destination: destination, includeAudio: false, appVersion: "0.1.0", build: "1", now: moment)
+        }
+        let first: BackupSummary = try await BackupEngine.export(
+            make(), layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
+        let second: BackupSummary = try await BackupEngine.export(
+            make(), layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
+        XCTAssertNotEqual(first.folderName, second.folderName)
+        XCTAssertTrue(second.folderName.hasSuffix(" (2)"))
+        // A cancelled third export removes only the folder it made.
+        let task: Task<BackupSummary, Error> = Task {
+            return try await BackupEngine.export(make(), layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
+        }
+        task.cancel()
+        _ = try? await task.value
+        for name: String in [first.folderName, second.folderName] {
+            XCTAssertTrue(exists(destination.appendingPathComponent(name).appendingPathComponent("manifest.json")), name)
+        }
+    }
+
+    func testARestoreGateClosesTheImportWhileARestoreIsPending() async throws {
+        try Data(try wav(title: "Gated", artist: "Banda Uno", salt: 5)).write(to: documents.appendingPathComponent("gated.wav"))
+        let importer: Importer = try Importer.standalone(root: library, documentsRoot: documents, documentsMinimumAge: 0)
+        let layout: LibraryLayout = LibraryLayout(root: library)
+        RestoreGate.begin(layout)
+        XCTAssertTrue(RestoreGate.isPending(layout))
+        let blocked: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertTrue(blocked.blockedByRestore)
+        XCTAssertEqual(blocked.queued, 0)
+        await importer.waitUntilIdle()
+        XCTAssertTrue(exists(documents.appendingPathComponent("gated.wav")), "the inbox neither ingests nor deletes")
+        RestoreGate.endUnlessReady(layout)
+        XCTAssertFalse(RestoreGate.isPending(layout))
+        let open: ImportEnqueueResult = await importer.scanDocumentsInbox()
+        XCTAssertEqual(open.queued, 1)
+        await importer.waitUntilIdle()
+        XCTAssertFalse(exists(documents.appendingPathComponent("gated.wav")))
+        // A complete staging keeps the gate closed.
+        RestoreGate.begin(layout)
+        try Data([1]).write(to: layout.restoreReadyURL)
+        RestoreGate.endUnlessReady(layout)
+        XCTAssertTrue(RestoreGate.isPending(layout))
+    }
+
     // MARK: - Apply at launch
 
     func testAnIncompleteStagingIsDiscardedAndNothingIsApplied() throws {
@@ -226,6 +275,39 @@ final class BackupEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: layout.databaseURL), Data([4, 4]))
         XCTAssertFalse(exists(layout.root.appendingPathComponent("sonance.sqlite-wal")))
         XCTAssertFalse(exists(layout.restoreDirectory))
+    }
+
+    func testAStagedAudioFileReplacesATruncatedLiveFile() throws {
+        let layout: LibraryLayout = LibraryLayout(root: restored)
+        let staged: URL = layout.restoreDirectory
+        try FileManager.default.createDirectory(at: staged.appendingPathComponent("Audio"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: layout.audioDirectory, withIntermediateDirectories: true)
+        try Data([1, 2, 3, 4, 5]).write(to: staged.appendingPathComponent("Audio/a.m4a"))
+        try Data([1, 2]).write(to: layout.audioDirectory.appendingPathComponent("a.m4a"))
+        try Data([7]).write(to: staged.appendingPathComponent("library.sqlite"))
+        try Data([1]).write(to: layout.restoreReadyURL)
+        let defaults: UserDefaults = try XCTUnwrap(UserDefaults(suiteName: "sonance-backup-tests-\(UUID().uuidString)"))
+        let result: RestoreApplyResult = RestoreApplier.applyPendingRestoreIfAny(layout: layout, defaults: defaults)
+        guard case .applied(let moved, _, _, _) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(moved, 1)
+        XCTAssertEqual(try Data(contentsOf: layout.audioDirectory.appendingPathComponent("a.m4a")), Data([1, 2, 3, 4, 5]))
+        XCTAssertEqual(try Data(contentsOf: layout.databaseURL), Data([7]), "no live database before: the staged one moves in")
+    }
+
+    func testTheDatabaseIsSwappedInPlaceAndTheOldWriteAheadFilesGo() throws {
+        let layout: LibraryLayout = LibraryLayout(root: restored)
+        try FileManager.default.createDirectory(at: layout.restoreDirectory, withIntermediateDirectories: true)
+        try Data([4, 4, 4]).write(to: layout.restoreDirectory.appendingPathComponent("library.sqlite"))
+        try Data([9]).write(to: layout.databaseURL)
+        try Data([9]).write(to: layout.root.appendingPathComponent("sonance.sqlite-wal"))
+        try Data([9]).write(to: layout.root.appendingPathComponent("sonance.sqlite-shm"))
+        try Data([1]).write(to: layout.restoreReadyURL)
+        let result: RestoreApplyResult = RestoreApplier.applyPendingRestoreIfAny(layout: layout)
+        guard case .applied(_, _, let replaced, _) = result else { return XCTFail("\(result)") }
+        XCTAssertTrue(replaced)
+        XCTAssertEqual(try Data(contentsOf: layout.databaseURL), Data([4, 4, 4]))
+        let rest: [String] = try FileManager.default.contentsOfDirectory(atPath: layout.root.path(percentEncoded: false))
+        XCTAssertFalse(rest.contains { (name: String) -> Bool in name.hasPrefix("sonance.sqlite-") }, "\(rest)")
     }
 
     func testSettingsAreAppliedFromTheWhitelistOnly() throws {

@@ -82,6 +82,11 @@ public enum ImportCandidate {
             if part.hasPrefix(".") { return .skip }
             if ignoredNames.contains(part.lowercased()) { return .skip }
         }
+        // A backup folder ("Sonance backup ...") at any depth, in any source: its audio is already in the library or
+        // in the backup, never new music (ADR 0033 #5). Only folders count, not the file name itself.
+        for folder: Substring in parts.dropLast() where BackupNaming.isBackupFolderName(String(folder)) {
+            return .skip
+        }
         if parts.count >= 2, let first: Substring = parts.first {
             if isExcludedTopLevelFolder(
                 String(first), folders: excludedTopLevelFolders, prefixes: excludedTopLevelFolderPrefixes)

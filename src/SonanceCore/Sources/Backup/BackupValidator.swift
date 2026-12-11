@@ -156,20 +156,21 @@ public enum BackupValidator {
 
 // MARK: - Apply plan (restore at launch)
 
-/// What the restore staging folder and the live library hold, as names. The apply step lists both and asks
+/// What the restore staging folder and the live library hold, as names with sizes. The apply step lists both and asks
 /// `RestorePlanner` what is left to do.
 public struct RestoreListing: Sendable, Equatable {
-    /// File names in `Restore/Audio/`.
-    public var stagedAudio: [String]
-    /// File names in the live `Audio/`.
-    public var libraryAudio: Set<String>
+    /// File names in `Restore/Audio/` with their sizes. Staging copied exactly the files whose live size differed
+    /// from the manifest's, so a staged file is the verified copy.
+    public var stagedAudio: [String: Int64]
+    /// File names in the live `Audio/` with their sizes.
+    public var libraryAudio: [String: Int64]
     public var hasStagedCovers: Bool
     public var hasStagedDatabase: Bool
     public var hasStagedSettings: Bool
 
     public init(
-        stagedAudio: [String],
-        libraryAudio: Set<String>,
+        stagedAudio: [String: Int64],
+        libraryAudio: [String: Int64],
         hasStagedCovers: Bool,
         hasStagedDatabase: Bool,
         hasStagedSettings: Bool
@@ -184,9 +185,13 @@ public struct RestoreListing: Sendable, Equatable {
 
 /// The steps of the apply (ADR 0033 #3), in the order they run.
 public struct RestorePlan: Sendable, Equatable {
-    /// Staged audio files the library does not have: moved into `Audio/` (a rename on the same volume). Sorted.
+    /// Staged audio files to put into `Audio/`: the library lacks them, or has a file of that name with another size
+    /// (a truncated or damaged one). A rename on the same volume. Sorted.
     public var audioToMove: [String]
-    /// Staged audio files the library already has: left where they are and deleted with `Restore/`. Sorted.
+    /// The subset of `audioToMove` that replaces a live file of another size. Sorted.
+    public var audioToReplace: [String]
+    /// Staged audio files the library already has with the same size: left where they are and deleted with
+    /// `Restore/`. Sorted.
     public var audioAlreadyPresent: [String]
     /// Replace `Covers/` by the staged one.
     public var replaceCovers: Bool
@@ -197,12 +202,14 @@ public struct RestorePlan: Sendable, Equatable {
 
     public init(
         audioToMove: [String],
+        audioToReplace: [String] = [],
         audioAlreadyPresent: [String],
         replaceCovers: Bool,
         replaceDatabase: Bool,
         applySettings: Bool
     ) {
         self.audioToMove = audioToMove
+        self.audioToReplace = audioToReplace
         self.audioAlreadyPresent = audioAlreadyPresent
         self.replaceCovers = replaceCovers
         self.replaceDatabase = replaceDatabase
@@ -217,23 +224,29 @@ public struct RestorePlan: Sendable, Equatable {
 
 public enum RestorePlanner {
     /// The remaining work. A step that already ran no longer finds its source in `Restore/`, so planning again after
-    /// a kill gives exactly the steps still open (every step is idempotent). Staged names that are not safe file
-    /// names are ignored, never moved.
+    /// a kill gives exactly the steps still open (every step is idempotent). A staged file replaces a live file of the
+    /// same name only when the sizes differ. Staged names that are not safe file names are ignored, never moved.
     public static func plan(_ listing: RestoreListing) -> RestorePlan {
         var toMove: [String] = []
+        var toReplace: [String] = []
         var present: [String] = []
-        var seen: Set<String> = []
-        for name: String in listing.stagedAudio.sorted() where BackupValidator.isSafeFileName(name) {
-            if !seen.insert(name).inserted { continue }
-            if listing.libraryAudio.contains(name) {
-                present.append(name)
+        for name: String in listing.stagedAudio.keys.sorted() where BackupValidator.isSafeFileName(name) {
+            guard let stagedSize: Int64 = listing.stagedAudio[name] else { continue }
+            if let liveSize: Int64 = listing.libraryAudio[name] {
+                if liveSize == stagedSize {
+                    present.append(name)
+                } else {
+                    toMove.append(name)
+                    toReplace.append(name)
+                }
             } else {
                 toMove.append(name)
             }
         }
         return RestorePlan(
-            audioToMove: toMove, audioAlreadyPresent: present, replaceCovers: listing.hasStagedCovers,
-            replaceDatabase: listing.hasStagedDatabase, applySettings: listing.hasStagedSettings)
+            audioToMove: toMove, audioToReplace: toReplace, audioAlreadyPresent: present,
+            replaceCovers: listing.hasStagedCovers, replaceDatabase: listing.hasStagedDatabase,
+            applySettings: listing.hasStagedSettings)
     }
 }
 

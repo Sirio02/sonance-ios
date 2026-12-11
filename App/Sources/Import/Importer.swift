@@ -268,6 +268,10 @@ actor Importer {
     /// the published progress changes only when a batch is created, or back to what it was when nothing is found.
     func enqueue(_ source: any ImportSource, announce: Bool = true) async -> ImportEnqueueResult {
         var result: ImportEnqueueResult = ImportEnqueueResult()
+        if RestoreGate.isPending(layout) {
+            result.blockedByRestore = true
+            return result
+        }
         var restore: ImportProgress? = nil
         if announce && progress.phase == .idle {
             restore = progress

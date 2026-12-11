@@ -79,6 +79,13 @@ final class RecognitionCoordinator {
         Task { await recognizer.kick() }
     }
 
+    /// A restore is about to be staged (ADR 0033 #3): cancels the request in flight; nothing starts again while
+    /// `RestoreGate` is closed, and `sceneDidBecomeActive` continues once it opens.
+    func suspendForRestore() async {
+        guard let recognizer: Recognizer = recognizer else { return }
+        await recognizer.enteredBackground()
+    }
+
     func sceneDidBecomeActive() {
         guard let recognizer: Recognizer = recognizer else { return }
         Task { await recognizer.becameActive() }
