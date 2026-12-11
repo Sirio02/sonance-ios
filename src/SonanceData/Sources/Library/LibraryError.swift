@@ -12,4 +12,6 @@ public enum LibraryError: Error, Sendable, Equatable {
     case emptyContentHash
     /// A page cursor was made for the other sort order.
     case invalidCursor
+    /// `snapshot(to:)` was given a path where a file already exists (ADR 0033 #1); nothing was written.
+    case snapshotTargetExists
 }
