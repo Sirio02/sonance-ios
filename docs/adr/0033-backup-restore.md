@@ -24,8 +24,8 @@ audio included by default, with a switch to leave it out.
    The database is the metadata format: it is versioned (ADR 0029 migrations), complete and needs no second
    serializer. A JSON dump would add a format to keep in step for no gain at this scale.
 2. **Export runs off the main actor**, cancellable, with progress (files and bytes) in Settings. Audio files are
-   copied by name (the hash), sizes checked after each copy. A cancelled or failed export leaves a folder without
-   `manifest.json`; restore refuses it ("backup incompleto"). Import and recognition keep running during the export:
+   copied by name (the hash), sizes checked after each copy. A cancelled or failed export deletes the folder it
+   started (best effort); a folder left without `manifest.json` (a kill) is refused by restore ("backup incompleto"). Import and recognition keep running during the export:
    the snapshot is one transaction, audio is content-addressed and never rewritten.
 3. **Restore in two steps.**
    - *Stage* (in the app): the user picks a backup folder; the app checks the manifest (format known, schema ≤ the
@@ -35,11 +35,13 @@ audio included by default, with a switch to leave it out.
    - *Apply* (next launch, in `LibraryHost.open`, before the store opens): if `Restore/ready` exists, move the
      audio files not already in `Audio/` (same volume: a rename), replace `Covers/`, delete `sonance.sqlite-wal`
      and `-shm`, replace `sonance.sqlite`, apply `settings.json`, delete `Restore/`. Every step can run again after
-     a kill. The store then opens and migrates as usual. Diagnostics logs counts only.
+     a kill. The preferences are written before the UI appears, so the restored theme shows at once. Audio files
+     the restored database does not list stay on disk (orphans; a cleanup can come later). The store then opens and migrates as usual. Diagnostics logs counts only.
    Applying at launch avoids swapping the database under live import and recognition coordinators.
 4. **A backup without audio** restores the metadata; tracks whose file is missing stay in the database. Importing
    the same file again **relinks** it: a duplicate by hash whose audio file is missing gets the file copied in
-   (today it would only count as a duplicate).
+   (today it would only count as a duplicate). It counts as imported in the progress, while its import item
+   is stored as `duplicate`, so recognition and compilation grouping leave the track alone.
 5. **The Documents inbox skips** top-level folders whose name starts with `Sonance backup`, so a backup copied into
    the app's Documents by cable is never imported as new tracks.
 6. **Out of scope:** automatic or scheduled backups, incremental backups, merging a backup into an existing library
