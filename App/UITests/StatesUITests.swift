@@ -218,6 +218,47 @@ final class StatesUITests: XCTestCase {
         keep("63-libreria-vuota", empty)
     }
 
+    /// Backup (slice 4.5): the Backup screen idle, and Avanzate → Corpus reale after "Misura" with no corpus file
+    /// (status line only, no names). No launch-argument hooks: both screens open from Settings.
+    func testBackupAndCorpus() {
+        let backup = launch(["theme": "crema"])
+        showSettings(backup)
+        let link = backup.descendants(matching: .any)["backup.link"]
+        var swipes = 0
+        while !(link.exists && link.isHittable) && swipes < 6 {
+            backup.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(link.exists, "missing the Backup row")
+        link.tap()
+        XCTAssertTrue(backup.descendants(matching: .any)["backup.view"].waitForExistence(timeout: 10),
+                      "the Backup screen did not open")
+        settle(seconds: 0.5)
+        keep("64-backup", backup)
+        backup.terminate()
+
+        let corpus = launch(["theme": "crema"])
+        showSettings(corpus)
+        let advanced = corpus.descendants(matching: .any)["settings.advanced"]
+        swipes = 0
+        while !(advanced.exists && advanced.isHittable) && swipes < 6 {
+            corpus.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(advanced.exists, "missing the Avanzate row")
+        advanced.tap()
+        let corpusLink = corpus.descendants(matching: .any)["corpus.link"]
+        XCTAssertTrue(corpusLink.waitForExistence(timeout: 10), "missing the Corpus reale row")
+        corpusLink.tap()
+        let run = corpus.descendants(matching: .any)["corpus.run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10), "the Corpus reale screen did not open")
+        run.tap()
+        XCTAssertTrue(corpus.descendants(matching: .any)["corpus.status"].waitForExistence(timeout: 10),
+                      "missing the status line")
+        settle(seconds: 1.0)
+        keep("65-corpus-reale-senza-file", corpus)
+    }
+
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")

@@ -41,7 +41,9 @@ enum DiagnosticsReport {
             "Libreria: \(LibraryHost.shared.summary)",
             ImportCoordinator.shared.importSummary,  // "Import: N importati · D doppioni · I in Inbox · X file/min"
             RecognitionCoordinator.shared.summary,  // "Riconoscimento: N auto · N da verificare · ..." (counts only)
+            BackupCoordinator.shared.reportLine,  // "Backup: ultimo ..." or "Backup: mai" (no names, no paths)
         ]
+        lines += RealCorpusStore.shared.reportLines  // counts only, never names
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]

@@ -1719,6 +1719,129 @@
     },
     "Un ripristino è già pronto: chiudi Sonance dal selettore delle app e riaprila.": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "A restore is already ready: close Sonance from the app switcher and reopen it." } } }
+    },
+    "Backup e ripristino": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Backup and restore" } } }
+    },
+    "Ripristino completato": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore complete" } } }
+    },
+    "Ripristino pronto: riapri Sonance": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore ready: reopen Sonance" } } }
+    },
+    "Ultimo backup: mai": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Last backup: never" } } }
+    },
+    "Ultimo backup: %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Last backup: %@" } } }
+    },
+    "Preparazione": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Preparing" } } }
+    },
+    "Controllo del backup": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Checking the backup" } } }
+    },
+    "Copia del database": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Copying the database" } } }
+    },
+    "Copia delle copertine": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Copying covers" } } }
+    },
+    "Copia dell'audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Copying audio" } } }
+    },
+    "Copia delle impostazioni": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Copying settings" } } }
+    },
+    "Ultimi controlli": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Final checks" } } }
+    },
+    "Ultimo backup": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Last backup" } } }
+    },
+    "Mai": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Never" } } }
+    },
+    "Includi l'audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Include audio" } } }
+    },
+    "Esegui backup…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Run backup…" } } }
+    },
+    "Con l'audio il backup occupa quanto la libreria: scegli una condivisione del PC o un disco con abbastanza spazio.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "With audio the backup is as large as the library: choose a PC share or a disk with enough space." } } }
+    },
+    "Ripristina da backup…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore from backup…" } } }
+    },
+    "Ripristino": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore" } } }
+    },
+    "Sostituisce la libreria attuale. Serve spazio libero quanto il backup.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Replaces the current library. Free space equal to the backup is needed." } } }
+    },
+    "Ripristinare da questo backup?": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore from this backup?" } } }
+    },
+    "Ripristina": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore" } } }
+    },
+    "Backup non utilizzabile": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Backup cannot be used" } } }
+    },
+    "Backup in corso": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Backup in progress" } } }
+    },
+    "Copia del backup in corso": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Copying the backup" } } }
+    },
+    "Ripristino pronto": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore ready" } } }
+    },
+    "Ripristino pronto: chiudi Sonance dalla schermata delle app recenti e riaprila.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restore ready: close Sonance from the recent apps screen and reopen it." } } }
+    },
+    "%lld brani · %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld tracks · %@" } } }
+    },
+    "Operazione non riuscita": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Operation failed" } } }
+    },
+    "%lld brani ripristinati.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld tracks restored." } } }
+    },
+    "Backup completato": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Backup complete" } } }
+    },
+    "%lld brani · %lld album · %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld tracks · %lld albums · %@" } } }
+    },
+    "Con audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "With audio" } } }
+    },
+    "Senza audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Without audio" } } }
+    },
+    "con audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "with audio" } } }
+    },
+    "senza audio": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "without audio" } } }
+    },
+    "%lld brani senza file sul telefono: non sono nel backup.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld tracks have no file on the phone: they are not in the backup." } } }
+    },
+    "%lld di %lld file": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld of %lld files" } } }
+    },
+    "%@ di %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%@ of %@" } } }
+    },
+    "Tieni Sonance aperta fino alla fine": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Keep Sonance open until it finishes" } } }
+    },
+    "%lld brani, %lld album": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%lld tracks, %lld albums" } } }
     }
   },
   "version": "1.0"

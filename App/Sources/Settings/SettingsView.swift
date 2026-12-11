@@ -36,6 +36,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 MetadataSection()
+                BackupSettingsSection()
                 Section("Informazioni") {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
                     Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive")
@@ -46,6 +47,7 @@ struct SettingsView: View {
                     NavigationLink("Avanzate") {
                         AdvancedView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
                     }
+                    .accessibilityIdentifier("settings.advanced")
                 }
             }
             .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
@@ -156,6 +158,8 @@ struct AdvancedView: View {
                 Text("Frame, memoria, buffer audio e callback in sovrimpressione. Spento non misura nulla.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                NavigationLink("Corpus reale (SPEC 19 #5)") { RealCorpusView() }
+                    .accessibilityIdentifier("corpus.link")
                 Button("Aggiorna report", systemImage: "arrow.clockwise") { refresh() }
                 ShareLink("Condividi report", item: report)
                 ShareLink("Condividi file di log", item: DiagLog.fileURL)
