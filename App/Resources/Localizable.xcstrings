@@ -1680,6 +1680,45 @@
           }
         }
       }
+    },
+    "La libreria non è ancora pronta. Riprova tra un attimo.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The library is not ready yet. Try again in a moment." } } }
+    },
+    "Non riesco a scrivere nella cartella scelta. Controlla che sia raggiungibile e riprova.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "I cannot write to the chosen folder. Check that it is reachable and try again." } } }
+    },
+    "Non riesco a leggere il backup. Controlla che la cartella sia raggiungibile e riprova.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "I cannot read the backup. Check that the folder is reachable and try again." } } }
+    },
+    "Spazio insufficiente per completare l'operazione.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Not enough space to complete the operation." } } }
+    },
+    "Errore nell'archivio dell'app. Riprova.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "App storage error. Try again." } } }
+    },
+    "Errore nel database della libreria. Riprova.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Library database error. Try again." } } }
+    },
+    "Backup incompleto: manca il file di riepilogo. Il salvataggio è stato probabilmente interrotto.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Incomplete backup: the summary file is missing. The save was probably interrupted." } } }
+    },
+    "Backup non valido o danneggiato.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Invalid or damaged backup." } } }
+    },
+    "Questo backup è stato creato da una versione di Sonance che non conosco.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This backup was made by a version of Sonance I do not know." } } }
+    },
+    "Questo backup viene da una versione più recente di Sonance. Aggiorna l'app e riprova.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This backup comes from a newer version of Sonance. Update the app and try again." } } }
+    },
+    "Nel backup mancano dei file. Ripeti la copia della cartella per intero.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Files are missing from the backup. Copy the whole folder again." } } }
+    },
+    "Alcuni file del backup sono incompleti: la copia è stata interrotta.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Some backup files are incomplete: the copy was interrupted." } } }
+    },
+    "Un ripristino è già pronto: chiudi Sonance dal selettore delle app e riaprila.": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "A restore is already ready: close Sonance from the app switcher and reopen it." } } }
     }
   },
   "version": "1.0"
