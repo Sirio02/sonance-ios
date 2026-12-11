@@ -22,16 +22,21 @@ final class LibraryHost {
     func start() {
         guard !started else { return }
         started = true
-        let opening: Task<(LibraryStore, Int), Error> = Task.detached(priority: .utility) {
+        // The preferences of a staged restore are written first, so the theme shows from the first frame.
+        if let layout: LibraryLayout = LibraryLayout.current {
+            RestoreApplier.applyPendingSettingsEarly(layout: layout)
+        }
+        let opening: Task<(LibraryStore, Int, RestoreApplyResult), Error> = Task.detached(priority: .utility) {
             try await LibraryHost.open()
         }
         Task { @MainActor [weak self] in
             do {
-                let (store, tracks): (LibraryStore, Int) = try await opening.value
+                let (store, tracks, restore): (LibraryStore, Int, RestoreApplyResult) = try await opening.value
                 self?.store = store
                 self?.noteChange()
                 self?.summary = "schema v\(LibrarySchema.latestVersion) · \(tracks) brani"
                 DiagLog.log("library open schema=\(LibrarySchema.latestVersion) tracks=\(tracks)")
+                BackupCoordinator.shared.restoreApplied(restore, tracks: tracks)
                 ImportCoordinator.shared.storeOpened(store)  // slice 4.2: resume imports, scan the Documents inbox
                 RecognitionCoordinator.shared.storeOpened(store)  // slice 4.3: recognize pending tracks
             } catch {
@@ -56,12 +61,14 @@ final class LibraryHost {
         return "\(bridged.domain) \(bridged.code)"
     }
 
-    nonisolated private static func open() async throws -> (LibraryStore, Int) {
+    nonisolated private static func open() async throws -> (LibraryStore, Int, RestoreApplyResult) {
         // The same paths as before: `Application Support/Library/sonance.sqlite` (see `LibraryLayout.standard()`).
         let layout: LibraryLayout = try LibraryLayout.standard()
         try FileManager.default.createDirectory(at: layout.root, withIntermediateDirectories: true)
+        // A restore staged by the previous run is applied here, before anything opens the database (ADR 0033 #3).
+        let restore: RestoreApplyResult = RestoreApplier.applyPendingRestoreIfAny(layout: layout)
         let store: LibraryStore = try LibraryStore(databaseURL: layout.databaseURL)
         let tracks: Int = try await store.trackCount()
-        return (store, tracks)
+        return (store, tracks, restore)
     }
 }

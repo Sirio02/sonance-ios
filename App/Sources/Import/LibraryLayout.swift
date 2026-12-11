@@ -27,6 +27,12 @@ struct LibraryLayout: Sendable, Equatable {
     /// Album covers from Cover Art Archive (ADR 0031 #5): personal-use cache, excluded from backup.
     var coversDirectory: URL { return root.appending(path: "Covers", directoryHint: .isDirectory) }
 
+    /// A restore staged from a backup, waiting for the next launch (ADR 0033 #3): `library.sqlite`, `Covers/`,
+    /// `Audio/`, `settings.json`, `manifest.json`, and `ready` written last. Excluded from the iCloud backup.
+    var restoreDirectory: URL { return root.appending(path: "Restore", directoryHint: .isDirectory) }
+    /// Present only when the staging is complete: the apply step at launch ignores (and deletes) a `Restore/` without it.
+    var restoreReadyURL: URL { return restoreDirectory.appending(path: "ready", directoryHint: .notDirectory) }
+
     func coverURL(fileName: String) -> URL {
         return coversDirectory.appending(path: fileName, directoryHint: .notDirectory)
     }

@@ -1,0 +1,49 @@
+import Foundation
+import SonanceCore
+
+/// The user preferences a backup carries (ADR 0033 #1): the theme and the Aura pressing, the pressing choice of the
+/// disc, and the recognition switches. A whitelist: no diagnostics, no signing data, no sentinels, no window state.
+/// Per-device state (`backup.last`, `backup.includeAudio`) is deliberately not in it.
+enum BackupSettings {
+    // The keys are written out here (not read from `ThemeStore` and `DiscModel`, which are main-actor types) and kept
+    // in step by `BackupSettingsTests`.
+    static let themeKey: String = "theme"
+    static let themePressingKey: String = "theme.pressing"
+    static let discPressingKey: String = "vinyl.pressing"
+
+    static let boolKeys: Set<String> = [
+        RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,
+        RecognitionSettings.coverArtKey,
+    ]
+    static let stringKeys: Set<String> = [themeKey, discPressingKey]
+    static let numberListKeys: Set<String> = [themePressingKey]
+
+    /// The values set now. A preference never set is left out, so the restored app keeps its own default for it.
+    static func currentDocument(_ defaults: UserDefaults = .standard) -> BackupSettingsDocument {
+        var document: BackupSettingsDocument = BackupSettingsDocument()
+        for key: String in boolKeys {
+            if let value: Bool = defaults.object(forKey: key) as? Bool { document.bools[key] = value }
+        }
+        for key: String in stringKeys {
+            if let value: String = defaults.string(forKey: key) { document.strings[key] = value }
+        }
+        for key: String in numberListKeys {
+            if let value: [Double] = defaults.array(forKey: key) as? [Double] { document.numberLists[key] = value }
+        }
+        return document.sanitized(allowedBools: boolKeys, allowedStrings: stringKeys, allowedNumberLists: numberListKeys)
+    }
+
+    /// Writes the whitelisted values of `document` to `defaults`. Anything outside the whitelist is ignored.
+    static func apply(_ document: BackupSettingsDocument, to defaults: UserDefaults = .standard) {
+        let clean: BackupSettingsDocument = document.sanitized(
+            allowedBools: boolKeys, allowedStrings: stringKeys, allowedNumberLists: numberListKeys)
+        for (key, value) in clean.bools { defaults.set(value, forKey: key) }
+        for (key, value) in clean.strings { defaults.set(value, forKey: key) }
+        for (key, value) in clean.numberLists { defaults.set(value, forKey: key) }
+    }
+
+    /// The JSON of `settings.json` for the preferences now.
+    static func currentJSON(_ defaults: UserDefaults = .standard) -> [UInt8]? {
+        return currentDocument(defaults).encoded()
+    }
+}
