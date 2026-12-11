@@ -56,7 +56,7 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - Tags: AVFoundation first, own parsers as fallback and only reader for WAV INFO (ADR 0019).
 - Recognition (Phase 4): name + duration on MusicBrainz, iTunes as witness, Inbox below threshold (ADR 0021);
   every web source listed in `docs/DATA_SOURCES.md` first. Probes in `tools/api-probe/` (PowerShell).
-- Storage: library in Application Support, audio excluded from backups (ADR 0022, Proposed until C4).
+- Storage: library in Application Support, audio excluded from backups (ADR 0022, Accepted 12-11, C4 closed).
 - Database: system SQLite through `src/CSQLite`, own wrapper in `SonanceData`, WAL, FTS5, migrations keyed by
   `user_version` (ADR 0029). Linux CI installs `libsqlite3-dev` (the image lacks the headers).
 - Library DB: `Application Support/Library/sonance.sqlite`, opened at launch off the main actor by
@@ -95,6 +95,18 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   with the import's cover code), `NSCache` ~24 MB, blank pressed disc when
   there is no cover; embedded covers saved at import in `Covers/`. `LibraryPlayback` is the throwaway play bridge
   until Phase 5 (12-file window into `PlaybackEngine.load`).
+- Backup and restore (ADR 0033): `App/Sources/Backup/`. `BackupEngine` exports into a picked folder
+  `Sonance backup <date>/` (`LibraryStore.snapshot(to:)` = `VACUUM INTO` in `Staging/`, then `library.sqlite`,
+  `Covers/`, optional `Audio/`, whitelisted `settings.json`, `manifest.json` last; pure types `BackupManifest`,
+  `BackupValidator`, `RestorePlanner`, `BackupNaming` in SonanceCore). Restore stages into `Library/Restore/`
+  (`ready` last); `RestoreGate` keeps import and recognition closed while it exists; `RestoreApplier` applies it
+  at the next launch before the store opens (settings first in `SonanceApp.init`, audio moved or replaced by size,
+  covers, database swapped with `replaceItemAt`). `BackupCoordinator` (@MainActor) drives it; UI in
+  `Settings/BackupView.swift`. Import skips `Sonance backup*` folders at any depth and relinks a missing audio file.
+- Real corpus (SPEC 19 #5, ADR 0031 #3): `NameParserEvaluation` and `RecognitionPrecision` (SonanceCore, shared
+  with the synthetic corpus test) run on the device over `Documents/sonance-corpus.tsv` and
+  `LibraryStore.recognitionAudit()` (`Diagnostics/RealCorpusAudit.swift`, `Settings/RealCorpusView.swift`); the
+  report carries counts only, failing names stay on screen or go out through an explicit share.
 
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback

@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-11 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
-**C4 closed 12-11. Next: slice 4.5.**
+Updated: 2026-12-12 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 + 4.5 code on `main` · C4 closed 12-11 ·
+**Next: the user installs IPA #36 and runs `docs/checklist-4.5.md`; then Phase 4 report + gate.**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -15,31 +15,27 @@ Updated: 2026-12-11 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 
   covers, play bridge `LibraryPlayback` until Phase 5, screenshots 58-63); review + QA fixed, rest in BACKLOG.
 - **Review 12-09** (on `main`): `slice-close` skill, agents/CLAUDE.md/docs aligned with code, Settings in English +
   source credits, lab code and dead code removed, `LibraryStore`/`Importer` split, shared UI pieces, new tests.
+- **Slice 4.5 code** (12-12, IPA #36): ADR 0033 backup/restore (folder with DB snapshot + manifest + covers +
+  optional audio, restore staged then applied at launch, `RestoreGate`, relink), real-corpus measurement on the
+  device (SPEC 19 #5, counts only), screenshots 64-65. `/code-review` 7 findings fixed; CI green.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **C4 closed 12-11** (report 22:57 after the auto-refresh re-sign: 4 × `persistenza … presente`, sentinels
-   from build 11 kept): ADR 0022 Accepted, ADR 0020 amended, `SIDELOAD_WINDOWS.md` §4 B verified, checklist-2.2
-   point 9 not run. Expired period never observed (residual risk). Keep auto-refresh on; PC on and iPhone on the
-   cable before 12-18 22:37.
-3. **Slice 4.5** (`reports/phase-3.md`): backup (ADR 0011), trial with the real library, measure
-   SPEC 19 #5, Phase 4 report. First build a fresh IPA from `main` (`build-ipa.yml`; #34 predates the 12-09
-   review), install it, run the batched device checks (point 5). Phase 4
-   gate: no Fable (ADR 0010): `/code-review` + checklist as at gate 3, or `principal-engineer` with model opus.
-4. Code loop and slice end: the `slice-close` skill (privacy script, CI, UI smoke artifact, QA, IPA, docs, `main`).
-5. Installed: build **27** (12-06, re-signed 12-11). Built, not installed: up to IPA **#35** (12-11, `main`
-   a0113aa, fresh after the review; to install next). Device checks after
-   the install: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
-   (speed), iTunes File Sharing (does it keep the PC mtime? NOT CONFIRMED), Share from another app, resume after a
-   kill, failed card wording; 4.3: real recognition rate on the untagged library, MusicBrainz spacing in practice,
-   offline pause, "Da rivedere" flow, covers on the vinyl, Diagnostics "Riconoscimento"; 4.4: list fluidity and
-   memory with the real library, A–Z strip + VoiceOver rotor on unrendered rows (NOT CONFIRMED), covers in lists,
-   tap-to-play window, search speed, Libreria title on the device.
+2. **C4 closed 12-11** (auto-refresh re-sign kept 4 × sentinels; expired period never observed, residual risk).
+   Keep auto-refresh on; PC on and iPhone on the cable before each expiry.
+3. **Slice 4.5 device part:** the user installs IPA #36 (replaces build 27) and walks `docs/checklist-4.5.md`
+   (import of the real files, recognition, corpus measure, backup with audio to the PC share, delete + reinstall +
+   restore, relink, remaining 4.2-4.4 checks). Truth table for the corpus: `tmp/sonance-corpus.tsv` (91 real
+   names, git-ignored; 14 rows to confirm in `tmp/corpus-da-verificare.txt`). Read the report: SPEC 19 #5 floors
+   (accuracy >= 95%, precision >= 99% above 0.85, case count); tune the parser on failing names shared privately.
+4. Then: Phase 4 report (`reports/phase-4.md`, Italian) and gate: no Fable (ADR 0010): `/code-review` + checklist
+   as at gate 3, or `principal-engineer` with model opus. Code loop and slice end: the `slice-close` skill.
+5. Installed: build **27** (re-signed 12-11). Built, not installed: up to IPA **#36** (12-12, slice 4.5).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
 root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
-recognition implementation · 0032 library browsing
+recognition implementation · 0032 library browsing · 0033 backup/restore
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.

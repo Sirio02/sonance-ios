@@ -26,3 +26,9 @@ it ships. Source in brackets.
 - Track list: during the first load only the first page (200 rows) shows until every page is in (then the full
   list, A–Z strip and rotor appear at once). Measure the gap with the real library; if it is visible, add a
   "loading more" footer or apply pages again. [review 12-09]
+- English plurals for the new backup strings ("1 tracks"): plural variants in the String Catalog. [slice 4.5]
+- A user-chosen import while a restore is staged returns `.blockedByRestore` silently: show a line in the Importa
+  card. [slice 4.5]
+- After a restore, audio files the restored database does not list stay in `Audio/` (orphans): a cleanup pass.
+  "Ripristino completato" shows only in Settings: an app-level toast could come with the Phase 7 settings polish.
+  [slice 4.5, ADR 0033]
