@@ -19,13 +19,17 @@ final class LibraryHost {
 
     private init() {}
 
-    func start() {
-        guard !started else { return }
-        started = true
-        // The preferences of a staged restore are written first, so the theme shows from the first frame.
+    /// Writes the preferences of a staged restore (ADR 0033 #3). Call first in `SonanceApp.init`, before any model
+    /// reads UserDefaults (the disc pressing, the theme), so the restored look shows from the first frame.
+    static func applyPendingRestoreSettings() {
         if let layout: LibraryLayout = LibraryLayout.current {
             RestoreApplier.applyPendingSettingsEarly(layout: layout)
         }
+    }
+
+    func start() {
+        guard !started else { return }
+        started = true
         let opening: Task<(LibraryStore, Int, RestoreApplyResult), Error> = Task.detached(priority: .utility) {
             try await LibraryHost.open()
         }

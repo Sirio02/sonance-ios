@@ -14,6 +14,7 @@ struct SonanceApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        LibraryHost.applyPendingRestoreSettings()  // before any model reads UserDefaults (ADR 0033 #3)
         let spikePlayer = SpikePlayer()
         let lab = VinylLab()
         let discModel = DiscModel(lab: lab)

@@ -77,7 +77,10 @@ struct BackupView: View {
 
     private let coordinator: BackupCoordinator = BackupCoordinator.shared
     private let themeStore: ThemeStore = ThemeStore.shared
-    @State private var picker: PickerPurpose? = nil
+    /// The picker sheet. Its purpose is a separate state: SwiftUI may write `isPresented = false` before it calls
+    /// the completion, so the purpose must survive the dismissal.
+    @State private var showPicker: Bool = false
+    @State private var pickerPurpose: PickerPurpose = .export
     @State private var pending: PendingRestore? = nil
     @State private var refusal: String? = nil
     @State private var inspecting: Bool = false
@@ -96,7 +99,8 @@ struct BackupView: View {
                     .disabled(coordinator.isBusy)
                     .accessibilityIdentifier("backup.includeAudio")
                 Button("Esegui backup…", systemImage: "square.and.arrow.up") {
-                    picker = .export
+                    pickerPurpose = .export
+                    showPicker = true
                 }
                 .disabled(coordinator.isBusy)
                 .frame(minHeight: 44, alignment: .leading)
@@ -108,7 +112,8 @@ struct BackupView: View {
             }
             Section {
                 Button("Ripristina da backup…", systemImage: "arrow.counterclockwise") {
-                    picker = .restore
+                    pickerPurpose = .restore
+                    showPicker = true
                 }
                 .disabled(coordinator.isBusy || inspecting || isReadyToRestart)
                 .frame(minHeight: 44, alignment: .leading)
@@ -125,9 +130,7 @@ struct BackupView: View {
         .navigationTitle("Backup")
         .accessibilityIdentifier("backup.view")
         .fileImporter(
-            isPresented: Binding<Bool>(
-                get: { picker != nil },
-                set: { (shown: Bool) in if !shown { picker = nil } }),
+            isPresented: $showPicker,
             allowedContentTypes: [UTType.folder],
             allowsMultipleSelection: false
         ) { (result: Result<[URL], Error>) in
@@ -240,11 +243,8 @@ struct BackupView: View {
     // MARK: - Actions
 
     private func handlePicked(_ result: Result<[URL], Error>) {
-        let purpose: PickerPurpose? = picker
-        picker = nil
-        guard case .success(let urls) = result, let folder: URL = urls.first, let purpose: PickerPurpose = purpose else {
-            return
-        }
+        let purpose: PickerPurpose = pickerPurpose
+        guard case .success(let urls) = result, let folder: URL = urls.first else { return }
         switch purpose {
         case .export:
             coordinator.startExport(to: folder)
