@@ -27,7 +27,8 @@ Updated: 2026-12-11 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 
    review), install it, run the batched device checks (point 5). Phase 4
    gate: no Fable (ADR 0010): `/code-review` + checklist as at gate 3, or `principal-engineer` with model opus.
 4. Code loop and slice end: the `slice-close` skill (privacy script, CI, UI smoke artifact, QA, IPA, docs, `main`).
-5. Installed: build **27** (12-06, re-signed 12-11). Built, not installed: up to IPA #34. Device checks after
+5. Installed: build **27** (12-06, re-signed 12-11). Built, not installed: up to IPA **#35** (12-11, `main`
+   a0113aa, fresh after the review; to install next). Device checks after
    the install: Diagnostics "Database"/"Libreria"/"Import", import from SMB folder
    (speed), iTunes File Sharing (does it keep the PC mtime? NOT CONFIRMED), Share from another app, resume after a
    kill, failed card wording; 4.3: real recognition rate on the untagged library, MusicBrainz spacing in practice,
