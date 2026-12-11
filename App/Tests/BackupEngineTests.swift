@@ -1,5 +1,6 @@
 import Foundation
 import SonanceCore
+import SonanceData
 import SonanceFixtures
 import XCTest
 @testable import Sonance
