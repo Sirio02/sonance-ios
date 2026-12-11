@@ -1,7 +1,7 @@
 # STATE
 
-Updated: 2026-12-11 (session s18, handoff) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
-**Next: close C4 on the Diagnostics report (step 2), then slice 4.5.** Auto-refresh verified 12-11.
+Updated: 2026-12-11 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 done + review, all on `main` ·
+**C4 closed 12-11. Next: slice 4.5.**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -18,15 +18,11 @@ Updated: 2026-12-11 (session s18, handoff) · Phase: **4 — Library** · Slices
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **C4 (close first):** 12-11 Sideloadly auto-refresh re-signed build 27 (iPhone on the cable, Sideloadly open):
-   expiry 12-13 19:55 → **12-18 22:37**. User decision 12-11: no deliberate expiry; close C4 if the report after
-   this re-sign shows the 4 lines `persistenza <posto>: presente` (Sonance → Impostazioni → Avanzate → Diagnostica
-   → "Aggiorna report"; ask the user). All `presente` → ADR 0022 table row "auto-refresh re-sign 12-11: kept ×4",
-   expired period not observed (residual risk), Status Accepted; ADR 0020 amendment "C4 closed 12-11";
-   `SIDELOAD_WINDOWS.md` §4 B verified (drop the "Verifica entro 12-12" box), §5 expiry line; checklist-2.2 point 9
-   "non eseguito (decisione 12-11)". Any `NUOVA` → C4 stays open, backup before the real library (ADR 0022 #6).
-   Keep auto-refresh on; PC on and iPhone on the cable before 12-18 22:37.
-3. **Slice 4.5** (after C4 only; `reports/phase-3.md`): backup (ADR 0011), trial with the real library, measure
+2. **C4 closed 12-11** (report 22:57 after the auto-refresh re-sign: 4 × `persistenza … presente`, sentinels
+   from build 11 kept): ADR 0022 Accepted, ADR 0020 amended, `SIDELOAD_WINDOWS.md` §4 B verified, checklist-2.2
+   point 9 not run. Expired period never observed (residual risk). Keep auto-refresh on; PC on and iPhone on the
+   cable before 12-18 22:37.
+3. **Slice 4.5** (`reports/phase-3.md`): backup (ADR 0011), trial with the real library, measure
    SPEC 19 #5, Phase 4 report. First build a fresh IPA from `main` (`build-ipa.yml`; #34 predates the 12-09
    review), install it, run the batched device checks (point 5). Phase 4
    gate: no Fable (ADR 0010): `/code-review` + checklist as at gate 3, or `principal-engineer` with model opus.
@@ -41,7 +37,7 @@ Updated: 2026-12-11 (session s18, handoff) · Phase: **4 — Library** · Slices
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
-root (Proposed) · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
+root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
 recognition implementation · 0032 library browsing
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
@@ -54,13 +50,13 @@ recognition implementation · 0032 library browsing
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
 - 12-06: Phase 3 gate passed; I-11..I-13 discarded; Phase 4 plan approved; C4 in parallel with 4.0-4.4, no installs
   until then. Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
-- 12-11: C4 closes on the Diagnostics report after the auto-refresh re-sign; deliberate expiry skipped.
+- 12-11: C4 closes on the Diagnostics report after the auto-refresh re-sign; deliberate expiry skipped. C4 closed 12-11.
 - 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.
 
 ## Open questions for the user: GitHub "Keep my email private" on? Real file names export. Era UI name.
 ## Standing reminders for the user
 - No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Background App Refresh on · usage
-  credits off, advisor off · until C4 closes no install · PC on, Sideloadly in the tray, iPhone on the
+  credits off, advisor off · PC on, Sideloadly in the tray, iPhone on the
   cable now and then. After the 4.2 install, Documents is visible in Files: do not delete `Diagnostics/` (C4 sentinel).
 
 ## NON CONFERMATO and risks
@@ -77,3 +73,4 @@ ID change · personal data in a public repo.
   failed tries; amber 70%, red 90%.
 - Session starts (opus, no Fable; session %/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 (4.4 close-out + review).
 - 12-10 s17 · main agent on Fable 5.2 (the user's model choice) · planning only, no code changed · bar not noted.
+- 12-11 s19 start (opus, no Fable): session 5% · week 56% · Fable 17%.

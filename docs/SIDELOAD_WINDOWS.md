@@ -55,18 +55,13 @@ La firma gratuita dura **7 giorni** (verificato: 7 giorni esatti). Due modi:
 **A. A mano (provato).** Ogni settimana, prima della scadenza, ripeti la sezione 3 con l'IPA tenuto da parte.
 Il PC deve essere acceso e l'iPhone collegato.
 
-**B. Rinnovo automatico di Sideloadly (NON VERIFICATO).** Sideloadly dichiara di rifirmare in background;
-nessuno l'ha ancora osservato qui. Per provarlo:
-1. Dopo l'installazione lascia attiva l'opzione di rinnovo automatico (Auto Refresh / Advanced Options;
-   il nome esatto nella tua versione: NON VERIFICATO).
-2. Condizioni attese (NON VERIFICATO): PC acceso, Sideloadly in esecuzione (anche ridotto nell'area di notifica),
-   iPhone raggiungibile (cavo, oppure stessa rete Wi-Fi con la sincronizzazione Wi-Fi attiva).
-
-> **Verifica entro 12-12**
-> 1. Attiva il rinnovo automatico in Sideloadly.
-> 2. Lascia PC acceso, Sideloadly aperto e iPhone raggiungibile fino al rinnovo.
-> 3. Controlla in Sideloadly la **nuova data di scadenza** e dimmi se è cambiata.
-> 4. Se non cambia, rinnova a mano (A) prima della scadenza.
+**B. Rinnovo automatico di Sideloadly (verificato l'11-12).** Sideloadly ha rifirmato da solo la build 27:
+scadenza spostata dal 13-12 al 18-12, e tutti i dati dell'app sono rimasti (report Diagnostica, ADR 0022).
+1. Dopo l'installazione lascia attiva l'opzione di rinnovo automatico.
+2. Condizioni in cui ha funzionato: PC acceso, Sideloadly aperto (anche ridotto nell'area di notifica),
+   iPhone collegato con il cavo. Via Wi-Fi: NON VERIFICATO.
+3. Ogni tanto controlla in Sideloadly (o in Sonance → Diagnostica, riga «firma») che la scadenza si sposti.
+   Se a due giorni dalla scadenza non si è spostata, rinnova a mano (A).
 
 ## 5. Limiti della firma gratuita
 
@@ -74,9 +69,10 @@ nessuno l'ha ancora osservato qui. Per provarlo:
 - Al massimo **10 App ID ogni 7 giorni**. Sonance ne usa 2 (app + widget). Sideloadly mostra "N app ids
   remaining": se arriva a 0 non puoi installare finché la finestra di 7 giorni non scorre.
   Non cambiare bundle ID e non reinstallare inutilmente.
-- **Cosa succede alla scadenza:** l'app non si apre più. I dati dovrebbero restare dopo una nuova firma con lo
-  stesso Apple ID: **NON VERIFICATO** (è la condizione C4 del Gate, da provare prima di mettere sul telefono
-  una libreria vera).
+- **Cosa succede alla scadenza:** l'app non si apre più. Un rinnovo **prima** della scadenza tiene tutti i dati
+  (verificato l'11-12). Se la firma scade davvero e poi rifirmi con lo stesso Apple ID, i dati dovrebbero restare:
+  **NON VERIFICATO** (scelta dell'11-12: niente scadenza di prova). Per questo il rinnovo automatico resta attivo
+  e la libreria avrà un backup (slice 4.5).
 - App Groups e Portachiavi condiviso non funzionano con la firma gratuita: lo sapevamo, l'app è fatta senza.
 
 ## 6. Problemi incontrati
@@ -85,7 +81,7 @@ nessuno l'ha ancora osservato qui. Per provarlo:
   ("Re-run failed jobs").
 - **Il brano di prova è sparito dopo un'installazione** (build 4): con ogni probabilità un errore dell'app
   ("cancella prima di copiare"), corretto nella slice 2.2; da allora le reinstallazioni hanno tenuto tutti i file
-  (`reports/slice-2.2.md`). Resta da verificare solo cosa succede quando la firma scade (Gate C4, sezione 5).
+  (`reports/slice-2.2.md`). Anche il rinnovo automatico li ha tenuti (Gate C4 chiuso l'11-12, sezione 5).
 - **L'app non parte dopo l'installazione:** autorizza il profilo sviluppatore (sezione 3, passo 6).
 
 ## Cosa NON fare

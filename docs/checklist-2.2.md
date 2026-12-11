@@ -30,6 +30,7 @@ Servono circa 25 minuti, più un passo la settimana prossima. Alla fine incolla 
 
 **Settimana prossima (dopo il controllo del rinnovo automatico):**
 
-9. **C4, scadenza della firma.** Per un ciclo disattiva il rinnovo automatico di Sideloadly e lascia scadere la
+9. **C4, scadenza della firma.** **Non eseguito (decisione 12-11):** C4 chiuso con il rinnovo automatico
+   di Sideloadly, tutti i dati rimasti (ADR 0022). Procedura originale: per un ciclo disattiva il rinnovo automatico di Sideloadly e lascia scadere la
    firma: l'app non si apre più, è normale. Poi reinstalla con Sideloadly, riapri e aggiorna il report: le
    righe «persistenza» e la «Fonte» dicono se i dati sono sopravvissuti alla scadenza.

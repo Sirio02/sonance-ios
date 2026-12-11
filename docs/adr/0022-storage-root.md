@@ -1,7 +1,7 @@
 # 0022 — Storage root: library in Application Support, visible folder only as an inbox, audio out of backups
 
-Status: **Proposed** (slice 2.2, 2026-12-06). Accepted once the C4 table below is complete
-(`docs/checklist-2.2.md` point 9 and an update to a newer build). Settles the choice SPEC 9.1 asks for.
+Status: **Accepted** (proposed slice 2.2, 2026-12-06; accepted 2026-12-11, C4 closed). Settles the choice
+SPEC 9.1 asks for.
 
 ## Context
 - Free signing gives no App Group container (ADR 0014): everything is in the app's own container.
@@ -14,9 +14,13 @@ Status: **Proposed** (slice 2.2, 2026-12-06). Accepted once the C4 table below i
 |---|---|---|---|---|
 | Reinstall of the same IPA (build 11, 12-06) | kept | kept | kept | kept |
 | Update to a newer build (build 11 → 19, 12-06) | kept | kept | kept | kept |
-| Signature expiry, then re-sign | pending | pending | pending | pending |
+| Sideloadly auto-refresh re-sign before expiry (build 27, 12-11) | kept | kept | kept | kept |
 
-## Decision (proposed)
+The expired-signature period itself was not observed: the user chose on 12-11 not to let the signature expire
+on purpose (`docs/checklist-2.2.md` point 9 not run). Residual risk, NOT CONFIRMED: data across a real expiry.
+Mitigation: auto-refresh stays on, and #6 below (backup before the real library) applies anyway.
+
+## Decision
 1. **Library in `Application Support/Library/`:** audio files named by content hash (also the dedup key), with
    the database next to them. Never in Documents, where Files can rename or delete them.
 2. **Audio is excluded from backup** (`isExcludedFromBackup`). Database and settings stay in the backup.
