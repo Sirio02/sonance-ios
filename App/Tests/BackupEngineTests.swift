@@ -168,7 +168,7 @@ final class BackupEngineTests: XCTestCase {
     func testACancelledExportLeavesNoBackupFolder() async throws {
         let importer: Importer = try await filledImporter()
         let layout: LibraryLayout = LibraryLayout(root: library)
-        let store = importer.store
+        let store: LibraryStore = await importer.store
         let req: BackupExportRequest = request(includeAudio: true)
         let task: Task<BackupSummary, Error> = Task {
             return try await BackupEngine.export(req, layout: layout, store: store, progress: { (_: BackupProgress) -> Void in })
