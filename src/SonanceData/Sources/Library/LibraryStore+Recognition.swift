@@ -67,8 +67,9 @@ extension LibraryStore {
     // MARK: - Enrichment (ADR 0034 #5)
 
     /// `tagged` tracks never enriched, due now, whose album is missing or has neither a cover file nor a palette;
-    /// oldest first.
-    public func pendingEnrichment(now: Int64, limit: Int) throws -> [EnrichmentWorkItem] {
+    /// oldest first. `coverArt` false (the Cover Art Archive switch is off) leaves out the tracks whose album already
+    /// has a release group: only a cover is missing there, and they wait for the switch.
+    public func pendingEnrichment(now: Int64, limit: Int, coverArt: Bool = true) throws -> [EnrichmentWorkItem] {
         let size: Int = LibraryStore.clamp(limit, 1, 5000)
         return try query(
             """
@@ -81,9 +82,10 @@ extension LibraryStore {
             WHERE t.rec_state = 'tagged' AND t.enriched_at IS NULL
               AND (t.rec_next_at IS NULL OR t.rec_next_at <= ?)
               AND (t.album_id IS NULL OR (al.cover_file IS NULL AND al.palette IS NULL))
+              AND (? = 1 OR al.mbid IS NULL)
             ORDER BY t.added_at, t.id LIMIT ?
             """,
-            [.integer(now), .integer(Int64(size))]
+            [.integer(now), .integer(coverArt ? 1 : 0), .integer(Int64(size))]
         ) { (row: SQLiteStatement) -> EnrichmentWorkItem in
             var reader: RowReader = RowReader(statement: row)
             let trackID: Int64 = reader.integer()
@@ -130,6 +132,17 @@ extension LibraryStore {
         }
         guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
         return record
+    }
+
+    /// A provider was busy during the enrichment of a tagged track (the search, or the cover after an applied fill):
+    /// the track is open again (`enriched_at` NULL), skipped until `until` (ms), and its attempt counter goes up.
+    /// Throws `LibraryError.notFound` for an unknown track.
+    public func deferEnrichment(trackID: Int64, until: Int64) throws {
+        let changed: Int = try run(
+            "UPDATE track SET enriched_at = NULL, rec_attempts = rec_attempts + 1, rec_next_at = ? WHERE id = ?",
+            [.integer(until), .integer(trackID)]
+        )
+        if changed == 0 { throw LibraryError.notFound }
     }
 
     /// The lookup of a tagged track is over without anything to fill (not found, nothing to choose, given up).

@@ -46,3 +46,12 @@ conteggi, mai nomi di brani.
     servizio è occupato compare «In pausa fino alle …» con «Riprova ora». La riga «Da rivedere» sotto apre la lista.
 18. Rifai la misura del punto 8 sullo stesso corpus (attesi circa 19 nomi non riusciti invece di 31) e condividi il
     testo con i 2 accettati sbagliati: ora mostra il valore applicato e quello atteso.
+
+## G. Novità della slice 4.5c (riconoscimento più completo)
+19. «Da rivedere»: conferma un brano scegliendo un candidato MusicBrainz. Entro qualche secondo il suo album
+    mostra la copertina (se l'album non ne aveva una).
+20. Se un servizio è occupato e restano solo brani in attesa, la card in Home dice «Riprende da solo alle HH:MM»;
+    a quell'ora, con Sonance aperta, il riconoscimento riparte senza toccare nulla.
+21. Importa qualche file già taggato con titolo e artista ma senza album o copertina (per esempio taggato con
+    MusicBrainz Picard). Dopo l'import, con la rete, l'album e la copertina compaiono da soli; titolo e artista
+    restano quelli dei tag. Nel report della Diagnostica la riga «Riconoscimento» mostra «arricchiti N».

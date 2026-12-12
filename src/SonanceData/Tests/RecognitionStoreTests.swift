@@ -714,6 +714,16 @@ final class RecognitionStoreTests: XCTestCase {
         let wake: Int64? = try await store.nextRecognitionDue(after: 1000)
         XCTAssertEqual(wake, 5000)
 
+        // Cover Art off: a track whose album already has its release group only misses a cover, so it waits.
+        var known: NewTrack = newTrack(6, title: "Sei", artist: "Banda", album: "Noto", recognition: .tagged, addedAt: 60)
+        known.releaseGroupMBID = "rg-known"
+        let knownTrack: TrackRecord = try await store.insertTrack(known)
+        let withCovers: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1000, limit: 10)
+        XCTAssertEqual(withCovers.map { (item: EnrichmentWorkItem) -> Int64 in item.trackID }, [bareAlbum.id, knownTrack.id])
+        let withoutCovers: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1000, limit: 10, coverArt: false)
+        XCTAssertEqual(withoutCovers.map { (item: EnrichmentWorkItem) -> Int64 in item.trackID }, [bareAlbum.id])
+        try await store.markEnriched(trackID: knownTrack.id)
+
         // Looked up once: marked, never again, no wake-up left.
         try await store.markEnriched(trackID: noAlbum.id)
         try await store.markEnriched(trackID: bareAlbum.id)
@@ -762,5 +772,14 @@ final class RecognitionStoreTests: XCTestCase {
         XCTAssertEqual(kept.releaseGroupMBID, "rg-2")
         let done: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)
         XCTAssertTrue(done.isEmpty, "both are marked enriched")
+
+        // The cover was busy after the fill: the track opens again, waits, and comes back as cover-only.
+        try await store.deferEnrichment(trackID: bare.id, until: 2_000_000)
+        let waiting: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)
+        XCTAssertTrue(waiting.isEmpty)
+        let again: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 2_000_000, limit: 10)
+        XCTAssertEqual(again.first?.trackID, bare.id)
+        XCTAssertEqual(again.first?.albumReleaseGroupMBID, "rg-1")
+        XCTAssertEqual(again.first?.attempts, 1)
     }
 }

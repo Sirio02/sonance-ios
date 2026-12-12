@@ -59,7 +59,7 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
         XCTAssertEqual(LibrarySchema.latestVersion, 5)
         let result: MigrationResult = try migrator.migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 4))
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 5))
         for table: String in ["artist", "album", "track", "track_artist", "track_search"] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'")
             XCTAssertEqual(found, 1, "missing table \(table)")
@@ -75,7 +75,7 @@ final class LibraryStoreTests: XCTestCase {
         try db.execute("INSERT INTO track_search(rowid, title, artists, album) VALUES (1, 'Perch\u{00E9}', '', '')")
         XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM track_search WHERE track_search MATCH 'perche'"), 1)
         // Planner uses the prefix and keyset indexes (no full sort).
-        XCTAssertEqual(try db.readUserVersion(), 4)
+        XCTAssertEqual(try db.readUserVersion(), 5)
     }
 
     func testEnginePlansKeysetPagingOnIndexes() throws {

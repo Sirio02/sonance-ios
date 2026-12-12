@@ -478,9 +478,15 @@ actor Recognizer {
     private func enrichTagged() async {
         while !Task.isCancelled && inForeground && !rerunRequested && pausedUntil == 0 {
             let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
+            let now: Int64 = LibraryClock.nowMilliseconds()
+            // A pending track whose retry time passed meanwhile goes first: back to the pending loop.
+            if let due: [RecognitionWorkItem] = try? await store.pendingRecognition(now: now, limit: 1), !due.isEmpty {
+                rerunRequested = true
+                return
+            }
             guard settings.canRecognize,
                 let items: [EnrichmentWorkItem] = try? await store.pendingEnrichment(
-                    now: LibraryClock.nowMilliseconds(), limit: 16),
+                    now: now, limit: 16, coverArt: settings.useCoverArt),
                 !items.isEmpty
             else { return }
             var done: Int = 0
@@ -508,10 +514,12 @@ actor Recognizer {
     private func enrich(_ item: EnrichmentWorkItem, settings: RecognitionSettings.Snapshot) async -> EnrichOutcome {
         // The album's release group is known: only the cover is missing.
         if let group: String = item.albumReleaseGroupMBID {
-            // With the cover switch off the track stays unmarked, so turning it on later still fetches the cover.
+            // The cover switch off leaves these rows out of the query (they wait for the switch).
             guard settings.useCoverArt else { return .unchanged }
-            await fetchCoverIfNeeded(trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
+            let cover: CoverFetch = await fetchCoverIfNeeded(
+                trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
             if Task.isCancelled || !inForeground { return .unchanged }
+            if case .busy(let after) = cover { return await deferEnrichment(item, retryAfter: after) }
             return await markEnriched(item)
         }
         let engine: EnrichmentEngine = EnrichmentEngine(queue: queue, config: config, cache: cache)
@@ -535,23 +543,33 @@ actor Recognizer {
             }
             if release != nil { session.enriched += 1 }
             if let group: String = release?.releaseGroupID {
-                await fetchCoverIfNeeded(trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
+                let cover: CoverFetch = await fetchCoverIfNeeded(
+                    trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
+                // The fill is stored; a busy cover opens the track again, and it comes back as cover-only.
+                if case .busy(let after) = cover, !Task.isCancelled, inForeground {
+                    return await deferEnrichment(item, retryAfter: after)
+                }
             }
             return .done
         case .notFound:
             return await markEnriched(item)
         case .retryLater(let after):
-            if item.attempts + 1 >= Recognizer.maxAttempts { return await markEnriched(item) }
-            let delay: Double = RecognitionRules.retryDelaySeconds(attempts: item.attempts, retryAfter: after)
-            do {
-                try await store.deferRecognition(
-                    trackID: item.trackID, until: LibraryClock.nowMilliseconds() + Int64(delay * 1000))
-                session.deferred += 1
-                return .busy(retryAfter: after)
-            } catch {
-                session.writeFailures += 1
-                return .unchanged
-            }
+            return await deferEnrichment(item, retryAfter: after)
+        }
+    }
+
+    /// Busy: the track waits with the usual back-off and the run pauses; after `maxAttempts` it is given up (marked).
+    private func deferEnrichment(_ item: EnrichmentWorkItem, retryAfter: Double?) async -> EnrichOutcome {
+        if item.attempts + 1 >= Recognizer.maxAttempts { return await markEnriched(item) }
+        let delay: Double = RecognitionRules.retryDelaySeconds(attempts: item.attempts, retryAfter: retryAfter)
+        do {
+            try await store.deferEnrichment(
+                trackID: item.trackID, until: LibraryClock.nowMilliseconds() + Int64(delay * 1000))
+            session.deferred += 1
+            return .busy(retryAfter: retryAfter)
+        } catch {
+            session.writeFailures += 1
+            return .unchanged
         }
     }
 
@@ -576,27 +594,36 @@ actor Recognizer {
         continuation.yield(session)  // a new cover reloads the library screens (the coordinator watches the count)
     }
 
+    /// How a cover fetch ended: `.busy` only when the Cover Art Archive was busy or the phone offline (the enrichment
+    /// retries then); everything else (stored, not needed, switch off, no cover, a bad image) is `.done`.
+    private enum CoverFetch: Equatable {
+        case done
+        case busy(Double?)
+    }
+
     /// Cover Art Archive front image (500 px) of a MusicBrainz release group for the track's album, when the album has
-    /// no cover and no palette yet (an embedded cover already gave the palette). Busy or missing: no cover, nothing
-    /// retried now.
+    /// no cover and no palette yet (an embedded cover already gave the palette). Recognition does not retry a busy
+    /// answer; the enrichment does (ADR 0034 #5).
+    @discardableResult
     private func fetchCoverIfNeeded(
         trackID: Int64, releaseGroup: String, settings: RecognitionSettings.Snapshot, priority: ProviderQueue.Priority
-    ) async {
+    ) async -> CoverFetch {
         guard settings.useCoverArt, !releaseGroup.isEmpty,
             let track: TrackRecord = try? await store.track(id: trackID),
             let albumID: Int64 = track.albumID,
             let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID),
             info.coverFile == nil, !info.hasPalette
-        else { return }
+        else { return .done }
         let outcome: CoverOutcome = await CoverArtProvider(queue: queue).frontCover(
             releaseGroupID: releaseGroup, priority: priority)
-        guard case .image(let data) = outcome, !data.isEmpty, !Task.isCancelled else { return }
+        if case .busy(let retryAfter) = outcome { return .busy(retryAfter) }
+        guard case .image(let data) = outcome, !data.isEmpty, !Task.isCancelled else { return .done }
         let fileName: String = "\(releaseGroup.lowercased()).jpg"
         let url: URL = layout.coverURL(fileName: fileName)
         do {
             try data.write(to: url, options: .atomic)
         } catch {
-            return
+            return .done
         }
         LibraryLayout.excludeFromBackup(url)
         try? await store.setAlbumCover(albumID: albumID, fileName: fileName)
@@ -604,5 +631,6 @@ actor Recognizer {
             try? await store.setPalette(albumID: albumID, palette)
         }
         session.covers += 1
+        return .done
     }
 }
