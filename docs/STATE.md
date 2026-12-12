@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-12 (s20) · Phase: **4 — Library** · 4.0-4.5b on `main` ·
-**Next: the user installs IPA #37 and re-measures the real corpus (`docs/checklist-4.5.md`, A-F).**
+Updated: 2026-12-12 (s20) · Phase: **4 — Library** · 4.0-4.5c on `main` ·
+**Next: the user installs IPA #38 and re-measures the real corpus (`docs/checklist-4.5.md`, A-G).**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -16,29 +16,33 @@ Updated: 2026-12-12 (s20) · Phase: **4 — Library** · 4.0-4.5b on `main` ·
 - **Slice 4.5 code** (12-12, IPA #36): ADR 0033 backup/restore (folder with DB snapshot + manifest + covers +
   optional audio, restore staged then applied at launch, `RestoreGate`, relink), real-corpus measurement on the
   device (SPEC 19 #5, counts only), screenshots 64-65. `/code-review` 7 findings fixed; CI green.
-- **Device trial 12-12 (IPA #36, 91 real files):** corpus 31/91 parser failures, 2 wrong auto-accepts; search
-  keyboard and recognition progress complaints. **Slice 4.5b** (12-12, IPA #37): keyboard dismiss on
-  scroll + mini-vinyl hidden under the keyboard, recognition status card on Home (screenshots 66-67), six parser
-  rules from the real patterns (ADR 0031 amendment), wrong-accept details in the private share. `/code-review` 5
-  findings fixed; QA: card no longer a list link (chevron outside the card), copy «Ancora circa N min»; CI green.
+- **Device trial 12-12 (IPA #36, 91 real files):** 31/91 parser failures, 2 wrong auto-accepts. **Slice 4.5b**
+  (IPA #37): keyboard dismiss, recognition card on Home (screenshots 66-67), six parser rules (ADR 0031
+  amendment), wrong-accept details in the private share; review 5 + QA fixes; CI green.
+- **Slice 4.5c** (12-12, IPA #38): ADR 0034 recognition completeness: cover for review-confirmed and alias
+  MusicBrainz matches, wake-up at the earliest deferred `rec_next_at` (card «Riprende da solo alle», screenshot
+  68), MusicBrainz recording/release-group IDs + ISRC read from tags (Picard names), schema v5 (`isrc`,
+  `enriched_at`), one-time enrichment of tagged tracks without album or cover (`rid:` / `isrc:` / fielded, fills
+  only what is missing), Diagnostics «arricchiti N». `/code-review` x3: 9 findings fixed; CI green.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. C4 closed 12-11 (expired period never observed). Keep auto-refresh on; PC on, iPhone on the cable before expiry.
-3. **Device, IPA #37 (4.5b):** the user re-runs Avanzate → Corpus reale → «Misura» (expected ≈ 19 failures
+3. **Device, IPA #38 (4.5b + 4.5c):** the user re-runs Avanzate → Corpus reale → «Misura» (expected ≈ 19 failures
    instead of 31; `reports/slice-4.5-prova.md`), pastes the Diagnostics report (lines «Riconoscimento» with busy
    and s/brano, «Corpus reale») and the share text with the 2 wrong auto-accepts (now with applied vs expected).
    Decide then: scorer fix vs measurement false negative. Then the rest of `docs/checklist-4.5.md` (backup with
-   audio to the PC share, delete + reinstall + restore, relink, remaining 4.2-4.4 checks, 4.5b checks in F).
+   audio to the PC share, delete + reinstall + restore, relink, remaining 4.2-4.4 checks, F 4.5b, G 4.5c).
 4. Then: Phase 4 report (`reports/phase-4.md`, Italian): the parser 95% floor is not reachable on these names by
    rules (separator-less, truncated, artist missing); propose the end-to-end recognition result as the measure;
    gate decision. Gate without Fable (ADR 0010): `/code-review` + checklist, or `principal-engineer` with opus.
-5. Installed: IPA **#36** (12-12, slice 4.5, 91 real files imported). Built, not installed: **#37** (4.5b).
+5. Installed: IPA **#36** (12-12, slice 4.5, 91 real files imported). Built, not installed: **#38** (4.5b + 4.5c;
+   first launch migrates the library to schema v5).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
 root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
-recognition implementation · 0032 library browsing · 0033 backup/restore
+recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -60,9 +64,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore
   cable now and then. After the 4.2 install, Documents is visible in Files: do not delete `Diagnostics/` (C4 sentinel).
 
 ## NON CONFERMATO and risks
-Recognition: a user-confirmed MusicBrainz match gets no cover yet (only automatic accepts fetch one); tracks deferred
-one by one are not re-kicked when their `rec_next_at` passes in the same foreground (next kick/foreground does) ·
-NON CONFERMATO: real hit rate · Import: files of a cancelled Documents batch are remembered until their size
+Recognition: NON CONFERMATO real hit rate and enrichment hit rate (Picard tag names verified on Picard's source,
+not on real files); the wake-up timer runs only in the foreground · Import: files of a cancelled Documents batch are remembered until their size
 changes (same file re-copied stays skipped; no retry UI yet) · cancelled "Apri con" copies stay in
 `Documents/Inbox/` · signing: the expired-profile period itself never observed (C4 by re-sign) · MetricKit hang
 payloads · Deezer ToS (Phase 6) · free-signing changes · library loss on Team
