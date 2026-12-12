@@ -18,6 +18,10 @@ Updated: 2026-12-12 (session s19) · Phase: **4 — Library** · Slices 4.0-4.4 
 - **Slice 4.5 code** (12-12, IPA #36): ADR 0033 backup/restore (folder with DB snapshot + manifest + covers +
   optional audio, restore staged then applied at launch, `RestoreGate`, relink), real-corpus measurement on the
   device (SPEC 19 #5, counts only), screenshots 64-65. `/code-review` 7 findings fixed; CI green.
+- **Device trial 12-12 (IPA #36, 91 real files):** corpus 31/91 parser failures, 2 wrong auto-accepts; search
+  keyboard and recognition progress complaints. **Slice 4.5b** (branch `wip/slice-4.5b`): keyboard dismiss on
+  scroll + mini-vinyl hidden under the keyboard, recognition status card on Home, six parser rules from the real
+  patterns (ADR 0031 amendment), wrong-accept details in the private share. `/code-review` 5 findings fixed.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.

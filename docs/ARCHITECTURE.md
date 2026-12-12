@@ -81,7 +81,10 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   matches fetch the Cover Art Archive front cover into `Covers/` (excluded from backup) and the album palette.
   Provider answers are cached in `metadata_cache` by URL hash (`StoreResponseCache`). `RecognitionCoordinator`
   (@MainActor) starts it with the library, kicks it after each import batch and at foreground, stops it in the
-  background, and holds the review actions; switches in `RecognitionSettings`. UI: `App/Sources/ReviewUI/`
+  background, and holds the review actions; switches in `RecognitionSettings`. It publishes a
+  `RecognitionActivity` (running N of M, paused until, background, disabled) and the average seconds per track for
+  the Home card `ImportUI/RecognitionStatusCard` ("Riprova ora" never before a provider's Retry-After). Aliases are
+  keyed by `ParsedName.aliasKey` (whole version bracket kept), with `legacyAliasKey` for choices saved before 4.5b. UI: `App/Sources/ReviewUI/`
   ("Da rivedere" list and detail), Settings "Metadati online".
 - Library UI (ADR 0032): `App/Sources/LibraryUI/`. `TrackListModel` pages the store into light `TrackRow`s
   (200, then 2,000 per page off the main actor) for Home's track list (sorts title/artist/recent, A–Z index,
