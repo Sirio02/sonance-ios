@@ -55,3 +55,11 @@ conteggi, mai nomi di brani.
 21. Importa qualche file già taggato con titolo e artista ma senza album o copertina (per esempio taggato con
     MusicBrainz Picard). Dopo l'import, con la rete, l'album e la copertina compaiono da soli; titolo e artista
     restano quelli dei tag. Nel report della Diagnostica la riga «Riconoscimento» mostra «arricchiti N».
+
+## H. Novità della slice 4.5d (MusicBrainz lento)
+22. Installa l'IPA #39 sopra quella attuale (la libreria resta; al primo avvio passa allo schema 5). Con brani
+    ancora da riconoscere, il riconoscimento procede a pochi secondi per brano anche se MusicBrainz è lento; le
+    pause brevi («In pausa fino alle …») durano meno di un minuto.
+23. Diagnostica → condividi il log (`Documents/Logs`): a ogni fine giro c'è una riga «providers» con, per ogni
+    servizio, le richieste («sent»), i rifiuti per sovraccarico («shed»), i timeout e le rinunce («busy»).
+    Incollami quelle righe e il report (righe «Riconoscimento» e «Corpus reale»).

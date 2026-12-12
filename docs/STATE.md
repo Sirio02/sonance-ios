@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-12 (s20, end) · Phase: **4 — Library** · 4.0-4.5c on `main`, 4.5d on `wip/slice-4.5d` ·
-**Next: close slice 4.5d (CI, IPA #39), then the user re-runs recognition on the device.**
+Updated: 2026-12-12 (s21) · Phase: **4 — Library** · 4.0-4.5d on `main` ·
+**Next: the user installs IPA #39 over #37, lets recognition finish and pastes the report + «providers» lines.**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -19,25 +19,21 @@ Updated: 2026-12-12 (s20, end) · Phase: **4 — Library** · 4.0-4.5c on `main`
   only what is missing), Diagnostics «arricchiti N». `/code-review` x3: 9 findings fixed; CI green.
 - **Device trial 2 (12-12, IPA #37, clean reinstall, 90 files; `reports/slice-4.5-prova.md`):** parser 19/91
   failures (≈ 79%); the 2 "wrong" accepts are measurement false negatives (real errors 0); recognition 50/90 in
-  > 1 h because MusicBrainz shed ~50% of searches (503, probed from the PC). **Slice 4.5d** (`wip/slice-4.5d`,
-  pushed, NOT on main): ADR 0034 #7: 6 short retries within a 30 s own-wait budget, busy pause from 20 s, log line
-  «providers» by host, precision ignores «(feat. …)» in catalog titles. `/code-review` 1 finding fixed.
+  > 1 h because MusicBrainz shed ~50% of searches (503, probed from the PC). **Slice 4.5d** (12-12, IPA #39):
+  ADR 0034 #7: 6 short retries within a 30 s own-wait budget, busy pause from 20 s, log line «providers» by host,
+  precision ignores «(feat. …)» in catalog titles. `/code-review` 1 + 1 focused; CI green; checklist H.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **Close slice 4.5d** (`wip/slice-4.5d`, last commit 08b4497): check CI run 48966768497 (at the handoff Linux,
-   macOS, Release green; app unit tests + UI smoke still running); fix failures. Short `/code-review` on
-   c2fa676..HEAD if code changed. Then IPA (`gh workflow run build-ipa.yml --ref wip/slice-4.5d`, expected #39),
-   STATE, fast-forward `main`. No new screenshots in 4.5d (log and queue only).
-3. **Device, IPA #39 (4.5b-d):** the user installs it over #37 (schema 4 → 5 on launch), lets recognition finish,
+2. **Device, IPA #39 (4.5b-d):** the user installs it over #37 (schema 4 → 5 on launch), lets recognition finish,
    pastes the Diagnostics report (lines «Riconoscimento», «Corpus reale» with the number of automatic accepts)
    and the «providers» lines of the log (`Documents/Logs`). Then the rest of `docs/checklist-4.5.md` (backup with
-   audio, delete + reinstall + restore, relink, 4.2-4.4 checks, F 4.5b, G 4.5c).
-4. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT: fill the «da misurare» numbers; parser 79%, real
+   audio, delete + reinstall + restore, relink, 4.2-4.4 checks, F 4.5b, G 4.5c, H 4.5d).
+3. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT: fill the «da misurare» numbers; parser 79%, real
    wrong accepts 0; it proposes the end-to-end recognition result instead of the parser 95% floor, an ADR
    recalibrating SPEC 19 #5, and the Phase 5 plan); gate decision. Gate without Fable (ADR 0010).
-5. Installed: IPA **#37** (12-12, clean reinstall, 90 real files). Built, not installed: #38 (4.5c). Backlog idea:
-   MusicBrainz titles with «(feat. …)» could move the guests into featured credits (artist pages).
+4. Installed: IPA **#37** (12-12, clean reinstall, 90 real files). Built, not installed: **#39** (4.5b-d).
+   Backlog idea: MusicBrainz titles with «(feat. …)» could move the guests into featured credits (artist pages).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -65,10 +61,10 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 
 ## NON CONFERMATO and risks
 Recognition: NON CONFERMATO real hit rate and enrichment hit rate (Picard tag names checked on Picard's source
-only); MusicBrainz load shedding (4.5d not yet measured); wake-up timer only in the foreground · Import: files of a
-cancelled Documents batch are remembered until their size changes · cancelled "Apri con" copies stay in
-`Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads · Deezer ToS
-(Phase 6) · free-signing changes · library loss on Team ID change · personal data in a public repo.
+only); MusicBrainz load shedding (4.5d not measured on the device); wake-up timer only in the foreground ·
+Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
+copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
+Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30 0B plan 2% · 12-02 s4 kernel 5% · 12-05 s9 Gate 0b 8%. Phase 1 used 2/2; Phases 2-4 only after 2

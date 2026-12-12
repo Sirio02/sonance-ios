@@ -122,6 +122,21 @@ final class ProviderQueueTests: XCTestCase {
         XCTAssertEqual(sleeps, [45])
     }
 
+    func testRepeatedLongRetryAfterIsWaitedOutOnceThenBusy() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("itunes.apple.com", [.code(429, retryAfter: "45")])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(iTunesURL), priority: .visible)
+
+        // 45 s waited once; a second 45 s would pass 60 s in all: busy, the host is free again.
+        XCTAssertEqual(result, .busy(retryAfterSeconds: 45))
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [45])
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 2)
+    }
+
     func testBackoffIsCapped() {
         let policy: ProviderQueue.Policy = .standard
         XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: nil), 1)

@@ -18,7 +18,8 @@ terms checked, before its first call (ADR 0012). API details and verification da
   - Cancellable, and the app keeps working offline.
   - Spacing (ADR 0031): musicbrainz.org 1.1 s, itunes.apple.com 3.1 s, coverartarchive.org 1.0 s. A 429/503 is
     retried up to 6 times, 1, 2, 4, 8, 8 s apart, its own waits within 30 s per request (ADR 0034 #7); a
-    `Retry-After` up to 60 s is waited out, a longer one answers busy at once.
+    `Retry-After` up to 60 s is waited out, a longer one answers busy at once; all the waits of one request stay within
+    60 s.
     Cover Art Archive answers with a redirect to the image on archive.org, followed by the transport inside the same
     coverartarchive.org slot (no separate spacing).
 - **Identifier searches (ADR 0034):** tagged tracks without album or cover are looked up once each on MusicBrainz

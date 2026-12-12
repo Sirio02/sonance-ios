@@ -51,7 +51,8 @@ public enum QueueResult: Sendable, Equatable {
 ///   (MusicBrainz 1.1 s, iTunes 3.1 s, Cover Art Archive 1.0 s, any other host 1.0 s). Different hosts run in parallel.
 /// - Waiting requests are served `visible` first, then `background`, each in arrival order.
 /// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, each step capped); the
-///   queue's own waits stay inside a time budget per request (a longer `Retry-After`, up to the cap, is honoured): MusicBrainz sheds load with `503 + Retry-After: 1` on about half of the requests when
+///   queue's own waits stay inside a time budget per request, a longer `Retry-After` is honoured, and all the waits of
+///   one request stay within the cap (60 s): MusicBrainz sheds load with `503 + Retry-After: 1` on about half of the requests when
 ///   busy (12-12 device trial, ADR 0034 #7), and a few short retries get through. A `Retry-After` above the cap, the
 ///   last retry, or a wait past the budget answers `.busy` with that value so the caller can schedule a later attempt.
 /// - Offline, timeout and task cancellation answer `.busy(nil)` promptly.
@@ -230,6 +231,7 @@ public actor ProviderQueue {
     private func sendHoldingHost(_ request: HTTPRequest, host: String) async -> QueueResult {
         var attempt: Int = 0
         var waited: Double = 0
+        var totalWaited: Double = 0
         while true {
             if let last: Double = lastStart[host] {
                 let now: Double = await clock.now()
@@ -285,11 +287,12 @@ public actor ProviderQueue {
                     return .busy(retryAfterSeconds: requested)
                 }
                 let delay: Double = policy.backoff(attempt: attempt, retryAfter: retryAfter)
-                // The budget limits only the waits the queue chooses; a longer wait the server asked for (up to the
-                // cap) is honoured as before.
+                // The budget limits the waits the queue chooses; a longer wait the server asked for is honoured, but
+                // all the waits of one request stay within the cap, so one request never holds its host for minutes.
                 let own: Double = policy.backoff(attempt: attempt, retryAfter: nil)
                 let serverAsked: Bool = (retryAfter ?? 0) > own
-                if !serverAsked && waited + delay > policy.retryBudgetSeconds {
+                if (!serverAsked && waited + delay > policy.retryBudgetSeconds)
+                    || totalWaited + delay > policy.backoffCapSeconds {
                     stats[host, default: HostStats()].gaveUp += 1
                     return .busy(retryAfterSeconds: retryAfter)
                 }
@@ -299,6 +302,7 @@ public actor ProviderQueue {
                     return .busy(retryAfterSeconds: nil)
                 }
                 if !serverAsked { waited += delay }
+                totalWaited += delay
                 attempt += 1
             default:
                 return .failed

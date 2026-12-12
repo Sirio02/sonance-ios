@@ -60,7 +60,7 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    i.e. server-wide shedding, not our rate. With 3 retries (2, 4, 8 s) a request gave up often, and every give-up
    paused the whole drain for at least a minute. Now: a request retries a 429/503 up to 6 times, waits 1, 2, 4, 8,
    8 s (each at least the `Retry-After`, the doubling capped at 8 s); its own waits stay within 30 s per request (a
-   longer `Retry-After` up to 60 s is still waited out), spacing kept;
+   longer `Retry-After` is still waited out; all waits of one request stay within 60 s), spacing kept;
    the drain pause after a busy answer starts at 20 s (offline still 1 minute), doubles, at most 30 minutes
    (`RecognitionRules.drainPauseSeconds`). The Diagnostics log adds a "providers" line per run: requests, 429/503
    answers, timeouts, offline and give-ups by host (counts only).
