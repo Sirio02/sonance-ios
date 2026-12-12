@@ -56,6 +56,12 @@ public struct TagSet: Sendable, Equatable {
     public var replayGain: ReplayGainValues
     /// Gain derived from an iTunNORM (Sound Check) string, see `ReplayGain.parseITunNorm`.
     public var iTunNormGainDB: Double?
+    /// MusicBrainz recording ID (lower-case UUID), as a tagger such as Picard writes it (ADR 0034 #3).
+    public var recordingMBID: String?
+    /// MusicBrainz release-group ID (lower-case UUID).
+    public var releaseGroupMBID: String?
+    /// ISRC, upper case without separators.
+    public var isrc: String?
 
     public init(
         title: String? = nil,
@@ -70,7 +76,10 @@ public struct TagSet: Sendable, Equatable {
         genre: String? = nil,
         artwork: TagArtwork? = nil,
         replayGain: ReplayGainValues = ReplayGainValues(),
-        iTunNormGainDB: Double? = nil
+        iTunNormGainDB: Double? = nil,
+        recordingMBID: String? = nil,
+        releaseGroupMBID: String? = nil,
+        isrc: String? = nil
     ) {
         self.title = title
         self.artist = artist
@@ -85,6 +94,9 @@ public struct TagSet: Sendable, Equatable {
         self.artwork = artwork
         self.replayGain = replayGain
         self.iTunNormGainDB = iTunNormGainDB
+        self.recordingMBID = recordingMBID
+        self.releaseGroupMBID = releaseGroupMBID
+        self.isrc = isrc
     }
 
     public var isEmpty: Bool { self == TagSet() }
@@ -108,6 +120,9 @@ public struct TagSet: Sendable, Equatable {
         if result.replayGain.albumGainDB == nil { result.replayGain.albumGainDB = lower.replayGain.albumGainDB }
         if result.replayGain.albumPeak == nil { result.replayGain.albumPeak = lower.replayGain.albumPeak }
         if result.iTunNormGainDB == nil { result.iTunNormGainDB = lower.iTunNormGainDB }
+        if result.recordingMBID == nil { result.recordingMBID = lower.recordingMBID }
+        if result.releaseGroupMBID == nil { result.releaseGroupMBID = lower.releaseGroupMBID }
+        if result.isrc == nil { result.isrc = lower.isrc }
         return result
     }
 }

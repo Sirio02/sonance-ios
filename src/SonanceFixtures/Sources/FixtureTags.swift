@@ -38,6 +38,16 @@ public enum FixtureTags {
         replayGain: ReplayGainValues(trackGainDB: -6.54, trackPeak: 0.988, albumGainDB: -7.10, albumPeak: 1.0),
         iTunNormGainDB: iTunNORMGainDB)
 
+    /// Invented catalog identifiers (ADR 0034 #3) on a few text fields: written the way Picard does by every writer.
+    /// The IDs are made-up UUIDs and the ISRC a made-up code (country "ZZ").
+    public static let identified = TagSet(
+        title: "Lanterna",
+        artist: "Banda Sintetica",
+        album: "Sintetico Vol. 2",
+        recordingMBID: "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
+        releaseGroupMBID: "11111111-2222-4333-8444-555555555555",
+        isrc: "ZZX0K2600001")
+
     /// What a FLAC file can carry: `full` without iTunNORM (Vorbis comments have no such field).
     public static let flac: TagSet = {
         var tags = full

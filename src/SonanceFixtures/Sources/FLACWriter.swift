@@ -110,6 +110,9 @@ public enum FLACWriter {
         add("REPLAYGAIN_TRACK_PEAK", tags.replayGain.trackPeak.map { ID3v2Writer.peakText($0) })
         add("REPLAYGAIN_ALBUM_GAIN", tags.replayGain.albumGainDB.map { ID3v2Writer.gainText($0) })
         add("REPLAYGAIN_ALBUM_PEAK", tags.replayGain.albumPeak.map { ID3v2Writer.peakText($0) })
+        add("MUSICBRAINZ_TRACKID", tags.recordingMBID)
+        add("MUSICBRAINZ_RELEASEGROUPID", tags.releaseGroupMBID)
+        add("ISRC", tags.isrc)
         return out
     }
 

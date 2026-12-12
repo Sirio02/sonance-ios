@@ -88,7 +88,7 @@ public enum MP4MetadataInjector {
     ]
     private static let writtenFreeformNames: Set<String> = [
         "replaygain_track_gain", "replaygain_track_peak", "replaygain_album_gain", "replaygain_album_peak",
-        "iTunNORM",
+        "iTunNORM", "MusicBrainz Track Id", "MusicBrainz Release Group Id", "ISRC",
     ]
 
     /// ilst items under `udta > meta` (any meta) that `metaBox` will not write again, as raw bytes.
@@ -179,6 +179,9 @@ public enum MP4MetadataInjector {
         if let value = gain.albumGainDB { freeform("replaygain_album_gain", ID3v2Writer.gainText(value)) }
         if let value = gain.albumPeak { freeform("replaygain_album_peak", ID3v2Writer.peakText(value)) }
         if let norm = iTunNORM { freeform("iTunNORM", norm) }
+        if let recording = tags.recordingMBID { freeform("MusicBrainz Track Id", recording) }
+        if let group = tags.releaseGroupMBID { freeform("MusicBrainz Release Group Id", group) }
+        if let isrc = tags.isrc { freeform("ISRC", isrc) }
         items.append(contentsOf: preserved)
 
         content.append(contentsOf: box("ilst", items))

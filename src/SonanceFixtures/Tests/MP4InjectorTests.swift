@@ -214,6 +214,16 @@ final class MP4InjectorTests: XCTestCase {
         XCTAssertEqual(Array(result[title.payloadStart ..< title.payloadStart + 4]), [0, 0, 0, 1], "UTF-8 data type")
     }
 
+    func testIdentifiersRoundTripAsPicardFreeformItems() throws {
+        let source = skeleton(moovFirst: true, use64: false, oldUdta: false)
+        let result = try XCTUnwrap(MP4MetadataInjector.inject(into: source.file, tags: FixtureTags.identified))
+        let parsed = try XCTUnwrap(MP4Tags.parse(result))
+        XCTAssertEqual(parsed.recordingMBID, FixtureTags.identified.recordingMBID)
+        XCTAssertEqual(parsed.releaseGroupMBID, FixtureTags.identified.releaseGroupMBID)
+        XCTAssertEqual(parsed.isrc, FixtureTags.identified.isrc)
+        XCTAssertNil(try XCTUnwrap(MP4Tags.parse(MP4MetadataInjector.inject(into: source.file, tags: full))).recordingMBID)
+    }
+
     func testJPEGCoverUsesDataType13() throws {
         let tags = TagSet(artwork: TagArtwork(bytes: [0xFF, 0xD8, 0xFF, 0xE0, 1, 2], mimeType: "image/jpeg"))
         let source = skeleton(moovFirst: true, use64: false, oldUdta: false)

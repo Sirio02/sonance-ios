@@ -3,7 +3,8 @@
 // Supported: tag header with unsynchronisation (v2.3 whole tag, v2.4 per-frame flag), extended header
 // (skipped), footer (counted in `totalSize`), text encodings 0 Latin-1 / 1 UTF-16 with BOM / 2 UTF-16BE /
 // 3 UTF-8, v2.4 NUL-separated multiple values (joined with "; " in the TagSet).
-// Frames: TIT2 TPE1 TALB TPE2 TRCK TPOS TYER (v2.3) TDRC (v2.4) TCON APIC TXXX (REPLAYGAIN_*) COMM (iTunNORM).
+// Frames: TIT2 TPE1 TALB TPE2 TRCK TPOS TYER (v2.3) TDRC (v2.4) TCON APIC TXXX (REPLAYGAIN_*, MusicBrainz Release
+// Group Id) COMM (iTunNORM) UFID (owner http://musicbrainz.org: the recording ID) TSRC (ISRC).
 // Not supported: ID3v2.2 (3-letter frame IDs; `parse` returns nil), compressed or encrypted frames (skipped).
 // TCON: a bare ID3v1 reference such as "(17)" or "17" is kept raw; "(17)Rock" gives "Rock".
 
@@ -181,6 +182,9 @@ public enum ID3v2 {
         var pictures: [TagArtwork] = []
         var replayGain = ReplayGainValues()
         var iTunNorm: Double?
+        var recordingMBID: String?
+        var releaseGroupMBID: String?
+        var isrc: String?
 
         mutating func add(id: String, payload: [UInt8]) {
             switch id {
@@ -222,6 +226,10 @@ public enum ID3v2 {
                 addUserText(payload)
             case "COMM":
                 addComment(payload)
+            case "UFID":
+                if recordingMBID == nil { recordingMBID = Self.musicBrainzRecordingID(payload) }
+            case "TSRC":
+                if isrc == nil { isrc = MusicIdentifiers.isrc(Self.textValues(payload).first) }
             default:
                 break
             }
@@ -247,7 +255,20 @@ public enum ID3v2 {
                 genre: genre,
                 artwork: chosen,
                 replayGain: replayGain,
-                iTunNormGainDB: iTunNorm)
+                iTunNormGainDB: iTunNorm,
+                recordingMBID: recordingMBID,
+                releaseGroupMBID: releaseGroupMBID,
+                isrc: isrc)
+        }
+
+        /// UFID: owner (Latin-1, NUL-terminated) + identifier bytes. Only MusicBrainz's owner is read.
+        private static func musicBrainzRecordingID(_ payload: [UInt8]) -> String? {
+            var reader = ByteReader(payload)
+            let owner = TagText.latin1(TagText.readTerminated(&reader, encoding: 0))
+            guard owner.lowercased() == "http://musicbrainz.org" else { return nil }
+            let count = reader.remaining
+            guard count > 0, count <= 64, let data = reader.readBytes(count) else { return nil }
+            return MusicIdentifiers.mbid(TagText.latin1(data.filter { (byte: UInt8) -> Bool in byte != 0 }))
         }
 
         private static func textValues(_ payload: [UInt8]) -> [String] {
@@ -300,6 +321,8 @@ public enum ID3v2 {
                 if replayGain.albumGainDB == nil { replayGain.albumGainDB = ReplayGain.parseGain(value) }
             case "REPLAYGAIN_ALBUM_PEAK":
                 if replayGain.albumPeak == nil { replayGain.albumPeak = ReplayGain.parsePeak(value) }
+            case "MUSICBRAINZ RELEASE GROUP ID":
+                if releaseGroupMBID == nil { releaseGroupMBID = MusicIdentifiers.mbid(value) }
             default:
                 break
             }

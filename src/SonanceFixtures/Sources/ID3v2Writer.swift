@@ -85,6 +85,14 @@ public enum ID3v2Writer {
         if let norm = options.iTunNORM {
             add("COMM", commentPayload(description: "iTunNORM", text: norm, encoding: encoding))
         }
+        // Identifiers the way Picard writes them (ADR 0034 #3); only when set, so older fixtures are unchanged.
+        if let recording = tags.recordingMBID {
+            add("UFID", Array("http://musicbrainz.org".utf8) + [0] + Array(recording.utf8))
+        }
+        if let group = tags.releaseGroupMBID {
+            add("TXXX", userTextPayload("MusicBrainz Release Group Id", group, encoding))
+        }
+        addText("TSRC", tags.isrc)
 
         var headerFlags: UInt8 = 0
         if options.unsynchronise { headerFlags |= 0x80 }

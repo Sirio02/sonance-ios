@@ -205,6 +205,10 @@ public struct FLACMetadata: Sendable, Equatable {
         if let text = value(comments, ["REPLAYGAIN_ALBUM_PEAK"]) {
             tags.replayGain.albumPeak = ReplayGain.parsePeak(text)
         }
+        // Picard: MUSICBRAINZ_TRACKID is the recording ID (MUSICBRAINZ_RELEASETRACKID is the release track).
+        tags.recordingMBID = MusicIdentifiers.mbid(value(comments, ["MUSICBRAINZ_TRACKID"]))
+        tags.releaseGroupMBID = MusicIdentifiers.mbid(value(comments, ["MUSICBRAINZ_RELEASEGROUPID"]))
+        tags.isrc = MusicIdentifiers.isrc(value(comments, ["ISRC"]))
         return tags
     }
 

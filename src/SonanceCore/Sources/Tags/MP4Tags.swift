@@ -3,7 +3,8 @@
 //
 // Items: (c)nam title, (c)ART artist, (c)alb album, aART album artist, (c)day year, (c)gen genre,
 // trkn / disk (number + total), covr (data type 13 JPEG, 14 PNG), and freeform "----" items with mean
-// "com.apple.iTunes" and name replaygain_track_gain / _peak, replaygain_album_gain / _peak or iTunNORM.
+// "com.apple.iTunes" and name replaygain_track_gain / _peak, replaygain_album_gain / _peak, iTunNORM, "MusicBrainz
+// Track Id" (the recording ID), "MusicBrainz Release Group Id" or ISRC (ADR 0034 #3).
 // "(c)" is the single byte 0xA9 in the file.
 
 /// One ISO base media box located inside a byte array.
@@ -247,6 +248,12 @@ public enum MP4Tags {
             if tags.replayGain.albumPeak == nil { tags.replayGain.albumPeak = ReplayGain.parsePeak(value) }
         case "itunnorm":
             if tags.iTunNormGainDB == nil { tags.iTunNormGainDB = ReplayGain.parseITunNorm(value) }
+        case "musicbrainz track id":  // Picard: the recording ID ("Release Track Id" is the release track)
+            if tags.recordingMBID == nil { tags.recordingMBID = MusicIdentifiers.mbid(value) }
+        case "musicbrainz release group id":
+            if tags.releaseGroupMBID == nil { tags.releaseGroupMBID = MusicIdentifiers.mbid(value) }
+        case "isrc":
+            if tags.isrc == nil { tags.isrc = MusicIdentifiers.isrc(value) }
         default:
             break
         }
