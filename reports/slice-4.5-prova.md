@@ -18,3 +18,13 @@ Solo conteggi: i nomi reali restano fuori dal repository (`tmp/`, ignorata da gi
 ## Cosa segue
 Slice 4.5b: sei regole nuove del parser (stima ≈ 12 nomi recuperati), card di stato del riconoscimento, tastiera.
 Poi nuova misura sullo stesso corpus e checklist 4.5 completa.
+
+## Seconda prova (12-12, IPA #37, reinstallazione pulita, 90 file importati)
+- Parser: **19 nomi su 91 non riusciti** → accuratezza ≈ **79%** (prima 66%), come stimato. I 19 restanti: nomi
+  senza separatore, troncati a 60 caratteri, senza artista o con rumore non riconoscibile.
+- Accettati in automatico «sbagliati»: **2, entrambi falsi negativi della misura** (brano giusto): uno ha gli ospiti
+  nel titolo del catalogo («(feat. …)», ora tolti prima del confronto); l'altro è un artista accreditato col vecchio
+  nome d'arte (resta contato come errore). Errori reali: 0. Totale degli accettati: non riportato.
+- **Lentezza:** 50 brani su 90 in oltre un'ora. Log: un brano al minuto, quasi ogni brano rimandato una volta. Prova
+  dal PC la stessa mattina: MusicBrainz rispondeva 503 «server occupato» a circa metà delle ricerche anche a 3 s di
+  distanza (sovraccarico del servizio, non il nostro ritmo). Correzione nella slice 4.5d (ADR 0034 #7).
