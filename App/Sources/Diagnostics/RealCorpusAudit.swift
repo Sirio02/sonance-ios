@@ -21,6 +21,9 @@ struct RealCorpusReport: Sendable, Equatable {
     var failingNames: [String] = []
     /// File names of the automatic accepts that are wrong (on screen and explicit share only).
     var wrongAcceptedNames: [String] = []
+    /// For each name of `wrongAcceptedNames` (same order), two lines: what recognition applied and what the labelled
+    /// row expects. Same privacy as the names: screen and explicit share only, never `reportLines`, never a log.
+    var wrongAcceptedDetails: [String] = []
 
     /// Lines for the Diagnostics report: counts and percentages only, no names.
     var reportLines: [String] {
@@ -54,7 +57,10 @@ struct RealCorpusReport: Sendable, Equatable {
         lines += failingNames
         lines.append("")
         lines.append("Accettati in automatico ma sbagliati (\(wrongAcceptedNames.count)):")
-        lines += wrongAcceptedNames
+        for (index, name) in wrongAcceptedNames.enumerated() {
+            lines.append(name)
+            if index < wrongAcceptedDetails.count { lines.append(wrongAcceptedDetails[index]) }
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -104,6 +110,35 @@ enum RealCorpusAudit {
         }
         report.precision = RecognitionPrecision.audit(truth: parsed.rows, entries: entries)
         report.wrongAcceptedNames = report.precision.wrongEntryIndices.map { (index: Int) -> String in entries[index].baseName }
+        var rowByKey: [String: NameCorpusRow] = [:]
+        for row: NameCorpusRow in parsed.rows {
+            let key: String = NameFold.fold(row.name)
+            if key.isEmpty || rowByKey[key] != nil { continue }
+            rowByKey[key] = row  // the first row of a repeated name wins, as in `RecognitionPrecision.audit`
+        }
+        for index: Int in report.precision.wrongEntryIndices {
+            let entry: RecognitionAuditEntry = entries[index]
+            report.wrongAcceptedDetails.append(wrongDetail(entry: entry, row: rowByKey[NameFold.fold(entry.baseName)]))
+        }
         return report
+    }
+
+    /// Two lines for one wrong automatic accept: the applied values and the expected ones.
+    static func wrongDetail(entry: RecognitionAuditEntry, row: NameCorpusRow?) -> String {
+        let score: String = entry.score.map { (value: Double) -> String in String(format: "%.2f", value) } ?? "n.d."
+        let applied: String = "  applicato: " + describe(
+            artists: entry.primaryArtist ?? "(nessun artista)", title: entry.title, version: entry.version ?? "")
+            + " · punteggio " + score
+        guard let row: NameCorpusRow = row else { return applied + "\n  atteso: (riga non trovata)" }
+        let expected: String = "  atteso: " + describe(
+            artists: row.artists.joined(separator: NameParserEvaluation.artistSeparator), title: row.title,
+            version: row.version)
+        return applied + "\n" + expected
+    }
+
+    private static func describe(artists: String, title: String, version: String) -> String {
+        var text: String = artists + " \u{2014} " + title
+        if !version.isEmpty { text += " [" + version + "]" }
+        return text
     }
 }

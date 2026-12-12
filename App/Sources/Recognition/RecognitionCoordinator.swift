@@ -15,6 +15,13 @@ final class RecognitionCoordinator {
     private(set) var summary: String = "Riconoscimento: non avviato"
     /// Tracks in the review list "Da rivedere" (inbox + da verificare).
     private(set) var reviewCount: Int = 0
+    /// What the worker is doing now (slice 4.5b): the Home status card and the Diagnostics line read it. Changes at
+    /// most about twice a second while tracks are recognized.
+    private(set) var activity: RecognitionActivity = .idle
+    /// Tracks still `pending` (due now or waiting for a retry), from the latest counts.
+    private(set) var pendingCount: Int = 0
+    /// Moving average of the wall seconds per recognized track over the last ~20 tracks of this launch; nil until known.
+    private(set) var averageSecondsPerTrack: Double? = nil
 
     private var recognizer: Recognizer? = nil
     /// The library store once open (the review actions use it).
@@ -22,6 +29,8 @@ final class RecognitionCoordinator {
     private var observing: Task<Void, Never>? = nil
     private var session: Recognizer.Session = Recognizer.Session()
     private var lastCounts: RecognitionCounts? = nil
+    private var statusObserving: Task<Void, Never>? = nil
+    private var recognizerStatus: Recognizer.Status = Recognizer.Status(activity: .idle, averageSecondsPerTrack: nil)
     /// Pending coalesced library refresh (at most one per `libraryRefreshInterval` while recognition runs).
     private var libraryRefresh: Task<Void, Never>? = nil
     static let libraryRefreshInterval: Duration = .seconds(5)
@@ -51,6 +60,14 @@ final class RecognitionCoordinator {
                 self.refreshCounts()
             }
         }
+        statusObserving = Task { [weak self] in
+            for await status: Recognizer.Status in created.statusUpdates {
+                guard let self else { return }
+                self.recognizerStatus = status
+                self.noteAverage(status.averageSecondsPerTrack)
+                self.recomputeActivity()
+            }
+        }
         refreshCounts()
         Task { await created.kick() }
         // Cover files no album points at any more (merged or deleted albums), off the main actor.
@@ -76,7 +93,14 @@ final class RecognitionCoordinator {
     /// New tracks may be waiting: after an import batch, when a switch turns on, after a review edit.
     func kick() {
         guard let recognizer: Recognizer = recognizer else { return }
+        recomputeActivity()
         Task { await recognizer.kick() }
+    }
+
+    /// "Riprova ora": ends a pause and runs again (the same as coming back to the foreground).
+    func retryNow() {
+        guard let recognizer: Recognizer = recognizer else { return }
+        Task { await recognizer.retryNow() }
     }
 
     /// A restore is about to be staged (ADR 0033 #3): cancels the request in flight; nothing starts again while
@@ -88,6 +112,7 @@ final class RecognitionCoordinator {
 
     func sceneDidBecomeActive() {
         guard let recognizer: Recognizer = recognizer else { return }
+        recomputeActivity()  // the switches may have changed in Settings
         Task { await recognizer.becameActive() }
     }
 
@@ -112,10 +137,43 @@ final class RecognitionCoordinator {
         if let previous: RecognitionCounts = lastCounts, previous != counts { scheduleLibraryRefresh() }
         lastCounts = counts
         reviewCount = counts.inbox + counts.toVerify
+        pendingCount = counts.pending
+        rebuildSummary()
+        recomputeActivity()
+    }
+
+    private func rebuildSummary() {
+        guard let counts: RecognitionCounts = lastCounts else { return }
         let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
         let off: String = settings.canRecognize ? "" : " · ricerche online disattivate"
+        var average: String = ""
+        if let seconds: Double = averageSecondsPerTrack {
+            average = " · media " + String(format: "%.1f", seconds) + " s/brano"
+        }
         summary = "Riconoscimento: \(counts.autoAccepted) auto · \(counts.toVerify) da verificare · \(counts.inbox) Inbox"
             + " · \(counts.userConfirmed) confermati · \(counts.pending) in attesa · busy \(session.deferred)"
-            + " · copertine \(session.covers)" + off
+            + " · copertine \(session.covers)" + average + off
+    }
+
+    /// Keeps the published average and the Diagnostics line in step (the line only changes when the shown tenth does).
+    private func noteAverage(_ seconds: Double?) {
+        let before: String? = averageSecondsPerTrack.map { (value: Double) -> String in String(format: "%.1f", value) }
+        let after: String? = seconds.map { (value: Double) -> String in String(format: "%.1f", value) }
+        averageSecondsPerTrack = seconds
+        if before != after { rebuildSummary() }
+    }
+
+    /// Joins the worker's status with the pending count and the switches: nothing pending is `idle` whatever the
+    /// worker says; pending tracks with the online switches off are `disabled`.
+    private func recomputeActivity() {
+        let next: RecognitionActivity
+        if pendingCount == 0 {
+            next = .idle
+        } else if !RecognitionSettings.current().canRecognize {
+            next = .disabled
+        } else {
+            next = recognizerStatus.activity
+        }
+        if next != activity { activity = next }
     }
 }

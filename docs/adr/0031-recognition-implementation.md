@@ -74,3 +74,33 @@ Status: Accepted (slice 4.3, 2026-12-08). Implements ADR 0021 with the extension
   ADR 0030 are not re-split.
 - `docs/DATA_SOURCES.md` gets the cache and switch details; `docs/API_NOTES.md` the URLSession/FoundationNetworking
   notes.
+
+## Amendment 2026-12-12 (slice 4.5b): parser rules from the real corpus
+The first run of the real corpus (91 names, IPA #36) failed 31 names at the parser. The recurring causes are noise
+glued to the name by video downloads, so `NameParser` gets six pure rules, each with unit tests and invented rows in
+`tests/fixtures/filenames.tsv` (the 95% floors stay):
+1. **Glued noise:** a token made of 2-3 noise words stuck together ("testolyrics", "lyricstesto") is noise
+   (`isNoise`); each part has at least 4 letters. New noise tokens: `vevo`, `mv`, `performance`.
+2. **Noise tail:** a final run of noise words without brackets is dropped, plus a truncated last word that follows
+   a noise word (up to 2 letters, or a prefix of at least 4 letters of a noise token: "Videoclip Uffici"). A leading
+   "MV" followed by more text is dropped. `feat`, `ft`, `featuring` and `original` are never dropped from the tail,
+   and nothing is dropped when it would empty the name or leave it ending with a separator.
+3. **Version bracket:** a bracket holding a version word keeps only the version words, a year and the words that
+   qualify a version (extended, radio, club, ...): "(X Remix)" gives "Remix", "(Official Live Performance)" gives
+   "Live". A bracket with a featuring or producer credit is left to the existing logic. (Eighteen existing corpus rows
+   named the remixer or the venue in the expected version: their version column is now the version word.)
+4. **Track number in the middle:** a part of 1-3 digits between two " - " is dropped ("Artist - 02 - Title").
+5. **Three or more spaces in a row** (a lost "&"): before a " - " they become " & " (artist separator); in a name
+   without any " - " the first run becomes " - " and later runs one space. A run next to a dash or at an end is one
+   space; after the last " - " it is one space (not an artist separator).
+6. **Glued dash** ("Artist- Title"): the separator only when the name has no " - " and exactly one such dash;
+   "Jay-Zeta" (no space after the dash) is untouched.
+
+**Decision:** a name without any separator gets no guessed artist/title pairs (`splitPairs` stays empty): the
+split-free MusicBrainz search already covers such names, and a guessed split would only send wrong fielded queries.
+The remaining misses (names cut at 60 characters, artists absent from the name, "3107" for "31/07") need the
+catalog, not rules; the figure that counts is the end result of recognition, not the parser rate on such names.
+
+The same slice adds a recognition activity (`RecognitionActivity`, counts only) published by `RecognitionCoordinator`
+for the Home status card, and the applied/expected values of the wrong automatic accepts in the explicit share text of
+the real-corpus report (never in the report lines or logs).

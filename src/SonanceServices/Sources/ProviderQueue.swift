@@ -140,6 +140,9 @@ public actor ProviderQueue {
     /// Start time of the last request, by host.
     private var lastStart: [String: Double] = [:]
     private var nextWaiterID: UInt64 = 0
+    /// True when the latest request failed because the device is offline (not a timeout, not a busy provider); any
+    /// answer from a server resets it. The recognition status line tells "offline" from "service busy" with it.
+    public private(set) var lastFailureWasOffline: Bool = false
 
     /// `version` is the app's marketing version (CFBundleShortVersionString).
     public init(
@@ -205,12 +208,14 @@ public actor ProviderQueue {
             let response: HTTPResponse
             do {
                 response = try await transport.send(request)
+                lastFailureWasOffline = false
             } catch {
                 if Task.isCancelled || error is CancellationError {
                     return .busy(retryAfterSeconds: nil)
                 }
                 if let transportError: HTTPError = error as? HTTPError,
                    transportError == .offline || transportError == .timeout {
+                    lastFailureWasOffline = transportError == .offline
                     return .busy(retryAfterSeconds: nil)
                 }
                 return .failed

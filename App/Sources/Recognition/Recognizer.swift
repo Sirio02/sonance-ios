@@ -23,6 +23,18 @@ actor Recognizer {
         var writeFailures: Int = 0
     }
 
+    /// What the worker is doing and how long a track takes (slice 4.5b). `.disabled` is decided by the coordinator,
+    /// which knows the switches and the pending count; here `.background` means only "not in the foreground".
+    struct Status: Sendable, Equatable {
+        var activity: RecognitionActivity
+        /// Moving average of the wall seconds per recognized track over the last `averageWindow` tracks of this
+        /// launch; nil until two tracks are done.
+        var averageSecondsPerTrack: Double?
+    }
+
+    /// Tracks in the moving average.
+    static let averageWindow: Int = 20
+
     private let store: LibraryStore
     private let layout: LibraryLayout
     private let queue: ProviderQueue
@@ -41,6 +53,18 @@ actor Recognizer {
     private let continuation: AsyncStream<Session>.Continuation
     /// Latest session counts, coalesced. One consumer.
     nonisolated let updates: AsyncStream<Session>
+    /// Progress of the current run: tracks finished and tracks pending when it started plus new arrivals. They survive
+    /// a pause or the background and restart from zero when a run ends with nothing left to do.
+    private var runDone: Int = 0
+    private var runTotal: Int = 0
+    private var drainActive: Bool = false
+    private var pauseOffline: Bool = false
+    /// Wall seconds of the last `averageWindow` recognized tracks.
+    private var recentSeconds: [Double] = []
+    private var lastStatusAt: ContinuousClock.Instant? = nil
+    private let statusContinuation: AsyncStream<Status>.Continuation
+    /// Latest status, coalesced (at most about two progress updates a second). One consumer.
+    nonisolated let statusUpdates: AsyncStream<Status>
 
     init(store: LibraryStore, layout: LibraryLayout, version: String, transport: any HTTPTransport = URLSessionTransport()) {
         self.store = store
@@ -54,6 +78,10 @@ actor Recognizer {
             AsyncStream<Session>.makeStream(bufferingPolicy: .bufferingNewest(1))
         self.updates = pair.stream
         self.continuation = pair.continuation
+        let statusPair: (stream: AsyncStream<Status>, continuation: AsyncStream<Status>.Continuation) =
+            AsyncStream<Status>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        self.statusUpdates = statusPair.stream
+        self.statusContinuation = statusPair.continuation
     }
 
     // MARK: - Control
@@ -78,6 +106,15 @@ actor Recognizer {
     func becameActive() {
         inForeground = true
         endPause()
+        publishStatus(force: true)
+        kick()
+    }
+
+    /// The user asked to try again now ("Riprova ora"): ends a pause, forgets the back-off and runs.
+    func retryNow() {
+        consecutiveBusy = 0
+        endPause()
+        publishStatus(force: true)
         kick()
     }
 
@@ -86,21 +123,24 @@ actor Recognizer {
         inForeground = false
         drainTask?.cancel()
         endPause()
+        publishStatus(force: true)
     }
 
     private func endPause() {
         pausedUntil = 0
+        pauseOffline = false
         resumeTask?.cancel()
         resumeTask = nil
     }
 
     /// Pauses the drain after a busy answer: 1, 2, 4 ... minutes while answers stay busy, at most 30 minutes, never
     /// less than the provider's Retry-After. Reset by any real verdict.
-    private func pause(retryAfter: Double?) {
+    private func pause(retryAfter: Double?, offline: Bool) {
         let exponent: Int = min(consecutiveBusy, 5)
         consecutiveBusy += 1
         let seconds: Double = max(min(60 * Double(1 << exponent), 1800), retryAfter ?? 0)
         pausedUntil = LibraryClock.nowMilliseconds() + Int64(seconds * 1000)
+        pauseOffline = offline
         resumeTask?.cancel()
         resumeTask = Task(priority: .background) {
             try? await Task.sleep(for: .seconds(seconds))
@@ -111,8 +151,53 @@ actor Recognizer {
 
     private func resume() {
         pausedUntil = 0
+        pauseOffline = false
         resumeTask = nil
+        publishStatus(force: true)
         if inForeground { kick() }
+    }
+
+    // MARK: - Status
+
+    private func currentStatus() -> Status {
+        let activity: RecognitionActivity
+        if !inForeground {
+            activity = .background
+        } else if pausedUntil > LibraryClock.nowMilliseconds() {
+            activity = .paused(until: Date(timeIntervalSince1970: Double(pausedUntil) / 1000), offline: pauseOffline)
+        } else if drainActive && runTotal > 0 {
+            activity = .running(done: runDone, total: max(runTotal, runDone))
+        } else {
+            activity = .idle
+        }
+        var average: Double? = nil
+        if recentSeconds.count >= 2 {
+            var sum: Double = 0
+            for seconds: Double in recentSeconds { sum += seconds }
+            average = sum / Double(recentSeconds.count)
+        }
+        return Status(activity: activity, averageSecondsPerTrack: average)
+    }
+
+    /// Publishes the status; unforced updates (one more track done) are dropped when the last one is under half a
+    /// second old, so a fast alias run does not flood the main actor.
+    private func publishStatus(force: Bool) {
+        let now: ContinuousClock.Instant = ContinuousClock.now
+        if !force, let last: ContinuousClock.Instant = lastStatusAt, now - last < .milliseconds(500) { return }
+        lastStatusAt = now
+        statusContinuation.yield(currentStatus())
+    }
+
+    private func noteTrackDone(since started: ContinuousClock.Instant) {
+        runDone += 1
+        let elapsed: Duration = ContinuousClock.now - started
+        let parts: (seconds: Int64, attoseconds: Int64) = elapsed.components
+        let seconds: Double = Double(parts.seconds) + Double(parts.attoseconds) / 1_000_000_000_000_000_000
+        recentSeconds.append(seconds)
+        if recentSeconds.count > Recognizer.averageWindow {
+            recentSeconds.removeFirst(recentSeconds.count - Recognizer.averageWindow)
+        }
+        publishStatus(force: false)
     }
 
     func waitUntilIdle() async {
@@ -124,7 +209,16 @@ actor Recognizer {
     // MARK: - Drain
 
     private func drain() async {
+        drainActive = true
         defer {
+            drainActive = false
+            // A run that ends with nothing left (or that cannot continue) starts from zero next time; a pause or the
+            // background keeps the progress of the run.
+            if inForeground && pausedUntil == 0 {
+                runDone = 0
+                runTotal = 0
+            }
+            publishStatus(force: true)
             drainTask = nil
             // A kick that arrived while this (cancelled) task was finishing: start again.
             if rerunRequested && inForeground {
@@ -147,18 +241,29 @@ actor Recognizer {
                     break
                 }
                 if items.isEmpty { break }
+                if let counts: RecognitionCounts = try? await store.recognitionCounts(now: LibraryClock.nowMilliseconds()) {
+                    runTotal = max(runTotal, runDone + counts.pendingReady)
+                } else {
+                    runTotal = max(runTotal, runDone + items.count)
+                }
+                publishStatus(force: true)
                 var changed: Int = 0
                 for item: RecognitionWorkItem in items {
                     if Task.isCancelled || !inForeground { break }
-                    switch await recognize(item, settings: settings) {
+                    let started: ContinuousClock.Instant = ContinuousClock.now
+                    let outcome: Outcome = await recognize(item, settings: settings)
+                    switch outcome {
                     case .changed, .skipped:
                         changed += 1
                         consecutiveBusy = 0
+                        noteTrackDone(since: started)
                     case .unchanged:
                         break
                     case .busy(let retryAfter):
                         continuation.yield(session)
-                        pause(retryAfter: retryAfter)
+                        let offline: Bool = await queue.lastFailureWasOffline
+                        pause(retryAfter: retryAfter, offline: offline)
+                        publishStatus(force: true)
                         break outer
                     }
                 }
