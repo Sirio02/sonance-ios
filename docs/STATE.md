@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-12 (s21) · Phase: **4 — Library** · 4.0-4.5d on `main` ·
-**Next: the user installs IPA #39 over #37, lets recognition finish and pastes the report + «providers» lines.**
+**Next: the user installs IPA #40 over #37, lets recognition finish and pastes the report + «providers» lines.**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -19,20 +19,20 @@ Updated: 2026-12-12 (s21) · Phase: **4 — Library** · 4.0-4.5d on `main` ·
   only what is missing), Diagnostics «arricchiti N». `/code-review` x3: 9 findings fixed; CI green.
 - **Device trial 2 (12-12, IPA #37, clean reinstall, 90 files; `reports/slice-4.5-prova.md`):** parser 19/91
   failures (≈ 79%); the 2 "wrong" accepts are measurement false negatives (real errors 0); recognition 50/90 in
-  > 1 h because MusicBrainz shed ~50% of searches (503, probed from the PC). **Slice 4.5d** (12-12, IPA #39):
+  > 1 h because MusicBrainz shed ~50% of searches (503, probed from the PC). **Slice 4.5d** (12-12, IPA #40):
   ADR 0034 #7: 6 short retries within a 30 s own-wait budget, busy pause from 20 s, log line «providers» by host,
-  precision ignores «(feat. …)» in catalog titles. `/code-review` 1 + 1 focused; CI green; checklist H.
+  precision ignores «(feat. …)» in catalog titles. `/code-review` 3 passes, 3 findings fixed; CI green; checklist H.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **Device, IPA #39 (4.5b-d):** the user installs it over #37 (schema 4 → 5 on launch), lets recognition finish,
+2. **Device, IPA #40 (4.5b-d):** the user installs it over #37 (schema 4 → 5 on launch), lets recognition finish,
    pastes the Diagnostics report (lines «Riconoscimento», «Corpus reale» with the number of automatic accepts)
    and the «providers» lines of the log (`Documents/Logs`). Then the rest of `docs/checklist-4.5.md` (backup with
    audio, delete + reinstall + restore, relink, 4.2-4.4 checks, F 4.5b, G 4.5c, H 4.5d).
 3. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT: fill the «da misurare» numbers; parser 79%, real
    wrong accepts 0; it proposes the end-to-end recognition result instead of the parser 95% floor, an ADR
    recalibrating SPEC 19 #5, and the Phase 5 plan); gate decision. Gate without Fable (ADR 0010).
-4. Installed: IPA **#37** (12-12, clean reinstall, 90 real files). Built, not installed: **#39** (4.5b-d).
+4. Installed: IPA **#37** (12-12, clean reinstall, 90 real files). Built, not installed: **#40** (4.5b-d).
    Backlog idea: MusicBrainz titles with «(feat. …)» could move the guests into featured credits (artist pages).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -72,3 +72,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 12-10 s17 · main agent on Fable 5.2 (the user's model choice) · planning only, no code changed · bar not noted.
 - 12-11 s19 (opus, no Fable): start session 5% · week 56% · Fable 17%; end 12-12 not noted.
 - 12-12 s20 (opus, no Fable): start session 0% · week 50% · Fable 5%; end not noted.
+- 12-12 s21 (opus, no Fable): start session 14% · Fable 17% (reset tomorrow).

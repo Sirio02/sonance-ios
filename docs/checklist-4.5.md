@@ -57,7 +57,7 @@ conteggi, mai nomi di brani.
     restano quelli dei tag. Nel report della Diagnostica la riga «Riconoscimento» mostra «arricchiti N».
 
 ## H. Novità della slice 4.5d (MusicBrainz lento)
-22. Installa l'IPA #39 sopra quella attuale (la libreria resta; al primo avvio passa allo schema 5). Con brani
+22. Installa l'IPA #40 sopra quella attuale (la libreria resta; al primo avvio passa allo schema 5). Con brani
     ancora da riconoscere, il riconoscimento procede a pochi secondi per brano anche se MusicBrainz è lento; le
     pause brevi («In pausa fino alle …») durano meno di un minuto.
 23. Diagnostica → condividi il log (`Documents/Logs`): a ogni fine giro c'è una riga «providers» con, per ogni
