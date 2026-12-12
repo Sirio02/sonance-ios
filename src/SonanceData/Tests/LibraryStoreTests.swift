@@ -57,7 +57,7 @@ final class LibraryStoreTests: XCTestCase {
         try db.configureForLibrary()
         let migrator: Migrator = try Migrator(LibrarySchema.migrations)
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
-        XCTAssertEqual(LibrarySchema.latestVersion, 4)
+        XCTAssertEqual(LibrarySchema.latestVersion, 5)
         let result: MigrationResult = try migrator.migrate(db)
         XCTAssertEqual(result, MigrationResult(from: 0, to: 4))
         for table: String in ["artist", "album", "track", "track_artist", "track_search"] {

@@ -672,4 +672,95 @@ final class RecognitionStoreTests: XCTestCase {
         XCTAssertEqual(later.pendingReady, 3)
         XCTAssertEqual(later.pendingWaiting, 0)
     }
+
+    // MARK: - Enrichment (ADR 0034)
+
+    func testImportStoresISRCAndTheTagReleaseGroupOnTheAlbum() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        var new: NewTrack = newTrack(1, title: "Lanterna", artist: "Banda Sintetica", album: "Sintetico", recognition: .tagged)
+        new.recordingMBID = "rec-tag"
+        new.releaseGroupMBID = "rg-tag"
+        new.isrc = "ZZX0K2600001"
+        let track: TrackRecord = try await store.insertTrack(new)
+        XCTAssertEqual(track.recordingMBID, "rec-tag")
+        XCTAssertEqual(track.releaseGroupMBID, "rg-tag")
+        let items: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1000, limit: 10)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.isrc, "ZZX0K2600001")
+        XCTAssertEqual(items.first?.albumReleaseGroupMBID, "rg-tag")
+        XCTAssertEqual(items.first?.artist, "Banda Sintetica")
+        XCTAssertEqual(items.first?.albumTitle, "Sintetico")
+    }
+
+    func testPendingEnrichmentTakesOnlyTaggedTracksWithoutAlbumOrCover() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let noAlbum: TrackRecord = try await store.insertTrack(
+            newTrack(1, title: "Uno", artist: "Banda", recognition: .tagged, addedAt: 10))
+        let bareAlbum: TrackRecord = try await store.insertTrack(
+            newTrack(2, title: "Due", artist: "Banda", album: "Spoglio", recognition: .tagged, addedAt: 20))
+        let covered: TrackRecord = try await store.insertTrack(
+            newTrack(3, title: "Tre", artist: "Banda", album: "Coperto", recognition: .tagged, addedAt: 30))
+        try await store.setAlbumCover(albumID: try XCTUnwrap(covered.albumID), fileName: "x.jpg")
+        _ = try await store.insertTrack(newTrack(4, title: "Quattro", artist: "Banda", recognition: .pending, addedAt: 40))
+        _ = try await store.insertTrack(newTrack(5, title: "Cinque", artist: "Banda", recognition: .userConfirmed, addedAt: 50))
+
+        let items: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1000, limit: 10)
+        XCTAssertEqual(items.map { (item: EnrichmentWorkItem) -> Int64 in item.trackID }, [noAlbum.id, bareAlbum.id])
+
+        // Busy: deferred like a pending track, and a wake-up time for the recognizer.
+        try await store.deferRecognition(trackID: noAlbum.id, until: 5000)
+        let deferred: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1000, limit: 10)
+        XCTAssertEqual(deferred.map { (item: EnrichmentWorkItem) -> Int64 in item.trackID }, [bareAlbum.id])
+        let wake: Int64? = try await store.nextRecognitionDue(after: 1000)
+        XCTAssertEqual(wake, 5000)
+
+        // Looked up once: marked, never again, no wake-up left.
+        try await store.markEnriched(trackID: noAlbum.id)
+        try await store.markEnriched(trackID: bareAlbum.id)
+        let none: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 9000, limit: 10)
+        XCTAssertTrue(none.isEmpty)
+        let noWake: Int64? = try await store.nextRecognitionDue(after: 1000)
+        XCTAssertNil(noWake)
+        do {
+            try await store.markEnriched(trackID: 9999)
+            XCTFail("an unknown track must throw")
+        } catch {
+            XCTAssertEqual(error as? LibraryError, LibraryError.notFound)
+        }
+    }
+
+    func testApplyEnrichmentGivesAnAlbumOnlyToATrackWithoutOneAndKeepsTheTags() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let bare: TrackRecord = try await store.insertTrack(
+            newTrack(1, title: "Lanterna", artist: "Banda Sintetica", recognition: .tagged))
+        let filled: TrackRecord = try await store.applyEnrichment(
+            trackID: bare.id,
+            fill: EnrichmentFill(
+                recordingMBID: "rec-1", albumTitle: "Porto di luce", albumArtist: nil, releaseGroupMBID: "rg-1", year: 2011))
+        XCTAssertEqual(filled.title, "Lanterna")
+        XCTAssertEqual(artistNames(filled), ["Banda Sintetica"])
+        XCTAssertEqual(filled.albumTitle, "Porto di luce")
+        XCTAssertEqual(filled.releaseGroupMBID, "rg-1")
+        XCTAssertEqual(filled.recordingMBID, "rec-1")
+        XCTAssertEqual(filled.year, 2011)
+        XCTAssertEqual(filled.recognition, RecognitionState.tagged)
+        let albums: [AlbumRecord] = try await store.albums()
+        XCTAssertEqual(albums.first?.albumArtistName, "Banda Sintetica", "no album artist: the track's first artist")
+        let search: [TrackRecord] = try await store.search("porto", limit: 10)
+        XCTAssertEqual(search.map { (track: TrackRecord) -> Int64 in track.id }, [bare.id], "the album is searchable")
+
+        // A track with its own album and recording ID keeps both; only the album's missing release group is set.
+        var tagged: NewTrack = newTrack(2, title: "Faro", artist: "Banda Sintetica", album: "Mio Album", recognition: .tagged)
+        tagged.recordingMBID = "rec-own"
+        let own: TrackRecord = try await store.insertTrack(tagged)
+        let kept: TrackRecord = try await store.applyEnrichment(
+            trackID: own.id,
+            fill: EnrichmentFill(recordingMBID: "rec-other", albumTitle: "Altro Album", releaseGroupMBID: "rg-2"))
+        XCTAssertEqual(kept.albumTitle, "Mio Album")
+        XCTAssertEqual(kept.albumID, own.albumID)
+        XCTAssertEqual(kept.recordingMBID, "rec-own")
+        XCTAssertEqual(kept.releaseGroupMBID, "rg-2")
+        let done: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)
+        XCTAssertTrue(done.isEmpty, "both are marked enriched")
+    }
 }

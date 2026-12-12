@@ -162,7 +162,7 @@ extension LibraryStore {
         ]
         let partial: [Argument] = [
             .optionalText(new.partialKey?.canonical), .optionalText(new.sourceFolder),
-            .text(credits.first?.key ?? ""),
+            .text(credits.first?.key ?? ""), .optionalText(new.isrc),
         ]
         _ = try run(
             """
@@ -171,12 +171,15 @@ extension LibraryStore {
                 title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
                 rec_state, rec_score, rec_source, rec_reason, recording_mbid,
                 rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
-                added_at, updated_at, partial_key, source_folder, artist_key
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                added_at, updated_at, partial_key, source_folder, artist_key, isrc
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             identity + descriptive + recognition + loudness + partial
         )
         let trackID: Int64 = connection.lastInsertRowID
+        if let albumID: Int64 = resolved.albumID, let groupID: String = new.releaseGroupMBID, !groupID.isEmpty {
+            _ = try run("UPDATE album SET mbid = ? WHERE id = ? AND mbid IS NULL", [.text(groupID), .integer(albumID)])
+        }
         try writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
         try refreshSearchRow(trackID: trackID)
         return trackID

@@ -46,6 +46,60 @@ public struct RecognitionWorkItem: Sendable, Equatable {
     }
 }
 
+/// A `tagged` track to look up for its album and cover (ADR 0034 #5). Local only, never logged.
+public struct EnrichmentWorkItem: Sendable, Equatable {
+    public let trackID: Int64
+    /// Title and first credited artist from the tags.
+    public let title: String
+    public let artist: String
+    /// The track's album title, nil when it has none.
+    public let albumTitle: String?
+    /// `album.mbid` of that album: known means only the cover is missing.
+    public let albumReleaseGroupMBID: String?
+    public let durationMs: Int?
+    public let recordingMBID: String?
+    public let isrc: String?
+    /// Times the lookup was deferred because a provider was busy.
+    public let attempts: Int
+
+    public init(
+        trackID: Int64, title: String, artist: String, albumTitle: String?, albumReleaseGroupMBID: String?,
+        durationMs: Int?, recordingMBID: String?, isrc: String?, attempts: Int
+    ) {
+        self.trackID = trackID
+        self.title = title
+        self.artist = artist
+        self.albumTitle = albumTitle
+        self.albumReleaseGroupMBID = albumReleaseGroupMBID
+        self.durationMs = durationMs
+        self.recordingMBID = recordingMBID
+        self.isrc = isrc
+        self.attempts = attempts
+    }
+}
+
+/// What an enrichment found (ADR 0034 #5). The store only fills what the track lacks.
+public struct EnrichmentFill: Sendable, Equatable {
+    public var recordingMBID: String?
+    /// Album for a track without one (ignored when the track has an album).
+    public var albumTitle: String?
+    public var albumArtist: String?
+    /// Stored as `album.mbid` when the album has none.
+    public var releaseGroupMBID: String?
+    public var year: Int?
+
+    public init(
+        recordingMBID: String? = nil, albumTitle: String? = nil, albumArtist: String? = nil,
+        releaseGroupMBID: String? = nil, year: Int? = nil
+    ) {
+        self.recordingMBID = recordingMBID
+        self.albumTitle = albumTitle
+        self.albumArtist = albumArtist
+        self.releaseGroupMBID = releaseGroupMBID
+        self.year = year
+    }
+}
+
 /// The metadata `LibraryStore.applyRecognition` writes to a track. `artists` are in credit order (primary first, then
 /// featured); the album artist is `albumArtist`, or the first primary artist when nil.
 public struct AppliedMatch: Sendable, Equatable {

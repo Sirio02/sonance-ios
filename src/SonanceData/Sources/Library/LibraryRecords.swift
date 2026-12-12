@@ -63,6 +63,10 @@ public struct NewTrack: Sendable, Equatable {
     public var sourceName: String?
     public var recognition: RecognitionState
     public var recordingMBID: String?
+    /// MusicBrainz release-group ID from the tags: stored as `album.mbid` when the album has none (ADR 0034 #4).
+    public var releaseGroupMBID: String?
+    /// ISRC from the tags (upper case, no separators).
+    public var isrc: String?
     public var replayGain: ReplayGainValues
     public var itunnormGainDB: Double?
     /// Nil: the store's clock.
@@ -93,6 +97,8 @@ public struct NewTrack: Sendable, Equatable {
         sourceName: String? = nil,
         recognition: RecognitionState = .pending,
         recordingMBID: String? = nil,
+        releaseGroupMBID: String? = nil,
+        isrc: String? = nil,
         replayGain: ReplayGainValues = ReplayGainValues(),
         itunnormGainDB: Double? = nil,
         addedAt: Int64? = nil,
@@ -117,6 +123,8 @@ public struct NewTrack: Sendable, Equatable {
         self.sourceName = sourceName
         self.recognition = recognition
         self.recordingMBID = recordingMBID
+        self.releaseGroupMBID = releaseGroupMBID
+        self.isrc = isrc
         self.replayGain = replayGain
         self.itunnormGainDB = itunnormGainDB
         self.addedAt = addedAt

@@ -48,17 +48,96 @@ extension LibraryStore {
         if changed == 0 { throw LibraryError.notFound }
     }
 
-    /// The earliest retry time (ms) of a `pending` track still waiting after `now`, or nil when none waits: the
-    /// recognizer wakes up then instead of waiting for the next foreground.
+    /// The earliest retry time (ms) of a `pending` track, or of a `tagged` track still to enrich, waiting after `now`;
+    /// nil when none waits. The recognizer wakes up then instead of waiting for the next foreground.
     public func nextRecognitionDue(after now: Int64) throws -> Int64? {
         let rows: [Int64?] = try query(
-            "SELECT min(rec_next_at) FROM track WHERE rec_state = 'pending' AND rec_next_at > ?",
+            """
+            SELECT min(rec_next_at) FROM track
+            WHERE (rec_state = 'pending' OR (rec_state = 'tagged' AND enriched_at IS NULL)) AND rec_next_at > ?
+            """,
             [.integer(now)]
         ) { (row: SQLiteStatement) -> Int64? in
             var reader: RowReader = RowReader(statement: row)
             return reader.optionalInteger()
         }
         return rows.first ?? nil
+    }
+
+    // MARK: - Enrichment (ADR 0034 #5)
+
+    /// `tagged` tracks never enriched, due now, whose album is missing or has neither a cover file nor a palette;
+    /// oldest first.
+    public func pendingEnrichment(now: Int64, limit: Int) throws -> [EnrichmentWorkItem] {
+        let size: Int = LibraryStore.clamp(limit, 1, 5000)
+        return try query(
+            """
+            SELECT t.id, t.title, COALESCE((
+                       SELECT a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+                       WHERE ta.track_id = t.id ORDER BY ta.position LIMIT 1
+                   ), ''),
+                   al.title, al.mbid, t.duration_ms, t.recording_mbid, t.isrc, t.rec_attempts
+            FROM track t LEFT JOIN album al ON al.id = t.album_id
+            WHERE t.rec_state = 'tagged' AND t.enriched_at IS NULL
+              AND (t.rec_next_at IS NULL OR t.rec_next_at <= ?)
+              AND (t.album_id IS NULL OR (al.cover_file IS NULL AND al.palette IS NULL))
+            ORDER BY t.added_at, t.id LIMIT ?
+            """,
+            [.integer(now), .integer(Int64(size))]
+        ) { (row: SQLiteStatement) -> EnrichmentWorkItem in
+            var reader: RowReader = RowReader(statement: row)
+            let trackID: Int64 = reader.integer()
+            let title: String = reader.text()
+            let artist: String = reader.text()
+            let albumTitle: String? = reader.optionalText()
+            let groupID: String? = reader.optionalText()
+            let durationMs: Int? = reader.optionalInt()
+            let recordingMBID: String? = reader.optionalText()
+            let isrc: String? = reader.optionalText()
+            let attempts: Int = Int(clamping: reader.integer())
+            return EnrichmentWorkItem(
+                trackID: trackID, title: title, artist: artist, albumTitle: albumTitle, albumReleaseGroupMBID: groupID,
+                durationMs: durationMs, recordingMBID: recordingMBID, isrc: isrc, attempts: attempts)
+        }
+    }
+
+    /// Fills what a tagged track lacks from an enrichment, in one transaction: the album (title and album artist,
+    /// found or created like an import) only when the track has none, `album.mbid` when the album has none, the
+    /// recording ID when the track has none, the year when missing. Title, credits, version and state are kept;
+    /// `enriched_at` is set and the back-off cleared. Throws `LibraryError.notFound` for an unknown track.
+    @discardableResult
+    public func applyEnrichment(trackID: Int64, fill: EnrichmentFill) throws -> TrackRecord {
+        guard let track: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
+        let now: Int64 = clock()
+        let credits: [ArtistCredit] = track.artists.map { (artist: TrackArtist) -> ArtistCredit in
+            return ArtistCredit(name: artist.name, role: artist.role)
+        }
+        let newAlbum: String? = track.albumID == nil ? LibraryStore.nonEmpty(fill.albumTitle) : nil
+        let match: AppliedMatch = AppliedMatch(
+            title: track.title, version: track.version, artists: credits, albumTitle: newAlbum,
+            albumArtist: newAlbum == nil ? nil : fill.albumArtist, year: fill.year,
+            recordingMBID: track.recordingMBID ?? fill.recordingMBID, releaseGroupMBID: fill.releaseGroupMBID)
+        try connection.transaction { () throws -> Void in
+            let before: Neighbours = try self.neighbours(ofTrack: trackID)
+            guard before.exists else { throw LibraryError.notFound }
+            try self.writeMatch(match, trackID: trackID, currentAlbumID: before.albumID, now: now)
+            _ = try self.run(
+                "UPDATE track SET enriched_at = ?, rec_next_at = NULL, updated_at = ? WHERE id = ?",
+                [.integer(now), .integer(now), .integer(trackID)]
+            )
+            try self.refreshSearchRow(trackID: trackID)
+            try self.removeOrphans(before)
+        }
+        guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
+        return record
+    }
+
+    /// The lookup of a tagged track is over without anything to fill (not found, nothing to choose, given up).
+    /// Throws `LibraryError.notFound` for an unknown track.
+    public func markEnriched(trackID: Int64) throws {
+        let changed: Int = try run(
+            "UPDATE track SET enriched_at = ?, rec_next_at = NULL WHERE id = ?", [.integer(clock()), .integer(trackID)])
+        if changed == 0 { throw LibraryError.notFound }
     }
 
     // MARK: - Apply

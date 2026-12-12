@@ -13,6 +13,7 @@ public enum LibrarySchema {
         Migration(
             version: 3, name: "recognition: cache, candidates, aliases, track/album columns", sql: LibrarySchema.migration3),
         Migration(version: 4, name: "browsing: track.artist_key and its index", sql: LibrarySchema.migration4),
+        Migration(version: 5, name: "enrichment: track.isrc, track.enriched_at", sql: LibrarySchema.migration5),
     ]
 
     // Conventions for every table below:
@@ -240,5 +241,16 @@ public enum LibrarySchema {
             WHERE ta.track_id = track.id AND ta.position = 0
         ), '');
         CREATE INDEX track_by_artist ON track(artist_key, title_key, id);
+        """
+
+    // Migration 5 (slice 4.5c, ADR 0034 #4): catalog identifiers from tags and the one-time enrichment of tagged
+    // tracks.
+    // - `track.isrc` is the ISRC of the file's tags (upper case, no separators), NULL when absent.
+    // - `track.enriched_at` (ms) is when a `tagged` track was looked up for its album and cover, whatever the result;
+    //   NULL = never. Existing tagged tracks start NULL, so they are looked up once after the update. The lookup's
+    //   busy back-off reuses `rec_attempts` / `rec_next_at` (tagged rows never used them).
+    static let migration5: String = """
+        ALTER TABLE track ADD COLUMN isrc TEXT;
+        ALTER TABLE track ADD COLUMN enriched_at INTEGER;
         """
 }
