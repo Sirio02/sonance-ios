@@ -1,6 +1,156 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "%lld brani in attesa": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano in attesa"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani in attesa"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld track waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tracks waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld per cento, %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld percent, %lld of %lld"
+          }
+        }
+      }
+    },
+    "Apre i brani da rivedere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the tracks to review"
+          }
+        }
+      }
+    },
+    "Circa %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %lld min"
+          }
+        }
+      }
+    },
+    "In pausa fino alle %@ · rete assente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused until %@ · no network"
+          }
+        }
+      }
+    },
+    "In pausa fino alle %@ · servizio occupato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused until %@ · service busy"
+          }
+        }
+      }
+    },
+    "Riconoscimento dei brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track recognition"
+          }
+        }
+      }
+    },
+    "Riconosco i brani: %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing tracks: %lld of %lld"
+          }
+        }
+      }
+    },
+    "Ricerche online disattivate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online lookups are off"
+          }
+        }
+      }
+    },
+    "Riprende quando riapri Sonance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumes when you reopen Sonance"
+          }
+        }
+      }
+    },
+    "Riprova ora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try now"
+          }
+        }
+      }
+    },
+    "Uno alla volta, per rispettare i limiti dei servizi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One at a time, to respect the services' limits"
+          }
+        }
+      }
+    },
     "%lld brani": {
       "localizations": {
         "it": {

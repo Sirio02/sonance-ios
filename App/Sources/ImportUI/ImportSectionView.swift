@@ -7,6 +7,7 @@ struct ImportSectionView: View {
     let model: ImportSectionModel
     @Environment(\.theme) private var theme
     private let review: ReviewModel = ReviewModel.shared
+    private let recognition: RecognitionCoordinator = RecognitionCoordinator.shared
 
     private enum PickerKind {
         case folder
@@ -36,6 +37,7 @@ struct ImportSectionView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
+            recognitionCard
             if model.failedInboxCount > 0 {
                 NavigationLink {
                     InboxView(model: model)
@@ -89,6 +91,34 @@ struct ImportSectionView: View {
             }
             for folder: URL in folders { model.importFolder(folder) }
             model.importFiles(files)
+        }
+    }
+
+    /// The recognition status: the coordinator's values, or the invented demo ones (`-recognition.demo`). A tap opens
+    /// "Da rivedere" when there is something to review, except while paused (the "Riprova ora" button is in the card).
+    @ViewBuilder private var recognitionCard: some View {
+        let demo: RecognitionSnapshot? = RecognitionDemo.snapshot
+        let snapshot: RecognitionSnapshot = demo ?? RecognitionSnapshot(
+            activity: recognition.activity, pendingCount: recognition.pendingCount,
+            averageSecondsPerTrack: recognition.averageSecondsPerTrack, reviewCount: review.reviewCount)
+        if snapshot.isVisible {
+            let isDemo: Bool = demo != nil
+            let card: RecognitionStatusCard = RecognitionStatusCard(
+                snapshot: snapshot, onRetry: { if !isDemo { recognition.retryNow() } })
+            Group {
+                if snapshot.reviewCount > 0, !snapshot.isPaused {
+                    NavigationLink {
+                        ReviewListView(model: review)
+                    } label: {
+                        card
+                    }
+                    .accessibilityHint(Text("Apre i brani da rivedere"))
+                } else {
+                    card
+                }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(theme.background)
         }
     }
 

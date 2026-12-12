@@ -75,6 +75,9 @@ final class ShellModel {
     /// position); the drag offset is added to it, so the disc stays under the finger.
     private(set) var miniGrabCenter: CGPoint?
 
+    /// The software keyboard is on screen (search field): the collapsed mini-vinyl hides meanwhile.
+    private(set) var keyboardVisible = false
+
     let player: SpikePlayer
     let vinyl: VinylLab
     let disc: DiscModel
@@ -108,6 +111,8 @@ final class ShellModel {
     @ObservationIgnored private var transitionIsCrossFade = false
     /// Incremented per transition: a cross-fade step whose token is stale does nothing.
     @ObservationIgnored private var crossFadeToken = 0
+    /// Keyboard notification observers, removed in `deinit` (block observers are not removed automatically).
+    @ObservationIgnored nonisolated(unsafe) private var keyboardObservers: [NSObjectProtocol] = []
 
     init(player: SpikePlayer, vinyl: VinylLab, disc: DiscModel) {
         self.player = player
@@ -126,6 +131,32 @@ final class ShellModel {
         playerHooks.onReduce = { [weak self] in self?.closePlayer() }
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
+        observeKeyboard()
+    }
+
+    deinit {
+        for observer: NSObjectProtocol in keyboardObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    private func observeKeyboard() {
+        let center: NotificationCenter = NotificationCenter.default
+        let willShow: NSObjectProtocol = center.addObserver(
+            forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
+        ) { [weak self] (_: Notification) in
+            MainActor.assumeIsolated { self?.setKeyboardVisible(true) }
+        }
+        let willHide: NSObjectProtocol = center.addObserver(
+            forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
+        ) { [weak self] (_: Notification) in
+            MainActor.assumeIsolated { self?.setKeyboardVisible(false) }
+        }
+        keyboardObservers = [willShow, willHide]
+    }
+
+    private func setKeyboardVisible(_ visible: Bool) {
+        if keyboardVisible != visible { keyboardVisible = visible }
     }
 
     /// The single place the phase changes: the hooks follow it.

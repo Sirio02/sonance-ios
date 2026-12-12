@@ -39,6 +39,9 @@ struct MiniVinylOverlay: View {
         let playerOffset = CGSize(width: landing.midX - baseCenter.x, height: landing.midY - baseCenter.y)
         let atPlayer = shell.discAtPlayer
         let model = shell
+        // Only the collapsed mini hides while the keyboard is up; an open or a close is never affected.
+        let hiddenByKeyboard: Bool = shell.keyboardVisible && shell.phase == .collapsed
+        let discOpacity: Double = hiddenByKeyboard ? 0 : shell.discOpacity
         ZStack {
             FlyingDiscRepresentable(
                 model: shell.disc, isHidden: shell.phase == .expanded
@@ -46,7 +49,8 @@ struct MiniVinylOverlay: View {
                 model.flyingDiscFrame(view: view, timestamp: timestamp, targetTimestamp: target)
             }
             .frame(width: side, height: side)
-            .opacity(shell.discOpacity)  // < 1 only during a Reduce Motion cross-fade
+            .opacity(discOpacity)  // < 1 during a Reduce Motion cross-fade or while the keyboard is up
+            .animation(.easeOut(duration: MotionToken.quick), value: hiddenByKeyboard)
             .scaleEffect(atPlayer ? landing.width / side : ShellModel.miniDiameter / side)
             .offset(atPlayer ? playerOffset : miniOffset)
             .position(baseCenter)
@@ -56,6 +60,10 @@ struct MiniVinylOverlay: View {
             if shell.phase == .collapsed {
                 // Fades in after a landing (and with the disc's dip under Reduce Motion), never pops.
                 target
+                    .opacity(hiddenByKeyboard ? 0 : 1)
+                    .animation(.easeOut(duration: MotionToken.quick), value: hiddenByKeyboard)
+                    .allowsHitTesting(!hiddenByKeyboard)
+                    .accessibilityHidden(hiddenByKeyboard)
                     .offset(miniOffset)
                     .position(baseCenter)
                     .transition(.opacity.animation(.easeOut(duration: MotionToken.quick)))

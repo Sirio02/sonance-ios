@@ -81,6 +81,8 @@ struct SearchScope<Content: View>: View {
                     prompt: Text("Brani, album, artisti"))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
+        // One setting for the list under the field (Home, Libreria) and the results: a swipe down dismisses at once.
+        .scrollDismissesKeyboard(.immediately)
         .task(id: LibraryHost.shared.revision) {
             model.refresh()
         }
@@ -150,7 +152,6 @@ struct SearchResultsView: View {
             }
         }
         .libraryList(identifier: "search.results")
-        .scrollDismissesKeyboard(.interactively)
     }
 }
 

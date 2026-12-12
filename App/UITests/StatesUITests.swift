@@ -259,6 +259,24 @@ final class StatesUITests: XCTestCase {
         keep("65-corpus-reale-senza-file", corpus)
     }
 
+    /// Recognition status card on Home (slice 4.5b) from the invented demo values (`recognition.demo`), over the
+    /// invented demo library: running, then paused (with "Riprova ora").
+    func testRecognitionStatus() {
+        let running = launch(["library.demo": "1", "library.section": "tracks", "recognition.demo": "running",
+                              "theme": "crema"])
+        XCTAssertTrue(running.descendants(matching: .any)["recognition.card"].waitForExistence(timeout: 10),
+                      "missing the recognition card")
+        settle(seconds: 0.5)
+        keep("66-riconoscimento-in-corso", running)
+        running.terminate()
+
+        let paused = launch(["library.demo": "1", "library.section": "tracks", "recognition.demo": "paused"])
+        XCTAssertTrue(paused.buttons["recognition.retry"].waitForExistence(timeout: 10),
+                      "missing the retry button")
+        settle(seconds: 0.5)
+        keep("67-riconoscimento-in-pausa", paused)
+    }
+
     /// English: tab bar, Settings, theme names.
     func testEnglish() {
         let app = launch(language: "en")
