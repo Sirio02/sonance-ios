@@ -2,6 +2,9 @@
 // `Get-SplitCandidates` of `tools/api-probe/Invoke-RecognitionProbe.ps1` and adds the SPEC 9.2 extras: leading track
 // numbers, typographic separators, URLs and bitrate noise. Pure Swift on top of `NameFold`; works on Unicode scalars,
 // every index is checked, the input is capped (hostile input never traps).
+// Slice 4.5b adds six rules learnt from a real library (ADR 0031 amendment 2026-12-12): glued noise tokens, a tail of
+// noise words, a version bracket reduced to its version word, a bare track number between two separators, a run of
+// three or more spaces (a lost "&" or the artist/title separator) and a dash glued to the artist ("Artist- Title").
 
 /// Turns a file name (without extension) into a `ParsedName`.
 public struct NameParser: Sendable {
@@ -35,6 +38,16 @@ public struct NameParser: Sendable {
     private static let domainSuffixes: Set<String> = [
         "com", "net", "org", "it", "ru", "info", "biz", "cc", "fm", "tv", "ws", "eu", "de", "fr", "es", "uk", "io", "us",
     ]
+
+    /// Words kept from a bracket that holds a version word ("(Extended Mix)", "(Radio Edit)"): they qualify the version.
+    private static let versionModifiers: Set<String> = ["extended", "radio", "club", "album", "single", "short", "long", "full"]
+
+    /// Noise tokens that are never dropped from the end of a name: featuring markers (a trailing "feat." stays) and a
+    /// word that is often a real title word.
+    private static let keptAtTail: Set<String> = ["feat", "ft", "featuring", "original"]
+
+    /// Shortest noise word that may be one part of a glued token ("testolyrics" = "testo" + "lyrics").
+    private static let minGluedPart: Int = 4
 
     private static let leadingWordPunctuation: Set<Unicode.Scalar> = ["(", "[", "{", "<"]
     private static let trailingWordPunctuation: Set<Unicode.Scalar> = [")", "]", "}", ">", ".", ",", ";", ":", "!"]
@@ -153,11 +166,14 @@ public struct NameParser: Sendable {
         var s: [Unicode.Scalar] = normalizeSeparators(raw)
         s = NameText.collapse(s)
         s = stripTrackNumber(s)
+        s = stripLeadingMV(s)
         s = stripTrailingCounter(s)
         s = dropNoiseWords(s)
         s = replaceBrackets(s)
         s = dropProducerCredits(s)
         s = NameText.collapse(s)
+        s = stripTrailingNoise(s)
+        s = stripNumberParts(s)
         s = trimDashes(s)
         return s
     }
@@ -186,7 +202,107 @@ public struct NameParser: Sendable {
                 out.append(scalar)
             }
         }
+        return collapseWideRuns(gluedDashSeparator(out))
+    }
+
+    /// Index of the dash of the first and of the last " - " (spaces both sides), nil when there is none.
+    private static func spacedDashRange(_ s: [Unicode.Scalar]) -> (first: Int, last: Int)? {
+        var first: Int? = nil
+        var last: Int = 0
+        var i: Int = 0
+        while i + 2 < s.count {
+            if NameText.isSpace(s[i]) && s[i + 1].value == 0x2D && NameText.isSpace(s[i + 2]) {
+                if first == nil { first = i + 1 }
+                last = i + 1
+            }
+            i += 1
+        }
+        guard let found: Int = first else { return nil }
+        return (first: found, last: last)
+    }
+
+    /// Rule 6: "Artist- Title" (dash glued to the word before it, space after it) is the artist/title separator, but
+    /// only when the name has no " - " and exactly one such dash ("Jay-Zeta" has no space after the dash).
+    private func gluedDashSeparator(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        if Self.spacedDashRange(s) != nil { return s }
+        var found: Int? = nil
+        var count: Int = 0
+        var i: Int = 1
+        while i + 1 < s.count {
+            if s[i].value == 0x2D && s[i - 1].value != 0x2D && !NameText.isSpace(s[i - 1]) && NameText.isSpace(s[i + 1]) {
+                count += 1
+                if found == nil { found = i }
+            }
+            i += 1
+        }
+        guard count == 1, let at: Int = found else { return s }
+        var after: Int = at + 1
+        while after < s.count && NameText.isSpace(s[after]) { after += 1 }
+        if after >= s.count { return s }
+        var out: [Unicode.Scalar] = Array(s[0..<at])
+        out.append(" ")
+        out.append("-")
+        out.append(contentsOf: s[(at + 1)...])
         return out
+    }
+
+    /// Rule 5: a run of three or more whitespace scalars is a lost "&" between artists when a " - " follows it
+    /// ("A   B - Title" -> "A & B - Title"); in a name without any " - " the first run becomes the artist/title
+    /// separator and later runs one space. A run next to a dash, or at either end, is one space.
+    private func collapseWideRuns(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        let dashes: (first: Int, last: Int)? = Self.spacedDashRange(s)
+        var separatorUsed: Bool = dashes != nil
+        var out: [Unicode.Scalar] = []
+        out.reserveCapacity(s.count)
+        var i: Int = 0
+        while i < s.count {
+            if !NameText.isSpace(s[i]) {
+                out.append(s[i])
+                i += 1
+                continue
+            }
+            var end: Int = i
+            while end < s.count && NameText.isSpace(s[end]) { end += 1 }
+            if end - i < 3 {
+                out.append(contentsOf: s[i..<end])
+                i = end
+                continue
+            }
+            let atEdge: Bool = i == 0 || end == s.count
+            let nextToDash: Bool = (end < s.count && s[end].value == 0x2D) || (i > 0 && s[i - 1].value == 0x2D)
+            if atEdge || nextToDash {
+                out.append(" ")
+            } else if let range: (first: Int, last: Int) = dashes {
+                if end <= range.last {
+                    out.append(" ")
+                    out.append("&")
+                    out.append(" ")
+                } else {
+                    out.append(" ")
+                }
+            } else if !separatorUsed {
+                separatorUsed = true
+                out.append(" ")
+                out.append("-")
+                out.append(" ")
+            } else {
+                out.append(" ")
+            }
+            i = end
+        }
+        return out
+    }
+
+    /// Rule 2 (leading half): a leading "MV" followed by more text is a download tag ("MV Artist - Title").
+    private func stripLeadingMV(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        if !config.noiseTokens.contains("mv") { return s }
+        guard s.count > 3, s[0].value == 0x4D || s[0].value == 0x6D, s[1].value == 0x56 || s[1].value == 0x76,
+            NameText.isSpace(s[2])
+        else { return s }
+        var index: Int = 2
+        while index < s.count && NameText.isSpace(s[index]) { index += 1 }
+        if index >= s.count { return s }
+        return Array(s[index...])
     }
 
     /// Drops a leading track number: 1-3 digits then ". ", ") " or " - " ("01 - ", "01. ", "1) "), or a zero-led
@@ -346,7 +462,39 @@ public struct NameParser: Sendable {
         }
         if lead == "prod" { return [" "] }
         if isNoise(NameFold.tokens(text)) { return [" "] }
+        if let reduced: String = versionOnly(text) { return Array((" " + reduced + " ").unicodeScalars) }
         return Array((" " + text + " ").unicodeScalars)
+    }
+
+    /// Rule 3: a bracket with a version word keeps only the version words, a year and the words that qualify a version
+    /// ("(Zeno Remix)" -> "Remix", "(Official Live Performance)" -> "Live", "(Live at Somewhere)" -> "Live"). nil when
+    /// the bracket has no version word, nothing would be dropped, or it carries a featuring or producer credit.
+    private func versionOnly(_ text: String) -> String? {
+        let words: [String] = Self.wordsOf(Array(text.unicodeScalars))
+        var kept: [String] = []
+        var hasVersion: Bool = false
+        var dropped: Bool = false
+        for word: String in words {
+            let tokens: [String] = NameFold.tokens(word)
+            var keep: Bool = !tokens.isEmpty
+            var versionInWord: Bool = false
+            for token: String in tokens {
+                if Self.titleFeatureWords.contains(token) || token == "prod" { return nil }
+                if config.versionTokens.contains(token) {
+                    versionInWord = true
+                } else if !(Self.isYear(token) || Self.versionModifiers.contains(token)) {
+                    keep = false
+                }
+            }
+            if keep {
+                kept.append(word)
+                if versionInWord { hasVersion = true }
+            } else {
+                dropped = true
+            }
+        }
+        if !hasVersion || !dropped { return nil }
+        return kept.joined(separator: " ")
     }
 
     /// True when every token is noise, a year, a bitrate or a format word (an empty list counts: "()", "[...]").
@@ -355,6 +503,10 @@ public struct NameParser: Sendable {
         while i < tokens.count {
             let token: String = tokens[i]
             if config.noiseTokens.contains(token) || Self.extraNoiseTokens.contains(token) || Self.isYear(token) {
+                i += 1
+                continue
+            }
+            if isGluedNoise(token) {
                 i += 1
                 continue
             }
@@ -368,6 +520,116 @@ public struct NameParser: Sendable {
             }
             return false
         }
+        return true
+    }
+
+    /// Rule 1: a token made of two or three noise words stuck together ("testolyrics", "lyricstesto") is noise. Each
+    /// part is at least `minGluedPart` letters, so short words and markers never glue into a title word by accident.
+    private func isGluedNoise(_ token: String) -> Bool {
+        let chars: [Unicode.Scalar] = Array(token.unicodeScalars)
+        if chars.count < 2 * Self.minGluedPart || chars.count > 48 { return false }
+        var parts: [[Unicode.Scalar]] = []
+        var seen: Set<String> = []
+        for word: String in config.noiseTokens.union(Self.extraNoiseTokens) {
+            if Self.titleFeatureWords.contains(word) || word.unicodeScalars.count < Self.minGluedPart { continue }
+            if seen.insert(word).inserted { parts.append(Array(word.unicodeScalars)) }
+        }
+        return splitsIntoNoise(chars, from: 0, used: 0, parts: parts)
+    }
+
+    private func splitsIntoNoise(_ chars: [Unicode.Scalar], from start: Int, used: Int, parts: [[Unicode.Scalar]]) -> Bool {
+        if start == chars.count { return used >= 2 }
+        if used >= 3 { return false }
+        for part: [Unicode.Scalar] in parts {
+            let end: Int = start + part.count
+            if end <= chars.count && Array(chars[start..<end]) == part {
+                if splitsIntoNoise(chars, from: end, used: used + 1, parts: parts) { return true }
+            }
+        }
+        return false
+    }
+
+    /// Rule 2 (trailing half): drops the noise words at the end of a name that has no brackets around them
+    /// ("Title Official Video", "Title Videoclip Uffici"), plus a truncated last word that follows a noise word (at most
+    /// two letters, or a prefix of at least four letters of a noise token). Nothing is dropped when it would leave the
+    /// name empty or end it with a separator.
+    private func stripTrailingNoise(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        let words: [String] = Self.wordsOf(s)
+        var end: Int = words.count
+        if end >= 2 && isTruncatedFragment(words[end - 1]) && isTailNoiseWord(words[end - 2]) { end -= 1 }
+        while end > 0 && isTailNoiseWord(words[end - 1]) { end -= 1 }
+        if end == words.count || end == 0 { return s }
+        if words[end - 1] == "-" { return s }
+        return Array(words[0..<end].joined(separator: " ").unicodeScalars)
+    }
+
+    private func isTailNoiseWord(_ word: String) -> Bool {
+        let tokens: [String] = NameFold.tokens(word)
+        if tokens.isEmpty { return false }
+        for token: String in tokens {
+            if Self.keptAtTail.contains(token) { return false }
+            if config.noiseTokens.contains(token) || isGluedNoise(token) { continue }
+            return false
+        }
+        return true
+    }
+
+    private func isTruncatedFragment(_ word: String) -> Bool {
+        let tokens: [String] = NameFold.tokens(word)
+        guard tokens.count == 1, let token: String = tokens.first else { return false }
+        for scalar: Unicode.Scalar in token.unicodeScalars where NameText.isASCIIDigit(scalar) { return false }
+        let length: Int = token.unicodeScalars.count
+        if length <= 2 { return true }
+        for noise: String in config.noiseTokens
+        where noise.unicodeScalars.count > length && noise.hasPrefix(token) && !Self.keptAtTail.contains(noise) {
+            return true
+        }
+        return false
+    }
+
+    /// Rule 4: a part of 1-3 digits between two " - " is a track number in the middle of the name
+    /// ("Artist - 02 - Title"): dropped. The first and the last part are never dropped.
+    private func stripNumberParts(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        var parts: [[Unicode.Scalar]] = []
+        var current: [Unicode.Scalar] = []
+        var i: Int = 0
+        while i < s.count {
+            if s[i].value == 0x20 && i + 2 < s.count && s[i + 1].value == 0x2D && s[i + 2].value == 0x20 {
+                parts.append(current)
+                current = []
+                i += 3
+                continue
+            }
+            current.append(s[i])
+            i += 1
+        }
+        parts.append(current)
+        if parts.count < 3 { return s }
+        var kept: [[Unicode.Scalar]] = []
+        var dropped: Bool = false
+        for (index, part) in parts.enumerated() {
+            if index > 0 && index < parts.count - 1 && Self.isShortNumber(part) {
+                dropped = true
+            } else {
+                kept.append(part)
+            }
+        }
+        if !dropped { return s }
+        var out: [Unicode.Scalar] = []
+        for (index, part) in kept.enumerated() {
+            if index > 0 {
+                out.append(" ")
+                out.append("-")
+                out.append(" ")
+            }
+            out.append(contentsOf: part)
+        }
+        return out
+    }
+
+    private static func isShortNumber(_ part: [Unicode.Scalar]) -> Bool {
+        if part.isEmpty || part.count > 3 { return false }
+        for scalar: Unicode.Scalar in part where !NameText.isASCIIDigit(scalar) { return false }
         return true
     }
 

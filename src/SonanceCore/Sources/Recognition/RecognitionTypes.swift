@@ -214,10 +214,11 @@ public struct RecognitionConfig: Sendable, Equatable {
         "edit", "version", "versione", "demo", "instrumental", "strumentale",
     ]
 
-    /// The probe's `$NoiseTokens` (S0.6 corpus). SPEC 9.2 noise ("[320kbps]", URLs, "(Official Video)") is handled by
-    /// `NameParser` rules on top of this list.
+    /// The probe's `$NoiseTokens` (S0.6 corpus) plus "vevo", "mv" and "performance" (slice 4.5b, download tags). SPEC 9.2
+    /// noise ("[320kbps]", URLs, "(Official Video)") is handled by `NameParser` rules on top of this list.
     public static let defaultNoiseTokens: Set<String> = [
         "visual", "video", "videoclip", "official", "officiel", "ufficiale", "clip", "lyrics", "lyric", "testo",
-        "audio", "hd", "hq", "4k", "amazon", "original", "sanremo", "feat", "ft", "featuring",
+        "audio", "hd", "hq", "4k", "amazon", "original", "sanremo", "feat", "ft", "featuring", "vevo", "mv",
+        "performance",
     ]
 }

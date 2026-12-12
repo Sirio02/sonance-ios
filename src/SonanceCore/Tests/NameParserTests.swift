@@ -126,16 +126,17 @@ final class NameParserTests: XCTestCase {
         XCTAssertEqual(cleaned("Banda Uno - Vol.2 - Mr.Zeta"), "Banda Uno - Vol.2 - Mr.Zeta", "no top-level domain")
     }
 
-    func testNoiseWordsOutsideBracketsStayInTheTextButNotInTheTokens() {
-        let parsed: ParsedName = parser.parse("Banda Uno - Titolo Official Video")
-        XCTAssertEqual(parsed.cleaned, "Banda Uno - Titolo Official Video")
-        XCTAssertEqual(parsed.tokens, ["banda", "uno", "titolo"])
+    func testNoiseWordsInTheMiddleStayInTheTextButNotInTheTokens() {
+        let parsed: ParsedName = parser.parse("Banda Uno - Titolo Official Video Parte Due")
+        XCTAssertEqual(parsed.cleaned, "Banda Uno - Titolo Official Video Parte Due")
+        XCTAssertEqual(parsed.tokens, ["banda", "uno", "titolo", "parte", "due"])
     }
 
-    func testMixedBracketsKeepTheRealWords() {
-        // "Official Remix" is not pure noise: the brackets go, the words stay.
-        XCTAssertEqual(cleaned("Banda Uno - Titolo (Official Remix)"), "Banda Uno - Titolo Official Remix")
+    func testMixedBracketsKeepTheVersionWord() {
+        // "Official Remix" is not pure noise: the brackets go, the version word stays (rule 3).
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Official Remix)"), "Banda Uno - Titolo Remix")
         XCTAssertEqual(parser.parse("Banda Uno - Titolo (Official Remix)").versions, ["remix"])
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Parte Due)"), "Banda Uno - Titolo Parte Due")
     }
 
     // MARK: Versions
@@ -314,6 +315,158 @@ final class NameParserTests: XCTestCase {
         XCTAssertEqual(NameParser.splitArtists("&"), ["&"])
     }
 
+    // MARK: Rules from the real corpus (slice 4.5b, ADR 0031 amendment)
+
+    func testGluedNoiseTokensAreNoise() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (TestoLyrics)"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - TITOLO (LyricsTesto)"), "Banda Uno - TITOLO")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo [OfficialVideo]"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (VideoclipUfficiale)"), "Banda Uno - Titolo")
+        // One part that is not noise, or parts that are too short: the token is kept.
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (TestoLunare)"), "Banda Uno - Titolo TestoLunare")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (HdHq)"), "Banda Uno - Titolo HdHq")
+    }
+
+    func testNewNoiseTokens() {
+        XCTAssertEqual(parser.parse("Banda Uno - Titolo Vevo").tokens, ["banda", "uno", "titolo"])
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (MV)"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo [Vevo]"), "Banda Uno - Titolo")
+        XCTAssertTrue(RecognitionConfig.defaultNoiseTokens.isSuperset(of: ["vevo", "mv", "performance"]))
+    }
+
+    func testTrailingNoiseWordsAreDropped() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Official Video"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Lyrics HD"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo TestoLyrics"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Titolo Senza Artista Official Video"), "Titolo Senza Artista")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Live Performance"), "Banda Uno - Titolo Live")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Official Live Performance) Vevo X"), "Banda Uno - Titolo Live")
+    }
+
+    func testTruncatedTailAfterNoiseIsDropped() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Videoclip Uffici"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Official Vi"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo Official Video Ufficia"), "Banda Uno - Titolo")
+        // A fragment without a noise word before it is a real word.
+        XCTAssertEqual(cleaned("Banda Uno - Nulla da Me"), "Banda Uno - Nulla da Me")
+        XCTAssertEqual(cleaned("Banda Uno - Luci di Sabato Test"), "Banda Uno - Luci di Sabato Test")
+        XCTAssertEqual(cleaned("Banda Uno - Test"), "Banda Uno - Test")
+    }
+
+    func testTrailingNoiseNeverEatsTheWholeTitle() {
+        XCTAssertEqual(cleaned("Banda Uno - Video"), "Banda Uno - Video")
+        XCTAssertEqual(cleaned("Video"), "Video")
+        XCTAssertEqual(cleaned("Official Video"), "Official Video")
+        XCTAssertEqual(cleaned("Banda Uno - The Original"), "Banda Uno - The Original")
+        XCTAssertEqual(parser.parse("Banda Uno - Titolo feat.").splitPairs, [pair("Banda Uno", "Titolo feat.")])
+    }
+
+    func testLeadingMVIsADownloadTag() {
+        XCTAssertEqual(cleaned("MV Banda Uno - Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("mv Banda Uno - Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(parser.parse("MV Banda Uno - Titolo").splitPairs, [pair("Banda Uno", "Titolo")])
+        XCTAssertEqual(cleaned("MV"), "MV")
+        XCTAssertEqual(cleaned("MVP Banda Uno - Titolo"), "MVP Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - MV Titolo"), "Banda Uno - MV Titolo")
+    }
+
+    func testVersionBracketKeepsOnlyTheVersionWord() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Neon Corsari Remix)"), "Banda Uno - Titolo Remix")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo [Neon Corsari Remix]"), "Banda Uno - Titolo Remix")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Ombra Corta Cover)"), "Banda Uno - Titolo Cover")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Official Live Performance)"), "Banda Uno - Titolo Live")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Live at Piazza Finta)"), "Banda Uno - Titolo Live")
+        let parsed: ParsedName = parser.parse("Banda Uno - Titolo (Neon Corsari Remix)")
+        XCTAssertEqual(parsed.versions, ["remix"])
+        XCTAssertEqual(parsed.splitPairs, [pair("Banda Uno", "Titolo Remix")])
+        XCTAssertTrue(parser.parse("Banda Uno - Titolo (Official Live Performance)").isLive)
+    }
+
+    func testVersionBracketKeepsVersionQualifiersAndYears() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Extended Mix)"), "Banda Uno - Titolo Extended Mix")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Radio Edit)"), "Banda Uno - Titolo Radio Edit")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Acoustic Version)"), "Banda Uno - Titolo Acoustic Version")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Live 2009)"), "Banda Uno - Titolo Live 2009")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (2015 Remaster)"), "Banda Uno - Titolo 2015 Remaster")
+        // A featuring credit is not a version qualifier: the bracket is left to the featuring logic.
+        XCTAssertEqual(
+            cleaned("Banda Uno - Titolo (Live feat. Neon Corsari)"),
+            "Banda Uno - Titolo Live feat. Neon Corsari"
+        )
+        // No version word: nothing changes.
+        XCTAssertEqual(cleaned("Banda Uno - Titolo (Notte Lunga)"), "Banda Uno - Titolo Notte Lunga")
+    }
+
+    func testNumberBetweenSeparatorsIsDropped() {
+        XCTAssertEqual(cleaned("Banda Uno - 02 - Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(parser.parse("Banda Uno - 02 - Titolo").splitPairs, [pair("Banda Uno", "Titolo")])
+        XCTAssertEqual(cleaned("Banda Uno - 7 - Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - 123 - Titolo - Parte Due"), "Banda Uno - Titolo - Parte Due")
+        // Four digits are a year, the first and the last part stay, mixed parts stay.
+        XCTAssertEqual(cleaned("Banda Uno - 1999 - Titolo"), "Banda Uno - 1999 - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo - 02"), "Banda Uno - Titolo - 02")
+        XCTAssertEqual(cleaned("Banda Uno - 02"), "Banda Uno - 02")
+        XCTAssertEqual(cleaned("Banda Uno - 02a - Titolo"), "Banda Uno - 02a - Titolo")
+    }
+
+    func testWideSpaceRunBeforeADashIsALostAmpersand() {
+        let parsed: ParsedName = parser.parse("Banda Uno   Neon Corsari - Titolo")
+        XCTAssertEqual(parsed.cleaned, "Banda Uno & Neon Corsari - Titolo")
+        XCTAssertEqual(parsed.splitPairs, [pair("Banda Uno & Neon Corsari", "Titolo")])
+        XCTAssertEqual(NameParser.splitArtists(parsed.splitPairs[0].artist), ["Banda Uno", "Neon Corsari"])
+        XCTAssertEqual(cleaned("A   B   C - Titolo"), "A & B & C - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno   Neon Corsari - Titolo (VIDEOCLIP UFFICIALE)"), "Banda Uno & Neon Corsari - Titolo")
+        // Runs of one or two spaces, runs next to a dash, at the ends or after the last dash are plain spaces.
+        XCTAssertEqual(cleaned("Banda Uno  Neon Corsari - Titolo"), "Banda Uno Neon Corsari - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno   -   Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("   Banda Uno - Titolo   "), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno - Titolo   Parte Due"), "Banda Uno - Titolo Parte Due")
+    }
+
+    func testWideSpaceRunWithoutADashIsTheSeparator() {
+        XCTAssertEqual(parser.parse("Banda Uno   Titolo Lungo").splitPairs, [pair("Banda Uno", "Titolo Lungo")])
+        XCTAssertEqual(cleaned("Banda Uno   Titolo   Parte Due"), "Banda Uno - Titolo Parte Due")
+        XCTAssertEqual(cleaned("Banda Uno   Titolo   Prod. Zeno Pepe"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("Banda Uno\t\t\tTitolo"), "Banda Uno - Titolo")
+    }
+
+    func testNoSeparatorMeansNoGuessedPair() {
+        XCTAssertEqual(parser.parse("Banda Uno Titolo Lungo").splitPairs, [])
+        XCTAssertEqual(parser.parse("Banda Uno  Titolo Lungo").splitPairs, [])
+        XCTAssertEqual(parser.parse("Titolo Senza Artista Official Video").splitPairs, [])
+    }
+
+    func testGluedDashIsASeparatorOnlyWhenAlone() {
+        XCTAssertEqual(cleaned("Banda Uno- Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(parser.parse("Banda Uno- Titolo").splitPairs, [pair("Banda Uno", "Titolo")])
+        XCTAssertEqual(cleaned("Banda Uno   Neon Corsari- Titolo"), "Banda Uno & Neon Corsari - Titolo")
+        // Another separator, two glued dashes, no space after the dash or nothing after it: unchanged.
+        XCTAssertEqual(cleaned("Banda Uno - Titolo- Parte Due"), "Banda Uno - Titolo- Parte Due")
+        XCTAssertEqual(parser.parse("Banda Uno- Titolo- Parte Due").splitPairs, [])
+        XCTAssertEqual(parser.parse("Jay-Zeta Titolo").splitPairs, [])
+        XCTAssertEqual(parser.parse("Jay-Zeta - Titolo").splitPairs, [pair("Jay-Zeta", "Titolo")])
+        XCTAssertEqual(cleaned("Banda Uno-"), "Banda Uno-")
+    }
+
+    func testRealPatternsEndToEnd() {
+        XCTAssertEqual(
+            parser.parse("Banda Uno - Titolo ft. Neon Corsari (TestoLyrics)").splitPairs,
+            [pair("Banda Uno feat. Neon Corsari", "Titolo")]
+        )
+        XCTAssertEqual(
+            parser.parse("Banda Uno- Titolo (Ombra Corta Remix)").splitPairs,
+            [pair("Banda Uno", "Titolo Remix")]
+        )
+        XCTAssertEqual(
+            parser.parse("Banda Uno   Neon Corsari - Titolo (Ombra Corta Cover)").splitPairs,
+            [pair("Banda Uno & Neon Corsari", "Titolo Cover")]
+        )
+        XCTAssertEqual(
+            parser.parse("MV Banda Uno - 02 - Titolo (Official Video) Vevo").splitPairs,
+            [pair("Banda Uno", "Titolo")]
+        )
+    }
+
     // MARK: Fuzz
 
     func testRandomTextKeepsTheInvariants() {
@@ -326,7 +479,8 @@ final class NameParserTests: XCTestCase {
             "Banda", "Uno", "a", "B", "(", ")", "[", "]", " ", "  ", "-", " - ", "_", "\u{2013}", " \u{2014} ", "feat.",
             "ft", "prod", "prod.", "by", "01", "01 - ", "(1)", "www.fakesite.com", "kbps", "320kbps", "Live", "(Live)",
             "\u{00E9}", "\u{0301}", "'", "\u{2019}", "\t", "&", ",", ";", "x", "http://", ".", "/", "2011", "\u{FEFF}",
-            "\u{1F3B5}", "-", "- ", " -",
+            "\u{1F3B5}", "-", "- ", " -", "   ", "Vevo", "MV ", "TestoLyrics", "(Remix)", "02", " - 02 - ", "Official ",
+            "(Official Live Performance)", "Uffici", "-  ",
         ]
         for _ in 0..<3000 {
             var name: String = ""
