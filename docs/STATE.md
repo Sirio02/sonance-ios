@@ -33,9 +33,9 @@ Updated: 2026-12-12 (s20) · Phase: **4 — Library** · 4.0-4.5c on `main` ·
    and s/brano, «Corpus reale») and the share text with the 2 wrong auto-accepts (now with applied vs expected).
    Decide then: scorer fix vs measurement false negative. Then the rest of `docs/checklist-4.5.md` (backup with
    audio to the PC share, delete + reinstall + restore, relink, remaining 4.2-4.4 checks, F 4.5b, G 4.5c).
-4. Then: Phase 4 report (`reports/phase-4.md`, Italian): the parser 95% floor is not reachable on these names by
-   rules (separator-less, truncated, artist missing); propose the end-to-end recognition result as the measure;
-   gate decision. Gate without Fable (ADR 0010): `/code-review` + checklist, or `principal-engineer` with opus.
+4. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT 12-12: fill the «da misurare» numbers; it proposes
+   the end-to-end recognition result instead of the parser 95% floor, an ADR recalibrating SPEC 19 #5, and the
+   Phase 5 plan); gate decision. Gate without Fable (ADR 0010): `/code-review` + checklist, or `principal-engineer` with opus.
 5. Installed: IPA **#36** (12-12, slice 4.5, 91 real files imported). Built, not installed: **#38** (4.5b + 4.5c;
    first launch migrates the library to schema v5).
 
