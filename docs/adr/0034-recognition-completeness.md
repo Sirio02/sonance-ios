@@ -67,6 +67,11 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    Precision measurement: a catalog title carrying its guests ("Song (feat. A & B)") is compared without that
    bracket; a renamed artist credited under an old name stays counted as wrong (no fuzzy artist match: "Queen" vs
    "Queen Latifah").
+8. **Guests in catalog titles (amendment 12-12):** a match applied from a candidate or an alias whose title ends
+   with "(feat. …)", "[ft. …]" or "(featuring …)" is stored without that bracket and its guests become featured
+   credits after the catalog's own (`GuestBracket`, names split like file names, a guest already credited not
+   repeated), so they reach the artist pages. Scoring and the review list keep the catalog title. Tracks applied
+   before this build keep their stored title.
 
 ## Consequences
 - New `CatalogSource.musicBrainzIdentifier` ("mb_id") for identifier searches; `CatalogEntry.releases` lists every

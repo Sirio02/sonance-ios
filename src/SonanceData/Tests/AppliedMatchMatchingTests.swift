@@ -26,6 +26,24 @@ final class AppliedMatchMatchingTests: XCTestCase {
         XCTAssertEqual(match.releaseGroupMBID, "rg-x")
     }
 
+    func testGuestsInTheCatalogTitleBecomeFeaturedCredits() {
+        let candidate: StoredCandidate = StoredCandidate(
+            rank: 0, source: CatalogSource.musicBrainzFielded.rawValue, title: "Quiet Harbor (feat. Tom Reed & Ada Moss)",
+            artist: "Lena Fox", allArtists: ["Lena Fox", "Tom Reed"], album: nil, albumArtist: nil, year: nil,
+            recordingMBID: nil, releaseGroupMBID: nil, lengthMs: nil, score: 0.9)
+        let match: AppliedMatch = AppliedMatch(candidate)
+        XCTAssertEqual(match.title, "Quiet Harbor")
+        XCTAssertEqual(match.artists, [
+            ArtistCredit(name: "Lena Fox"), ArtistCredit(name: "Tom Reed", role: .featured),
+            ArtistCredit(name: "Ada Moss", role: .featured),
+        ], "a guest already credited is not repeated")
+
+        var plain: StoredCandidate = candidate
+        plain.title = "Quiet Harbor (Live)"
+        XCTAssertEqual(AppliedMatch(plain).title, "Quiet Harbor (Live)")
+        XCTAssertEqual(AppliedMatch(plain).artists.count, 2)
+    }
+
     func testITunesMatchGivesTitleAndArtistsOnly() {
         let match: AppliedMatch = AppliedMatch(matching: scored(.iTunes), version: nil)
         XCTAssertEqual(match.title, "Quiet Harbor")

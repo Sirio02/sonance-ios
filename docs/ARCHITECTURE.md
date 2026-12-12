@@ -93,6 +93,8 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   (`track.enriched_at`, schema v5): album release group known → cover only, else `EnrichmentEngine` (Services:
   `rid:` trusted, else `isrc:` + fielded scored, automatic accept only) and `EnrichmentRules.release` (the tag album
   must match a release); `LibraryStore.applyEnrichment` fills only what is missing, never the tag title/artists.
+  Slice 4.5d (ADR 0034 #7-8): queue retries 503 shedding within a budget, «providers» log line; a catalog title's
+  «(feat. …)» guests become featured credits when a match is applied (`GuestBracket`, Core).
 - Library UI (ADR 0032): `App/Sources/LibraryUI/`. `TrackListModel` pages the store into light `TrackRow`s
   (200, then 2,000 per page off the main actor) for Home's track list (sorts title/artist/recent, A–Z index,
   VoiceOver rotor); `BrowseModel` loads albums and artists; all read through `LibraryData` (store, or the invented

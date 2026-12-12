@@ -131,16 +131,6 @@ public enum RecognitionPrecision {
 
     /// `title` without a trailing "(feat. …)", "[ft. …]" or "(featuring …)" bracket; unchanged otherwise.
     public static func withoutGuestBracket(_ title: String) -> String {
-        let trimmed: String = title.trimmingCharacters(in: .whitespaces)
-        guard let last: Character = trimmed.last, last == ")" || last == "]" else { return title }
-        let open: Character = last == ")" ? "(" : "["
-        guard let start: String.Index = trimmed.lastIndex(of: open) else { return title }
-        let inside: String = String(trimmed[trimmed.index(after: start)..<trimmed.index(before: trimmed.endIndex)])
-        let firstWord: String = inside.split(separator: " ").first.map { (word: Substring) -> String in
-            String(word).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        } ?? ""
-        guard ["feat", "ft", "featuring"].contains(firstWord) else { return title }
-        let head: String = String(trimmed[..<start]).trimmingCharacters(in: .whitespaces)
-        return head.isEmpty ? title : head
+        return GuestBracket.split(title)?.title ?? title
     }
 }

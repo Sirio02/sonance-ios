@@ -135,18 +135,31 @@ public struct AppliedMatch: Sendable, Equatable {
     }
 
     /// The match a stored candidate stands for (one tap in the review list). Credits: `allArtists` in order, the
-    /// first primary and the others featured; `artist` alone when `allArtists` is empty.
+    /// first primary and the others featured; `artist` alone when `allArtists` is empty. Guests carried in the title
+    /// ("Song (feat. A & B)") move to the featured credits (`GuestBracket`, ADR 0034 #8).
     public init(_ candidate: StoredCandidate, version: String? = nil) {
         var names: [String] = candidate.allArtists
         if names.isEmpty { names = [candidate.artist] }
-        var credits: [ArtistCredit] = []
-        for (index, name) in names.enumerated() {
-            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
-        }
+        let (title, credits): (String, [ArtistCredit]) = AppliedMatch.credits(title: candidate.title, names: names)
         self.init(
-            title: candidate.title, version: version, artists: credits, albumTitle: candidate.album,
+            title: title, version: version, artists: credits, albumTitle: candidate.album,
             albumArtist: candidate.albumArtist, year: candidate.year, recordingMBID: candidate.recordingMBID,
             releaseGroupMBID: candidate.releaseGroupMBID)
+    }
+
+    /// The title to store and the credits: the first name primary, the others featured, then the title's guests.
+    static func credits(title: String, names: [String]) -> (String, [ArtistCredit]) {
+        var storedTitle: String = title
+        var all: [String] = names
+        if let split: (title: String, guests: [String]) = GuestBracket.split(title) {
+            storedTitle = split.title
+            all = GuestBracket.merge(names, guests: split.guests)
+        }
+        var credits: [ArtistCredit] = []
+        for (index, name) in all.enumerated() {
+            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
+        }
+        return (storedTitle, credits)
     }
 
     /// The match to apply for a scored catalog entry (rank 0 candidate rules). An iTunes-only acceptance gives title
@@ -166,12 +179,9 @@ public struct AppliedMatch: Sendable, Equatable {
     public init(_ alias: NameAlias) {
         var names: [String] = alias.allArtists
         if names.isEmpty { names = [alias.artist] }
-        var credits: [ArtistCredit] = []
-        for (index, name) in names.enumerated() {
-            credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
-        }
+        let (title, credits): (String, [ArtistCredit]) = AppliedMatch.credits(title: alias.title, names: names)
         self.init(
-            title: alias.title, version: alias.version, artists: credits, albumTitle: alias.album,
+            title: title, version: alias.version, artists: credits, albumTitle: alias.album,
             albumArtist: alias.albumArtist, year: nil, recordingMBID: alias.recordingMBID,
             releaseGroupMBID: alias.releaseGroupMBID)
     }
