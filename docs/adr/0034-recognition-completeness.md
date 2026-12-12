@@ -47,9 +47,11 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    It fills only what is missing: the album (title and album artist) when the track has none, `album.mbid`, the
    recording ID, the year; then the cover as in #1. Tag title, artists and album are never changed; the state stays
    `tagged`; `enriched_at` is set whatever the result, so a track is looked up once. Busy (the search, or the cover:
-   Cover Art Archive busy or offline) → the track is open again (`deferEnrichment`: `enriched_at` NULL, `rec_next_at`
-   back-off as for pending tracks, the run pauses); after `Recognizer.maxAttempts` it is marked enriched. New pending
-   tracks, or a pending track whose retry time passed, interrupt an enrichment run between pages. With the Cover Art
+   Cover Art Archive busy, offline or the fetch cancelled) → the track is open again (`deferEnrichment`: `enriched_at`
+   NULL, `rec_next_at` back-off as for pending tracks); a busy MusicBrainz pauses the whole run like recognition, a
+   busy cover only ends the enrichment of this run (another host: recognition goes on, the wake-up brings the track
+   back). After `Recognizer.maxAttempts` the track is marked enriched. Enrichment starts only when the pending loop
+   emptied its queue; new pending tracks, or a pending track whose retry time passed, interrupt it between pages. With the Cover Art
    switch off, tracks that only miss a cover are left out of the queue until it is on again.
 6. **Diagnostics:** the recognition line adds "arricchiti N" (this launch). Counts only.
 

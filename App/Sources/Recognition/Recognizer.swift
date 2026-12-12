@@ -307,6 +307,9 @@ actor Recognizer {
         _ = try? await store.pruneMetadataCache(now: LibraryClock.nowMilliseconds())
         repeat {
             rerunRequested = false
+            // True only when the pending loop ran out of due tracks: a switch turned off or a page of failed writes
+            // ends the run instead of handing over to the enrichment (which would send it back here forever).
+            var pendingDrained: Bool = false
             outer: while !Task.isCancelled && inForeground {
                 let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
                 guard settings.canRecognize else { break }
@@ -317,7 +320,10 @@ actor Recognizer {
                     DiagLog.log("recognition: store read failed")
                     break
                 }
-                if items.isEmpty { break }
+                if items.isEmpty {
+                    pendingDrained = true
+                    break
+                }
                 if let counts: RecognitionCounts = try? await store.recognitionCounts(now: LibraryClock.nowMilliseconds()) {
                     runTotal = max(runTotal, runDone + counts.pendingReady)
                 } else {
@@ -350,7 +356,7 @@ actor Recognizer {
                 if changed == 0 { break }
             }
             // Pending tracks first; then the tagged tracks without album or cover (ADR 0034 #5).
-            if !Task.isCancelled && inForeground && pausedUntil == 0 && !rerunRequested {
+            if pendingDrained && !Task.isCancelled && inForeground && pausedUntil == 0 && !rerunRequested {
                 await enrichTagged()
             }
         } while rerunRequested && !Task.isCancelled && inForeground && pausedUntil == 0
@@ -469,24 +475,28 @@ actor Recognizer {
         case done
         /// Nothing written (cancelled, a write failed, or the cover switch is off for a cover-only track).
         case unchanged
-        /// Deferred; the run pauses.
+        /// MusicBrainz busy (or offline): the track is deferred and the whole run pauses, like recognition.
         case busy(retryAfter: Double?)
+        /// The Cover Art Archive busy (or the fetch cancelled): the track is deferred and the enrichment stops for this
+        /// run, without pausing recognition (another host; the wake-up brings the track back).
+        case coverBusy
     }
 
-    /// Tagged tracks without album or cover, each looked up once. Stops at a busy answer (the run pauses), when new
-    /// tracks are pending (`rerunRequested`: they go first), in the background or with the lookups off.
+    /// Tagged tracks without album or cover, each looked up once. Runs only after the pending loop emptied its queue.
+    /// Stops at a busy answer, when new tracks are pending or a deferred one is due (they go first), in the
+    /// background or with the lookups off.
     private func enrichTagged() async {
         while !Task.isCancelled && inForeground && !rerunRequested && pausedUntil == 0 {
             let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
+            guard settings.canRecognize else { return }
             let now: Int64 = LibraryClock.nowMilliseconds()
             // A pending track whose retry time passed meanwhile goes first: back to the pending loop.
             if let due: [RecognitionWorkItem] = try? await store.pendingRecognition(now: now, limit: 1), !due.isEmpty {
                 rerunRequested = true
                 return
             }
-            guard settings.canRecognize,
-                let items: [EnrichmentWorkItem] = try? await store.pendingEnrichment(
-                    now: now, limit: 16, coverArt: settings.useCoverArt),
+            guard let items: [EnrichmentWorkItem] = try? await store.pendingEnrichment(
+                now: now, limit: 16, coverArt: settings.useCoverArt),
                 !items.isEmpty
             else { return }
             var done: Int = 0
@@ -504,6 +514,9 @@ actor Recognizer {
                     pause(retryAfter: retryAfter, offline: offline)
                     publishStatus(force: true)
                     return
+                case .coverBusy:
+                    continuation.yield(session)
+                    return
                 }
             }
             continuation.yield(session)
@@ -518,8 +531,8 @@ actor Recognizer {
             guard settings.useCoverArt else { return .unchanged }
             let cover: CoverFetch = await fetchCoverIfNeeded(
                 trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
-            if Task.isCancelled || !inForeground { return .unchanged }
-            if case .busy(let after) = cover { return await deferEnrichment(item, retryAfter: after) }
+            // A cancelled fetch answers busy too: the track stays open either way.
+            if case .busy(let after) = cover { return await deferEnrichment(item, retryAfter: after, then: .coverBusy) }
             return await markEnriched(item)
         }
         let engine: EnrichmentEngine = EnrichmentEngine(queue: queue, config: config, cache: cache)
@@ -545,28 +558,31 @@ actor Recognizer {
             if let group: String = release?.releaseGroupID {
                 let cover: CoverFetch = await fetchCoverIfNeeded(
                     trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
-                // The fill is stored; a busy cover opens the track again, and it comes back as cover-only.
-                if case .busy(let after) = cover, !Task.isCancelled, inForeground {
-                    return await deferEnrichment(item, retryAfter: after)
+                // The fill is stored; a busy or cancelled cover opens the track again: it comes back as cover-only.
+                if case .busy(let after) = cover {
+                    return await deferEnrichment(item, retryAfter: after, then: .coverBusy)
                 }
             }
             return .done
         case .notFound:
             return await markEnriched(item)
         case .retryLater(let after):
-            return await deferEnrichment(item, retryAfter: after)
+            return await deferEnrichment(item, retryAfter: after, then: .busy(retryAfter: after))
         }
     }
 
-    /// Busy: the track waits with the usual back-off and the run pauses; after `maxAttempts` it is given up (marked).
-    private func deferEnrichment(_ item: EnrichmentWorkItem, retryAfter: Double?) async -> EnrichOutcome {
+    /// Busy: the track waits with the usual back-off and `outcome` tells the run what to do; after `maxAttempts` it
+    /// is given up (marked).
+    private func deferEnrichment(
+        _ item: EnrichmentWorkItem, retryAfter: Double?, then outcome: EnrichOutcome
+    ) async -> EnrichOutcome {
         if item.attempts + 1 >= Recognizer.maxAttempts { return await markEnriched(item) }
         let delay: Double = RecognitionRules.retryDelaySeconds(attempts: item.attempts, retryAfter: retryAfter)
         do {
             try await store.deferEnrichment(
                 trackID: item.trackID, until: LibraryClock.nowMilliseconds() + Int64(delay * 1000))
             session.deferred += 1
-            return .busy(retryAfter: retryAfter)
+            return outcome
         } catch {
             session.writeFailures += 1
             return .unchanged
