@@ -221,7 +221,8 @@ final class MP4InjectorTests: XCTestCase {
         XCTAssertEqual(parsed.recordingMBID, FixtureTags.identified.recordingMBID)
         XCTAssertEqual(parsed.releaseGroupMBID, FixtureTags.identified.releaseGroupMBID)
         XCTAssertEqual(parsed.isrc, FixtureTags.identified.isrc)
-        XCTAssertNil(try XCTUnwrap(MP4Tags.parse(MP4MetadataInjector.inject(into: source.file, tags: full))).recordingMBID)
+        let plain: [UInt8] = try XCTUnwrap(MP4MetadataInjector.inject(into: source.file, tags: full))
+        XCTAssertNil(try XCTUnwrap(MP4Tags.parse(plain)).recordingMBID, "no identifiers in the older fixtures")
     }
 
     func testJPEGCoverUsesDataType13() throws {
