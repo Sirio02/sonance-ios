@@ -773,6 +773,13 @@ final class RecognitionStoreTests: XCTestCase {
         let done: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)
         XCTAssertTrue(done.isEmpty, "both are marked enriched")
 
+        // Backgrounded during the cover: open again at once, no attempt counted.
+        try await store.reopenEnrichment(trackID: bare.id)
+        let reopened: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)
+        XCTAssertEqual(reopened.first?.trackID, bare.id)
+        XCTAssertEqual(reopened.first?.attempts, 0)
+        try await store.markEnriched(trackID: bare.id)
+
         // The cover was busy after the fill: the track opens again, waits, and comes back as cover-only.
         try await store.deferEnrichment(trackID: bare.id, until: 2_000_000)
         let waiting: [EnrichmentWorkItem] = try await store.pendingEnrichment(now: 1_000_000, limit: 10)

@@ -145,6 +145,12 @@ extension LibraryStore {
         if changed == 0 { throw LibraryError.notFound }
     }
 
+    /// The run left the foreground while the cover of an enriched track was loading: the track is open again
+    /// (`enriched_at` NULL) with no attempt counted and no wait. No-op for an unknown track.
+    public func reopenEnrichment(trackID: Int64) throws {
+        _ = try run("UPDATE track SET enriched_at = NULL WHERE id = ?", [.integer(trackID)])
+    }
+
     /// The lookup of a tagged track is over without anything to fill (not found, nothing to choose, given up).
     /// Throws `LibraryError.notFound` for an unknown track.
     public func markEnriched(trackID: Int64) throws {

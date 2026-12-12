@@ -531,7 +531,9 @@ actor Recognizer {
             guard settings.useCoverArt else { return .unchanged }
             let cover: CoverFetch = await fetchCoverIfNeeded(
                 trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
-            // A cancelled fetch answers busy too: the track stays open either way.
+            // Left the foreground: the answer may be a cancellation. The track stays open (it is not marked yet), no
+            // attempt counted; a cover already stored takes it out of the queue anyway.
+            if Task.isCancelled || !inForeground { return .unchanged }
             if case .busy(let after) = cover { return await deferEnrichment(item, retryAfter: after, then: .coverBusy) }
             return await markEnriched(item)
         }
@@ -558,7 +560,12 @@ actor Recognizer {
             if let group: String = release?.releaseGroupID {
                 let cover: CoverFetch = await fetchCoverIfNeeded(
                     trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
-                // The fill is stored; a busy or cancelled cover opens the track again: it comes back as cover-only.
+                // The fill is stored (and marked). Left the foreground: open the track again at once, no attempt
+                // counted; it comes back as cover-only unless the cover got stored. Busy: open it with a back-off.
+                if Task.isCancelled || !inForeground {
+                    try? await store.reopenEnrichment(trackID: item.trackID)
+                    return .unchanged
+                }
                 if case .busy(let after) = cover {
                     return await deferEnrichment(item, retryAfter: after, then: .coverBusy)
                 }
