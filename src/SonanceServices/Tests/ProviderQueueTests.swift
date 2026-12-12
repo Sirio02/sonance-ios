@@ -107,6 +107,21 @@ final class ProviderQueueTests: XCTestCase {
         XCTAssertEqual(sleeps.filter { (each: Double) -> Bool in each >= 1 }, [1, 2, 4, 8])
     }
 
+    func testALongRetryAfterIsWaitedOutDespiteTheBudget() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("itunes.apple.com", [.code(429, retryAfter: "45"), .code(200)])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(iTunesURL), priority: .background)
+
+        guard case .response(let response) = result else {
+            return XCTFail("expected a response, got \(result)")
+        }
+        XCTAssertEqual(response.status, 200)
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [45])
+    }
+
     func testBackoffIsCapped() {
         let policy: ProviderQueue.Policy = .standard
         XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: nil), 1)

@@ -50,8 +50,8 @@ public enum QueueResult: Sendable, Equatable {
 /// - One request in flight per host, a minimum spacing between the starts of two requests to the same host
 ///   (MusicBrainz 1.1 s, iTunes 3.1 s, Cover Art Archive 1.0 s, any other host 1.0 s). Different hosts run in parallel.
 /// - Waiting requests are served `visible` first, then `background`, each in arrival order.
-/// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, each step capped) inside a
-///   time budget per request: MusicBrainz sheds load with `503 + Retry-After: 1` on about half of the requests when
+/// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, each step capped); the
+///   queue's own waits stay inside a time budget per request (a longer `Retry-After`, up to the cap, is honoured): MusicBrainz sheds load with `503 + Retry-After: 1` on about half of the requests when
 ///   busy (12-12 device trial, ADR 0034 #7), and a few short retries get through. A `Retry-After` above the cap, the
 ///   last retry, or a wait past the budget answers `.busy` with that value so the caller can schedule a later attempt.
 /// - Offline, timeout and task cancellation answer `.busy(nil)` promptly.
@@ -285,7 +285,11 @@ public actor ProviderQueue {
                     return .busy(retryAfterSeconds: requested)
                 }
                 let delay: Double = policy.backoff(attempt: attempt, retryAfter: retryAfter)
-                if waited + delay > policy.retryBudgetSeconds {
+                // The budget limits only the waits the queue chooses; a longer wait the server asked for (up to the
+                // cap) is honoured as before.
+                let own: Double = policy.backoff(attempt: attempt, retryAfter: nil)
+                let serverAsked: Bool = (retryAfter ?? 0) > own
+                if !serverAsked && waited + delay > policy.retryBudgetSeconds {
                     stats[host, default: HostStats()].gaveUp += 1
                     return .busy(retryAfterSeconds: retryAfter)
                 }
@@ -294,7 +298,7 @@ public actor ProviderQueue {
                 } catch {
                     return .busy(retryAfterSeconds: nil)
                 }
-                waited += delay
+                if !serverAsked { waited += delay }
                 attempt += 1
             default:
                 return .failed
