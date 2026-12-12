@@ -9,6 +9,7 @@ import SonanceCore
 /// Two strategies, both through `ProviderQueue`:
 /// - split-free: every name token on both fields, restricted to the file's duration window (limit 50);
 /// - fielded: one "artist - title" split pair, no duration filter (limit 25).
+/// Plus the identifier searches of the enrichment (ADR 0034 #5): `rid:` (recording ID, limit 5) and `isrc:` (limit 25).
 /// Queries carry only folded name tokens and the duration window, never a path or a raw file name.
 public struct MusicBrainzProvider: Sendable {
     public static let searchBase: String = "https://musicbrainz.org/ws/2/recording"
@@ -74,7 +75,31 @@ public struct MusicBrainzProvider: Sendable {
         )
     }
 
+    /// The recording with this MusicBrainz ID (`rid:"<id>"`). `.notFound` without a request for a malformed ID.
+    public func byRecordingID(_ id: String, priority: ProviderQueue.Priority) async -> ProviderOutcome {
+        guard let query: String = MusicBrainzProvider.recordingIDQuery(id) else { return .notFound }
+        return await search(
+            query: query, limit: 5, source: .musicBrainzIdentifier, fileIsLive: false, priority: priority)
+    }
+
+    /// The recordings with this ISRC (`isrc:<code>`). `.notFound` without a request for a malformed code.
+    public func byISRC(_ isrc: String, priority: ProviderQueue.Priority) async -> ProviderOutcome {
+        guard let query: String = MusicBrainzProvider.isrcQuery(isrc) else { return .notFound }
+        return await search(
+            query: query, limit: 25, source: .musicBrainzIdentifier, fileIsLive: false, priority: priority)
+    }
+
     // MARK: - Queries
+
+    static func recordingIDQuery(_ id: String) -> String? {
+        guard let valid: String = MusicIdentifiers.mbid(id) else { return nil }
+        return "rid:\"\(valid)\""
+    }
+
+    static func isrcQuery(_ isrc: String) -> String? {
+        guard let valid: String = MusicIdentifiers.isrc(isrc) else { return nil }
+        return "isrc:\(valid)"
+    }
 
     /// Tokens of 2+ characters or with a digit (the probe's `tq`), Lucene-escaped.
     static func splitFreeQuery(tokens: [String], durationMs: Int, window: Int) -> String? {
@@ -199,6 +224,12 @@ public struct MusicBrainzProvider: Sendable {
         }
         let rated: (prior: Double, release: MBRelease?) = prior(of: recording, fileIsLive: fileIsLive)
         let release: MBRelease? = rated.release
+        let releases: [CatalogRelease] = (recording.releases ?? []).compactMap { (each: MBRelease) -> CatalogRelease? in
+            guard let releaseTitle: String = nonEmpty(each.title) else { return nil }
+            return CatalogRelease(
+                title: releaseTitle, releaseGroupID: nonEmpty(each.releaseGroup?.id),
+                albumArtist: albumArtist(of: each, primary: primary), year: year(of: each.date))
+        }
         var lengthMs: Int? = nil
         if let length: Double = recording.length, length.isFinite, length > 0 {
             lengthMs = Int(length.rounded())
@@ -215,7 +246,8 @@ public struct MusicBrainzProvider: Sendable {
             recordingID: nonEmpty(recording.id),
             releaseGroupID: nonEmpty(release?.releaseGroup?.id),
             albumArtist: albumArtist(of: release, primary: primary),
-            year: year(of: release?.date)
+            year: year(of: release?.date),
+            releases: releases
         )
     }
 

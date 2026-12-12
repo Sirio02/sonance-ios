@@ -10,6 +10,8 @@ public enum CatalogSource: String, Sendable, Equatable, Hashable, CaseIterable {
     case musicBrainzFielded = "mb_f"
     /// iTunes Search: a matching witness only (no artwork, nothing shown from it but title and artist).
     case iTunes = "it"
+    /// MusicBrainz, identifier query (recording ID or ISRC from the tags, ADR 0034 #5).
+    case musicBrainzIdentifier = "mb_id"
 
     public var isMusicBrainz: Bool { return self != .iTunes }
 }
@@ -75,6 +77,22 @@ public struct NameSplit: Sendable, Equatable, Hashable {
     }
 }
 
+/// One release a MusicBrainz recording appears on (ADR 0034 #5: the tag album is matched against them).
+public struct CatalogRelease: Sendable, Equatable {
+    public var title: String
+    public var releaseGroupID: String?
+    /// The release's album artist when it differs from the recording's primary artist, nil otherwise.
+    public var albumArtist: String?
+    public var year: Int?
+
+    public init(title: String, releaseGroupID: String? = nil, albumArtist: String? = nil, year: Int? = nil) {
+        self.title = title
+        self.releaseGroupID = releaseGroupID
+        self.albumArtist = albumArtist
+        self.year = year
+    }
+}
+
 /// One recording a catalog returned, before scoring.
 public struct CatalogEntry: Sendable, Equatable {
     public var source: CatalogSource
@@ -100,6 +118,8 @@ public struct CatalogEntry: Sendable, Equatable {
     public var albumArtist: String?
     /// Release year when known.
     public var year: Int?
+    /// Every release of a MusicBrainz recording, in answer order (empty for iTunes).
+    public var releases: [CatalogRelease]
 
     public init(
         source: CatalogSource,
@@ -113,7 +133,8 @@ public struct CatalogEntry: Sendable, Equatable {
         recordingID: String? = nil,
         releaseGroupID: String? = nil,
         albumArtist: String? = nil,
-        year: Int? = nil
+        year: Int? = nil,
+        releases: [CatalogRelease] = []
     ) {
         self.source = source
         self.title = title
@@ -127,6 +148,7 @@ public struct CatalogEntry: Sendable, Equatable {
         self.releaseGroupID = releaseGroupID
         self.albumArtist = albumArtist
         self.year = year
+        self.releases = releases
     }
 }
 
