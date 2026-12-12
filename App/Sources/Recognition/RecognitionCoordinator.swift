@@ -101,6 +101,13 @@ final class RecognitionCoordinator {
         Task { await recognizer.kick() }
     }
 
+    /// The cover of a MusicBrainz match the user confirmed, fetched by the recognizer (it owns the provider queue).
+    /// Not awaited: the review screen goes on, and the library screens reload when the cover arrives.
+    func fetchCoverForConfirmed(trackID: Int64, releaseGroup: String) {
+        guard let recognizer: Recognizer = recognizer else { return }
+        Task { await recognizer.fetchCoverForConfirmed(trackID: trackID, releaseGroup: releaseGroup) }
+    }
+
     /// "Riprova ora": ends a pause and runs again (the same as coming back to the foreground).
     func retryNow() {
         guard let recognizer: Recognizer = recognizer else { return }

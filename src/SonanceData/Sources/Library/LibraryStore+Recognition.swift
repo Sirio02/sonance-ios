@@ -48,6 +48,19 @@ extension LibraryStore {
         if changed == 0 { throw LibraryError.notFound }
     }
 
+    /// The earliest retry time (ms) of a `pending` track still waiting after `now`, or nil when none waits: the
+    /// recognizer wakes up then instead of waiting for the next foreground.
+    public func nextRecognitionDue(after now: Int64) throws -> Int64? {
+        let rows: [Int64?] = try query(
+            "SELECT min(rec_next_at) FROM track WHERE rec_state = 'pending' AND rec_next_at > ?",
+            [.integer(now)]
+        ) { (row: SQLiteStatement) -> Int64? in
+            var reader: RowReader = RowReader(statement: row)
+            return reader.optionalInteger()
+        }
+        return rows.first ?? nil
+    }
+
     // MARK: - Apply
 
     /// Writes a recognition verdict in one transaction and returns the updated track.

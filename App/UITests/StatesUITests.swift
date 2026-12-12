@@ -260,7 +260,7 @@ final class StatesUITests: XCTestCase {
     }
 
     /// Recognition status card on Home (slice 4.5b) from the invented demo values (`recognition.demo`), over the
-    /// invented demo library: running, then paused (with "Riprova ora").
+    /// invented demo library: running, then paused (with "Riprova ora"), then waiting for a retry time (4.5c, English).
     func testRecognitionStatus() {
         let running = launch(["library.demo": "1", "library.section": "tracks", "recognition.demo": "running",
                               "theme": "crema"])
@@ -275,6 +275,15 @@ final class StatesUITests: XCTestCase {
                       "missing the retry button")
         settle(seconds: 0.5)
         keep("67-riconoscimento-in-pausa", paused)
+        paused.terminate()
+
+        // Slice 4.5c: only deferred tracks left, the worker wakes up by itself (English strings).
+        let waiting = launch(["library.demo": "1", "library.section": "tracks", "recognition.demo": "waiting"],
+                             language: "en")
+        XCTAssertTrue(waiting.descendants(matching: .any)["recognition.card"].waitForExistence(timeout: 10),
+                      "missing the recognition card")
+        settle(seconds: 0.5)
+        keep("68-riconoscimento-in-attesa-inglese", waiting)
     }
 
     /// English: tab bar, Settings, theme names.

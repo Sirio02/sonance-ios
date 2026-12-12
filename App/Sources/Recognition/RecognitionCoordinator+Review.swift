@@ -33,6 +33,10 @@ extension RecognitionCoordinator {
         if remember { await rememberChoice(track: track, match: match) }
         refreshCounts()
         LibraryHost.shared.noteChange()  // a review edit shows at once, counts moved or not
+        // A confirmed MusicBrainz match is as sure as an automatic accept: its album gets the cover (slice 4.5c).
+        if candidate.catalogSource?.isMusicBrainz == true, let releaseGroup: String = candidate.releaseGroupMBID {
+            fetchCoverForConfirmed(trackID: trackID, releaseGroup: releaseGroup)
+        }
         return true
     }
 

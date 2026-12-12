@@ -6,10 +6,12 @@ import SonanceServices
 /// The recognition worker (ADR 0021, ADR 0031 #6): takes `pending` tracks oldest first, parses the original file
 /// name, checks the aliases ("ricorda questa scelta"), asks MusicBrainz (+ iTunes as witness) through the one
 /// `ProviderQueue`, and stores the verdict with its candidates in one transaction. An accepted MusicBrainz match also
-/// fetches the album cover from Cover Art Archive when the album has none, then the pressing palette.
+/// fetches the album cover from Cover Art Archive when the album has none, then the pressing palette; so does a
+/// MusicBrainz match the user confirmed or an alias remembered with its release group (slice 4.5c).
 ///
 /// Serial, off the main actor, background priority. A busy or offline provider leaves the track `pending` with a
-/// retry time; leaving the foreground stops after the current request without writing anything for it.
+/// retry time; leaving the foreground stops after the current request without writing anything for it. When a run
+/// ends with tracks still waiting for their retry time, a wake-up runs them at the earliest one (slice 4.5c).
 /// Logs carry counts only, never a name.
 actor Recognizer {
     /// Counts of this launch, for the Diagnostics line.
@@ -66,6 +68,9 @@ actor Recognizer {
     private var deadlineTask: Task<Void, Never>? = nil
     /// Wall seconds of the last `averageWindow` recognized tracks.
     private var recentSeconds: [Double] = []
+    /// Earliest retry time (ms) of a deferred track the wake task waits for; 0 when none.
+    private var wakeAt: Int64 = 0
+    private var wakeTask: Task<Void, Never>? = nil
     private var lastStatusAt: ContinuousClock.Instant? = nil
     private let statusContinuation: AsyncStream<Status>.Continuation
     /// Latest status, coalesced (at most about two progress updates a second). One consumer.
@@ -134,6 +139,7 @@ actor Recognizer {
         inForeground = false
         drainTask?.cancel()
         endPause()
+        cancelWake()
         publishStatus(force: true)
     }
 
@@ -176,6 +182,38 @@ actor Recognizer {
         }
     }
 
+    // MARK: - Wake-up
+
+    /// After a run: when pending tracks only wait for their own retry time, wakes up at the earliest one instead of
+    /// waiting for the next foreground. Nothing while paused (the resume task runs then), in the background or with
+    /// the online lookups off.
+    private func scheduleWake() async {
+        cancelWake()
+        guard inForeground, !Task.isCancelled, pausedUntil == 0, RecognitionSettings.current().canRecognize else { return }
+        let now: Int64 = LibraryClock.nowMilliseconds()
+        guard let next: Int64 = try? await store.nextRecognitionDue(after: now), next > now else { return }
+        wakeAt = next
+        let seconds: Double = Double(next - now) / 1000
+        wakeTask = Task(priority: .background) {
+            try? await Task.sleep(for: .seconds(seconds))
+            if Task.isCancelled { return }
+            await self.wake()
+        }
+    }
+
+    private func cancelWake() {
+        wakeTask?.cancel()
+        wakeTask = nil
+        wakeAt = 0
+    }
+
+    private func wake() {
+        wakeTask = nil
+        wakeAt = 0
+        publishStatus(force: true)
+        if inForeground { kick() }
+    }
+
     private func deadlineReached() {
         deadlineTask = nil
         publishStatus(force: true)
@@ -201,6 +239,8 @@ actor Recognizer {
             activity = .paused(until: Date(timeIntervalSince1970: Double(pausedUntil) / 1000), offline: pauseOffline)
         } else if drainActive && runTotal > 0 {
             activity = .running(done: runDone, total: max(runTotal, runDone))
+        } else if wakeAt > LibraryClock.nowMilliseconds() {
+            activity = .waiting(until: Date(timeIntervalSince1970: Double(wakeAt) / 1000))
         } else {
             activity = .idle
         }
@@ -260,6 +300,7 @@ actor Recognizer {
                 kick()
             }
         }
+        cancelWake()
         layout.prepareCoversDirectory()
         _ = try? await store.pruneMetadataCache(now: LibraryClock.nowMilliseconds())
         repeat {
@@ -307,6 +348,7 @@ actor Recognizer {
                 if changed == 0 { break }
             }
         } while rerunRequested && !Task.isCancelled && inForeground && pausedUntil == 0
+        await scheduleWake()
         DiagLog.log(
             "recognition idle accepted=\(session.accepted) verify=\(session.toVerify) review=\(session.review)"
                 + " alias=\(session.fromAlias) deferred=\(session.deferred) covers=\(session.covers)"
@@ -336,8 +378,14 @@ actor Recognizer {
         if !name.splitPairs.isEmpty {
             for key: String in name.aliasLookupKeys {
                 if let alias: NameAlias = try? await store.alias(nameKey: key) {
-                    return await save(
+                    let outcome: Outcome = await save(
                         item, state: .userConfirmed, match: AppliedMatch(alias), candidates: [], count: \.fromAlias)
+                    // A remembered MusicBrainz choice carries its release group: the album gets its cover too.
+                    if outcome == .changed, let releaseGroup: String = alias.releaseGroupMBID {
+                        await fetchCoverIfNeeded(
+                            trackID: item.trackID, releaseGroup: releaseGroup, settings: settings, priority: .background)
+                    }
+                    return outcome
                 }
             }
         }
@@ -353,8 +401,9 @@ actor Recognizer {
             let outcome: Outcome = await save(
                 item, state: .autoAccepted(score: best.score, source: best.entry.source.rawValue),
                 match: AppliedMatch(matching: best, version: version), candidates: [best] + alternatives, count: \.accepted)
-            if outcome == .changed {
-                await fetchCoverIfNeeded(trackID: item.trackID, candidate: best, settings: settings)
+            if outcome == .changed, best.entry.source.isMusicBrainz, let releaseGroup: String = best.entry.releaseGroupID {
+                await fetchCoverIfNeeded(
+                    trackID: item.trackID, releaseGroup: releaseGroup, settings: settings, priority: .background)
             }
             return outcome
         case .toVerify(let best, let alternatives):
@@ -408,18 +457,29 @@ actor Recognizer {
 
     // MARK: - Cover
 
-    /// Cover Art Archive front image (500 px) for an accepted MusicBrainz match whose album has no cover and no
-    /// palette yet (an embedded cover already gave the palette). Busy or missing: no cover, nothing retried now.
-    private func fetchCoverIfNeeded(trackID: Int64, candidate: ScoredCandidate, settings: RecognitionSettings.Snapshot) async {
-        guard settings.useCoverArt, candidate.entry.source.isMusicBrainz,
-            let releaseGroup: String = candidate.entry.releaseGroupID,
+    /// The user confirmed a MusicBrainz candidate in "Da rivedere" (slice 4.5c): its album gets the cover an automatic
+    /// accept would have fetched. Visible priority: the user is looking at the result. Nothing in the background.
+    func fetchCoverForConfirmed(trackID: Int64, releaseGroup: String) async {
+        guard inForeground else { return }
+        await fetchCoverIfNeeded(
+            trackID: trackID, releaseGroup: releaseGroup, settings: RecognitionSettings.current(), priority: .visible)
+        continuation.yield(session)  // a new cover reloads the library screens (the coordinator watches the count)
+    }
+
+    /// Cover Art Archive front image (500 px) of a MusicBrainz release group for the track's album, when the album has
+    /// no cover and no palette yet (an embedded cover already gave the palette). Busy or missing: no cover, nothing
+    /// retried now.
+    private func fetchCoverIfNeeded(
+        trackID: Int64, releaseGroup: String, settings: RecognitionSettings.Snapshot, priority: ProviderQueue.Priority
+    ) async {
+        guard settings.useCoverArt, !releaseGroup.isEmpty,
             let track: TrackRecord = try? await store.track(id: trackID),
             let albumID: Int64 = track.albumID,
             let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID),
             info.coverFile == nil, !info.hasPalette
         else { return }
         let outcome: CoverOutcome = await CoverArtProvider(queue: queue).frontCover(
-            releaseGroupID: releaseGroup, priority: .background)
+            releaseGroupID: releaseGroup, priority: priority)
         guard case .image(let data) = outcome, !data.isEmpty, !Task.isCancelled else { return }
         let fileName: String = "\(releaseGroup.lowercased()).jpg"
         let url: URL = layout.coverURL(fileName: fileName)

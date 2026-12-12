@@ -111,6 +111,16 @@
         }
       }
     },
+    "Riprende da solo alle %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumes by itself at %@"
+          }
+        }
+      }
+    },
     "Riprende quando riapri Sonance": {
       "localizations": {
         "en": {

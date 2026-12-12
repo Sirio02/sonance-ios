@@ -37,7 +37,7 @@ struct RecognitionStatusCard: View {
         switch snapshot.activity {
         case .running(let done, let total):
             Text("Riconosco i brani: \(done) di \(total)")
-        case .idle, .paused, .background, .disabled:
+        case .idle, .paused, .waiting, .background, .disabled:
             Text("Riconoscimento dei brani")
         }
     }
@@ -62,6 +62,11 @@ struct RecognitionStatusCard: View {
                 .foregroundStyle(theme.textSecondary)
         case .paused(let until, let offline):
             Text(Self.pausedText(until: until, offline: offline))
+                .font(.subheadline)
+                .foregroundStyle(theme.textPrimary)
+            pendingLine
+        case .waiting(let until):
+            Text("Riprende da solo alle \(Self.clock(until))")
                 .font(.subheadline)
                 .foregroundStyle(theme.textPrimary)
             pendingLine
@@ -127,6 +132,9 @@ struct RecognitionStatusCard: View {
                 ? String(localized: "In pausa fino alle \(time) · rete assente")
                 : String(localized: "In pausa fino alle \(time) · servizio occupato")
             return reason + ". " + String(localized: "\(snapshot.pendingCount) brani in attesa")
+        case .waiting(let until):
+            return String(localized: "Riprende da solo alle \(Self.clock(until))") + ". "
+                + String(localized: "\(snapshot.pendingCount) brani in attesa")
         case .background:
             return String(localized: "Riprende quando riapri Sonance") + ". "
                 + String(localized: "\(snapshot.pendingCount) brani in attesa")

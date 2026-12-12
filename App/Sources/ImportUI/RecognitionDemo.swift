@@ -11,13 +11,13 @@ struct RecognitionSnapshot: Equatable {
     /// The card appears only while there is something to say.
     var isVisible: Bool {
         switch activity {
-        case .running, .paused: return true
+        case .running, .paused, .waiting: return true
         case .idle, .background, .disabled: return pendingCount > 0
         }
     }
 }
 
-/// Invented recognition state for UI tests and screenshots (`-recognition.demo running|paused`): the card ignores
+/// Invented recognition state for UI tests and screenshots (`-recognition.demo running|paused|waiting`): the card ignores
 /// the coordinator while it is set. Counts only, no names.
 enum RecognitionDemo {
     static let key: String = "recognition.demo"
@@ -32,6 +32,9 @@ enum RecognitionDemo {
             return RecognitionSnapshot(
                 activity: .paused(until: Date().addingTimeInterval(300), offline: false), pendingCount: 57,
                 averageSecondsPerTrack: 6.5)
+        case "waiting":
+            return RecognitionSnapshot(
+                activity: .waiting(until: Date().addingTimeInterval(600)), pendingCount: 3, averageSecondsPerTrack: nil)
         default:
             return nil
         }

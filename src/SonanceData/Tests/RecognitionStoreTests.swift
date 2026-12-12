@@ -185,6 +185,18 @@ final class RecognitionStoreTests: XCTestCase {
         let again: [RecognitionWorkItem] = try await store.pendingRecognition(now: 9000, limit: 10)
         XCTAssertEqual(again.first?.attempts, 2)
 
+        // The next wake-up: the earliest retry time after now, only among pending tracks.
+        let nextBefore: Int64? = try await store.nextRecognitionDue(after: 1000)
+        XCTAssertEqual(nextBefore, 9000)
+        try await store.deferRecognition(trackID: middle.id, until: 7000)
+        let nextEarlier: Int64? = try await store.nextRecognitionDue(after: 1000)
+        XCTAssertEqual(nextEarlier, 7000)
+        let nextLater: Int64? = try await store.nextRecognitionDue(after: 7000)
+        XCTAssertEqual(nextLater, 9000, "a time already due is not a wake-up")
+        _ = try await store.applyRecognition(trackID: early.id, state: .userConfirmed, match: nil, candidates: [])
+        let nextAfterConfirm: Int64? = try await store.nextRecognitionDue(after: 7000)
+        XCTAssertNil(nextAfterConfirm, "a confirmed track no longer waits")
+
         do {
             try await store.deferRecognition(trackID: 9999, until: 1)
             XCTFail("an unknown track must throw")
