@@ -181,6 +181,22 @@ final class NameParserEvaluationTests: XCTestCase {
         XCTAssertFalse(RecognitionPrecision.isCorrect(wrong, expected: row))
     }
 
+    func testGuestsInTheCatalogTitleDoNotMakeAMatchWrong() {
+        let row: NameCorpusRow = NameCorpusRow(
+            name: "Alpha Trio ft Beta Duo - Night Road", artists: ["Alpha Trio", "Beta Duo", "Gamma Solo"],
+            title: "Night Road", version: "")
+        let guests: RecognitionAuditEntry = entry(
+            "x", .autoAccepted, 1, title: "Night Road (feat. Beta Duo & Gamma Solo)", artist: "Alpha Trio")
+        let square: RecognitionAuditEntry = entry("x", .autoAccepted, 1, title: "Night Road [Ft Beta Duo]", artist: "Alpha Trio")
+        let other: RecognitionAuditEntry = entry("x", .autoAccepted, 1, title: "Night Road (Reprise)", artist: "Alpha Trio")
+        XCTAssertTrue(RecognitionPrecision.isCorrect(guests, expected: row))
+        XCTAssertTrue(RecognitionPrecision.isCorrect(square, expected: row))
+        XCTAssertFalse(RecognitionPrecision.isCorrect(other, expected: row))
+        XCTAssertEqual(RecognitionPrecision.withoutGuestBracket("(feat. Beta Duo)"), "(feat. Beta Duo)", "nothing left")
+        XCTAssertEqual(RecognitionPrecision.withoutGuestBracket("Night Road (Live)"), "Night Road (Live)")
+        XCTAssertEqual(RecognitionPrecision.withoutGuestBracket("Night Road (featuring Beta)"), "Night Road")
+    }
+
     func testAuditOfNothingAndRepeatedNames() {
         let empty: RecognitionPrecisionResult = RecognitionPrecision.audit(truth: [], entries: [])
         XCTAssertNil(empty.precision)

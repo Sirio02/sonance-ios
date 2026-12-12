@@ -50,8 +50,10 @@ public enum QueueResult: Sendable, Equatable {
 /// - One request in flight per host, a minimum spacing between the starts of two requests to the same host
 ///   (MusicBrainz 1.1 s, iTunes 3.1 s, Cover Art Archive 1.0 s, any other host 1.0 s). Different hosts run in parallel.
 /// - Waiting requests are served `visible` first, then `background`, each in arrival order.
-/// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, capped); a `Retry-After`
-///   above the cap, or the last retry, answers `.busy` with that value so the caller can schedule a later attempt.
+/// - 429 and 503 are retried with exponential back-off (at least the `Retry-After` seconds, each step capped) inside a
+///   time budget per request: MusicBrainz sheds load with `503 + Retry-After: 1` on about half of the requests when
+///   busy (12-12 device trial, ADR 0034 #7), and a few short retries get through. A `Retry-After` above the cap, the
+///   last retry, or a wait past the budget answers `.busy` with that value so the caller can schedule a later attempt.
 /// - Offline, timeout and task cancellation answer `.busy(nil)` promptly.
 /// - Every request carries `User-Agent: Sonance/<version> ( https://github.com/Sirio02/sonance-ios )`, never an email.
 /// The queue never logs URLs (they carry name tokens).
@@ -75,22 +77,31 @@ public actor ProviderQueue {
         public var backoffBaseSeconds: Double
         /// No single wait is longer than this; a longer `Retry-After` answers busy at once.
         public var backoffCapSeconds: Double
+        /// The doubling stops here (a larger `Retry-After`, up to `backoffCapSeconds`, is still honoured).
+        public var backoffStepCapSeconds: Double
+        /// Total back-off one request may spend; a retry whose wait would pass it answers busy instead.
+        public var retryBudgetSeconds: Double
 
         public init(
             spacingSeconds: [String: Double],
             fallbackSpacingSeconds: Double,
             maxRetries: Int,
             backoffBaseSeconds: Double,
-            backoffCapSeconds: Double
+            backoffCapSeconds: Double,
+            backoffStepCapSeconds: Double = .infinity,
+            retryBudgetSeconds: Double = .infinity
         ) {
             self.spacingSeconds = spacingSeconds
             self.fallbackSpacingSeconds = fallbackSpacingSeconds
             self.maxRetries = maxRetries
             self.backoffBaseSeconds = backoffBaseSeconds
             self.backoffCapSeconds = backoffCapSeconds
+            self.backoffStepCapSeconds = backoffStepCapSeconds
+            self.retryBudgetSeconds = retryBudgetSeconds
         }
 
-        /// MusicBrainz sheds search load with `503 + Retry-After: 1`; the probe found a 2 s floor kinder (S0.6).
+        /// MusicBrainz sheds search load with `503 + Retry-After: 1`: waits 1, 2, 4, 8, 8 s (23 s in all, within the
+        /// 30 s budget), so a request gets 6 tries before the track is deferred (ADR 0034 #7).
         public static let standard: Policy = Policy(
             spacingSeconds: [
                 "musicbrainz.org": 1.1,
@@ -98,9 +109,11 @@ public actor ProviderQueue {
                 "coverartarchive.org": 1.0,
             ],
             fallbackSpacingSeconds: 1.0,
-            maxRetries: 3,
-            backoffBaseSeconds: 2,
-            backoffCapSeconds: 60
+            maxRetries: 6,
+            backoffBaseSeconds: 1,
+            backoffCapSeconds: 60,
+            backoffStepCapSeconds: 8,
+            retryBudgetSeconds: 30
         )
 
         func spacing(forHost host: String) -> Double {
@@ -113,11 +126,12 @@ public actor ProviderQueue {
             return fallbackSpacingSeconds
         }
 
-        /// Wait before retry number `attempt` (0-based): base × 2^attempt, at least `retryAfter`, at most the cap.
-        /// Same doubling idea as `RecognitionRules.retryDelaySeconds`, for another purpose: this one is per request.
+        /// Wait before retry number `attempt` (0-based): base × 2^attempt up to the step cap, at least `retryAfter`, at
+        /// most the cap. Same doubling idea as `RecognitionRules.retryDelaySeconds`, for another purpose: this one is
+        /// per request.
         func backoff(attempt: Int, retryAfter: Double?) -> Double {
             let doubling: Double = Double(1 << min(max(attempt, 0), 20))
-            let exponential: Double = backoffBaseSeconds * doubling
+            let exponential: Double = min(backoffBaseSeconds * doubling, backoffStepCapSeconds)
             return min(backoffCapSeconds, max(retryAfter ?? 0, exponential))
         }
     }
@@ -143,6 +157,33 @@ public actor ProviderQueue {
     /// True when the latest request failed because the device is offline (not a timeout, not a busy provider); any
     /// answer from a server resets it. The recognition status line tells "offline" from "service busy" with it.
     public private(set) var lastFailureWasOffline: Bool = false
+    /// Counts by host since launch, for the Diagnostics log (counts only, no URLs).
+    public private(set) var stats: [String: HostStats] = [:]
+
+    /// What one host answered since launch.
+    public struct HostStats: Sendable, Equatable {
+        /// Requests sent (retries included).
+        public var sent: Int = 0
+        /// 429 or 503 answers.
+        public var shed: Int = 0
+        /// Timeouts.
+        public var timeouts: Int = 0
+        /// Offline failures.
+        public var offline: Int = 0
+        /// Requests that ended busy after their retries (the caller defers).
+        public var gaveUp: Int = 0
+
+        public init() {}
+    }
+
+    /// "musicbrainz.org sent 120 shed 40 timeout 0 offline 0 busy 3; ..." by host name, empty when nothing was sent.
+    public func statsLine() -> String {
+        return stats.keys.sorted().compactMap { (host: String) -> String? in
+            guard let each: HostStats = stats[host] else { return nil }
+            return "\(host) sent \(each.sent) shed \(each.shed) timeout \(each.timeouts) offline \(each.offline)"
+                + " busy \(each.gaveUp)"
+        }.joined(separator: "; ")
+    }
 
     /// `version` is the app's marketing version (CFBundleShortVersionString).
     public init(
@@ -188,6 +229,7 @@ public actor ProviderQueue {
 
     private func sendHoldingHost(_ request: HTTPRequest, host: String) async -> QueueResult {
         var attempt: Int = 0
+        var waited: Double = 0
         while true {
             if let last: Double = lastStart[host] {
                 let now: Double = await clock.now()
@@ -204,6 +246,7 @@ public actor ProviderQueue {
                 return .busy(retryAfterSeconds: nil)
             }
             lastStart[host] = await clock.now()
+            stats[host, default: HostStats()].sent += 1
 
             let response: HTTPResponse
             do {
@@ -216,6 +259,12 @@ public actor ProviderQueue {
                 if let transportError: HTTPError = error as? HTTPError,
                    transportError == .offline || transportError == .timeout {
                     lastFailureWasOffline = transportError == .offline
+                    if transportError == .offline {
+                        stats[host, default: HostStats()].offline += 1
+                    } else {
+                        stats[host, default: HostStats()].timeouts += 1
+                    }
+                    stats[host, default: HostStats()].gaveUp += 1
                     return .busy(retryAfterSeconds: nil)
                 }
                 return .failed
@@ -225,19 +274,27 @@ public actor ProviderQueue {
             case 200..<300, 404:
                 return .response(response)
             case 429, 503:
+                stats[host, default: HostStats()].shed += 1
                 let retryAfter: Double? = ProviderQueue.retryAfterSeconds(response.headers["retry-after"])
                 if attempt >= policy.maxRetries {
+                    stats[host, default: HostStats()].gaveUp += 1
                     return .busy(retryAfterSeconds: retryAfter)
                 }
                 if let requested: Double = retryAfter, requested > policy.backoffCapSeconds {
+                    stats[host, default: HostStats()].gaveUp += 1
                     return .busy(retryAfterSeconds: requested)
                 }
                 let delay: Double = policy.backoff(attempt: attempt, retryAfter: retryAfter)
+                if waited + delay > policy.retryBudgetSeconds {
+                    stats[host, default: HostStats()].gaveUp += 1
+                    return .busy(retryAfterSeconds: retryAfter)
+                }
                 do {
                     try await clock.sleep(seconds: delay)
                 } catch {
                     return .busy(retryAfterSeconds: nil)
                 }
+                waited += delay
                 attempt += 1
             default:
                 return .failed

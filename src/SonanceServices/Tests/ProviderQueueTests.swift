@@ -73,19 +73,46 @@ final class ProviderQueueTests: XCTestCase {
         let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
         let result: QueueResult = await queue.perform(get(musicBrainzURL), priority: .background)
 
+        // Waits 1, 2, 4, 8, 8 s (23 s); the next 8 s would pass the 30 s budget: busy after 6 requests.
         XCTAssertEqual(result, .busy(retryAfterSeconds: 1))
         let count: Int = await fake.requestCount()
-        XCTAssertEqual(count, ProviderQueue.Policy.standard.maxRetries + 1)
+        XCTAssertEqual(count, 6)
+        // After the 1 s back-off the 1.1 s spacing adds 0.1 s; the back-off waits themselves:
         let sleeps: [Double] = await clock.sleeps
-        XCTAssertEqual(sleeps, [2, 4, 8])
+        XCTAssertEqual(sleeps.filter { (each: Double) -> Bool in each >= 1 }, [1, 2, 4, 8, 8])
+        XCTAssertEqual(sleeps.count, 6)
+        let stats: ProviderQueue.HostStats? = await queue.stats["musicbrainz.org"]
+        XCTAssertEqual(stats?.sent, 6)
+        XCTAssertEqual(stats?.shed, 6)
+        XCTAssertEqual(stats?.gaveUp, 1)
+        let line: String = await queue.statsLine()
+        XCTAssertEqual(line, "musicbrainz.org sent 6 shed 6 timeout 0 offline 0 busy 1")
+    }
+
+    func testSheddingThatStopsGetsThroughWithinTheBudget() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("musicbrainz.org", [
+            .code(503, retryAfter: "1"), .code(503, retryAfter: "1"), .code(503, retryAfter: "1"),
+            .code(503, retryAfter: "1"), .code(200),
+        ])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let result: QueueResult = await queue.perform(get(musicBrainzURL), priority: .background)
+
+        guard case .response(let response) = result else {
+            return XCTFail("expected a response, got \(result)")
+        }
+        XCTAssertEqual(response.status, 200)
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps.filter { (each: Double) -> Bool in each >= 1 }, [1, 2, 4, 8])
     }
 
     func testBackoffIsCapped() {
         let policy: ProviderQueue.Policy = .standard
-        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: nil), 2)
-        XCTAssertEqual(policy.backoff(attempt: 3, retryAfter: 5), 16)
-        XCTAssertEqual(policy.backoff(attempt: 10, retryAfter: nil), 60)
-        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: 45), 45)
+        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: nil), 1)
+        XCTAssertEqual(policy.backoff(attempt: 3, retryAfter: 5), 8)
+        XCTAssertEqual(policy.backoff(attempt: 10, retryAfter: nil), 8, "the doubling stops at the step cap")
+        XCTAssertEqual(policy.backoff(attempt: 0, retryAfter: 45), 45, "a longer Retry-After is honoured")
     }
 
     func testRetryAfterAboveTheCapAnswersBusyAtOnce() async {

@@ -1,3 +1,5 @@
+import Foundation
+
 // Precision of the automatic accepts on a labelled library (SPEC 19 #5, ADR 0031 #3): of the tracks recognition
 // accepted on its own (score at or above the auto-accept threshold), how many carry the title and primary artist a
 // person says the file is. Pure: the app reads the labelled rows and the library's recognition fields and hands them
@@ -116,12 +118,29 @@ public enum RecognitionPrecision {
     public static func isCorrect(_ entry: RecognitionAuditEntry, expected row: NameCorpusRow) -> Bool {
         let expectedAlone: String = NameFold.fold(row.title)
         let expectedWithVersion: String = NameFold.fold(row.title + " " + row.version)
-        let appliedAlone: String = NameFold.fold(entry.title)
-        let appliedWithVersion: String = NameFold.fold(entry.title + " " + (entry.version ?? ""))
+        // A catalog title may carry its guests ("Song (feat. A & B)"); the labelled title never does.
+        let appliedTitle: String = withoutGuestBracket(entry.title)
+        let appliedAlone: String = NameFold.fold(appliedTitle)
+        let appliedWithVersion: String = NameFold.fold(appliedTitle + " " + (entry.version ?? ""))
         let titleOK: Bool = appliedAlone == expectedAlone || appliedAlone == expectedWithVersion
             || appliedWithVersion == expectedAlone || appliedWithVersion == expectedWithVersion
         if !titleOK { return false }
         guard let expectedArtist: String = row.artists.first else { return true }
         return NameFold.fold(entry.primaryArtist ?? "") == NameFold.fold(expectedArtist)
+    }
+
+    /// `title` without a trailing "(feat. …)", "[ft. …]" or "(featuring …)" bracket; unchanged otherwise.
+    public static func withoutGuestBracket(_ title: String) -> String {
+        let trimmed: String = title.trimmingCharacters(in: .whitespaces)
+        guard let last: Character = trimmed.last, last == ")" || last == "]" else { return title }
+        let open: Character = last == ")" ? "(" : "["
+        guard let start: String.Index = trimmed.lastIndex(of: open) else { return title }
+        let inside: String = String(trimmed[trimmed.index(after: start)..<trimmed.index(before: trimmed.endIndex)])
+        let firstWord: String = inside.split(separator: " ").first.map { (word: Substring) -> String in
+            String(word).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        } ?? ""
+        guard ["feat", "ft", "featuring"].contains(firstWord) else { return title }
+        let head: String = String(trimmed[..<start]).trimmingCharacters(in: .whitespaces)
+        return head.isEmpty ? title : head
     }
 }

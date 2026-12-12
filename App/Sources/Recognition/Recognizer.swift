@@ -158,9 +158,9 @@ actor Recognizer {
     /// Pauses the drain after a busy answer: 1, 2, 4 ... minutes while answers stay busy, at most 30 minutes, never
     /// less than the provider's Retry-After. Reset by any real verdict.
     private func pause(retryAfter: Double?, offline: Bool) {
-        let exponent: Int = min(consecutiveBusy, 5)
+        let seconds: Double = RecognitionRules.drainPauseSeconds(
+            consecutiveBusy: consecutiveBusy, offline: offline, retryAfter: retryAfter)
         consecutiveBusy += 1
-        let seconds: Double = max(min(60 * Double(1 << exponent), 1800), retryAfter ?? 0)
         let now: Int64 = LibraryClock.nowMilliseconds()
         pausedUntil = now + Int64(seconds * 1000)
         pauseOffline = offline
@@ -366,6 +366,8 @@ actor Recognizer {
                 + " alias=\(session.fromAlias) deferred=\(session.deferred) covers=\(session.covers)"
                 + " enriched=\(session.enriched)"
                 + " writeFailures=\(session.writeFailures)")
+        let providers: String = await queue.statsLine()
+        if !providers.isEmpty { DiagLog.log("providers " + providers) }
         continuation.yield(session)
     }
 

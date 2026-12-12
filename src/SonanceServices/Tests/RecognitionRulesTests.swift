@@ -22,6 +22,15 @@ final class RecognitionRulesTests: XCTestCase {
         XCTAssertLessThanOrEqual(RecognitionRules.retryDelaySeconds(attempts: 50, retryAfter: nil), 6 * 3600)
     }
 
+    func testDrainPauseStartsShortWhenBusyAndAtAMinuteOffline() {
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: 0, offline: false, retryAfter: 1), 20)
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: 2, offline: false, retryAfter: nil), 80)
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: 0, offline: true, retryAfter: nil), 60)
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: 50, offline: false, retryAfter: nil), 1800)
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: 0, offline: false, retryAfter: 300), 300)
+        XCTAssertEqual(RecognitionRules.drainPauseSeconds(consecutiveBusy: -3, offline: true, retryAfter: nil), 60)
+    }
+
     func testRetryDelayNeverGoesBelowRetryAfterAndToleratesNegativeAttempts() {
         XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 0, retryAfter: 600), 600)
         XCTAssertEqual(RecognitionRules.retryDelaySeconds(attempts: 3, retryAfter: 10), 480)

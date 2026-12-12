@@ -78,7 +78,7 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   (oldest first, due by `rec_next_at`): file name → `NameParser` → alias ("ricorda questa scelta") or
   `RecognitionEngine` (MusicBrainz split-free + fielded, iTunes witness) through one `ProviderQueue` → verdict and
   candidates stored in one transaction, never over a user's confirmation (`applyRecognitionIfPending`). A busy or
-  offline answer pauses the whole drain (1..30 min); a track deferred 8 times goes to review. Accepted MusicBrainz
+  offline answer pauses the whole drain (busy 20 s, offline 1 min, doubling to 30 min; ADR 0034 #7); a track deferred 8 times goes to review. Accepted MusicBrainz
   matches fetch the Cover Art Archive front cover into `Covers/` (excluded from backup) and the album palette.
   Provider answers are cached in `metadata_cache` by URL hash (`StoreResponseCache`). `RecognitionCoordinator`
   (@MainActor) starts it with the library, kicks it after each import batch and at foreground, stops it in the

@@ -54,6 +54,18 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    emptied its queue; new pending tracks, or a pending track whose retry time passed, interrupt it between pages. With the Cover Art
    switch off, tracks that only miss a cover are left out of the queue until it is on again.
 6. **Diagnostics:** the recognition line adds "arricchiti N" (this launch). Counts only.
+7. **Load shedding (amendment 12-12, device trial of IPA #37):** 90 real files took over an hour: one track per
+   minute, almost every track deferred once. A probe from the PC the same morning: MusicBrainz answered
+   `503 + Retry-After: 1` ("web server is currently busy") to about half of the searches at 1.1, 2 and 3 s spacing,
+   i.e. server-wide shedding, not our rate. With 3 retries (2, 4, 8 s) a request gave up often, and every give-up
+   paused the whole drain for at least a minute. Now: a request retries a 429/503 up to 6 times, waits 1, 2, 4, 8,
+   8 s (each at least the `Retry-After`, the doubling capped at 8 s) within a 30 s budget per request, spacing kept;
+   the drain pause after a busy answer starts at 20 s (offline still 1 minute), doubles, at most 30 minutes
+   (`RecognitionRules.drainPauseSeconds`). The Diagnostics log adds a "providers" line per run: requests, 429/503
+   answers, timeouts, offline and give-ups by host (counts only).
+   Precision measurement: a catalog title carrying its guests ("Song (feat. A & B)") is compared without that
+   bracket; a renamed artist credited under an old name stays counted as wrong (no fuzzy artist match: "Queen" vs
+   "Queen Latifah").
 
 ## Consequences
 - New `CatalogSource.musicBrainzIdentifier` ("mb_id") for identifier searches; `CatalogEntry.releases` lists every
