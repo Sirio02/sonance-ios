@@ -309,10 +309,10 @@ enum ImportWorker {
         return text.isEmpty ? nil : text
     }
 
-    /// Tags: AVFoundation first, our own parsers fill what it did not give (ADR 0019).
+    /// Tags: AVFoundation first, our own parsers fill what it did not give (ADR 0019). The own parsers always run:
+    /// only they read the MusicBrainz IDs and the ISRC (ADR 0034 #3); they read the tag regions, not the audio.
     @concurrent static func readTags(_ url: URL) async -> TagSet {
         let system: TagSet = await SystemTagReader.avFoundation(url).tags
-        if system.title != nil && system.artist != nil && system.artwork != nil { return system }
         let own: TagSet = SystemTagReader.own(url).tags
         return system.filling(from: own)
     }

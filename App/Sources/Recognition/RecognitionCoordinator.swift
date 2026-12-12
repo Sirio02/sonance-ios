@@ -57,8 +57,10 @@ final class RecognitionCoordinator {
         observing = Task { [weak self] in
             for await update: Recognizer.Session in created.updates {
                 guard let self else { return }
-                // A downloaded cover changes no count: the screens still need to reload.
-                if update.covers != self.session.covers { self.scheduleLibraryRefresh() }
+                // A downloaded cover or an enriched album changes no count: the screens still need to reload.
+                if update.covers != self.session.covers || update.enriched != self.session.enriched {
+                    self.scheduleLibraryRefresh()
+                }
                 self.session = update
                 self.refreshCounts()
             }
@@ -163,7 +165,7 @@ final class RecognitionCoordinator {
         }
         summary = "Riconoscimento: \(counts.autoAccepted) auto · \(counts.toVerify) da verificare · \(counts.inbox) Inbox"
             + " · \(counts.userConfirmed) confermati · \(counts.pending) in attesa · busy \(session.deferred)"
-            + " · copertine \(session.covers)" + average + off
+            + " · copertine \(session.covers) · arricchiti \(session.enriched)" + average + off
     }
 
     /// Keeps the published average and the Diagnostics line in step (the line only changes when the shown tenth does).

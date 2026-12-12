@@ -22,6 +22,8 @@ actor Recognizer {
         var fromAlias: Int = 0
         var deferred: Int = 0
         var covers: Int = 0
+        /// Tagged tracks that got album data from an enrichment (ADR 0034 #5).
+        var enriched: Int = 0
         var writeFailures: Int = 0
     }
 
@@ -347,11 +349,16 @@ actor Recognizer {
                 // Every write of the page failed: stop instead of looping on the same rows.
                 if changed == 0 { break }
             }
+            // Pending tracks first; then the tagged tracks without album or cover (ADR 0034 #5).
+            if !Task.isCancelled && inForeground && pausedUntil == 0 && !rerunRequested {
+                await enrichTagged()
+            }
         } while rerunRequested && !Task.isCancelled && inForeground && pausedUntil == 0
         await scheduleWake()
         DiagLog.log(
             "recognition idle accepted=\(session.accepted) verify=\(session.toVerify) review=\(session.review)"
                 + " alias=\(session.fromAlias) deferred=\(session.deferred) covers=\(session.covers)"
+                + " enriched=\(session.enriched)"
                 + " writeFailures=\(session.writeFailures)")
         continuation.yield(session)
     }
@@ -449,6 +456,109 @@ actor Recognizer {
             if !stored { return .skipped }
             session[keyPath: count] += 1
             return .changed
+        } catch {
+            session.writeFailures += 1
+            return .unchanged
+        }
+    }
+
+    // MARK: - Enrichment (ADR 0034 #5)
+
+    private enum EnrichOutcome: Equatable {
+        /// Looked up (filled or not): the track is marked and never asked again.
+        case done
+        /// Nothing written (cancelled, a write failed, or the cover switch is off for a cover-only track).
+        case unchanged
+        /// Deferred; the run pauses.
+        case busy(retryAfter: Double?)
+    }
+
+    /// Tagged tracks without album or cover, each looked up once. Stops at a busy answer (the run pauses), when new
+    /// tracks are pending (`rerunRequested`: they go first), in the background or with the lookups off.
+    private func enrichTagged() async {
+        while !Task.isCancelled && inForeground && !rerunRequested && pausedUntil == 0 {
+            let settings: RecognitionSettings.Snapshot = RecognitionSettings.current()
+            guard settings.canRecognize,
+                let items: [EnrichmentWorkItem] = try? await store.pendingEnrichment(
+                    now: LibraryClock.nowMilliseconds(), limit: 16),
+                !items.isEmpty
+            else { return }
+            var done: Int = 0
+            for item: EnrichmentWorkItem in items {
+                if Task.isCancelled || !inForeground || rerunRequested { break }
+                switch await enrich(item, settings: settings) {
+                case .done:
+                    done += 1
+                    consecutiveBusy = 0
+                case .unchanged:
+                    break
+                case .busy(let retryAfter):
+                    continuation.yield(session)
+                    let offline: Bool = await queue.lastFailureWasOffline
+                    pause(retryAfter: retryAfter, offline: offline)
+                    publishStatus(force: true)
+                    return
+                }
+            }
+            continuation.yield(session)
+            if done == 0 { return }  // nothing moved: do not loop on the same rows
+        }
+    }
+
+    private func enrich(_ item: EnrichmentWorkItem, settings: RecognitionSettings.Snapshot) async -> EnrichOutcome {
+        // The album's release group is known: only the cover is missing.
+        if let group: String = item.albumReleaseGroupMBID {
+            // With the cover switch off the track stays unmarked, so turning it on later still fetches the cover.
+            guard settings.useCoverArt else { return .unchanged }
+            await fetchCoverIfNeeded(trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
+            if Task.isCancelled || !inForeground { return .unchanged }
+            return await markEnriched(item)
+        }
+        let engine: EnrichmentEngine = EnrichmentEngine(queue: queue, config: config, cache: cache)
+        let request: EnrichmentRequest = EnrichmentRequest(
+            title: item.title, artist: item.artist, albumTitle: item.albumTitle, durationMs: item.durationMs ?? 0,
+            recordingMBID: item.recordingMBID, isrc: item.isrc)
+        let result: EnrichmentResult = await engine.enrich(request, priority: .background)
+        // Cancelled by the background: the answer may be a cancellation, not a verdict. Write nothing.
+        if Task.isCancelled || !inForeground { return .unchanged }
+        switch result {
+        case .found(let match):
+            let release: EnrichmentRelease? = match.release
+            let fill: EnrichmentFill = EnrichmentFill(
+                recordingMBID: match.recordingMBID, albumTitle: release?.title, albumArtist: release?.albumArtist,
+                releaseGroupMBID: release?.releaseGroupID, year: release?.year)
+            do {
+                try await store.applyEnrichment(trackID: item.trackID, fill: fill)
+            } catch {
+                session.writeFailures += 1
+                return .unchanged
+            }
+            if release != nil { session.enriched += 1 }
+            if let group: String = release?.releaseGroupID {
+                await fetchCoverIfNeeded(trackID: item.trackID, releaseGroup: group, settings: settings, priority: .background)
+            }
+            return .done
+        case .notFound:
+            return await markEnriched(item)
+        case .retryLater(let after):
+            if item.attempts + 1 >= Recognizer.maxAttempts { return await markEnriched(item) }
+            let delay: Double = RecognitionRules.retryDelaySeconds(attempts: item.attempts, retryAfter: after)
+            do {
+                try await store.deferRecognition(
+                    trackID: item.trackID, until: LibraryClock.nowMilliseconds() + Int64(delay * 1000))
+                session.deferred += 1
+                return .busy(retryAfter: after)
+            } catch {
+                session.writeFailures += 1
+                return .unchanged
+            }
+        }
+    }
+
+    private func markEnriched(_ item: EnrichmentWorkItem) async -> EnrichOutcome {
+        do {
+            try await store.markEnriched(trackID: item.trackID)
+            return .done
         } catch {
             session.writeFailures += 1
             return .unchanged

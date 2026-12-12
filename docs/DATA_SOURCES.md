@@ -19,6 +19,10 @@ terms checked, before its first call (ADR 0012). API details and verification da
   - Spacing (ADR 0031): musicbrainz.org 1.1 s, itunes.apple.com 3.1 s, coverartarchive.org 1.0 s; backoff cap 60 s.
     Cover Art Archive answers with a redirect to the image on archive.org, followed by the transport inside the same
     coverartarchive.org slot (no separate spacing).
+- **Identifier searches (ADR 0034):** tagged tracks without album or cover are looked up once each on MusicBrainz
+  by recording ID (`rid:"<uuid>"`) or ISRC (`isrc:<code>`) from their tags, else by the fielded artist/title search;
+  same queue, spacing, cache and switches as recognition; never iTunes (its terms forbid album and artwork use).
+  Queries carry only the validated ID or code, or folded tag tokens.
 - **Busy is not "not found":** an import never fails because a provider sheds load; a busy track stays
   `pending` with a retry time (`track.rec_next_at`).
 - **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,

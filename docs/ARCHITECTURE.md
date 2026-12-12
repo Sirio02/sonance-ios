@@ -53,7 +53,8 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   player's highlight follows `TiltSheenSource` (I-08).
 
 ## Data and services
-- Tags: AVFoundation first, own parsers as fallback and only reader for WAV INFO (ADR 0019).
+- Tags: AVFoundation first, own parsers fill the gaps and are the only reader for WAV INFO (ADR 0019) and for the
+  MusicBrainz recording / release-group IDs and the ISRC (Picard names, `MusicIdentifiers`, ADR 0034 #3).
 - Recognition (Phase 4): name + duration on MusicBrainz, iTunes as witness, Inbox below threshold (ADR 0021);
   every web source listed in `docs/DATA_SOURCES.md` first. Probes in `tools/api-probe/` (PowerShell).
 - Storage: library in Application Support, audio excluded from backups (ADR 0022, Accepted 12-11, C4 closed).
@@ -86,6 +87,12 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   the Home card `ImportUI/RecognitionStatusCard` ("Riprova ora" never before a provider's Retry-After). Aliases are
   keyed by `ParsedName.aliasKey` (whole version bracket kept), with `legacyAliasKey` for choices saved before 4.5b. UI: `App/Sources/ReviewUI/`
   ("Da rivedere" list and detail), Settings "Metadati online".
+  Slice 4.5c (ADR 0034): a MusicBrainz match confirmed in review or applied from an alias fetches its cover too; a
+  run that leaves only deferred tracks wakes up at the earliest `rec_next_at` (`nextRecognitionDue`, card state
+  "waiting"); after the pending tracks the same run enriches `tagged` tracks without album or cover, once each
+  (`track.enriched_at`, schema v5): album release group known → cover only, else `EnrichmentEngine` (Services:
+  `rid:` trusted, else `isrc:` + fielded scored, automatic accept only) and `EnrichmentRules.release` (the tag album
+  must match a release); `LibraryStore.applyEnrichment` fills only what is missing, never the tag title/artists.
 - Library UI (ADR 0032): `App/Sources/LibraryUI/`. `TrackListModel` pages the store into light `TrackRow`s
   (200, then 2,000 per page off the main actor) for Home's track list (sorts title/artist/recent, A–Z index,
   VoiceOver rotor); `BrowseModel` loads albums and artists; all read through `LibraryData` (store, or the invented
