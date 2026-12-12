@@ -580,6 +580,7 @@ public struct NameParser: Sendable {
         for scalar: Unicode.Scalar in token.unicodeScalars where NameText.isASCIIDigit(scalar) { return false }
         let length: Int = token.unicodeScalars.count
         if length <= 2 { return true }
+        if length < 4 { return false }
         for noise: String in config.noiseTokens
         where noise.unicodeScalars.count > length && noise.hasPrefix(token) && !Self.keptAtTail.contains(noise) {
             return true
