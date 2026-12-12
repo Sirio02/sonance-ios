@@ -38,3 +38,11 @@ conteggi, mai nomi di brani.
 13. Condividi un file da un'altra app verso Sonance; chiudi Sonance a forza durante un import e riaprila (riprende).
 14. VoiceOver: rotore A–Z anche sulle righe non ancora mostrate; titolo «Libreria» corretto.
 15. Diagnostica: righe «Database», «Libreria», «Import», «Riconoscimento», «Backup», «Corpus reale».
+
+## F. Novità della slice 4.5b (IPA #37)
+16. Ricerca: scrivi qualcosa, poi scorri i risultati: la tastiera si chiude. Mentre la tastiera è aperta il
+    mini-vinile sparisce e la X è libera; chiusa la tastiera, torna.
+17. Home, subito dopo un import: la card «Riconosco i brani: N di M» avanza, con «Ancora circa N min». Se un
+    servizio è occupato compare «In pausa fino alle …» con «Riprova ora». La riga «Da rivedere» sotto apre la lista.
+18. Rifai la misura del punto 8 sullo stesso corpus (attesi circa 19 nomi non riusciti invece di 31) e condividi il
+    testo con i 2 accettati sbagliati: ora mostra il valore applicato e quello atteso.
