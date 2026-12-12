@@ -6,10 +6,10 @@ final class GuestBracketTests: XCTestCase {
     func testSplitsTheTrailingGuestBracket() {
         let round: (title: String, guests: [String])? = GuestBracket.split("Night Road (feat. Beta Duo & Gamma Solo)")
         XCTAssertEqual(round?.title, "Night Road")
-        XCTAssertEqual(round?.guests, ["Beta Duo", "Gamma Solo"])
+        XCTAssertEqual(round?.guests, ["Beta Duo & Gamma Solo"])
         let square: (title: String, guests: [String])? = GuestBracket.split("Night Road [Ft Beta Duo, Delta Band]")
         XCTAssertEqual(square?.title, "Night Road")
-        XCTAssertEqual(square?.guests, ["Beta Duo", "Delta Band"])
+        XCTAssertEqual(square?.guests, ["Beta Duo, Delta Band"])
         XCTAssertEqual(GuestBracket.split("Night Road (featuring Beta Duo)")?.guests, ["Beta Duo"])
     }
 
@@ -21,9 +21,27 @@ final class GuestBracketTests: XCTestCase {
         XCTAssertNil(GuestBracket.split(""))
     }
 
-    func testMergeSkipsGuestsAlreadyCredited() {
+    func testMergeSplitsAtCommaAndAmpersandAndSkipsCreditedGuests() {
         XCTAssertEqual(
-            GuestBracket.merge(["Alpha Trio", "Beta Duo"], guests: ["beta duo", "Gamma Solo", "Gamma Solo"]),
+            GuestBracket.merge(["Alpha Trio", "Beta Duo"], guestText: "beta duo, Gamma Solo & Gamma Solo"),
             ["Alpha Trio", "Beta Duo", "Gamma Solo"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio"], guestText: "Beta Duo and Gamma Solo"),
+            ["Alpha Trio", "Beta Duo", "Gamma Solo"])
+    }
+
+    func testABandNameWithSeparatorsIsNotBrokenUp() {
+        // Already credited as a whole: nothing added.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun, Rain & Snow"], guestText: "Sun, Rain & Snow"),
+            ["Alpha Trio", "Sun, Rain & Snow"])
+        // Italian "e" and "x" never split.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio"], guestText: "Lino e le Onde Chete"), ["Alpha Trio", "Lino e le Onde Chete"])
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "Beta x Gamma"), ["Alpha Trio", "Beta x Gamma"])
+        // A piece that is part of a credited name is skipped.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun Rain Snow Band"], guestText: "Sun Rain Snow Band, Delta"),
+            ["Alpha Trio", "Sun Rain Snow Band", "Delta"])
     }
 }

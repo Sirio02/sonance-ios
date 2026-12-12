@@ -38,6 +38,19 @@ final class AppliedMatchMatchingTests: XCTestCase {
             ArtistCredit(name: "Ada Moss", role: .featured),
         ], "a guest already credited is not repeated")
 
+        // No named artist: nothing moves (the guests alone would replace the track's credits).
+        var nameless: StoredCandidate = candidate
+        nameless.artist = ""
+        nameless.allArtists = []
+        XCTAssertEqual(AppliedMatch(nameless).title, "Quiet Harbor (feat. Tom Reed & Ada Moss)")
+
+        // An alias is replayed as stored (a title the user typed keeps its bracket).
+        let alias: NameAlias = NameAlias(
+            nameKey: "k", artist: "Lena Fox", allArtists: ["Lena Fox"], title: "Quiet Harbor (feat. Ada Moss)",
+            version: nil, album: nil, albumArtist: nil, recordingMBID: nil, releaseGroupMBID: nil, createdAt: 0)
+        XCTAssertEqual(AppliedMatch(alias).title, "Quiet Harbor (feat. Ada Moss)")
+        XCTAssertEqual(AppliedMatch(alias).artists, [ArtistCredit(name: "Lena Fox")])
+
         var plain: StoredCandidate = candidate
         plain.title = "Quiet Harbor (Live)"
         XCTAssertEqual(AppliedMatch(plain).title, "Quiet Harbor (Live)")

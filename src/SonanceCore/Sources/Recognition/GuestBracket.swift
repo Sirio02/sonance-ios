@@ -6,8 +6,9 @@ import Foundation
 public enum GuestBracket {
     private static let markers: Set<String> = ["feat", "ft", "featuring"]
 
-    /// The title without the trailing guest bracket and the guest names in order; nil when the title has no such
-    /// bracket, or nothing would be left of it.
+    /// The title without the trailing guest bracket and the bracket's text after the marker (one element, or none
+    /// when the bracket names nobody); nil when the title has no such bracket, or nothing would be left of it. The
+    /// names are split by `merge`, which knows the credits already given.
     public static func split(_ title: String) -> (title: String, guests: [String])? {
         let trimmed: String = title.trimmingCharacters(in: .whitespaces)
         guard let last: Character = trimmed.last, last == ")" || last == "]" else { return nil }
@@ -20,21 +21,40 @@ public enum GuestBracket {
         guard markers.contains(marker) else { return nil }
         let head: String = String(trimmed[..<start]).trimmingCharacters(in: .whitespaces)
         if head.isEmpty { return nil }
-        let rest: String = words.count > 1 ? String(words[1]) : ""
-        let guests: [String] = NameParser.splitArtists(rest).filter { (name: String) -> Bool in !name.isEmpty }
-        return (head, guests)
+        let rest: String = words.count > 1 ? String(words[1]).trimmingCharacters(in: .whitespaces) : ""
+        return (head, [rest].filter { (text: String) -> Bool in !text.isEmpty })
     }
 
-    /// `names` followed by the `guests` not already among them (folded comparison), in order.
-    public static func merge(_ names: [String], guests: [String]) -> [String] {
+    /// `names` followed by the guests of `guestText` (the bracket's text after the marker) not already credited.
+    /// The whole text already credited (a name holding "&" or ",", such as a band) adds nothing. Otherwise the text
+    /// is split only at ",", " & " and " and " (never at "e", "x", "with": they live inside Italian and band names);
+    /// a piece already credited, or part of a credited name, is skipped. Folded comparisons, order kept.
+    public static func merge(_ names: [String], guestText: String) -> [String] {
+        let credited: [String] = names.map { (name: String) -> String in NameFold.fold(name) }
+        let whole: String = NameFold.fold(guestText)
+        if whole.isEmpty || credited.contains(whole) { return names }
         var result: [String] = names
-        var seen: Set<String> = Set(names.map { (name: String) -> String in NameFold.fold(name) })
-        for guest: String in guests {
-            let key: String = NameFold.fold(guest)
-            if key.isEmpty || seen.contains(key) { continue }
-            seen.insert(key)
-            result.append(guest)
+        var seen: [String] = credited
+        for piece: String in pieces(of: guestText) {
+            let key: String = NameFold.fold(piece)
+            if key.isEmpty { continue }
+            let covered: Bool = seen.contains { (name: String) -> Bool in
+                name == key || (" " + name + " ").contains(" " + key + " ")
+            }
+            if covered { continue }
+            seen.append(key)
+            result.append(piece)
         }
         return result
+    }
+
+    private static func pieces(of text: String) -> [String] {
+        var unified: String = text
+        for separator: String in [" & ", " and ", " And ", " AND "] {
+            unified = unified.replacingOccurrences(of: separator, with: ",")
+        }
+        return unified.split(separator: ",").map { (piece: Substring) -> String in
+            piece.trimmingCharacters(in: .whitespaces)
+        }.filter { (piece: String) -> Bool in !piece.isEmpty }
     }
 }

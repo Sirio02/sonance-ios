@@ -147,19 +147,27 @@ public struct AppliedMatch: Sendable, Equatable {
             releaseGroupMBID: candidate.releaseGroupMBID)
     }
 
-    /// The title to store and the credits: the first name primary, the others featured, then the title's guests.
+    /// The title to store and the credits of a catalog candidate: the first name primary, the others featured, then
+    /// the title's guests. With no named artist the title stays as it is (guests alone would replace the track's
+    /// credits with featured ones and no primary).
     static func credits(title: String, names: [String]) -> (String, [ArtistCredit]) {
-        var storedTitle: String = title
-        var all: [String] = names
-        if let split: (title: String, guests: [String]) = GuestBracket.split(title) {
-            storedTitle = split.title
-            all = GuestBracket.merge(names, guests: split.guests)
+        let named: [String] = names.filter { (name: String) -> Bool in
+            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+        guard !named.isEmpty, let split: (title: String, guests: [String]) = GuestBracket.split(title) else {
+            return (title, roles(names))
+        }
+        let all: [String] = GuestBracket.merge(named, guestText: split.guests.first ?? "")
+        return (split.title, roles(all))
+    }
+
+    /// The first name primary, the others featured, in order.
+    static func roles(_ names: [String]) -> [ArtistCredit] {
         var credits: [ArtistCredit] = []
-        for (index, name) in all.enumerated() {
+        for (index, name) in names.enumerated() {
             credits.append(ArtistCredit(name: name, role: index == 0 ? ArtistRole.primary : ArtistRole.featured))
         }
-        return (storedTitle, credits)
+        return credits
     }
 
     /// The match to apply for a scored catalog entry (rank 0 candidate rules). An iTunes-only acceptance gives title
@@ -179,9 +187,10 @@ public struct AppliedMatch: Sendable, Equatable {
     public init(_ alias: NameAlias) {
         var names: [String] = alias.allArtists
         if names.isEmpty { names = [alias.artist] }
-        let (title, credits): (String, [ArtistCredit]) = AppliedMatch.credits(title: alias.title, names: names)
+        // An alias holds what was applied (guests already moved, or a title the user typed): replayed as is.
+        let credits: [ArtistCredit] = AppliedMatch.roles(names)
         self.init(
-            title: title, version: alias.version, artists: credits, albumTitle: alias.album,
+            title: alias.title, version: alias.version, artists: credits, albumTitle: alias.album,
             albumArtist: alias.albumArtist, year: nil, recordingMBID: alias.recordingMBID,
             releaseGroupMBID: alias.releaseGroupMBID)
     }
