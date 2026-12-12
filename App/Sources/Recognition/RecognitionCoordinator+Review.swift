@@ -130,7 +130,7 @@ extension RecognitionCoordinator {
         let name: ParsedName = NameParser().parse(ImportTagText.baseName(ofFileName: sourceName))
         // Same rule as the recognizer: a name with no artist ("01 - Intro") is too generic to remember.
         guard !name.splitPairs.isEmpty else { return }
-        let key: String = SearchKey.make(name.cleaned)
+        let key: String = name.aliasKey  // the whole version bracket stays in it: two remixers, two names
         guard !key.isEmpty, let primary: ArtistCredit = match.artists.first else { return }
         let alias: NameAlias = NameAlias(
             nameKey: key, artist: primary.name,

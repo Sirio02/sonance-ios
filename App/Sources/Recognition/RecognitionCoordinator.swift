@@ -20,6 +20,9 @@ final class RecognitionCoordinator {
     private(set) var activity: RecognitionActivity = .idle
     /// Tracks still `pending` (due now or waiting for a retry), from the latest counts.
     private(set) var pendingCount: Int = 0
+    /// A paused run can be retried by hand now (no provider Retry-After deadline running). The card disables
+    /// "Riprova ora" otherwise.
+    private(set) var canRetryNow: Bool = false
     /// Moving average of the wall seconds per recognized track over the last ~20 tracks of this launch; nil until known.
     private(set) var averageSecondsPerTrack: Double? = nil
 
@@ -30,7 +33,7 @@ final class RecognitionCoordinator {
     private var session: Recognizer.Session = Recognizer.Session()
     private var lastCounts: RecognitionCounts? = nil
     private var statusObserving: Task<Void, Never>? = nil
-    private var recognizerStatus: Recognizer.Status = Recognizer.Status(activity: .idle, averageSecondsPerTrack: nil)
+    private var recognizerStatus: Recognizer.Status = Recognizer.Status(activity: .idle, averageSecondsPerTrack: nil, canRetryNow: false)
     /// Pending coalesced library refresh (at most one per `libraryRefreshInterval` while recognition runs).
     private var libraryRefresh: Task<Void, Never>? = nil
     static let libraryRefreshInterval: Duration = .seconds(5)
@@ -94,6 +97,7 @@ final class RecognitionCoordinator {
     func kick() {
         guard let recognizer: Recognizer = recognizer else { return }
         recomputeActivity()
+        refreshCounts()  // new tracks may have arrived: the status card must not wait for the first page
         Task { await recognizer.kick() }
     }
 
@@ -175,5 +179,6 @@ final class RecognitionCoordinator {
             next = recognizerStatus.activity
         }
         if next != activity { activity = next }
+        if recognizerStatus.canRetryNow != canRetryNow { canRetryNow = recognizerStatus.canRetryNow }
     }
 }

@@ -30,6 +30,8 @@ actor Recognizer {
         /// Moving average of the wall seconds per recognized track over the last `averageWindow` tracks of this
         /// launch; nil until two tracks are done.
         var averageSecondsPerTrack: Double?
+        /// A manual retry would do something now: a pause is on and no server deadline (Retry-After) is running.
+        var canRetryNow: Bool = false
     }
 
     /// Tracks in the moving average.
@@ -59,6 +61,9 @@ actor Recognizer {
     private var runTotal: Int = 0
     private var drainActive: Bool = false
     private var pauseOffline: Bool = false
+    /// End of the part of the pause a provider asked for with Retry-After (ms); a manual retry never cuts it short.
+    private var serverDeadline: Int64 = 0
+    private var deadlineTask: Task<Void, Never>? = nil
     /// Wall seconds of the last `averageWindow` recognized tracks.
     private var recentSeconds: [Double] = []
     private var lastStatusAt: ContinuousClock.Instant? = nil
@@ -110,12 +115,18 @@ actor Recognizer {
         kick()
     }
 
-    /// The user asked to try again now ("Riprova ora"): ends a pause, forgets the back-off and runs.
+    /// The user asked to try again now ("Riprova ora"): ends a pause that is only our own back-off (or offline) and
+    /// runs. A provider's Retry-After deadline is kept, and the back-off steps are not reset.
     func retryNow() {
-        consecutiveBusy = 0
+        if !canRetryNow() { return }
         endPause()
         publishStatus(force: true)
         kick()
+    }
+
+    private func canRetryNow() -> Bool {
+        let now: Int64 = LibraryClock.nowMilliseconds()
+        return inForeground && pausedUntil > now && serverDeadline <= now
     }
 
     /// Leaving the foreground: the request in flight is cancelled and nothing is written for its track.
@@ -129,6 +140,9 @@ actor Recognizer {
     private func endPause() {
         pausedUntil = 0
         pauseOffline = false
+        serverDeadline = 0
+        deadlineTask?.cancel()
+        deadlineTask = nil
         resumeTask?.cancel()
         resumeTask = nil
     }
@@ -139,8 +153,21 @@ actor Recognizer {
         let exponent: Int = min(consecutiveBusy, 5)
         consecutiveBusy += 1
         let seconds: Double = max(min(60 * Double(1 << exponent), 1800), retryAfter ?? 0)
-        pausedUntil = LibraryClock.nowMilliseconds() + Int64(seconds * 1000)
+        let now: Int64 = LibraryClock.nowMilliseconds()
+        pausedUntil = now + Int64(seconds * 1000)
         pauseOffline = offline
+        serverDeadline = 0
+        deadlineTask?.cancel()
+        deadlineTask = nil
+        if let asked: Double = retryAfter, asked > 0 {
+            serverDeadline = now + Int64(asked * 1000)
+            // The card enables "Riprova ora" when the server's part of the wait is over.
+            deadlineTask = Task(priority: .background) {
+                try? await Task.sleep(for: .seconds(asked))
+                if Task.isCancelled { return }
+                await self.deadlineReached()
+            }
+        }
         resumeTask?.cancel()
         resumeTask = Task(priority: .background) {
             try? await Task.sleep(for: .seconds(seconds))
@@ -149,9 +176,16 @@ actor Recognizer {
         }
     }
 
+    private func deadlineReached() {
+        deadlineTask = nil
+        publishStatus(force: true)
+    }
+
     private func resume() {
         pausedUntil = 0
         pauseOffline = false
+        serverDeadline = 0
+        deadlineTask = nil
         resumeTask = nil
         publishStatus(force: true)
         if inForeground { kick() }
@@ -176,7 +210,7 @@ actor Recognizer {
             for seconds: Double in recentSeconds { sum += seconds }
             average = sum / Double(recentSeconds.count)
         }
-        return Status(activity: activity, averageSecondsPerTrack: average)
+        return Status(activity: activity, averageSecondsPerTrack: average, canRetryNow: canRetryNow())
     }
 
     /// Publishes the status; unforced updates (one more track done) are dropped when the last one is under half a
@@ -247,6 +281,7 @@ actor Recognizer {
                     runTotal = max(runTotal, runDone + items.count)
                 }
                 publishStatus(force: true)
+                continuation.yield(session)  // the coordinator re-reads the counts when a page starts, not only when it ends
                 var changed: Int = 0
                 for item: RecognitionWorkItem in items {
                     if Task.isCancelled || !inForeground { break }
@@ -297,10 +332,14 @@ actor Recognizer {
         }
         let name: ParsedName = parser.parse(ImportTagText.baseName(ofFileName: sourceName))
         // An alias only for a name that carries an artist: "01 - Intro" alone is too generic to remember.
-        let nameKey: String = name.splitPairs.isEmpty ? "" : SearchKey.make(name.cleaned)
-        if !nameKey.isEmpty, let alias: NameAlias = try? await store.alias(nameKey: nameKey) {
-            return await save(
-                item, state: .userConfirmed, match: AppliedMatch(alias), candidates: [], count: \.fromAlias)
+        // The current key first, then the key aliases had before slice 4.5b.
+        if !name.splitPairs.isEmpty {
+            for key: String in name.aliasLookupKeys {
+                if let alias: NameAlias = try? await store.alias(nameKey: key) {
+                    return await save(
+                        item, state: .userConfirmed, match: AppliedMatch(alias), candidates: [], count: \.fromAlias)
+                }
+            }
         }
         let engine: RecognitionEngine = RecognitionEngine(
             queue: queue, config: config, useITunes: settings.useITunes, cache: cache)

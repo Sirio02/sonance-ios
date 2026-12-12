@@ -101,6 +101,18 @@ split-free MusicBrainz search already covers such names, and a guessed split wou
 The remaining misses (names cut at 60 characters, artists absent from the name, "3107" for "31/07") need the
 catalog, not rules; the figure that counts is the end result of recognition, not the parser rate on such names.
 
+**Accepted risks:** rule 2 drops a trailing noise word from a real title ("Radio Video" becomes "Radio"); rule 3
+reduces "(Original Mix)" to "Mix". Both were judged acceptable against the recovery of the recurring download noise.
+
+**Alias keys:** "ricorda questa scelta" keys a name with `ParsedName.aliasKey`, the cleaning with every rule except
+rule 3 (the whole version bracket stays, so two remixers are two names). Lookup tries `aliasKey`, then
+`legacyAliasKey` (the cleaning before this slice, all six rules off), so aliases saved earlier still match; saving
+uses `aliasKey`. Rule 5 now reads wide space runs after the track number is stripped, and only a run before the first
+" - " that follows a word character is a lost "&".
+
+**Manual retry:** "Riprova ora" ends only a pause that is our own back-off or offline; it never cuts a provider's
+Retry-After short and does not reset the back-off steps (`Recognizer.Status.canRetryNow`, `RecognitionCoordinator.canRetryNow`).
+
 The same slice adds a recognition activity (`RecognitionActivity`, counts only) published by `RecognitionCoordinator`
 for the Home status card, and the applied/expected values of the wrong automatic accepts in the explicit share text of
 the real-corpus report (never in the report lines or logs).

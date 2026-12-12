@@ -6,6 +6,8 @@ struct RecognitionSnapshot: Equatable {
     let pendingCount: Int
     let averageSecondsPerTrack: Double?
     let reviewCount: Int
+    /// A manual retry would do something now (no provider Retry-After deadline running).
+    var canRetryNow: Bool = true
 
     var isPaused: Bool {
         if case .paused = activity { return true }

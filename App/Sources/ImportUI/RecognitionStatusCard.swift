@@ -21,6 +21,7 @@ struct RecognitionStatusCard: View {
 
             if case .paused = snapshot.activity {
                 CardButton(title: "Riprova ora", action: onRetry)
+                    .disabled(!snapshot.canRetryNow)
                     .accessibilityIdentifier("recognition.retry")
             }
         }

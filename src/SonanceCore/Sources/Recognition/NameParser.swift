@@ -52,6 +52,21 @@ public struct NameParser: Sendable {
     private static let leadingWordPunctuation: Set<Unicode.Scalar> = ["(", "[", "{", "<"]
     private static let trailingWordPunctuation: Set<Unicode.Scalar> = [")", "]", "}", ">", ".", ",", ";", ":", "!"]
 
+    /// Which rules a cleaning applies. `current` is the display cleaning; `aliasPrimary` keeps the whole text of a
+    /// version bracket (two remixers stay two names); `legacy` is the cleaning before slice 4.5b (aliases saved then
+    /// were keyed with it).
+    private struct Cleaning: Sendable {
+        var reduceVersionBrackets: Bool
+        var newRules: Bool
+
+        static let current: Cleaning = Cleaning(reduceVersionBrackets: true, newRules: true)
+        static let aliasPrimary: Cleaning = Cleaning(reduceVersionBrackets: false, newRules: true)
+        static let legacy: Cleaning = Cleaning(reduceVersionBrackets: false, newRules: false)
+    }
+
+    /// Noise tokens added in slice 4.5b: the legacy cleaning does not know them.
+    private static let addedNoiseTokens: Set<String> = ["vevo", "mv", "performance"]
+
     // MARK: Parse
 
     /// `baseName` is the file name without its extension.
@@ -61,7 +76,7 @@ public struct NameParser: Sendable {
             if raw.count >= Self.maxScalars { break }
             raw.append(scalar)
         }
-        let cleanedScalars: [Unicode.Scalar] = cleanScalars(raw)
+        let cleanedScalars: [Unicode.Scalar] = cleanScalars(raw, Cleaning.current)
         let cleaned: String = NameText.make(cleanedScalars)
 
         var tokens: [String] = []
@@ -91,7 +106,9 @@ public struct NameParser: Sendable {
             isLive: isLive,
             versions: versions,
             splitPairs: pairs,
-            provisional: provisional
+            provisional: provisional,
+            aliasKey: SearchKey.make(NameText.make(cleanScalars(raw, Cleaning.aliasPrimary))),
+            legacyAliasKey: SearchKey.make(NameText.make(cleanScalars(raw, Cleaning.legacy)))
         )
     }
 
@@ -162,18 +179,28 @@ public struct NameParser: Sendable {
 
     // MARK: Cleaning (probe Get-CleanName + SPEC 9.2 extras)
 
-    private func cleanScalars(_ raw: [Unicode.Scalar]) -> [Unicode.Scalar] {
-        var s: [Unicode.Scalar] = normalizeSeparators(raw)
-        s = NameText.collapse(s)
-        s = stripTrackNumber(s)
-        s = stripLeadingMV(s)
+    private func cleanScalars(_ raw: [Unicode.Scalar], _ options: Cleaning) -> [Unicode.Scalar] {
+        var s: [Unicode.Scalar] = normalizeSeparators(raw, options)
+        if options.newRules {
+            // Wide space runs are read after the track number is gone ("01   Artist - Title" has no lost "&").
+            s = NameText.collapseEnds(s)
+            s = stripTrackNumber(s)
+            s = collapseWideRuns(s)
+            s = NameText.collapse(s)
+            s = stripLeadingMV(s)
+        } else {
+            s = NameText.collapse(s)
+            s = stripTrackNumber(s)
+        }
         s = stripTrailingCounter(s)
         s = dropNoiseWords(s)
-        s = replaceBrackets(s)
+        s = replaceBrackets(s, options)
         s = dropProducerCredits(s)
         s = NameText.collapse(s)
-        s = stripTrailingNoise(s)
-        s = stripNumberParts(s)
+        if options.newRules {
+            s = stripTrailingNoise(s)
+            s = stripNumberParts(s)
+        }
         s = trimDashes(s)
         return s
     }
@@ -187,7 +214,7 @@ public struct NameParser: Sendable {
     }
 
     /// `_` becomes a space; a typographic dash with spaces (or underscores) around it becomes " - ".
-    private func normalizeSeparators(_ raw: [Unicode.Scalar]) -> [Unicode.Scalar] {
+    private func normalizeSeparators(_ raw: [Unicode.Scalar], _ options: Cleaning) -> [Unicode.Scalar] {
         var out: [Unicode.Scalar] = []
         out.reserveCapacity(raw.count)
         for index: Int in 0..<raw.count {
@@ -202,7 +229,7 @@ public struct NameParser: Sendable {
                 out.append(scalar)
             }
         }
-        return collapseWideRuns(gluedDashSeparator(out))
+        return options.newRules ? gluedDashSeparator(out) : out
     }
 
     /// Index of the dash of the first and of the last " - " (spaces both sides), nil when there is none.
@@ -273,7 +300,8 @@ public struct NameParser: Sendable {
             if atEdge || nextToDash {
                 out.append(" ")
             } else if let range: (first: Int, last: Int) = dashes {
-                if end <= range.last {
+                // A lost "&" sits between two artist names: before the first " - " and after a word character.
+                if end <= range.first && i > 0 && NameText.isWordScalar(s[i - 1]) {
                     out.append(" ")
                     out.append("&")
                     out.append(" ")
@@ -424,7 +452,7 @@ public struct NameParser: Sendable {
     }
 
     /// Probe bracket evaluator: replaces each "(...)" / "[...]" group (first closing bracket of either kind).
-    private func replaceBrackets(_ s: [Unicode.Scalar]) -> [Unicode.Scalar] {
+    private func replaceBrackets(_ s: [Unicode.Scalar], _ options: Cleaning) -> [Unicode.Scalar] {
         var out: [Unicode.Scalar] = []
         out.reserveCapacity(s.count)
         var i: Int = 0
@@ -435,7 +463,7 @@ public struct NameParser: Sendable {
                 var j: Int = i + 1
                 while j < s.count && s[j].value != 0x29 && s[j].value != 0x5D { j += 1 }
                 if j < s.count {
-                    out.append(contentsOf: bracketReplacement(Array(s[(i + 1)..<j])))
+                    out.append(contentsOf: bracketReplacement(Array(s[(i + 1)..<j]), options))
                     i = j + 1
                     continue
                 }
@@ -447,7 +475,7 @@ public struct NameParser: Sendable {
         return out
     }
 
-    private func bracketReplacement(_ inner: [Unicode.Scalar]) -> [Unicode.Scalar] {
+    private func bracketReplacement(_ inner: [Unicode.Scalar], _ options: Cleaning) -> [Unicode.Scalar] {
         let text: String = NameText.trim(NameText.make(inner))
         let scalars: [Unicode.Scalar] = Array(text.unicodeScalars)
         let end: Int = NameText.wordEnd(scalars, from: 0)
@@ -461,8 +489,8 @@ public struct NameParser: Sendable {
             return Array((" feat. " + rest + " ").unicodeScalars)
         }
         if lead == "prod" { return [" "] }
-        if isNoise(NameFold.tokens(text)) { return [" "] }
-        if let reduced: String = versionOnly(text) { return Array((" " + reduced + " ").unicodeScalars) }
+        if isNoise(NameFold.tokens(text), legacy: !options.newRules) { return [" "] }
+        if options.reduceVersionBrackets, let reduced: String = versionOnly(text) { return Array((" " + reduced + " ").unicodeScalars) }
         return Array((" " + text + " ").unicodeScalars)
     }
 
@@ -498,15 +526,16 @@ public struct NameParser: Sendable {
     }
 
     /// True when every token is noise, a year, a bitrate or a format word (an empty list counts: "()", "[...]").
-    private func isNoise(_ tokens: [String]) -> Bool {
+    private func isNoise(_ tokens: [String], legacy: Bool) -> Bool {
         var i: Int = 0
         while i < tokens.count {
             let token: String = tokens[i]
-            if config.noiseTokens.contains(token) || Self.extraNoiseTokens.contains(token) || Self.isYear(token) {
+            let knownNoise: Bool = config.noiseTokens.contains(token) && !(legacy && Self.addedNoiseTokens.contains(token))
+            if knownNoise || Self.extraNoiseTokens.contains(token) || Self.isYear(token) {
                 i += 1
                 continue
             }
-            if isGluedNoise(token) {
+            if !legacy && isGluedNoise(token) {
                 i += 1
                 continue
             }

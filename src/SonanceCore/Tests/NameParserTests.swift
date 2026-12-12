@@ -423,6 +423,46 @@ final class NameParserTests: XCTestCase {
         XCTAssertEqual(cleaned("Banda Uno - Titolo   Parte Due"), "Banda Uno - Titolo Parte Due")
     }
 
+    func testWideSpaceRunsAfterTheFirstDashOrAfterATrackNumberAreNotAmpersands() {
+        XCTAssertEqual(cleaned("Banda Uno - Titolo   Parte Due - Live"), "Banda Uno - Titolo Parte Due - Live")
+        XCTAssertEqual(cleaned("01   Banda Uno - Titolo"), "Banda Uno - Titolo")
+        XCTAssertEqual(cleaned("01.   Banda Uno   Neon Corsari - Titolo"), "Banda Uno & Neon Corsari - Titolo")
+        XCTAssertEqual(parser.parse("01   Banda Uno - Titolo").splitPairs, [pair("Banda Uno", "Titolo")])
+    }
+
+    func testAliasKeysKeepVersionBracketsWhole() {
+        let first: ParsedName = parser.parse("Banda Uno - Titolo (Neon Corsari Remix)")
+        let second: ParsedName = parser.parse("Banda Uno - Titolo (Ombra Corta Remix)")
+        XCTAssertEqual(first.cleaned, second.cleaned, "the display cleaning keeps only the version word")
+        XCTAssertNotEqual(first.aliasKey, second.aliasKey, "a remembered choice must not leak to another remixer")
+        XCTAssertEqual(first.aliasKey, SearchKey.make("Banda Uno - Titolo Neon Corsari Remix"))
+    }
+
+    func testLegacyAliasKeyIsTheCleaningBeforeSlice45b() {
+        // Aliases saved before the six rules were keyed with the old cleaning; a lookup still finds them.
+        let glued: ParsedName = parser.parse("Banda Uno- Titolo")
+        XCTAssertEqual(glued.legacyAliasKey, SearchKey.make("Banda Uno- Titolo"))
+        XCTAssertEqual(glued.aliasKey, SearchKey.make("Banda Uno - Titolo"))
+        XCTAssertEqual(glued.aliasLookupKeys, [glued.aliasKey, glued.legacyAliasKey])
+
+        let tail: ParsedName = parser.parse("Banda Uno - Titolo Vevo")
+        XCTAssertEqual(tail.legacyAliasKey, SearchKey.make("Banda Uno - Titolo Vevo"))
+        XCTAssertEqual(tail.aliasKey, SearchKey.make("Banda Uno - Titolo"))
+
+        let remix: ParsedName = parser.parse("Banda Uno - Titolo (Official Remix)")
+        XCTAssertEqual(remix.legacyAliasKey, SearchKey.make("Banda Uno - Titolo Official Remix"))
+
+        let wide: ParsedName = parser.parse("Banda Uno   Neon Corsari - Titolo")
+        XCTAssertEqual(wide.legacyAliasKey, SearchKey.make("Banda Uno Neon Corsari - Titolo"))
+    }
+
+    func testAliasLookupKeysDoNotRepeatOrIncludeEmptyKeys() {
+        let plain: ParsedName = parser.parse("Banda Uno - Titolo")
+        XCTAssertEqual(plain.aliasKey, plain.legacyAliasKey)
+        XCTAssertEqual(plain.aliasLookupKeys, [plain.aliasKey])
+        XCTAssertEqual(parser.parse("").aliasLookupKeys, [])
+    }
+
     func testWideSpaceRunWithoutADashIsTheSeparator() {
         XCTAssertEqual(parser.parse("Banda Uno   Titolo Lungo").splitPairs, [pair("Banda Uno", "Titolo Lungo")])
         XCTAssertEqual(cleaned("Banda Uno   Titolo   Parte Due"), "Banda Uno - Titolo Parte Due")

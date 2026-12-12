@@ -29,6 +29,19 @@ public struct ParsedName: Sendable, Equatable {
     public var splitPairs: [NameSplit]
     /// A provisional display artist/title before any lookup (first split pair, or the whole name as title).
     public var provisional: NameSplit
+    /// Key of the name for "ricorda questa scelta" (`SearchKey` of a cleaning that keeps the whole text of version
+    /// brackets, so two remixers are two keys). Aliases are saved under it.
+    public var aliasKey: String
+    /// The key the cleaning before slice 4.5b gave: aliases saved then are still found under it.
+    public var legacyAliasKey: String
+
+    /// The keys to look an alias up with: `aliasKey`, then `legacyAliasKey` when it differs. Empty keys are left out.
+    public var aliasLookupKeys: [String] {
+        var keys: [String] = []
+        if !aliasKey.isEmpty { keys.append(aliasKey) }
+        if !legacyAliasKey.isEmpty && legacyAliasKey != aliasKey { keys.append(legacyAliasKey) }
+        return keys
+    }
 
     public init(
         cleaned: String,
@@ -36,7 +49,9 @@ public struct ParsedName: Sendable, Equatable {
         isLive: Bool,
         versions: [String],
         splitPairs: [NameSplit],
-        provisional: NameSplit
+        provisional: NameSplit,
+        aliasKey: String = "",
+        legacyAliasKey: String = ""
     ) {
         self.cleaned = cleaned
         self.tokens = tokens
@@ -44,6 +59,8 @@ public struct ParsedName: Sendable, Equatable {
         self.versions = versions
         self.splitPairs = splitPairs
         self.provisional = provisional
+        self.aliasKey = aliasKey
+        self.legacyAliasKey = legacyAliasKey
     }
 }
 

@@ -100,7 +100,8 @@ struct ImportSectionView: View {
         let demo: RecognitionSnapshot? = RecognitionDemo.snapshot
         let snapshot: RecognitionSnapshot = demo ?? RecognitionSnapshot(
             activity: recognition.activity, pendingCount: recognition.pendingCount,
-            averageSecondsPerTrack: recognition.averageSecondsPerTrack, reviewCount: review.reviewCount)
+            averageSecondsPerTrack: recognition.averageSecondsPerTrack, reviewCount: review.reviewCount,
+            canRetryNow: recognition.canRetryNow)
         if snapshot.isVisible {
             let isDemo: Bool = demo != nil
             let card: RecognitionStatusCard = RecognitionStatusCard(
