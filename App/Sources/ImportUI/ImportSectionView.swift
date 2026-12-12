@@ -94,32 +94,19 @@ struct ImportSectionView: View {
         }
     }
 
-    /// The recognition status: the coordinator's values, or the invented demo ones (`-recognition.demo`). A tap opens
-    /// "Da rivedere" when there is something to review, except while paused (the "Riprova ora" button is in the card).
+    /// The recognition status: the coordinator's values, or the invented demo ones (`-recognition.demo`). Not a link:
+    /// the "Da rivedere" row below opens the review list (a List link would draw its chevron outside the card).
     @ViewBuilder private var recognitionCard: some View {
         let demo: RecognitionSnapshot? = RecognitionDemo.snapshot
         let snapshot: RecognitionSnapshot = demo ?? RecognitionSnapshot(
             activity: recognition.activity, pendingCount: recognition.pendingCount,
-            averageSecondsPerTrack: recognition.averageSecondsPerTrack, reviewCount: review.reviewCount,
+            averageSecondsPerTrack: recognition.averageSecondsPerTrack,
             canRetryNow: recognition.canRetryNow)
         if snapshot.isVisible {
             let isDemo: Bool = demo != nil
-            let card: RecognitionStatusCard = RecognitionStatusCard(
-                snapshot: snapshot, onRetry: { if !isDemo { recognition.retryNow() } })
-            Group {
-                if snapshot.reviewCount > 0, !snapshot.isPaused {
-                    NavigationLink {
-                        ReviewListView(model: review)
-                    } label: {
-                        card
-                    }
-                    .accessibilityHint(Text("Apre i brani da rivedere"))
-                } else {
-                    card
-                }
-            }
-            .listRowSeparator(.hidden)
-            .listRowBackground(theme.background)
+            RecognitionStatusCard(snapshot: snapshot, onRetry: { if !isDemo { recognition.retryNow() } })
+                .listRowSeparator(.hidden)
+                .listRowBackground(theme.background)
         }
     }
 

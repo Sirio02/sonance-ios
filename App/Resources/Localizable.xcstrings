@@ -51,22 +51,12 @@
         }
       }
     },
-    "Apre i brani da rivedere": {
+    "Ancora circa %lld min": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens the tracks to review"
-          }
-        }
-      }
-    },
-    "Circa %lld min": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About %lld min"
+            "value": "About %lld min left"
           }
         }
       }

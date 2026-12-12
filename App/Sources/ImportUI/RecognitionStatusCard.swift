@@ -53,7 +53,7 @@ struct RecognitionStatusCard: View {
                     .tint(theme.accent)
             }
             if let minutes: Int = Self.minutesLeft(done: done, total: total, average: snapshot.averageSecondsPerTrack) {
-                Text("Circa \(minutes) min")
+                Text("Ancora circa \(minutes) min")
                     .font(.subheadline)
                     .foregroundStyle(theme.textPrimary)
             }
@@ -118,7 +118,7 @@ struct RecognitionStatusCard: View {
             let percent: Int = Int((Self.fraction(done: done, total: total) * 100).rounded())
             var text: String = String(localized: "\(percent) per cento, \(done) di \(total)")
             if let minutes: Int = Self.minutesLeft(done: done, total: total, average: snapshot.averageSecondsPerTrack) {
-                text += ". " + String(localized: "Circa \(minutes) min")
+                text += ". " + String(localized: "Ancora circa \(minutes) min")
             }
             return text
         case .paused(let until, let offline):
