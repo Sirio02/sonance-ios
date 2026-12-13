@@ -1,9 +1,9 @@
 # STATE
-Updated: 2026-12-13 (s22) · Phase: **4 — Library** · 4.0-4.5f on `main` ·
-**Next: the user installs IPA #42, runs the rest of `docs/checklist-4.5.md` (backup/restore); then Phase 4 gate.**
+Updated: 2026-12-13 (s22) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 4.5f ·
+**Next: slice 5.0 — playback queue replacing `LibraryPlayback`, product player around the disc.**
 
 ## Done
-- **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
+- **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
   `github.com/Sirio02/sonance-ios`, `main` = reference (the user's repo `sonance` is an unrelated PWA: never modify).
   Deferred QA/review findings by phase: `docs/BACKLOG.md`.
 - **Slices 4.0-4.5** (12-08..12-12, IPA #28-#36; details in ARCHITECTURE, ADR 0029-0033): SQLite (10,000 tracks:
@@ -31,19 +31,18 @@ Updated: 2026-12-13 (s22) · Phase: **4 — Library** · 4.0-4.5f on `main` ·
   shows «Import non avviato» (wait while staging, else relaunch; no discard: a part-applied restore retries at
   launch). `/code-review` 4 passes; CI green.
 
-## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
+## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. **Device, IPA #42:** the user installs it (over #40/#41: library kept). Rest of `docs/checklist-4.5.md`: backup
-   with audio to the PC share, delete + reinstall + restore, relink, remaining 4.2-4.4 checks, F-H.
-3. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT with trial-3 numbers: parser 79%, 1 wrong auto of
-   56, ≈ 80%+ right with at most one tap; it proposes the end-to-end result instead of the parser 95% floor, an
-   ADR recalibrating SPEC 19 #5, and the Phase 5 plan); gate decision. Gate without Fable (ADR 0010).
-4. Installed: IPA **#40** (4.5b-d, clean reinstall, 90 real files). Built, not installed: #41 (4.5e), #42 (4.5f).
+2. **Slice 5.0** on `wip/slice-5.0`: read `.claude/rules/audio.md`, SPEC 7-8, `docs/BACKLOG.md` «Phase 5»; plan the
+   queue (replaces `SpikePlayer`/`LibraryPlayback`, App/Sources/Spike) and the product player; ask the user to
+   approve the plan; then build, review, CI, IPA (next #43).
+3. Device: IPA **#42** installed (4.5f, library of ~130 real tracks, backup/restore verified 12-13).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
 root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
-recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness
+recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
+0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision)
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -51,6 +50,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
 - 12-06: Phase 3 gate passed; I-11..I-13 discarded; Phase 4 plan approved; C4 in parallel with 4.0-4.4, no installs
@@ -65,8 +65,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   cable now and then. After the 4.2 install, Documents is visible in Files: do not delete `Diagnostics/` (C4 sentinel).
 
 ## NON CONFERMATO and risks
-Recognition: NON CONFERMATO real hit rate and enrichment hit rate (Picard tag names checked on Picard's source
-only); MusicBrainz load shedding (4.5d not measured on the device); wake-up timer only in the foreground ·
+Recognition: exact end-to-end count (estimate ≥ 80%, trials 3-4) and enrichment hit rate (Picard tag names
+checked on Picard's source only); wake-up timer only in the foreground ·
 Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
 copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
 Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change · personal data in a public repo.

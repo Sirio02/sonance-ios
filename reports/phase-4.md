@@ -33,7 +33,7 @@ e li vedo giusti»**.
   scatti e 10.000 file sotto ~200 MB: **non provati con file reali** (solo il database con 10.000 brani sintetici).
 - **#14 Pressing:** palette calcolata una volta e salvata, verificata dai test.
 
-## Proposta per il gate: ADR 0035 (ricalibra la SPEC 19 #5)
+## Gate: ADR 0035 (ricalibra la SPEC 19 #5)
 - **Il 95% del parser sui nomi reali non si raggiunge a regole** (nomi senza separatore, troncati a 60 caratteri,
   senza artista); altre regole porterebbero più errori che recuperi. La libreria reale è ~100 file, non 500.
 - **#5a** parser ≥ 95% sul corpus sintetico (1036 nomi): **superato**, resta controllo in CI.
@@ -43,7 +43,8 @@ e li vedo giusti»**.
   artista; sotto 100 casi vale «0 registrazioni sbagliate»: **superato** (0 su 56).
 - Il parser sui nomi reali (79%) resta nel report come diagnosi, non come soglia.
 
-**Esito proposto: Fase 4 superata** («importo i miei file e li vedo giusti»), con i debiti qui sotto.
+**Esito: Fase 4 superata (gate 12-13, utente)** — ADR 0035 accettato; piano della Fase 5 approvato; I-14..I-16
+non scelte, scartate.
 
 ## Debiti e rischi portati avanti
 - Le voci rinviate per fase sono in `docs/BACKLOG.md`. Per la Fase 5: blocco al primo play, mini-vinile che copre
@@ -61,7 +62,7 @@ e li vedo giusti»**.
 - **I-15 Scaffale dei dubbi:** in Home, un solo gesto per rivedere tre brani alla volta mentre la musica suona.
 - **I-16 Cartella come lato:** un album senza tag diviso in due cartelle diventa «Lato A / Lato B».
 
-## Piano proposto per la Fase 5 — Player completo e mini-vinile («l'esperienza centrale è fluida»)
+## Piano della Fase 5 (approvato) — Player completo e mini-vinile («l'esperienza centrale è fluida»)
 - **5.0** Coda di riproduzione al posto del ponte `LibraryPlayback`; player di prodotto attorno al disco.
 - **5.1** Vinile + scratch nel player vero, pressing dalla copertina, splash animato.
 - **5.2** Mini-vinile di prodotto (non copre titoli e righe), transizione condivisa ≤ 350 ms.

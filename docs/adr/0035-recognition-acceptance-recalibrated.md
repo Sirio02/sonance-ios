@@ -1,6 +1,6 @@
 # ADR 0035 — SPEC 19 #5 recalibrated: end-to-end recognition result on the real corpus
 
-Status: Proposed (2026-12-13, Phase 4 gate). Recalibrates SPEC 19 #5 as SPEC 19 allows ("ricalibrale con un ADR").
+Status: Accepted (2026-12-13, Phase 4 gate, approved by the user). Recalibrates SPEC 19 #5 as SPEC 19 allows ("ricalibrale con un ADR").
 
 ## Context
 - SPEC 19 #5 asks for ≥ 95% parser accuracy on a corpus of ≥ 500 names (real, or synthetic if declared) and
