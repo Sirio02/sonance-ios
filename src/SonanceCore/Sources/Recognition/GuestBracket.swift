@@ -25,40 +25,57 @@ public enum GuestBracket {
         return (head, [rest].filter { (text: String) -> Bool in !text.isEmpty })
     }
 
+    /// At most this many guest pieces are read (a real guest list is a handful; this bounds the work).
+    public static let maxPieces: Int = 32
+
     /// `names` followed by the guests of `guestText` (the bracket's text after the marker) not already credited.
     /// The text is cut only at ",", " & " and " and " (never at "e", "x", "with": they live inside Italian and band
-    /// names). Consecutive pieces that together fold to a credited name ("Earth Wind & Fire" for "Earth, Wind &
-    /// Fire") are that artist and add nothing; any other piece is a guest unless it folds to a credited name ("Khal"
-    /// next to "DJ Khal" is another artist). Folded comparisons, order kept.
+    /// names). Consecutive pieces that together match a credited name ("Earth Wind & Fire" for "Earth, Wind &
+    /// Fire", "Lumen and the Tide" cut in two) are that artist and add nothing; any other piece is a guest unless it
+    /// matches a credited name ("Khal" next to "DJ Khal" is another artist). Names match on their folded words
+    /// without "and", so "&" and "and" are the same. Order kept.
     public static func merge(_ names: [String], guestText: String) -> [String] {
-        var seen: [String] = names.map { (name: String) -> String in NameFold.fold(name) }
-            .filter { (key: String) -> Bool in !key.isEmpty }
+        var seen: Set<String> = Set(names.map(matchKey).filter { (key: String) -> Bool in !key.isEmpty })
+        // The longest credited name in words: no run of pieces longer than that can match one.
+        var longest: Int = seen.map { (key: String) -> Int in key.split(separator: " ").count }.max() ?? 0
         var result: [String] = names
-        let spans: [String] = pieces(of: guestText)
-        let folds: [String] = spans.map { (span: String) -> String in NameFold.fold(span) }
+        let spans: [String] = Array(pieces(of: guestText).prefix(maxPieces))
+        let keys: [String] = spans.map(matchKey)
         var index: Int = 0
         while index < spans.count {
+            // Longest run from `index` that matches a credited name, built one piece at a time.
             var credited: Int? = nil
-            for last: Int in stride(from: spans.count - 1, through: index, by: -1) {
-                let joined: String = folds[index...last].filter { (key: String) -> Bool in !key.isEmpty }
-                    .joined(separator: " ")
-                if !joined.isEmpty && seen.contains(joined) {
-                    credited = last
-                    break
+            var joined: String = ""
+            var words: Int = 0
+            var last: Int = index
+            while last < spans.count {
+                if !keys[last].isEmpty {
+                    joined = joined.isEmpty ? keys[last] : joined + " " + keys[last]
+                    words += keys[last].split(separator: " ").count
                 }
+                if words > longest { break }
+                if !joined.isEmpty && seen.contains(joined) { credited = last }
+                last += 1
             }
-            if let last: Int = credited {
-                index = last + 1
+            if let end: Int = credited {
+                index = end + 1
                 continue
             }
-            let key: String = folds[index]
+            let key: String = keys[index]
             if !key.isEmpty {
-                seen.append(key)
+                seen.insert(key)
+                longest = max(longest, key.split(separator: " ").count)
                 result.append(spans[index])
             }
             index += 1
         }
         return result
+    }
+
+    /// Folded words without the word "and" (the separator the pieces lose).
+    static func matchKey(_ name: String) -> String {
+        return NameFold.fold(name).split(separator: " ").filter { (word: Substring) -> Bool in word != "and" }
+            .joined(separator: " ")
     }
 
     private static func pieces(of text: String) -> [String] {

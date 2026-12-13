@@ -67,6 +67,24 @@ final class GuestBracketTests: XCTestCase {
             ["Alpha Trio", "Sun & Rain", "Delta"])
     }
 
+    func testACreditedNameWithAndStaysWhole() {
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Lumen and the Tide"], guestText: "Lumen and the Tide"),
+            ["Alpha Trio", "Lumen and the Tide"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Lumen and the Tide"], guestText: "Lumen and the Tide, Delta"),
+            ["Alpha Trio", "Lumen and the Tide", "Delta"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun, Rain and Snow"], guestText: "Sun, Rain & Snow"),
+            ["Alpha Trio", "Sun, Rain and Snow"])
+    }
+
+    func testALongGuestListIsBounded() {
+        let text: String = (0..<5_000).map { (number: Int) -> String in "Guest \(number)" }.joined(separator: ", ")
+        let merged: [String] = GuestBracket.merge(["Alpha Trio"], guestText: text)
+        XCTAssertEqual(merged.count, 1 + GuestBracket.maxPieces)
+    }
+
     func testAnUnspacedAmpersandIsPartOfTheName() {
         XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "Rain"], guestText: "Sun&Rain"), ["Alpha Trio", "Rain", "Sun&Rain"])
     }
