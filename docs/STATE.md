@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-12 (s21, end) · Phase: **4 — Library** · 4.0-4.5d on `main`, 4.5e on `wip/slice-4.5e` ·
-**Next: the user installs IPA #40 over #37, lets recognition finish and pastes the report + «providers» lines.**
+Updated: 2026-12-13 (s22) · Phase: **4 — Library** · 4.0-4.5e on `main` ·
+**Next: the user installs IPA #41, runs the rest of `docs/checklist-4.5.md` (backup/restore); then Phase 4 gate.**
 
 ## Done
 - **Phases 1-3** (11-30..12-06): `reports/phase-1.md`..`phase-3.md`; **gate 3 passed 12-06**. PUBLIC repo
@@ -22,22 +22,20 @@ Updated: 2026-12-12 (s21, end) · Phase: **4 — Library** · 4.0-4.5d on `main`
   > 1 h because MusicBrainz shed ~50% of searches (503, probed from the PC). **Slice 4.5d** (12-12, IPA #40):
   ADR 0034 #7: 6 short retries within a 30 s own-wait budget, busy pause from 20 s, log line «providers» by host,
   precision ignores «(feat. …)» in catalog titles. `/code-review` 3 passes, 3 findings fixed; CI green; checklist H.
+- **Device trial 3 (12-12, IPA #40, clean reinstall, 90 files):** 90 tracks in ~15 min, 9.7 s/track, MusicBrainz
+  shed 53% (191/358) with 9 give-ups; 56 auto (62%), 12 to verify, 22 Inbox; most of the 34 to review have the
+  right top candidate (user); 1 wrong auto (renamed artist). **Slice 4.5e** (12-13, IPA #41): ADR 0034 #8 catalog
+  title guests «(feat. …)» → featured credits (`GuestBracket`), Diagnostics «Libreria» recounted after changes.
+  `/code-review` 7 passes (edge cases of names with «&»/«and», limits in the ADR); CI green.
 
 ## First step on resume (recommended: Opus 5.5, effort high; no Fable in Phases 2-4, ADR 0010)
-1. Ask the user to paste `/usage`; note it in the Fable log. The user is installing IPA #40 and will paste results.
-2. **Slice 4.5e** (`wip/slice-4.5e`, pushed, NOT on main; ADR 0034 #8): catalog-title guests «(feat. …)» become
-   featured credits (`GuestBracket`, `AppliedMatch.credits`). First review: 3 findings fixed (deeb37c). Open: CI
-   run 48984978279 (not checked); an unfinished second review flagged `GuestBracket.merge` dropping a guest whose
-   name is a word inside a credited one («Khaled» vs «DJ Khaled»): skip only on exact folded match, add a test.
-   Then CI, `/code-review` on main..HEAD, IPA, STATE, main (no UI change, no screenshots).
-3. **Device, IPA #40 (4.5b-d):** the user installs it over #37 (schema 4 → 5 on launch), lets recognition finish,
-   pastes the Diagnostics report (lines «Riconoscimento», «Corpus reale» with the number of automatic accepts)
-   and the «providers» lines of the log (`Documents/Logs`). Then the rest of `docs/checklist-4.5.md` (backup with
-   audio, delete + reinstall + restore, relink, 4.2-4.4 checks, F 4.5b, G 4.5c, H 4.5d).
-4. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT: fill the «da misurare» numbers; parser 79%, real
-   wrong accepts 0; it proposes the end-to-end recognition result instead of the parser 95% floor, an ADR
-   recalibrating SPEC 19 #5, and the Phase 5 plan); gate decision. Gate without Fable (ADR 0010).
-5. Installed: IPA **#40** (4.5b-d, installed by the user at the end of s21 over #37; 90 real files).
+1. Ask the user to paste `/usage`; note it in the Fable log.
+2. **Device, IPA #41:** the user installs it (over #40: library kept). Rest of `docs/checklist-4.5.md`: backup
+   with audio to the PC share, delete + reinstall + restore, relink, remaining 4.2-4.4 checks, F-H.
+3. Then: finish the Phase 4 report (`reports/phase-4.md`, DRAFT with trial-3 numbers: parser 79%, 1 wrong auto of
+   56, ≈ 80%+ right with at most one tap; it proposes the end-to-end result instead of the parser 95% floor, an
+   ADR recalibrating SPEC 19 #5, and the Phase 5 plan); gate decision. Gate without Fable (ADR 0010).
+4. Installed: IPA **#40** (4.5b-d, clean reinstall, 90 real files). Built, not installed: **#41** (4.5e).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
