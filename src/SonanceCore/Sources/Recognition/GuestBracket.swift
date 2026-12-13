@@ -26,59 +26,39 @@ public enum GuestBracket {
     }
 
     /// `names` followed by the guests of `guestText` (the bracket's text after the marker) not already credited.
-    /// The whole text already credited (a name holding "&" or ",", such as a band) adds nothing. Otherwise the text
-    /// is split only at ",", " & " and " and " (never at "e", "x", "with": they live inside Italian and band names);
-    /// a piece equal to a name already credited is skipped ("Khal" next to "DJ Khal" is another artist). Folded
-    /// comparisons, order kept.
+    /// The text is cut only at ",", " & " and " and " (never at "e", "x", "with": they live inside Italian and band
+    /// names). Consecutive pieces that together fold to a credited name ("Earth Wind & Fire" for "Earth, Wind &
+    /// Fire") are that artist and add nothing; any other piece is a guest unless it folds to a credited name ("Khal"
+    /// next to "DJ Khal" is another artist). Folded comparisons, order kept.
     public static func merge(_ names: [String], guestText: String) -> [String] {
-        let credited: [String] = names.map { (name: String) -> String in NameFold.fold(name) }
-        let whole: String = NameFold.fold(guestText)
-        if whole.isEmpty || credited.contains(whole) { return names }
+        var seen: [String] = names.map { (name: String) -> String in NameFold.fold(name) }
+            .filter { (key: String) -> Bool in !key.isEmpty }
         var result: [String] = names
-        var seen: [String] = credited
-        // A credited name listed among other guests ("Sun & Rain, Delta") is taken out whole before the split.
-        for piece: String in pieces(of: removingCredited(names, from: guestText)) {
-            let key: String = NameFold.fold(piece)
-            if key.isEmpty { continue }
-            if seen.contains(key) { continue }
-            seen.append(key)
-            result.append(piece)
-        }
-        return result
-    }
-
-    /// `text` with every credited name that stands between separators (or the ends) replaced by a comma.
-    /// Case- and diacritic-insensitive; longer names first, so a band is taken out before a member's name.
-    static func removingCredited(_ names: [String], from text: String) -> String {
-        var result: String = text
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        let sorted: [String] = names.map { (name: String) -> String in name.trimmingCharacters(in: .whitespaces) }
-            .filter { (name: String) -> Bool in !NameFold.fold(name).isEmpty }  // never a bare "," or "&"
-            .sorted { (left: String, right: String) -> Bool in left.count > right.count }
-        for name: String in sorted {
-            var searchStart: String.Index = result.startIndex
-            while let found: Range<String.Index> = result.range(of: name, options: options, range: searchStart..<result.endIndex) {
-                let before: String = String(result[..<found.lowerBound]).trimmingCharacters(in: .whitespaces)
-                let after: String = String(result[found.upperBound...]).trimmingCharacters(in: .whitespaces)
-                if endsAtSeparator(before) && startsAtSeparator(after) {
-                    result.replaceSubrange(found, with: ",")
-                    searchStart = result.startIndex
-                } else {
-                    searchStart = found.upperBound
+        let spans: [String] = pieces(of: guestText)
+        let folds: [String] = spans.map { (span: String) -> String in NameFold.fold(span) }
+        var index: Int = 0
+        while index < spans.count {
+            var credited: Int? = nil
+            for last: Int in stride(from: spans.count - 1, through: index, by: -1) {
+                let joined: String = folds[index...last].filter { (key: String) -> Bool in !key.isEmpty }
+                    .joined(separator: " ")
+                if !joined.isEmpty && seen.contains(joined) {
+                    credited = last
+                    break
                 }
             }
+            if let last: Int = credited {
+                index = last + 1
+                continue
+            }
+            let key: String = folds[index]
+            if !key.isEmpty {
+                seen.append(key)
+                result.append(spans[index])
+            }
+            index += 1
         }
         return result
-    }
-
-    private static func endsAtSeparator(_ text: String) -> Bool {
-        let lower: String = text.lowercased()
-        return lower.isEmpty || lower.hasSuffix(",") || lower.hasSuffix("&") || lower.hasSuffix(" and") || lower == "and"
-    }
-
-    private static func startsAtSeparator(_ text: String) -> Bool {
-        let lower: String = text.lowercased()
-        return lower.isEmpty || lower.hasPrefix(",") || lower.hasPrefix("&") || lower.hasPrefix("and ")
     }
 
     private static func pieces(of text: String) -> [String] {

@@ -58,6 +58,19 @@ final class GuestBracketTests: XCTestCase {
             ["Alpha Trio", "Sun & Rain", "Sun", "Rainbow"])
     }
 
+    func testACreditedBandSpelledDifferentlyStaysWhole() {
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun, Rain & Snow"], guestText: "Sun Rain & Snow & Delta"),
+            ["Alpha Trio", "Sun, Rain & Snow", "Delta"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun & Rain"], guestText: "Sun  &  Rain, Delta"),
+            ["Alpha Trio", "Sun & Rain", "Delta"])
+    }
+
+    func testAnUnspacedAmpersandIsPartOfTheName() {
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "Rain"], guestText: "Sun&Rain"), ["Alpha Trio", "Rain", "Sun&Rain"])
+    }
+
     func testPunctuationOnlyCreditsAreIgnored() {
         XCTAssertEqual(GuestBracket.merge(["Alpha Trio", ",", "&"], guestText: "Delta"), ["Alpha Trio", ",", "&", "Delta"])
     }
