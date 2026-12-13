@@ -123,17 +123,11 @@ struct ImportSectionView: View {
             case .preparing:
                 Text("Si sta preparando un ripristino: lascia Sonance aperta finché finisce, poi importa di nuovo.")
                     .foregroundStyle(theme.textSecondary)
-            case .waitingForRelaunch:
-                Text("C'è un ripristino in attesa. Chiudi e riapri Sonance, poi importa di nuovo.")
+            case .relaunch:
+                Text("C'è un ripristino in attesa. Chiudi e riapri Sonance, poi importa di nuovo. Se l'avviso torna, condividi il report da Diagnostica.")
                     .foregroundStyle(theme.textSecondary)
-            case .stuck:
-                Text("Un ripristino non è stato applicato e blocca l'import. Puoi scartarlo: il backup sul PC resta.")
-                    .foregroundStyle(theme.textSecondary)
-                Button("Scarta il ripristino", role: .destructive) { model.discardRestore() }
-                    .frame(minHeight: 44, alignment: .leading)
             }
-            Button("Chiudi") { model.dismissBlockedByRestore() }
-                .frame(minHeight: 44, alignment: .leading)
+            CardButton(title: "Chiudi", action: { model.dismissBlockedByRestore() })
         }
         .accessibilityIdentifier("import.blockedByRestore")
         .listRowSeparator(.hidden)
