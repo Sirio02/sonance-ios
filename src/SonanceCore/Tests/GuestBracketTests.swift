@@ -79,6 +79,11 @@ final class GuestBracketTests: XCTestCase {
             ["Alpha Trio", "Sun, Rain and Snow"])
     }
 
+    func testAndAtTheEdgesOfANameCounts() {
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "And Delta"], guestText: "Delta"), ["Alpha Trio", "And Delta", "Delta"])
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "Delta, AND"), ["Alpha Trio", "Delta", "AND"])
+    }
+
     func testALongGuestListIsBounded() {
         let text: String = (0..<5_000).map { (number: Int) -> String in "Guest \(number)" }.joined(separator: ", ")
         let merged: [String] = GuestBracket.merge(["Alpha Trio"], guestText: text)

@@ -71,7 +71,7 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    ends with "(feat. …)", "[ft. …]" or "(featuring …)" is stored without that bracket and its guests become
    featured credits after the catalog's own (`GuestBracket`), so they reach the artist pages. The guest text is
    split only at ",", " & ", " and " (never "e", "x", "with"); consecutive pieces that together match a credited
-   name (folded words, "and" ignored) are that artist and add nothing, any other piece is a guest unless it matches
+   name (folded words, an "and" between words ignored) are that artist and add nothing, any other piece is a guest unless it matches
    a credited name (a guest inside a longer credited name is another artist); at most 32 pieces are read; with no named artist nothing moves. An alias replays what was applied (a typed
    title keeps its bracket). Scoring and the review list keep the catalog title; tracks applied before this build
    keep theirs. Known limit: a guest band with "&" not in the credits is split ("A, B & C").
