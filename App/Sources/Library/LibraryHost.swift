@@ -16,6 +16,8 @@ final class LibraryHost {
     /// screens reload when it changes (ADR 0032 #2).
     private(set) var revision: Int = 0
     private var started: Bool = false
+    /// The pending recount of `summary` (one at a time, a couple of seconds after a change).
+    private var recountTask: Task<Void, Never>?
 
     private init() {}
 
@@ -54,6 +56,22 @@ final class LibraryHost {
 
     func noteChange() {
         revision &+= 1
+        scheduleRecount()
+    }
+
+    /// Keeps the Diagnostics "Libreria" line current: the track count is read again off the main actor, at most once
+    /// every 2 s however many changes arrive (an import batch, recognition pages).
+    private func scheduleRecount() {
+        guard recountTask == nil, let store: LibraryStore = store else { return }
+        recountTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            let tracks: Int? = try? await store.trackCount()
+            guard let self else { return }
+            self.recountTask = nil
+            if let tracks: Int = tracks {
+                self.summary = "schema v\(LibrarySchema.latestVersion) · \(tracks) brani"
+            }
+        }
     }
 
     /// SQLite and migration errors carry codes and SQLite's own message (never bound values or paths). Anything

@@ -28,3 +28,15 @@ Poi nuova misura sullo stesso corpus e checklist 4.5 completa.
 - **Lentezza:** 50 brani su 90 in oltre un'ora. Log: un brano al minuto, quasi ogni brano rimandato una volta. Prova
   dal PC la stessa mattina: MusicBrainz rispondeva 503 «server occupato» a circa metà delle ricerche anche a 3 s di
   distanza (sovraccarico del servizio, non il nostro ritmo). Correzione nella slice 4.5d (ADR 0034 #7).
+
+## Terza prova (12-12, IPA #40, reinstallazione pulita, 90 file importati)
+- **Velocità:** 90 brani riconosciuti in circa 15 minuti, media **9,7 s/brano** (seconda prova: 50 brani in oltre
+  un'ora). MusicBrainz ha rifiutato per sovraccarico **191 richieste su 358 (53%)**, ma con i nuovi tentativi solo 9
+  ricerche hanno rinunciato (brani rimandati e poi ripresi). Cover Art Archive e iTunes: nessun rifiuto.
+- **Esito:** **56 automatici (62%)**, 12 da verificare (13%), 22 in Inbox (24%): 34 brani in «Da rivedere».
+  41 copertine scaricate. Import: 1227 file/min, 1 doppione.
+- **Corpus reale:** parser 19/91 non riusciti (≈ 79%, invariato). Accettati in automatico sbagliati: **1**, il
+  nome d'arte cambiato (già noto, contato come errore); il caso con gli ospiti nel titolo ora risulta giusto.
+- **Difetto trovato:** la riga «Libreria» della Diagnostica mostrava 0 brani dopo l'import (conteggio fatto solo
+  all'avvio). Corretto nella slice 4.5e.
+- Da misurare: quanti dei 34 «da rivedere» hanno già il candidato giusto; il resto della checklist 4.5.

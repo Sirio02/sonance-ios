@@ -39,9 +39,14 @@ final class GuestBracketTests: XCTestCase {
         XCTAssertEqual(
             GuestBracket.merge(["Alpha Trio"], guestText: "Lino e le Onde Chete"), ["Alpha Trio", "Lino e le Onde Chete"])
         XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "Beta x Gamma"), ["Alpha Trio", "Beta x Gamma"])
-        // A piece that is part of a credited name is skipped.
+        // A piece equal to a credited name is skipped.
         XCTAssertEqual(
             GuestBracket.merge(["Alpha Trio", "Sun Rain Snow Band"], guestText: "Sun Rain Snow Band, Delta"),
             ["Alpha Trio", "Sun Rain Snow Band", "Delta"])
+    }
+
+    func testAGuestWhoseNameIsInsideACreditedNameIsKept() {
+        XCTAssertEqual(GuestBracket.merge(["DJ Kaleo"], guestText: "Kaleo"), ["DJ Kaleo", "Kaleo"])
+        XCTAssertEqual(GuestBracket.merge(["Queen Lumen"], guestText: "Queen"), ["Queen Lumen", "Queen"])
     }
 }

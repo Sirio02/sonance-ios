@@ -28,7 +28,8 @@ public enum GuestBracket {
     /// `names` followed by the guests of `guestText` (the bracket's text after the marker) not already credited.
     /// The whole text already credited (a name holding "&" or ",", such as a band) adds nothing. Otherwise the text
     /// is split only at ",", " & " and " and " (never at "e", "x", "with": they live inside Italian and band names);
-    /// a piece already credited, or part of a credited name, is skipped. Folded comparisons, order kept.
+    /// a piece equal to a name already credited is skipped ("Khal" next to "DJ Khal" is another artist). Folded
+    /// comparisons, order kept.
     public static func merge(_ names: [String], guestText: String) -> [String] {
         let credited: [String] = names.map { (name: String) -> String in NameFold.fold(name) }
         let whole: String = NameFold.fold(guestText)
@@ -38,10 +39,7 @@ public enum GuestBracket {
         for piece: String in pieces(of: guestText) {
             let key: String = NameFold.fold(piece)
             if key.isEmpty { continue }
-            let covered: Bool = seen.contains { (name: String) -> Bool in
-                name == key || (" " + name + " ").contains(" " + key + " ")
-            }
-            if covered { continue }
+            if seen.contains(key) { continue }
             seen.append(key)
             result.append(piece)
         }
