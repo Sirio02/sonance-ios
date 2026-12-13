@@ -44,6 +44,16 @@ enum BackupText {
         return String(localized: "Ultimo backup: \(when)")
     }
 
+    /// "1 brano" / "12 brani" (plural variants in the String Catalog).
+    static func tracks(_ count: Int) -> String {
+        return String(localized: "\(count) brani")
+    }
+
+    /// "1 album" / "12 album" ("1 album" / "12 albums" in English).
+    static func albums(_ count: Int) -> String {
+        return String(localized: "\(count) album")
+    }
+
     static func bytes(_ value: Int64) -> String {
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
@@ -190,7 +200,7 @@ struct BackupView: View {
                     Label("Ripristino pronto", systemImage: "checkmark.circle.fill")
                         .font(.headline)
                     Text("Ripristino pronto: chiudi Sonance dalla schermata delle app recenti e riaprila.")
-                    Text("\(summary.tracks) brani · \(BackupText.bytes(summary.bytes))")
+                    Text(verbatim: "\(BackupText.tracks(summary.tracks)) · \(BackupText.bytes(summary.bytes))")
                         .font(.footnote)
                         .foregroundStyle(themeStore.colors.textSecondary)
                 }
@@ -225,7 +235,8 @@ struct BackupView: View {
             } else {
                 Label("Backup completato", systemImage: "checkmark.circle.fill")
                     .font(.headline)
-                Text("\(summary.tracks) brani · \(summary.albums) album · \(BackupText.bytes(summary.bytes))")
+                Text(verbatim: [BackupText.tracks(summary.tracks), BackupText.albums(summary.albums),
+                                BackupText.bytes(summary.bytes)].joined(separator: " · "))
                 Text(summary.includesAudio ? LocalizedStringKey("Con audio") : LocalizedStringKey("Senza audio"))
                     .font(.footnote)
                     .foregroundStyle(themeStore.colors.textSecondary)
@@ -265,7 +276,7 @@ struct BackupView: View {
 
     private func confirmationMessage(_ inspection: BackupInspection) -> String {
         let when: String = inspection.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let counts: String = String(localized: "\(inspection.tracks) brani, \(inspection.albums) album")
+        let counts: String = BackupText.tracks(inspection.tracks) + ", " + BackupText.albums(inspection.albums)
         let audio: String = inspection.includesAudio ? String(localized: "con audio") : String(localized: "senza audio")
         let size: String = BackupText.bytes(inspection.totalBytes)
         let warning: String = String(localized: "Sostituisce la libreria attuale. Serve spazio libero quanto il backup.")

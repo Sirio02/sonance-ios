@@ -103,6 +103,15 @@ final class ImportSectionModel {
         if demo == nil { coordinator.cancel() }
     }
 
+    /// A chosen import was refused because a restore waits for the next launch.
+    var blockedByRestore: Bool {
+        return demo == nil && coordinator.blockedByRestore
+    }
+
+    func dismissBlockedByRestore() {
+        coordinator.dismissBlockedByRestore()
+    }
+
     func importFolder(_ url: URL) {
         coordinator.importFolder(url)
     }

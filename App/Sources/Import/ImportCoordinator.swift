@@ -20,6 +20,9 @@ final class ImportCoordinator {
     private(set) var importSummary: String = ImportSessionStats().summaryText
     /// Files in the Inbox "Da rivedere" that failed to import, refreshed whenever the importer goes idle.
     private(set) var failedInboxCount: Int = 0
+    /// A folder, files or "Apri con" request was refused because a restore is staged (`RestoreGate`): nothing was
+    /// queued, the Importa card says so until closed. A relaunch (which applies the restore) clears it.
+    private(set) var blockedByRestore: Bool = false
 
     private enum PendingRequest {
         case folder(URL)
@@ -87,6 +90,10 @@ final class ImportCoordinator {
     /// Looks for new files in `Documents/` (iTunes File Sharing, Files).
     func scanInbox() {
         submit(.scanInbox)
+    }
+
+    func dismissBlockedByRestore() {
+        blockedByRestore = false
     }
 
     /// Stops the import and cancels the unfinished batches (what is imported stays).
@@ -157,11 +164,18 @@ final class ImportCoordinator {
     }
 
     private func run(_ request: PendingRequest, on importer: Importer) async {
+        let result: ImportEnqueueResult
         switch request {
-        case .folder(let url): _ = await importer.importFolder(url)
-        case .files(let urls): _ = await importer.importFiles(urls)
-        case .opened(let url): _ = await importer.importOpenedURL(url)
-        case .scanInbox: _ = await importer.scanDocumentsInbox()
+        case .folder(let url): result = await importer.importFolder(url)
+        case .files(let urls): result = await importer.importFiles(urls)
+        case .opened(let url): result = await importer.importOpenedURL(url)
+        case .scanInbox:
+            _ = await importer.scanDocumentsInbox()
+            return
+        }
+        if result.blockedByRestore {
+            blockedByRestore = true
+            DiagLog.log("import: refused, a restore is staged")
         }
     }
 

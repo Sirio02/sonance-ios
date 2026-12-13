@@ -37,6 +37,9 @@ struct ImportSectionView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
+            if model.blockedByRestore {
+                blockedByRestoreNotice
+            }
             recognitionCard
             if model.failedInboxCount > 0 {
                 NavigationLink {
@@ -108,6 +111,22 @@ struct ImportSectionView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(theme.background)
         }
+    }
+
+    /// A chosen folder or file was not imported: a restore is staged and applies at the next launch.
+    private var blockedByRestoreNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Import non avviato", systemImage: "clock.arrow.circlepath")
+                .font(.headline)
+                .foregroundStyle(theme.textPrimary)
+            Text("C'è un ripristino in attesa. Chiudi e riapri Sonance, poi importa di nuovo.")
+                .foregroundStyle(theme.textSecondary)
+            Button("Chiudi") { model.dismissBlockedByRestore() }
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .accessibilityIdentifier("import.blockedByRestore")
+        .listRowSeparator(.hidden)
+        .listRowBackground(theme.background)
     }
 
     private var importMenu: some View {
