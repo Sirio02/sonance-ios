@@ -39,23 +39,26 @@ public enum GuestBracket {
         // The longest credited name in words: no run of pieces longer than that can match one.
         var longest: Int = seen.map { (key: String) -> Int in key.split(separator: " ").count }.max() ?? 0
         var result: [String] = names
-        let spans: [String] = Array(pieces(of: guestText).prefix(maxPieces))
+        let parts: [Piece] = Array(pieces(of: guestText).prefix(maxPieces))
+        let spans: [String] = parts.map { (piece: Piece) -> String in piece.text }
         let keys: [String] = spans.map(matchKey)
         var index: Int = 0
         while index < spans.count {
             // Longest run from `index` that matches a credited name, built one piece at a time.
+            // The run's key comes from the joined pieces, so an "and" left at a piece's edge is inner there.
             var credited: Int? = nil
-            var joined: String = ""
-            var words: Int = 0
+            var raw: String = ""
             var last: Int = index
             while last < spans.count {
-                if !keys[last].isEmpty {
-                    joined = joined.isEmpty ? keys[last] : joined + " " + keys[last]
-                    words += keys[last].split(separator: " ").count
-                }
-                if words > longest { break }
+                raw = raw.isEmpty ? spans[last] : raw + " " + spans[last]
+                let joined: String = matchKey(raw)
+                if joined.split(separator: " ").count > longest { break }
                 if !joined.isEmpty && seen.contains(joined) { credited = last }
                 last += 1
+            }
+            // A piece that lost a leading "and" may be a credited "And …" name.
+            if credited == nil, let original: String = parts[index].original, seen.contains(matchKey(original)) {
+                credited = index
             }
             if let end: Int = credited {
                 index = end + 1
@@ -84,13 +87,45 @@ public enum GuestBracket {
         return kept.joined(separator: " ")
     }
 
-    private static func pieces(of text: String) -> [String] {
-        var unified: String = text
-        for separator: String in [" & ", " and ", " And ", " AND "] {
-            unified = unified.replacingOccurrences(of: separator, with: ",")
+    /// One guest piece: its text, and the text it had before a leading "and" was dropped (", and Delta").
+    struct Piece: Equatable {
+        var text: String
+        var original: String?
+    }
+
+    /// Cut at ","; inside each part, "&" or "and" between two words (any whitespace) cuts too. A part of more than
+    /// one word that starts with "and" is the English list comma (", and Delta"): the word goes, the original text
+    /// is kept for matching a credited "And …" name. Known limit: an uncredited guest named "And …" listed after a
+    /// comma loses its "And".
+    static func pieces(of text: String) -> [Piece] {
+        var result: [Piece] = []
+        for part: Substring in text.split(separator: ",") {
+            var words: [Substring] = part.split(whereSeparator: { (character: Character) -> Bool in
+                character.isWhitespace
+            })
+            if words.isEmpty { continue }
+            var original: String? = nil
+            if words.count > 1 && words[0].lowercased() == "and" {
+                original = words.joined(separator: " ")
+                words.removeFirst()
+            }
+            var current: [Substring] = []
+            for (index, word) in words.enumerated() {
+                let lower: String = word.lowercased()
+                let inner: Bool = index > 0 && index < words.count - 1
+                if inner && (lower == "&" || lower == "and") {
+                    if !current.isEmpty { result.append(Piece(text: current.joined(separator: " "), original: nil)) }
+                    current = []
+                    original = nil
+                } else {
+                    current.append(word)
+                }
+            }
+            if !current.isEmpty {
+                // The original form only stands for a part that was not cut further.
+                result.append(Piece(text: current.joined(separator: " "), original: original))
+            }
         }
-        return unified.split(separator: ",").map { (piece: Substring) -> String in
-            piece.trimmingCharacters(in: .whitespaces)
-        }.filter { (piece: String) -> Bool in !piece.isEmpty }
+        return result
     }
 }

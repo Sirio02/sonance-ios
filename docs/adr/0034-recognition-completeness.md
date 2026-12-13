@@ -74,7 +74,9 @@ Status: Accepted (2026-12-12, slice 4.5c; scope chosen by the user 12-12). Exten
    name (folded words, an "and" between words ignored) are that artist and add nothing, any other piece is a guest unless it matches
    a credited name (a guest inside a longer credited name is another artist); at most 32 pieces are read; with no named artist nothing moves. An alias replays what was applied (a typed
    title keeps its bracket). Scoring and the review list keep the catalog title; tracks applied before this build
-   keep theirs. Known limit: a guest band with "&" not in the credits is split ("A, B & C").
+   keep theirs. Cuts: at ","; "&" or "and" between two words (any spacing); a leading "and" of a multi-word part
+   (", and C") is dropped. Known limits: an uncredited guest band with "&" or "and" is split ("A, B & C"); an
+   uncredited guest named "And …" after a comma loses its "And".
 
 ## Consequences
 - New `CatalogSource.musicBrainzIdentifier` ("mb_id") for identifier searches; `CatalogEntry.releases` lists every

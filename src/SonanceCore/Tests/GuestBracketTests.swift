@@ -84,6 +84,18 @@ final class GuestBracketTests: XCTestCase {
         XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "Delta, AND"), ["Alpha Trio", "Delta", "AND"])
     }
 
+    func testListCommaAndOddSpacingAroundAnd() {
+        // English list comma.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio"], guestText: "Beta, Gamma, and Delta"), ["Alpha Trio", "Beta", "Gamma", "Delta"])
+        // No space after the comma, or a no-break space before "and": still cut.
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "Gamma"], guestText: "Beta,and Gamma"), ["Alpha Trio", "Gamma", "Beta"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun and Rain"], guestText: "Sun\u{00A0}and Rain"), ["Alpha Trio", "Sun and Rain"])
+        // A credited "And …" name after a comma is recognised.
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "And Delta"], guestText: "Beta, And Delta"), ["Alpha Trio", "And Delta", "Beta"])
+    }
+
     func testALongGuestListIsBounded() {
         let text: String = (0..<5_000).map { (number: Int) -> String in "Guest \(number)" }.joined(separator: ", ")
         let merged: [String] = GuestBracket.merge(["Alpha Trio"], guestText: text)
