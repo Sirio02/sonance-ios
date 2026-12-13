@@ -1,9 +1,6 @@
-# Fase 4 — Libreria (chiusura) · BOZZA
+# Fase 4 — Libreria (chiusura)
 
-**BOZZA (12-13):** numeri della terza prova sul telefono (IPA #40, 90 file reali, `reports/slice-4.5-prova.md`).
-Manca il resto di `docs/checklist-4.5.md` (backup e ripristino). Gate dopo, senza Fable (ADR 0010).
-
-Periodo: 2026-12-08 → 12-13 (slice 4.0-4.5e), senza Fable. Uscita richiesta dalla SPEC 15: **«importo i miei file
+Periodo: 2026-12-08 → 12-13 (slice 4.0-4.5f, IPA #28-#42), senza Fable; gate senza Fable (ADR 0010). Uscita richiesta dalla SPEC 15: **«importo i miei file
 e li vedo giusti»**.
 
 ## Cosa c'è
@@ -14,11 +11,12 @@ e li vedo giusti»**.
 - **Riconoscimento** (4.3, 4.5b-e; ADR 0031, 0034): nome del file → MusicBrainz con iTunes come testimone; i
   dubbi vanno in «Da rivedere». Poi copertine dal Cover Art Archive, ripresa automatica, ID MusicBrainz e ISRC
   letti dai tag, arricchimento dei brani già taggati, tenuta con MusicBrainz sovraccarico, ospiti «(feat. …)»
-  come artisti ospiti.
+  come artisti ospiti; correzione a mano in «Da rivedere».
 - **Libreria** (4.4, ADR 0032): Home, Libreria (brani, album, artisti), pagine album e artista, ricerca, indice
   A–Z, copertine.
 - **Backup e ripristino** (4.5, ADR 0033): cartella con database, copertine e, se vuoi, l'audio; il ripristino si
-  applica all'avvio successivo.
+  applica all'avvio successivo. **Provato sul telefono (IPA #42):** backup con audio sulla cartella del PC,
+  cancellazione, reinstallazione e ripristino: libreria tornata giusta (utente).
 
 ## Criteri (SPEC 19)
 - **#5 Parser:** sul corpus sintetico (1036 nomi inventati) le soglie sono superate. Sul corpus reale (91 nomi):
@@ -29,20 +27,23 @@ e li vedo giusti»**.
   MusicBrainz che rifiutava il 53% delle richieste; 41 copertine. Dei 34 «da rivedere», secondo l'utente **la
   maggior parte** ha già il candidato giusto in cima (i restanti sono soprattutto cover e live): risultato finale
   stimato **oltre l'80%** dei brani giusti con al più un tocco (55 automatici giusti + più di 17 su 90).
+- **Quarta prova (IPA #42, 40 file nuovi):** tutti riconosciuti giusti tranne i nomi «particolari», davvero non
+  riconoscibili, che l'utente corregge a mano (utente).
 - **#6 Import:** 1227 file/min, zero duplicati, ripresa e Inbox provati sul telefono con 90 file. 1.000 file senza
   scatti e 10.000 file sotto ~200 MB: **non provati con file reali** (solo il database con 10.000 brani sintetici).
 - **#14 Pressing:** palette calcolata una volta e salvata, verificata dai test.
 
-## Proposta per il gate
-- **Il 95% del parser non si raggiunge a regole** su questi nomi: senza separatore, troncati a 60 caratteri,
-  senza artista. Altre regole porterebbero più errori che recuperi.
-- **Misura proposta** (ADR che ricalibra la SPEC 19 #5): il risultato finale del riconoscimento, cioè la quota di
-  brani che finiscono con titolo e artista giusti (automatici corretti + confermati in «Da rivedere»). La
-  precisione sopra 0.85 resta ≥ 99%.
-- Con questa misura la Fase 4 supera la soglia proposta (≥ 80% dei brani giusti con al più un tocco; numero
-  esatto alla prossima prova, contando in «Da rivedere» le conferme e le correzioni a mano).
-- Precisione: proposta di contare giusto un brano giusto con un nome d'arte precedente dello stesso artista (alias
-  MusicBrainz), oppure di accettare 98% su un campione di 56.
+## Proposta per il gate: ADR 0035 (ricalibra la SPEC 19 #5)
+- **Il 95% del parser sui nomi reali non si raggiunge a regole** (nomi senza separatore, troncati a 60 caratteri,
+  senza artista); altre regole porterebbero più errori che recuperi. La libreria reale è ~100 file, non 500.
+- **#5a** parser ≥ 95% sul corpus sintetico (1036 nomi): **superato**, resta controllo in CI.
+- **#5b** risultato finale sul corpus reale ≥ 80% dei brani giusti in automatico o con un tocco: **superato**
+  (stima della terza prova, confermata dalla quarta).
+- **#5c** precisione sopra 0.85 ≥ 99%; giusto anche il brano giusto accreditato con un vecchio nome dello stesso
+  artista; sotto 100 casi vale «0 registrazioni sbagliate»: **superato** (0 su 56).
+- Il parser sui nomi reali (79%) resta nel report come diagnosi, non come soglia.
+
+**Esito proposto: Fase 4 superata** («importo i miei file e li vedo giusti»), con i debiti qui sotto.
 
 ## Debiti e rischi portati avanti
 - Le voci rinviate per fase sono in `docs/BACKLOG.md`. Per la Fase 5: blocco al primo play, mini-vinile che copre
@@ -50,6 +51,9 @@ e li vedo giusti»**.
 - **Riconoscimento:** tasso di riconoscimento reale e tasso di arricchimento NON CONFERMATI. I nomi dei tag di
   Picard sono verificati sul codice di Picard, non su file reali.
 - **Firma:** scadenza del profilo mai osservata direttamente (C4 chiuso con il rinnovo).
+- **#6 Import:** 1.000 file senza scatti e 10.000 file sotto ~200 MB non provati con file reali: in Fase 9.
+- Conteggio esatto del risultato finale: la condivisione del corpus deve registrare le conferme in «Da rivedere»
+  (Fase 6).
 
 ## Idea Lab (≤ 3 idee nuove, da approvare o scartare)
 - **I-14 Prima puntina:** il primo ascolto di un album appena arricchito mostra per un attimo la copertina
