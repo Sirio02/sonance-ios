@@ -175,7 +175,8 @@ final class ImportCoordinator {
             _ = await importer.scanDocumentsInbox()
             return
         }
-        if result.blockedByRestore {
+        // The gate may have reopened while the importer answered (a staging that failed or was cancelled).
+        if result.blockedByRestore && RestoreGate.isPending {
             blockedByRestore = true
             DiagLog.log("import: refused, a restore is staged")
         } else {
