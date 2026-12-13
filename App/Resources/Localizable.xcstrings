@@ -2460,6 +2460,36 @@
           }
         }
       }
+    },
+    "Si sta preparando un ripristino: lascia Sonance aperta finché finisce, poi importa di nuovo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A restore is being prepared: keep Sonance open until it finishes, then import again."
+          }
+        }
+      }
+    },
+    "Un ripristino non è stato applicato e blocca l'import. Puoi scartarlo: il backup sul PC resta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A restore was not applied and blocks the import. You can discard it: the backup on the PC stays."
+          }
+        }
+      }
+    },
+    "Scarta il ripristino": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the restore"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

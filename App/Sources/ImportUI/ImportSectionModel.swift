@@ -103,13 +103,33 @@ final class ImportSectionModel {
         if demo == nil { coordinator.cancel() }
     }
 
-    /// A chosen import was refused because a restore waits for the next launch.
-    var blockedByRestore: Bool {
-        return demo == nil && coordinator.blockedByRestore
+    /// Why a chosen import was refused (`RestoreGate` closed), read from the backup's live state.
+    enum RestoreBlock {
+        /// The restore is still being copied: closing the app now would throw the copy away.
+        case preparing
+        /// Copied and ready: it applies at the next launch.
+        case waitingForRelaunch
+        /// Left from a launch whose apply failed: only discarding it opens the import again.
+        case stuck
+    }
+
+    var restoreBlock: RestoreBlock? {
+        guard demo == nil, coordinator.blockedByRestore else { return nil }
+        switch BackupCoordinator.shared.state {
+        case .staging: return .preparing
+        case .readyToRestart: return .waitingForRelaunch
+        default: return .stuck
+        }
     }
 
     func dismissBlockedByRestore() {
         coordinator.dismissBlockedByRestore()
+    }
+
+    /// Throws the staged restore away (the backup on the PC stays). The gate reopening clears the notice; while an
+    /// export runs nothing happens and the notice stays.
+    func discardRestore() {
+        BackupCoordinator.shared.discardStagedRestore()
     }
 
     func importFolder(_ url: URL) {

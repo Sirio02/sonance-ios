@@ -21,7 +21,8 @@ final class ImportCoordinator {
     /// Files in the Inbox "Da rivedere" that failed to import, refreshed whenever the importer goes idle.
     private(set) var failedInboxCount: Int = 0
     /// A folder, files or "Apri con" request was refused because a restore is staged (`RestoreGate`): nothing was
-    /// queued, the Importa card says so until closed. A relaunch (which applies the restore) clears it.
+    /// queued, the Importa card says so until closed. Cleared when the gate opens again (a failed staging, a
+    /// discarded restore, a relaunch that applied it) or a later chosen import is accepted.
     private(set) var blockedByRestore: Bool = false
 
     private enum PendingRequest {
@@ -128,6 +129,7 @@ final class ImportCoordinator {
 
     func sceneDidBecomeActive() {
         endBackgroundTask()
+        if blockedByRestore && !RestoreGate.isPending { blockedByRestore = false }
         guard let importer: Importer = importer else { return }
         Task {
             await importer.resumeUnfinished()
@@ -176,6 +178,8 @@ final class ImportCoordinator {
         if result.blockedByRestore {
             blockedByRestore = true
             DiagLog.log("import: refused, a restore is staged")
+        } else {
+            blockedByRestore = false
         }
     }
 
