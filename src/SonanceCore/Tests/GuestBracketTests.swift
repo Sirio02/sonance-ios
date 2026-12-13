@@ -96,6 +96,24 @@ final class GuestBracketTests: XCTestCase {
         XCTAssertEqual(GuestBracket.merge(["Alpha Trio", "And Delta"], guestText: "Beta, And Delta"), ["Alpha Trio", "And Delta", "Beta"])
     }
 
+    func testAndAndAmpersandInUnusualPlaces() {
+        // The first guest keeps a leading "And".
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "And Delta"), ["Alpha Trio", "And Delta"])
+        // The word after a cut starts the next guest.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "And Delta"], guestText: "Beta & And Delta"), ["Alpha Trio", "And Delta", "Beta"])
+        // A dropped "and" still lets the first piece match a credited "And …" name.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "And Delta"], guestText: "Beta, and Delta & Gamma"),
+            ["Alpha Trio", "And Delta", "Beta", "Gamma"])
+        // A leading "&" after a comma goes like "and".
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio"], guestText: "Beta, & Gamma"), ["Alpha Trio", "Beta", "Gamma"])
+        // A guest that is just "AND" is never folded away inside a run.
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Beta Gamma"], guestText: "Beta, AND, Gamma"),
+            ["Alpha Trio", "Beta Gamma", "Beta", "AND", "Gamma"])
+    }
+
     func testALongGuestListIsBounded() {
         let text: String = (0..<5_000).map { (number: Int) -> String in "Guest \(number)" }.joined(separator: ", ")
         let merged: [String] = GuestBracket.merge(["Alpha Trio"], guestText: text)

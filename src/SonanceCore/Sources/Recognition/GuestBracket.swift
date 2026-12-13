@@ -45,13 +45,12 @@ public enum GuestBracket {
         var index: Int = 0
         while index < spans.count {
             // Longest run from `index` that matches a credited name, built one piece at a time.
-            // The run's key comes from the joined pieces, so an "and" left at a piece's edge is inner there.
+            // The run's key joins the pieces' own keys (a guest that is just "AND" keeps its word).
             var credited: Int? = nil
-            var raw: String = ""
+            var joined: String = ""
             var last: Int = index
             while last < spans.count {
-                raw = raw.isEmpty ? spans[last] : raw + " " + spans[last]
-                let joined: String = matchKey(raw)
+                if !keys[last].isEmpty { joined = joined.isEmpty ? keys[last] : joined + " " + keys[last] }
                 if joined.split(separator: " ").count > longest { break }
                 if !joined.isEmpty && seen.contains(joined) { credited = last }
                 last += 1
@@ -93,38 +92,44 @@ public enum GuestBracket {
         var original: String?
     }
 
-    /// Cut at ","; inside each part, "&" or "and" between two words (any whitespace) cuts too. A part of more than
-    /// one word that starts with "and" is the English list comma (", and Delta"): the word goes, the original text
-    /// is kept for matching a credited "And …" name. Known limit: an uncredited guest named "And …" listed after a
-    /// comma loses its "And".
+    /// Cut at ","; inside each part, "&" or "and" between two words (any whitespace) cuts too, and the word right
+    /// after a cut is never a cut itself ("Beta & And One"). A part after a comma that starts with "and" or "&" and
+    /// has more words is the English list comma (", and Delta"): the word goes, and the first piece keeps the
+    /// original text for matching a credited "And …" name. Known limit: an uncredited guest named "And …" listed
+    /// after a comma loses its "And".
     static func pieces(of text: String) -> [Piece] {
         var result: [Piece] = []
-        for part: Substring in text.split(separator: ",") {
+        for (partIndex, part) in text.split(separator: ",").enumerated() {
             var words: [Substring] = part.split(whereSeparator: { (character: Character) -> Bool in
                 character.isWhitespace
             })
             if words.isEmpty { continue }
-            var original: String? = nil
-            if words.count > 1 && words[0].lowercased() == "and" {
-                original = words.joined(separator: " ")
-                words.removeFirst()
+            var dropped: Substring? = nil
+            let head: String = words[0].lowercased()
+            if partIndex > 0 && words.count > 1 && (head == "and" || head == "&") {
+                dropped = words.removeFirst()
             }
             var current: [Substring] = []
+            var firstPiece: Bool = true
+            func flush() {
+                if current.isEmpty { return }
+                let text: String = current.joined(separator: " ")
+                var original: String? = nil
+                if firstPiece, let word: Substring = dropped { original = String(word) + " " + text }
+                result.append(Piece(text: text, original: original))
+                firstPiece = false
+                current = []
+            }
             for (index, word) in words.enumerated() {
                 let lower: String = word.lowercased()
                 let inner: Bool = index > 0 && index < words.count - 1
-                if inner && (lower == "&" || lower == "and") {
-                    if !current.isEmpty { result.append(Piece(text: current.joined(separator: " "), original: nil)) }
-                    current = []
-                    original = nil
+                if inner && !current.isEmpty && (lower == "&" || lower == "and") {
+                    flush()
                 } else {
                     current.append(word)
                 }
             }
-            if !current.isEmpty {
-                // The original form only stands for a part that was not cut further.
-                result.append(Piece(text: current.joined(separator: " "), original: original))
-            }
+            flush()
         }
         return result
     }
