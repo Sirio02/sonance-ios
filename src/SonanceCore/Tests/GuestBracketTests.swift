@@ -45,6 +45,23 @@ final class GuestBracketTests: XCTestCase {
             ["Alpha Trio", "Sun Rain Snow Band", "Delta"])
     }
 
+    func testACreditedBandAmongOtherGuestsStaysWhole() {
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun & Rain"], guestText: "Sun & Rain, Delta"),
+            ["Alpha Trio", "Sun & Rain", "Delta"])
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun & Rain"], guestText: "Delta & SUN & RAIN"),
+            ["Alpha Trio", "Sun & Rain", "Delta"])
+        // Not between separators: not taken out ("Sun & Rainbow" is another name).
+        XCTAssertEqual(
+            GuestBracket.merge(["Alpha Trio", "Sun & Rain"], guestText: "Sun & Rainbow"),
+            ["Alpha Trio", "Sun & Rain", "Sun", "Rainbow"])
+    }
+
+    func testPunctuationOnlyCreditsAreIgnored() {
+        XCTAssertEqual(GuestBracket.merge(["Alpha Trio", ",", "&"], guestText: "Delta"), ["Alpha Trio", ",", "&", "Delta"])
+    }
+
     func testAGuestWhoseNameIsInsideACreditedNameIsKept() {
         XCTAssertEqual(GuestBracket.merge(["DJ Kaleo"], guestText: "Kaleo"), ["DJ Kaleo", "Kaleo"])
         XCTAssertEqual(GuestBracket.merge(["Queen Lumen"], guestText: "Queen"), ["Queen Lumen", "Queen"])

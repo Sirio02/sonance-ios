@@ -36,7 +36,8 @@ public enum GuestBracket {
         if whole.isEmpty || credited.contains(whole) { return names }
         var result: [String] = names
         var seen: [String] = credited
-        for piece: String in pieces(of: guestText) {
+        // A credited name listed among other guests ("Sun & Rain, Delta") is taken out whole before the split.
+        for piece: String in pieces(of: removingCredited(names, from: guestText)) {
             let key: String = NameFold.fold(piece)
             if key.isEmpty { continue }
             if seen.contains(key) { continue }
@@ -44,6 +45,40 @@ public enum GuestBracket {
             result.append(piece)
         }
         return result
+    }
+
+    /// `text` with every credited name that stands between separators (or the ends) replaced by a comma.
+    /// Case- and diacritic-insensitive; longer names first, so a band is taken out before a member's name.
+    static func removingCredited(_ names: [String], from text: String) -> String {
+        var result: String = text
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let sorted: [String] = names.map { (name: String) -> String in name.trimmingCharacters(in: .whitespaces) }
+            .filter { (name: String) -> Bool in !NameFold.fold(name).isEmpty }  // never a bare "," or "&"
+            .sorted { (left: String, right: String) -> Bool in left.count > right.count }
+        for name: String in sorted {
+            var searchStart: String.Index = result.startIndex
+            while let found: Range<String.Index> = result.range(of: name, options: options, range: searchStart..<result.endIndex) {
+                let before: String = String(result[..<found.lowerBound]).trimmingCharacters(in: .whitespaces)
+                let after: String = String(result[found.upperBound...]).trimmingCharacters(in: .whitespaces)
+                if endsAtSeparator(before) && startsAtSeparator(after) {
+                    result.replaceSubrange(found, with: ",")
+                    searchStart = result.startIndex
+                } else {
+                    searchStart = found.upperBound
+                }
+            }
+        }
+        return result
+    }
+
+    private static func endsAtSeparator(_ text: String) -> Bool {
+        let lower: String = text.lowercased()
+        return lower.isEmpty || lower.hasSuffix(",") || lower.hasSuffix("&") || lower.hasSuffix(" and") || lower == "and"
+    }
+
+    private static func startsAtSeparator(_ text: String) -> Bool {
+        let lower: String = text.lowercased()
+        return lower.isEmpty || lower.hasPrefix(",") || lower.hasPrefix("&") || lower.hasPrefix("and ")
     }
 
     private static func pieces(of text: String) -> [String] {
