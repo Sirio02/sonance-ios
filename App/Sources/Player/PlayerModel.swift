@@ -319,15 +319,15 @@ final class PlayerModel {
         loadingTicket = ticket
         pendingPosition = max(position, 0)
         updateNowPlayingRow()
+        // The position belongs to this entry only (a restored place): any other entry starts at 0.
+        let positionEntry: UInt64? = queue.current?.entryID
         Task { [weak self] in
-            await self?.loadWindow(ticket: ticket, position: position, play: play)
+            await self?.loadWindow(ticket: ticket, position: position, positionEntry: positionEntry, play: play)
         }
     }
 
-    private func loadWindow(ticket: Int, position: Double, play: Bool) async {
+    private func loadWindow(ticket: Int, position: Double, positionEntry: UInt64?, play: Bool) async {
         defer { if loadingTicket == ticket { loadingTicket = nil } }
-        // The position belongs to this entry only (a restored place): any other entry starts at 0.
-        let positionEntry: UInt64? = queue.current?.entryID
         var skipped: Int = 0
         while let current: QueueEntry = queue.current {
             let window: [QueueEntry] = queue.window(count: Self.windowSize)
@@ -445,33 +445,35 @@ final class PlayerModel {
             // since): replacing the tracks after it would drop the one playing.
             guard ticket == self.upcomingTicket, self.engineTrackID == currentTrackID, let engine = self.engine
             else { return }
-            // The library could not be read: unknown rows are not gone; the engine keeps what it has.
-            if !readable, upcoming.contains(where: { (entry: QueueEntry) -> Bool in self.rows[entry.trackID] == nil }) {
-                DiagLog.log("engine: upcoming kept, library not readable")
-                return
-            }
+            // An unknown row (the library could not be read) may still be playable: it is not "gone".
+            let unknown: (QueueEntry) -> Bool = { (entry: QueueEntry) -> Bool in !readable && self.rows[entry.trackID] == nil }
             var entries: [QueueEntry] = []
             var urls: [URL] = []
             for entry: QueueEntry in upcoming {
+                if unknown(entry) { break }  // unreadable: only the known part before it
                 guard let url: URL = self.fileURL(for: entry) else { continue }
                 entries.append(entry)
                 urls.append(url)
             }
-            // Already right: exactly the wanted ones, or (after a scratch back into the previous track) more of the
-            // queue's next entries than the window asks for. Replacing them would drop the decoded track the user is
-            // scratching over and race the platter crossing forward again.
+            // Already right: the engine's following tracks are the queue's next playable (or not yet readable)
+            // entries, at least as many as the window wants. After a scratch back into the previous track they are
+            // one more than that: replacing them would drop the decoded track the user is scratching over and race
+            // the platter crossing forward again. With the library unreadable this also keeps a window that still
+            // matches the queue, instead of cutting it to the known part.
             if !loops, !engine.repeatAll,
                 let at: Int = engine.tracks.firstIndex(where: { (t: PlaybackEngine.Track) -> Bool in t.id == currentTrackID }) {
                 let following: [UInt64?] = engine.tracks[(at + 1)...].map { (t: PlaybackEngine.Track) -> UInt64? in
                     self.engineEntries[t.id]
                 }
-                let wanted: [UInt64?] = entries.map { (e: QueueEntry) -> UInt64? in e.entryID }
-                if following == wanted { return }
-                if following.count > wanted.count, following.starts(with: wanted) {
-                    let longer: [UInt64?] = self.queue.window(count: 1 + following.count).dropFirst()
-                        .map { (e: QueueEntry) -> UInt64? in e.entryID }
-                    if following == longer { return }
-                }
+                let span: Int = 1 + max(following.count, Self.windowSize)
+                let queueNext: [UInt64?] = self.queue.window(count: span).dropFirst()
+                    .filter { (e: QueueEntry) -> Bool in unknown(e) || self.fileURL(for: e) != nil }
+                    .map { (e: QueueEntry) -> UInt64? in e.entryID }
+                let wantedCount: Int = min(Self.windowSize - 1, queueNext.count)
+                if following.count >= wantedCount, Array(queueNext.prefix(following.count)) == following { return }
+            }
+            if entries.count < upcoming.count, upcoming.contains(where: unknown) {
+                DiagLog.log("engine: upcoming cut at an unreadable row")
             }
             do {
                 let added: [PlaybackEngine.Track] = try engine.setUpcoming(
