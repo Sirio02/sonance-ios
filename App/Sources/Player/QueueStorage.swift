@@ -11,7 +11,17 @@ enum QueueStorage {
         layout.root.appending(path: fileName, directoryHint: .notDirectory)
     }
 
+    /// One serial queue: writes happen in the order they were asked for, so the newest snapshot is the last one.
+    private static let writer: DispatchQueue = DispatchQueue(label: "sonance.queue-storage", qos: .utility)
+
+    /// Encodes and writes off the main actor (a 10,000-entry queue is ~0.5 MB of JSON).
     static func save(_ snapshot: QueueSnapshot) {
+        writer.async {
+            write(snapshot)
+        }
+    }
+
+    private static func write(_ snapshot: QueueSnapshot) {
         guard let layout: LibraryLayout = LibraryLayout.current else { return }
         do {
             try FileManager.default.createDirectory(at: layout.root, withIntermediateDirectories: true)

@@ -414,3 +414,16 @@ Existence and availability checked by the compiler (deployment target 26.0, CI) 
 - `UIApplication.beginBackgroundTask(withName:expirationHandler:)`: as in the import (above), for the copy.
 - `NSFileCoordinator` reading and writing on the folder the user picks (`fileImporter` with `[.folder]`, iOS 14):
   NOT CONFIRMED on an SMB share or a file provider; device check of 4.5.
+
+## Player and queue (slice 5.0, ADR 0036; recorded 2026-12-14; target iOS 26.0)
+Existence and availability checked by the compiler (deployment target 26.0, CI run 49381005549).
+- MediaPlayer: `MPRemoteCommandCenter.nextTrackCommand` / `previousTrackCommand` (iOS 7.1),
+  `changePlaybackPositionCommand` with `MPChangePlaybackPositionCommandEvent.positionTime` (iOS 9.1);
+  `MPNowPlayingInfoPropertyPlaybackQueueIndex` / `PlaybackQueueCount` (iOS 5), `MPMediaItemPropertyAlbumTitle`.
+  NOT CONFIRMED on the device: the lock-screen scrubber appears once `changePlaybackPositionCommand` has a target
+  (checklist 5.0 #13).
+- SwiftUI: `contextMenu(menuItems:)` (iOS 13) on the track rows; `List` `onMove(perform:)` / `onDelete(perform:)`
+  with `EditButton()` (iOS 13) in the queue sheet; `Menu` with `Section` and `Toggle` items (iOS 14/15);
+  `sensoryFeedback(.selection, trigger:)` (iOS 17) for the scrub ticks; `accessibilityAdjustableAction` (iOS 13).
+- Foundation `DateComponentsFormatter` with `unitsStyle = .full` (iOS 8): the spoken track position.
+- `JSONEncoder` / `JSONDecoder` of the Core `QueueSnapshot` (Codable, stdlib + Foundation, Linux-tested round trip).
