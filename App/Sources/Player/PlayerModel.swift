@@ -416,6 +416,16 @@ final class PlayerModel {
                 entries.append(entry)
                 urls.append(url)
             }
+            // Already right (e.g. after a scratch back into the previous track, the tracks that follow are still
+            // the queue's next ones): replacing them would race the platter crossing forward again.
+            if !loops, !engine.repeatAll,
+                let at: Int = engine.tracks.firstIndex(where: { (t: PlaybackEngine.Track) -> Bool in t.id == currentTrackID }) {
+                let following: [UInt64?] = engine.tracks[(at + 1)...].map { (t: PlaybackEngine.Track) -> UInt64? in
+                    self.engineEntries[t.id]
+                }
+                let wanted: [UInt64?] = entries.map { (e: QueueEntry) -> UInt64? in e.entryID }
+                if following.starts(with: wanted) { return }
+            }
             do {
                 let added: [PlaybackEngine.Track] = try engine.setUpcoming(
                     after: currentTrackID, urls: loops ? [] : urls, loopCurrent: loops)

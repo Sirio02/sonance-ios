@@ -10,7 +10,9 @@
 //
 // Threading: in `.background` mode every method runs on a private serial queue (a timer polls
 // every 20 ms); in `.synchronous` mode (tests, manual rendering) the caller calls `service()`
-// before every render block, which makes offline rendering deterministic.
+// before every render block, which makes offline rendering deterministic. The background timer also
+// watches the mailbox for track events (another timeline, the end of the last entry) and tells the
+// engine, which judges them on the main actor; in synchronous mode the engine checks after each block.
 
 import AVFoundation
 import Dispatch
@@ -62,6 +64,21 @@ final class PCMFeeder: @unchecked Sendable {
         case decode(Spec)
     }
 
+    /// The previous track as a head guard depends on it: its last frames (same file, same length).
+    private struct PreviousKey: Equatable {
+        let url: URL
+        let frameCount: Int
+    }
+
+    /// What the guard frames of the window in a slot were made from (`nil`: no neighbour on that side, or the
+    /// window does not reach that edge). A window whose entry has other neighbours now (after `splice`) is stale:
+    /// it is published without that guard and decoded again.
+    private struct GuardSource {
+        var previous: PreviousKey? = nil
+        /// The next track's file (a tail guard holds its first frames).
+        var next: URL? = nil
+    }
+
     private let exchange: FeedExchange
     private let mailbox: PlatterStateMailbox
     private let settings: Settings
@@ -78,6 +95,13 @@ final class PCMFeeder: @unchecked Sendable {
     /// Separate readers for guard frames, so that window decodes read their file sequentially.
     private var guardReaders: [UInt64: AVAudioFile] = [:]
     private var scratch: AVAudioPCMBuffer?
+    /// Per slot: the neighbours its window's guard frames were made from.
+    private var guardSources: [GuardSource] = []
+    /// Track events (background mode): called with "past the end of the last entry" whenever the platter enters
+    /// another timeline or that flag changes. The handler hops to the main actor by itself.
+    private var observer: (@Sendable (Bool) -> Void)?
+    private var observedTimeline: UInt64 = 0
+    private var observedEnd = false
     /// Files that could not be opened or read (Diagnostics; any thread).
     let decodeFailures = Atomic<Int>(0)
 
@@ -87,6 +111,7 @@ final class PCMFeeder: @unchecked Sendable {
         self.settings = settings
         self.mode = mode
         queue = DispatchQueue(label: "sonance.pcm-feeder", qos: .userInitiated)
+        guardSources = Array(repeating: GuardSource(), count: exchange.pool.slotCount)
     }
 
     deinit {
@@ -100,10 +125,42 @@ final class PCMFeeder: @unchecked Sendable {
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(5))
         source.setEventHandler { [weak self] in
-            _ = self?.service()
+            self?.tick()
         }
         source.resume()
         timer = source
+    }
+
+    /// Installs the track-event handler (see `observer`). It runs on the feeder's queue, in background mode only.
+    func setObserver(_ handler: @escaping @Sendable (Bool) -> Void) {
+        perform { feeder in
+            feeder.observer = handler
+        }
+    }
+
+    /// Replaces the queue without a jump. The entries of `kept` (the platter's track, and the one before it) keep
+    /// their identity, their length as corrected by decoding, their windows and their open readers; every other
+    /// entry is replaced by `upcoming`. A removed entry stays described (as legacy) while the platter is still in
+    /// it, as after `setQueue` (a jump the app asked for may be fading out of it). A window whose guard frames came
+    /// from a neighbour that changed is published without that guard and decoded again (`guardsCurrent`).
+    func splice(keeping kept: [Entry], upcoming: [Entry], repeatAll newRepeat: Bool) {
+        perform { feeder in
+            let keptIDs = Set(kept.map { $0.id })
+            var newEntries: [Entry] = []
+            for entry in kept {
+                newEntries.append(feeder.entries.first(where: { $0.id == entry.id }) ?? entry)
+            }
+            newEntries.append(contentsOf: upcoming)
+            let removed: [Entry] = feeder.entries.filter { !keptIDs.contains($0.id) }
+            let removedIDs = Set(removed.map { $0.id })
+            var legacy: [Entry] = feeder.legacyEntries.filter { !removedIDs.contains($0.id) }
+            legacy.append(contentsOf: removed)
+            feeder.legacyEntries = legacy
+            feeder.entries = newEntries
+            feeder.repeatAll = newRepeat
+            feeder.readers = feeder.readers.filter { keptIDs.contains($0.key) }
+            feeder.guardReaders = feeder.guardReaders.filter { keptIDs.contains($0.key) }
+        }
     }
 
     func setQueue(_ newEntries: [Entry], repeatAll newRepeat: Bool, focusID: UInt64, frame: Double) {
@@ -137,6 +194,27 @@ final class PCMFeeder: @unchecked Sendable {
         }
     }
 
+    /// One timer round (background mode): track events, then planning.
+    private func tick() {
+        observe()
+        service()
+    }
+
+    /// Calls the observer when the platter entered another timeline or reached (or left) the end of the last
+    /// entry. Cheap: one mailbox read, no allocation.
+    private func observe() {
+        guard let observer else { return }
+        let platter = mailbox.read().platter
+        var atEnd = false
+        if let i = index(of: platter.timeline), nextIndex(i) == nil {
+            atEnd = platter.playhead >= Double(entries[i].frameCount)
+        }
+        guard platter.timeline != observedTimeline || atEnd != observedEnd else { return }
+        observedTimeline = platter.timeline
+        observedEnd = atEnd
+        observer(atEnd)
+    }
+
     // MARK: Planning
 
     private func index(of id: UInt64) -> Int? {
@@ -165,6 +243,36 @@ final class PCMFeeder: @unchecked Sendable {
         var start = Int(frame - settings.behindSeconds * entries[i].sampleRate)
         start = min(max(start, 0), max(n - length, 0))
         return Spec(entryIndex: i, start: start, end: min(start + length, n))
+    }
+
+    /// Whether the guard frames of `w` were made from the neighbours its entry has now (always true for a window
+    /// of an entry that is not in the queue).
+    private func guardsCurrent(_ w: WindowDescriptor) -> Bool {
+        guard let i = index(of: w.entry), w.slot >= 0, w.slot < guardSources.count else { return true }
+        let source = guardSources[w.slot]
+        if w.startFrame <= 0 && source.previous != previousKey(i) { return false }
+        if w.endFrame >= entries[i].frameCount && source.next != nextURL(i) { return false }
+        return true
+    }
+
+    /// `w` without the guard frames that came from a neighbour its entry no longer has.
+    private func withCurrentGuards(_ w: WindowDescriptor) -> WindowDescriptor {
+        guard let i = index(of: w.entry), w.slot >= 0, w.slot < guardSources.count else { return w }
+        let source = guardSources[w.slot]
+        var result = w
+        if w.startFrame <= 0 && source.previous != previousKey(i) { result.headGuard = 0 }
+        if w.endFrame >= entries[i].frameCount && source.next != nextURL(i) { result.tailGuard = 0 }
+        return result
+    }
+
+    private func previousKey(_ i: Int) -> PreviousKey? {
+        guard let pi = previousIndex(i) else { return nil }
+        return PreviousKey(url: entries[pi].url, frameCount: entries[pi].frameCount)
+    }
+
+    private func nextURL(_ i: Int) -> URL? {
+        guard let ni = nextIndex(i) else { return nil }
+        return entries[ni].url
     }
 
     /// Whether `w` holds `frame` with at least `ahead` / `behind` frames around it (track ends need none).
@@ -248,6 +356,7 @@ final class PCMFeeder: @unchecked Sendable {
             if let w = published.first(where: {
                 $0.entry == entry.id
                     && holds($0, frame: target.frame, behind: behind, ahead: ahead, trackFrames: entry.frameCount)
+                    && guardsCurrent($0)
             }) {
                 if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 reachesEnd = w.endFrame >= entry.frameCount
@@ -258,7 +367,7 @@ final class PCMFeeder: @unchecked Sendable {
             }
             if reachesEnd, let ni = nextIndex(i) {
                 let next = entries[ni]
-                if let w = published.first(where: { $0.entry == next.id && $0.startFrame == 0 }) {
+                if let w = published.first(where: { $0.entry == next.id && $0.startFrame == 0 && guardsCurrent($0) }) {
                     if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 } else {
                     let s = spec(around: 0, entry: ni)
@@ -272,7 +381,7 @@ final class PCMFeeder: @unchecked Sendable {
            platter.playhead < settings.keepPreviousSeconds * entries[ci].sampleRate {
             let previous = entries[pi]
             for w in published where w.entry == previous.id && w.endFrame >= previous.frameCount && !plannedKeep(w) {
-                needs.append(.keep(w, protected: false))
+                if guardsCurrent(w) { needs.append(.keep(w, protected: false)) }
             }
         }
 
@@ -360,6 +469,11 @@ final class PCMFeeder: @unchecked Sendable {
             descriptors.removeLast(descriptors.count - FeedExchange.maximumEntries)
         }
 
+        // 7. A window kept for the playhead whose guard came from a replaced neighbour (`splice`) is published
+        //    without that guard: the render thread never reads another track's frames across a boundary.
+        //    (A no-op for every window of a queue that was not spliced.)
+        windows = windows.map { withCurrentGuards($0) }
+
         // Nothing decoded, nothing retired, same entries: no new table.
         if decoded == 0 && windows == published && descriptors == exchange.publishedEntries() { return false }
         exchange.publish(windows: windows, entries: descriptors)
@@ -439,6 +553,10 @@ final class PCMFeeder: @unchecked Sendable {
         if window.endFrame >= entries[i].frameCount, let ni = nextIndex(i) {
             window.tailGuard = writeGuard(into: window, entry: i, neighbour: ni, atStart: false)
         }
+        // What the guards were made from (also when a guard read failed: that is not retried as a stale guard).
+        guardSources[slot] = GuardSource(
+            previous: spec.start == 0 ? previousKey(i) : nil,
+            next: window.endFrame >= entries[i].frameCount ? nextURL(i) : nil)
         return window
     }
 

@@ -97,6 +97,9 @@ public final class PlaybackEngine {
         case emptyQueue
         case notInManualRenderingMode
         case renderFailed(Int)
+        /// `setUpcoming`: the track is not in `tracks`, or the platter (or the target of a pending `skip(to:)`)
+        /// is already in a track the call would replace. Nothing changed; follow the platter or use `load`.
+        case staleTrack
     }
 
     /// The Audio <-> UI contract of SPEC 8. Main thread only.
@@ -114,6 +117,15 @@ public final class PlaybackEngine {
     /// Called on the main actor after the engine changed state by itself (interruption, route
     /// change, configuration change).
     public var onStateChange: (@MainActor () -> Void)?
+    /// Called on the main actor once each time the platter enters another track of `tracks` by itself: a gapless
+    /// crossing, a repeat-all wrap, a scratch back over a track's start into the one before it. Never for the
+    /// target of `load`, `skip(to:)` or `seek(toSeconds:)`, nor for a repeat-one restart (same track id). Background
+    /// feeding: within about 20 ms (longer while the decoder is busy with a window); synchronous feeding: after the
+    /// render block in which it happened. The handler may call any method of the engine.
+    public var onTrackChange: (@MainActor (Track) -> Void)?
+    /// Called on the main actor once when the platter is past the end of the last track with no repeat (the
+    /// silence after the queue). Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
+    public var onQueueEnd: (@MainActor () -> Void)?
 
     private let graph: AudioGraph
     private let feeder: PCMFeeder
@@ -127,6 +139,14 @@ public final class PlaybackEngine {
     /// next engine start must not turn that into a fade-in.
     private var settledLoadPending = false
     private var offlineBuffer: AVAudioPCMBuffer?
+    /// The track the app knows the platter is in: the target of the last `load` / `skip(to:)`, or the last
+    /// reported `onTrackChange`.
+    private var reportedTimeline: UInt64 = 0
+    private var queueEndReported = false
+    /// The target of the latest `load`, `skip(to:)` or `seek(toSeconds:)` and the mailbox generation when it was
+    /// asked for. Until the render thread has published a state that includes it (`pendingTarget`), the reads
+    /// (`currentTrack`, `currentTime`, ...) answer with it and no track event is judged.
+    private var appTarget: (id: UInt64, frame: Double, generation: UInt64)?
     /// IO buffer duration Sonance asks the session for; `nil` = system default.
     private var preferredIOBuffer: Double?
     #if os(iOS)
@@ -161,6 +181,7 @@ public final class PlaybackEngine {
                 .offline, format: format, maximumFrameCount: AVAudioFrameCount(configuration.maximumFrameCount))
         }
         feeder.start()
+        observeFeeder()
         observeEngine()
         #if os(iOS)
         if configuration.managesAudioSession { observeSession() }
@@ -173,9 +194,13 @@ public final class PlaybackEngine {
 
     // MARK: Queue
 
-    /// Loads a queue. While the engine is stopped the first track is loaded at once (no fade) and
-    /// `playing` starts the motor already settled; while it runs, the change is a de-clicked jump.
-    public func load(_ urls: [URL], startIndex: Int = 0, repeatAll: Bool = false, playing: Bool = false) throws {
+    /// Loads a queue and starts at `startSeconds` (rounded down to a whole frame, clamped to the track) of track
+    /// `startIndex`. While the engine is stopped the first track is loaded at once (no fade) and `playing` starts
+    /// the motor already settled; while it runs, the change is a de-clicked jump. The reads (`currentTrack`,
+    /// `currentTime`, ...) answer with the new target at once, also while the engine is stopped.
+    public func load(
+        _ urls: [URL], startIndex: Int = 0, startSeconds: Double = 0, repeatAll: Bool = false, playing: Bool = false
+    ) throws {
         var newTracks: [Track] = []
         for url in urls {
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -187,6 +212,8 @@ public final class PlaybackEngine {
         }
         guard !newTracks.isEmpty else { throw EngineError.emptyQueue }
         let first = newTracks[min(max(startIndex, 0), newTracks.count - 1)]
+        let seconds: Double = startSeconds.isFinite ? min(max(startSeconds, 0), first.duration) : 0
+        let startFrame: Double = (seconds * first.sampleRate).rounded(.down)
         tracks = newTracks
         self.repeatAll = repeatAll
 
@@ -205,13 +232,14 @@ public final class PlaybackEngine {
                     id: $0.id, url: $0.url, sampleRate: $0.sampleRate, frameCount: $0.frameCount,
                     channels: $0.channelCount)
             },
-            repeatAll: repeatAll, focusID: first.id, frame: 0)
+            repeatAll: repeatAll, focusID: first.id, frame: startFrame)
+        noteAppTarget(first, frame: startFrame, changesTrack: true)
         if running {
-            controller.jump(toFrame: 0, timeline: first.id, sourceSampleRate: first.sampleRate)
+            controller.jump(toFrame: startFrame, timeline: first.id, sourceSampleRate: first.sampleRate)
             if playing && !isPlaying { try play() }
             if !playing && isPlaying { pause() }
         } else {
-            controller.load(frame: 0, timeline: first.id, sourceSampleRate: first.sampleRate, motorOn: playing)
+            controller.load(frame: startFrame, timeline: first.id, sourceSampleRate: first.sampleRate, motorOn: playing)
             graph.controls.setGate(open: playing, snap: .toTarget)
             settledLoadPending = playing
             isPlaying = playing
@@ -219,22 +247,141 @@ public final class PlaybackEngine {
         feeder.serviceIfSynchronous()
     }
 
-    /// The track the platter is in, from the latest render quantum.
+    /// Replaces the tracks after `trackID` without touching the platter: `trackID` keeps its id, its position, its
+    /// PCM window and its open reader (no jump, no gate change, nothing audible), and so does the track before it
+    /// (scratching back over the start). Every other track is replaced by new tracks for `urls`, in order, with new
+    /// ids; a later natural crossing into them is gapless, as inside a loaded queue. The app wraps a repeat-all
+    /// queue itself, by passing the first entries again; `repeatAll` becomes `loopCurrent`.
+    ///
+    /// `loopCurrent` (repeat one): `trackID` alone stays and loops by itself, gaplessly and with the same id (no
+    /// `onTrackChange`); `urls` is ignored; scratching back over its start plays its own tail. `false` ends it.
+    ///
+    /// Call it for the track the engine reported (`onTrackChange`) or the app chose (`load`, `skip(to:)`). A window
+    /// that is already right needs no call: after a scratch back into the previous track, what follows it is still
+    /// in `tracks`, and replacing it would race the platter crossing forward again.
+    ///
+    /// Throws `EngineError.staleTrack` (the app is late: follow the platter, or `load`) or a file error; in both
+    /// cases nothing changed. Returns the new tracks; `tracks` is the kept ones followed by them. The files are
+    /// opened here, on the main actor: pass only the few the window needs.
+    @discardableResult
+    public func setUpcoming(after trackID: UInt64, urls: [URL], loopCurrent: Bool) throws -> [Track] {
+        guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { throw EngineError.staleTrack }
+        var kept: [Track] = []
+        if !loopCurrent {
+            var previous: Int? = index > 0 ? index - 1 : nil
+            if previous == nil && repeatAll && tracks.count > 1 { previous = tracks.count - 1 }
+            if let previous { kept.append(tracks[previous]) }
+        }
+        kept.append(tracks[index])
+        // Late: the platter (or where a pending skip takes it) is in a track this call would replace.
+        let state = graph.mailbox.read()
+        let headed: UInt64 = pendingTarget(state)?.id ?? state.platter.timeline
+        if !kept.contains(where: { $0.id == headed }) && tracks.contains(where: { $0.id == headed }) {
+            throw EngineError.staleTrack
+        }
+
+        var added: [Track] = []
+        var id = nextTrackID
+        if !loopCurrent {
+            for url in urls {
+                let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+                let format = file.processingFormat
+                added.append(Track(
+                    id: id, url: url, sampleRate: format.sampleRate, frameCount: Int(file.length),
+                    channelCount: Int(format.channelCount)))
+                id += 1
+            }
+        }
+        nextTrackID = id
+        tracks = kept + added
+        repeatAll = loopCurrent
+        queueEndReported = false
+        prepareFeeding()
+        feeder.splice(
+            keeping: kept.map { $0.feederEntry }, upcoming: added.map { $0.feederEntry }, repeatAll: loopCurrent)
+        feeder.serviceIfSynchronous()
+        return added
+    }
+
+    /// The track the platter is in, from the latest render quantum; right after `load`, `skip(to:)` or
+    /// `seek(toSeconds:)` (also on a stopped engine), the track they asked for.
     public var currentTrack: Track? {
-        let timeline = graph.mailbox.read().platter.timeline
-        return tracks.first { $0.id == timeline }
+        let id = position().id
+        return tracks.first { $0.id == id }
     }
 
     public var currentIndex: Int? {
-        let timeline = graph.mailbox.read().platter.timeline
-        return tracks.firstIndex { $0.id == timeline }
+        let id = position().id
+        return tracks.firstIndex { $0.id == id }
     }
 
     /// Seconds into the current track (not compensated for the output latency).
     public var currentTime: Double {
-        let state = graph.mailbox.read().platter
-        guard let track = tracks.first(where: { $0.id == state.timeline }) else { return 0 }
-        return min(max(state.playhead / track.sampleRate, 0), track.duration)
+        let now = position()
+        guard let track = tracks.first(where: { $0.id == now.id }) else { return 0 }
+        return min(max(now.frame / track.sampleRate, 0), track.duration)
+    }
+
+    /// The platter's track and frame, or the app's target while the render thread has not reached it yet.
+    private func position() -> (id: UInt64, frame: Double) {
+        let state = graph.mailbox.read()
+        if let target = pendingTarget(state) { return target }
+        return (state.platter.timeline, state.platter.playhead)
+    }
+
+    /// The app's latest target until the render thread has published a state that includes it: two publications
+    /// after the request (the callback that may have been running then, and one that drained the command) and no
+    /// jump fading. On a stopped engine nothing is published, so it stays until the engine runs.
+    private func pendingTarget(_ state: PublishedPlatterState) -> (id: UInt64, frame: Double)? {
+        guard let target = appTarget else { return nil }
+        if state.generation >= target.generation &+ 2 && !state.platter.pendingJump {
+            appTarget = nil
+            return nil
+        }
+        return (target.id, target.frame)
+    }
+
+    /// Records a target the app asked for. Call before sending the command to the render thread.
+    private func noteAppTarget(_ track: Track, frame: Double, changesTrack: Bool) {
+        appTarget = (track.id, frame, graph.mailbox.read().generation)
+        if changesTrack { reportedTimeline = track.id }
+        queueEndReported = false
+    }
+
+    // MARK: Track events
+
+    private func observeFeeder() {
+        feeder.setObserver { [weak self] (atEnd: Bool) in
+            Task { @MainActor in self?.checkTrackEvents(feederAtEnd: atEnd) }
+        }
+    }
+
+    /// Judges what the platter did by itself since the last check (`onTrackChange`, then `onQueueEnd`).
+    /// `feederAtEnd`: the feeder saw the platter past the end of the last entry as it measured it (shorter than
+    /// `Track.frameCount` when a file ends before its header says).
+    private func checkTrackEvents(feederAtEnd: Bool = false) {
+        reportTrackChange()
+        // The handler may have changed the queue or jumped: the end is judged on fresh state.
+        reportQueueEnd(feederAtEnd: feederAtEnd)
+    }
+
+    private func reportTrackChange() {
+        let state = graph.mailbox.read()
+        guard pendingTarget(state) == nil else { return }
+        let timeline = state.platter.timeline
+        guard timeline != reportedTimeline, let track = tracks.first(where: { $0.id == timeline }) else { return }
+        reportedTimeline = timeline
+        onTrackChange?(track)
+    }
+
+    private func reportQueueEnd(feederAtEnd: Bool) {
+        guard !queueEndReported, !repeatAll, let last = tracks.last else { return }
+        let state = graph.mailbox.read()
+        guard pendingTarget(state) == nil, state.platter.timeline == last.id,
+              feederAtEnd || state.platter.playhead >= Double(last.frameCount)
+        else { return }
+        queueEndReported = true
+        onQueueEnd?()
     }
 
     public var currentDuration: Double { currentTrack?.duration ?? 0 }
@@ -242,13 +389,15 @@ public final class PlaybackEngine {
     /// The latest platter state published by the render thread.
     public var platterState: PublishedPlatterState { graph.mailbox.read() }
 
-    /// De-clicked seek inside the current track. The target names its track, so a seek that races
-    /// a gapless crossing still lands in the track it was meant for.
+    /// De-clicked seek inside the current track (after `load` / `skip(to:)`, the track they asked for, even
+    /// before the render thread got there). The target names its track, so a seek that races a gapless crossing
+    /// still lands in the track it was meant for. A crossing that happened before the seek is still reported.
     public func seek(toSeconds seconds: Double) {
         guard let track = currentTrack else { return }
         let frame = min(max(seconds, 0), track.duration) * track.sampleRate
         prepareFeeding()
         feeder.setFocus(id: track.id, frame: frame)
+        noteAppTarget(track, frame: frame, changesTrack: false)
         controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
         feeder.serviceIfSynchronous()
     }
@@ -259,6 +408,7 @@ public final class PlaybackEngine {
         let track = tracks[index]
         prepareFeeding()
         feeder.setFocus(id: track.id, frame: 0)
+        noteAppTarget(track, frame: 0, changesTrack: true)
         controller.jump(toFrame: 0, timeline: track.id, sourceSampleRate: track.sampleRate)
         feeder.serviceIfSynchronous()
     }
@@ -498,6 +648,8 @@ public final class PlaybackEngine {
             output[0].append(contentsOf: UnsafeBufferPointer(start: data[0], count: got))
             output[1].append(contentsOf: UnsafeBufferPointer(start: data[min(1, channels - 1)], count: got))
             done += got
+            // Track events after every block, so that tests see each one deterministically.
+            checkTrackEvents()
             if got == 0 { break }
         }
         return output
@@ -592,4 +744,11 @@ public final class PlaybackEngine {
         }
     }
     #endif
+}
+
+extension PlaybackEngine.Track {
+    /// The decoder's view of the track.
+    fileprivate var feederEntry: PCMFeeder.Entry {
+        PCMFeeder.Entry(id: id, url: url, sampleRate: sampleRate, frameCount: frameCount, channels: channelCount)
+    }
 }
