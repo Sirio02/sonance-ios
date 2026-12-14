@@ -97,9 +97,10 @@ final class PCMFeeder: @unchecked Sendable {
     private var scratch: AVAudioPCMBuffer?
     /// Per slot: the neighbours its window's guard frames were made from.
     private var guardSources: [GuardSource] = []
-    /// Track events (background mode): called with "past the end of the last entry" whenever the platter enters
-    /// another timeline or that flag changes. The handler hops to the main actor by itself.
-    private var observer: (@Sendable (Bool) -> Void)?
+    /// Track events (background mode): called with the platter's timeline and that entry's length as decoding
+    /// measured it (0: not an entry) whenever the platter enters another timeline or reaches (or leaves) the end
+    /// of the last entry. The handler hops to the main actor by itself.
+    private var observer: (@Sendable (UInt64, Int) -> Void)?
     private var observedTimeline: UInt64 = 0
     private var observedEnd = false
     /// Files that could not be opened or read (Diagnostics; any thread).
@@ -132,7 +133,7 @@ final class PCMFeeder: @unchecked Sendable {
     }
 
     /// Installs the track-event handler (see `observer`). It runs on the feeder's queue, in background mode only.
-    func setObserver(_ handler: @escaping @Sendable (Bool) -> Void) {
+    func setObserver(_ handler: @escaping @Sendable (UInt64, Int) -> Void) {
         perform { feeder in
             feeder.observer = handler
         }
@@ -206,13 +207,15 @@ final class PCMFeeder: @unchecked Sendable {
         guard let observer else { return }
         let platter = mailbox.read().platter
         var atEnd = false
-        if let i = index(of: platter.timeline), nextIndex(i) == nil {
-            atEnd = platter.playhead >= Double(entries[i].frameCount)
+        var length = 0
+        if let i = index(of: platter.timeline) {
+            length = entries[i].frameCount
+            if nextIndex(i) == nil { atEnd = platter.playhead >= Double(length) }
         }
         guard platter.timeline != observedTimeline || atEnd != observedEnd else { return }
         observedTimeline = platter.timeline
         observedEnd = atEnd
-        observer(atEnd)
+        observer(platter.timeline, length)
     }
 
     // MARK: Planning

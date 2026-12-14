@@ -123,8 +123,10 @@ public final class PlaybackEngine {
     /// feeding: within about 20 ms (longer while the decoder is busy with a window); synchronous feeding: after the
     /// render block in which it happened. The handler may call any method of the engine.
     public var onTrackChange: (@MainActor (Track) -> Void)?
-    /// Called on the main actor once when the platter is past the end of the last track with no repeat (the
-    /// silence after the queue). Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
+    /// Called on the main actor once when the engine has nothing more the app knows of: the platter is past the
+    /// end of the last track with no repeat (the silence after the queue), or in a track that is no longer in
+    /// `tracks` (it crossed into a track `setUpcoming` had just replaced). The app continues from its queue.
+    /// Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
     public var onQueueEnd: (@MainActor () -> Void)?
 
     private let graph: AudioGraph
@@ -147,6 +149,10 @@ public final class PlaybackEngine {
     /// asked for. Until the render thread has published a state that includes it (`pendingTarget`), the reads
     /// (`currentTrack`, `currentTime`, ...) answer with it and no track event is judged.
     private var appTarget: (id: UInt64, frame: Double, generation: UInt64)?
+    /// The latest track length the decoder measured (shorter than `Track.frameCount` when a file ends early).
+    private var measuredLength: (id: UInt64, frameCount: Int)?
+    /// Background feeding: the re-check that waits for a pending app target (`recheckWhenTargetSettles`).
+    private var recheckTask: Task<Void, Never>?
     /// IO buffer duration Sonance asks the session for; `nil` = system default.
     private var preferredIOBuffer: Double?
     #if os(iOS)
@@ -351,18 +357,50 @@ public final class PlaybackEngine {
     // MARK: Track events
 
     private func observeFeeder() {
-        feeder.setObserver { [weak self] (atEnd: Bool) in
-            Task { @MainActor in self?.checkTrackEvents(feederAtEnd: atEnd) }
+        feeder.setObserver { [weak self] (timeline: UInt64, frameCount: Int) in
+            Task { @MainActor in self?.feederObserved(timeline: timeline, frameCount: frameCount) }
         }
     }
 
-    /// Judges what the platter did by itself since the last check (`onTrackChange`, then `onQueueEnd`).
-    /// `feederAtEnd`: the feeder saw the platter past the end of the last entry as it measured it (shorter than
-    /// `Track.frameCount` when a file ends before its header says).
-    private func checkTrackEvents(feederAtEnd: Bool = false) {
+    /// Background feeding: the feeder saw the platter enter another timeline or reach (or leave) the end of the
+    /// last entry. `frameCount` is that track's length as decoding measured it (0: not in the feeder's queue).
+    private func feederObserved(timeline: UInt64, frameCount: Int) {
+        if frameCount > 0 { measuredLength = (timeline, frameCount) }
+        checkTrackEvents()
+    }
+
+    /// Judges what the platter did by itself since the last check (`onTrackChange`, then `onQueueEnd`). While an
+    /// app target is pending nothing is judged; in background feeding the check then runs again once the target
+    /// is reached (the feeder reports only changes, so an event seen meanwhile would otherwise be lost).
+    private func checkTrackEvents() {
+        if pendingTarget(graph.mailbox.read()) != nil {
+            recheckWhenTargetSettles()
+            return
+        }
         reportTrackChange()
         // The handler may have changed the queue or jumped: the end is judged on fresh state.
-        reportQueueEnd(feederAtEnd: feederAtEnd)
+        reportQueueEnd()
+    }
+
+    /// Background feeding: polls every 20 ms, only while an app target is pending and the engine runs, then
+    /// judges the events once. (A stopped engine publishes nothing; `start()` calls this again.)
+    private func recheckWhenTargetSettles() {
+        guard !configuration.synchronousFeeding, recheckTask == nil else { return }
+        recheckTask = Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard let self, !Task.isCancelled else { return }
+                if self.pendingTarget(self.graph.mailbox.read()) == nil {
+                    self.recheckTask = nil
+                    self.checkTrackEvents()
+                    return
+                }
+                if !self.graph.engine.isRunning {
+                    self.recheckTask = nil
+                    return
+                }
+            }
+        }
     }
 
     private func reportTrackChange() {
@@ -374,12 +412,18 @@ public final class PlaybackEngine {
         onTrackChange?(track)
     }
 
-    private func reportQueueEnd(feederAtEnd: Bool) {
-        guard !queueEndReported, !repeatAll, let last = tracks.last else { return }
+    /// `onQueueEnd`: past the end of the last track with no repeat, or in a track that is no longer in `tracks`
+    /// (the platter crossed into a track that `setUpcoming` replaced before the decoder took the change).
+    private func reportQueueEnd() {
+        guard !queueEndReported, let last = tracks.last else { return }
         let state = graph.mailbox.read()
-        guard pendingTarget(state) == nil, state.platter.timeline == last.id,
-              feederAtEnd || state.platter.playhead >= Double(last.frameCount)
-        else { return }
+        guard pendingTarget(state) == nil else { return }
+        let timeline = state.platter.timeline
+        let lost = !tracks.contains(where: { $0.id == timeline })
+        var length = last.frameCount
+        if let measured = measuredLength, measured.id == last.id { length = min(length, measured.frameCount) }
+        let ended = !repeatAll && timeline == last.id && state.platter.playhead >= Double(length)
+        guard lost || ended else { return }
         queueEndReported = true
         onQueueEnd?()
     }
@@ -543,6 +587,8 @@ public final class PlaybackEngine {
         graph.engine.prepare()
         try graph.engine.start()
         settledLoadPending = false
+        // A target asked for while stopped is reached now: judge the events then.
+        if appTarget != nil { recheckWhenTargetSettles() }
     }
 
     // MARK: EQ
@@ -648,8 +694,9 @@ public final class PlaybackEngine {
             output[0].append(contentsOf: UnsafeBufferPointer(start: data[0], count: got))
             output[1].append(contentsOf: UnsafeBufferPointer(start: data[min(1, channels - 1)], count: got))
             done += got
-            // Track events after every block, so that tests see each one deterministically.
-            checkTrackEvents()
+            // Synchronous feeding: track events after every block, so that tests see each one deterministically.
+            // (Background feeding: the feeder reports them, as on the device.)
+            if configuration.synchronousFeeding { checkTrackEvents() }
             if got == 0 { break }
         }
         return output

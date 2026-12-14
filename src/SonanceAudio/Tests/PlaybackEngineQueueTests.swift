@@ -31,6 +31,15 @@ final class PlaybackEngineQueueTests: XCTestCase {
         return try PlaybackEngine(configuration: configuration)
     }
 
+    /// Background feeding, as on the device: the feeder's 20 ms timer decodes and reports track events; the
+    /// test yields (sleeps) so that the timer and the main-actor hops run.
+    private func makeBackgroundEngine() throws -> PlaybackEngine {
+        let configuration = PlaybackEngine.Configuration(
+            outputSampleRate: 48_000, manualRendering: true, maximumFrameCount: 4_096, synchronousFeeding: false,
+            managesAudioSession: false)
+        return try PlaybackEngine(configuration: configuration)
+    }
+
     /// A stereo noise track at 48 kHz and AVAudioFile's decode of it.
     private func makeTrack(
         _ directory: FixtureDirectory, _ name: String, frames: Int, seed: UInt64
@@ -212,6 +221,76 @@ final class PlaybackEngineQueueTests: XCTestCase {
         XCTAssertEqual(log.ends, 2)
         XCTAssertEqual(log.changes, [cID, eID], "a seek is not reported")
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
+    // MARK: Background feeding (the device path)
+
+    /// Review finding: the feeder reports only changes, so an end it saw while a seek was still pending must be
+    /// judged again once the seek settled.
+    func testBackgroundFeedingDeliversAnEndSeenWhileASeekWasPending() async throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "a", frames: 24_000, seed: 18)
+
+        let engine = try makeBackgroundEngine()
+        let log = TrackEventLog(engine)
+        try engine.load([a.url], playing: true)
+        try engine.start()
+        try await Task.sleep(for: .milliseconds(200))  // the feeder decodes A
+        _ = try engine.renderOffline(frameCount: 8_192)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(log.ends, 0)
+
+        // The first block lands at the very end; the feeder reports it while the seek is pending (one
+        // publication since the request). The second block settles the seek; the feeder sees no change then.
+        engine.seek(toSeconds: 0.5)
+        _ = try engine.renderOffline(frameCount: 4_096)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(log.ends, 0, "not judged while the seek is pending")
+        _ = try engine.renderOffline(frameCount: 4_096)
+        var waited = 0
+        while log.ends == 0 && waited < 100 {
+            try await Task.sleep(for: .milliseconds(20))
+            waited += 1
+        }
+        XCTAssertEqual(log.ends, 1, "judged again once the seek settled")
+        XCTAssertEqual(log.changes, [])
+    }
+
+    /// Review finding: the platter can cross into the old next track after `setUpcoming` returned and before
+    /// the feeder published the splice. That track is no longer in `tracks`: reported as `onQueueEnd`.
+    func testACrossingIntoAReplacedTrackIsReported() async throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "a", frames: 20_000, seed: 19)
+        let b = try makeTrack(directory, "b", frames: 20_000, seed: 20)
+        let c = try makeTrack(directory, "c", frames: 20_000, seed: 21)
+
+        let engine = try makeBackgroundEngine()
+        let log = TrackEventLog(engine)
+        try engine.load([a.url, b.url], playing: true)
+        try engine.start()
+        try await Task.sleep(for: .milliseconds(200))  // the feeder decodes A and B's head
+        _ = try engine.renderOffline(frameCount: 18_000)
+        try await Task.sleep(for: .milliseconds(100))
+        let aID = engine.tracks[0].id
+
+        let added = try engine.setUpcoming(after: aID, urls: [c.url], loopCurrent: false)
+        let cID = try XCTUnwrap(added.first?.id)
+        // Across A's end at once: unless the feeder's timer published the splice in between (rare), the render
+        // thread still has the old table and crosses into the old B.
+        _ = try engine.renderOffline(frameCount: 4_096)
+        var waited = 0
+        while log.ends == 0 && log.changes.isEmpty && waited < 100 {
+            try await Task.sleep(for: .milliseconds(20))
+            _ = try engine.renderOffline(frameCount: 1_024)
+            waited += 1
+        }
+        if log.ends == 0 {
+            XCTAssertEqual(log.changes, [cID], "the feeder took the splice first: a normal crossing into C")
+        } else {
+            XCTAssertEqual(log.ends, 1)
+            XCTAssertEqual(log.changes, [], "the old B is not a track of the queue")
+            XCTAssertNil(engine.currentTrack, "the platter is in the old B")
+        }
     }
 
     // MARK: Stopped engine and start position
