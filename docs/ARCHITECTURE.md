@@ -17,14 +17,14 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
 | `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
-| `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers | DSP, Core |
-| `App/` | iOS | SwiftUI shell, vinyl views, library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
+| `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers; extendable track window with `onTrackChange` / `onQueueEnd` (ADR 0036) | DSP, Core |
+| `App/` | iOS | SwiftUI shell, vinyl views, player and queue (`App/Sources/Player`), library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
 | `Widget/`, `Shared/` | iOS | still the S0.1b probe widget (App Group / keychain probes, `SpikeShared`, `SharedKeychain`); the product widget (static, ADR 0014) replaces it | — |
 
 

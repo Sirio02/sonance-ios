@@ -27,14 +27,20 @@ Status: Accepted (2026-12-14, slice 5.0; plan approved by the user). Replaces th
    platter crosses into the next track by itself the engine calls `onTrackChange` on the main actor; the player
    moves the queue and extends the window with `PlaybackEngine.setUpcoming(after:urls:loopCurrent:)`, which keeps
    the current track (timeline, position, PCM, reader) and replaces only what follows: no jump, the next crossing
-   stays gapless. The end of the last track with repeat off calls `onQueueEnd`: the player returns to the first
-   entry, paused. A user move inside the window is `skip(to:)`; outside it, a new `load` (de-clicked jump). The
+   stays gapless. `onQueueEnd` means "the engine has nothing more the player knows of": past the end of its last
+   track with no repeat, or in a track that `setUpcoming` replaced before the decoder took the change (a lost
+   race). The window can end before the queue does (missing files, an unreadable library, a failed extension):
+   the player then goes on from its current queue entry with a load, keeping play or pause; at the queue's real
+   end it returns to the first entry, paused. Events judged while a user target (load, skip, seek) is pending are
+   re-checked once it settles. The window is left alone when the engine's following tracks already are the
+   queue's next playable entries (also one more of them, after a scratch back into the previous track). A user move inside the window is `skip(to:)`; outside it, a new `load` (de-clicked jump). The
    player tracks the engine track it put the platter in, rather than reading the engine state, which lags until the
    render thread runs. The render path does not change.
 4. **Rows and files:** the queue holds IDs; rows (title, artist, file) come from the tapped list, else from
    `LibraryStore.tracks(ids:)`. "Riproduci in shuffle" queues the whole library from `LibraryStore.shuffleEntries()`
    (ID + artist key, random order). An entry whose file is gone is skipped (at most once around the queue) and
-   logged by count only.
+   logged by count only. A row the store could not read (not open yet, a read error) is unknown, not gone: the
+   queue does not move over it.
 5. **Persistence:** `QueueSnapshot` (versioned JSON, IDs only, no titles) in `Library/queue.json`, written within a
    second of a change and at every background entry. At launch the queue comes back paused at its position; the
    engine is created only at the first play. Entries whose track is gone are dropped when the store opens. A staged
