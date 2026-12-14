@@ -646,4 +646,38 @@ final class LibraryBrowseTests: XCTestCase {
         }
         XCTAssertTrue(differs)
     }
+    func testTracksByIDKeepTheAskedOrderAcrossBlocks() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        var inserted: [Int64] = []
+        for number in 0..<620 {
+            let record: TrackRecord = try await store.insertTrack(makeTrack(
+                number, artists: [ArtistCredit(name: "Queue Artist \(number % 4)")]))
+            inserted.append(record.id)
+        }
+        let asked: [Int64] = Array(inserted.reversed()) + [inserted[3], 999_999, inserted[3]]
+        let found: [TrackRecord] = try await store.tracks(ids: asked)
+        XCTAssertEqual(ids(found), Array(inserted.reversed()) + [inserted[3], inserted[3]], "missing ID skipped")
+        XCTAssertTrue(found.allSatisfy { (row: TrackRecord) -> Bool in row.artists.count == 1 })
+        let none: [TrackRecord] = try await store.tracks(ids: [])
+        XCTAssertTrue(none.isEmpty)
+        let small: [TrackRecord] = try await store.tracks(ids: [inserted[1], inserted[0]])
+        XCTAssertEqual(ids(small), [inserted[1], inserted[0]])
+    }
+
+    func testShuffleEntriesListEveryTrackWithItsArtistKey() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let empty: [(id: Int64, artistKey: String?)] = try await store.shuffleEntries()
+        XCTAssertTrue(empty.isEmpty)
+        let credited: TrackRecord = try await store.insertTrack(makeTrack(1, artists: [ArtistCredit(name: "Shuffle Band")]))
+        let alone: TrackRecord = try await store.insertTrack(makeTrack(2, artists: []))
+        let entries: [(id: Int64, artistKey: String?)] = try await store.shuffleEntries()
+        XCTAssertEqual(Set(entries.map { (entry: (id: Int64, artistKey: String?)) -> Int64 in entry.id }), [credited.id, alone.id])
+        for entry: (id: Int64, artistKey: String?) in entries {
+            if entry.id == credited.id {
+                XCTAssertEqual(entry.artistKey, SearchKey.make("Shuffle Band"))
+            } else {
+                XCTAssertNil(entry.artistKey, "no credit: no key")
+            }
+        }
+    }
 }

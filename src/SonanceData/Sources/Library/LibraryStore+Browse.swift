@@ -125,6 +125,37 @@ extension LibraryStore {
         )
     }
 
+    static let fiveHundredMarks: String = Array(repeating: "?", count: 500).joined(separator: ",")
+
+    /// The tracks with these IDs, in the order of `ids` (an ID with no track is skipped; repeats are kept). Read in
+    /// blocks of 500, for the playback queue (ADR 0036).
+    public func tracks(ids: [Int64]) throws -> [TrackRecord] {
+        var byID: [Int64: TrackRecord] = [:]
+        let unique: [Int64] = Array(Set(ids))
+        var start: Int = 0
+        while start < unique.count {
+            var block: [Int64] = Array(unique[start..<min(start + 500, unique.count)])
+            // Always 500 values (the last one repeated): one SQL text, so one cached statement.
+            while block.count < 500 { block.append(block[block.count - 1]) }
+            let rows: [TrackRecord] = try trackRows(
+                "SELECT \(LibraryStore.trackColumns) \(LibraryStore.trackFrom) WHERE t.id IN (\(LibraryStore.fiveHundredMarks))",
+                block.map { (id: Int64) -> Argument in .integer(id) })
+            for row: TrackRecord in rows { byID[row.id] = row }
+            start += 500
+        }
+        return ids.compactMap { (id: Int64) -> TrackRecord? in byID[id] }
+    }
+
+    /// Every track as (id, artist key), in random order: "Riproduci in shuffle" queues the whole library without
+    /// loading the records (ADR 0036). The artist key is `track.artist_key` (nil when the track has no artist).
+    public func shuffleEntries() throws -> [(id: Int64, artistKey: String?)] {
+        return try query("SELECT id, artist_key FROM track ORDER BY random()") {
+            (row: SQLiteStatement) -> (id: Int64, artistKey: String?) in
+            let key: String = row.columnText(at: 1) ?? ""
+            return (id: row.columnInt64(at: 0), artistKey: key.isEmpty ? nil : key)
+        }
+    }
+
     /// `SearchKey.make` of the input, cut to 200 characters (SQLite refuses a LIKE pattern over 50,000 bytes).
     static func foldedNeedle(_ userInput: String) -> String {
         return String(SearchKey.make(userInput).prefix(200))
