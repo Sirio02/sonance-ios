@@ -33,7 +33,11 @@ Status: Accepted (2026-12-14, slice 5.0; plan approved by the user). Replaces th
    the player then goes on from its current queue entry with a load, keeping play or pause; at the queue's real
    end it returns to the first entry, paused. Events judged while a user target (load, skip, seek) is pending are
    re-checked once it settles. The window is left alone when the engine's following tracks already are the
-   queue's next playable entries (also one more of them, after a scratch back into the previous track). A user move inside the window is `skip(to:)`; outside it, a new `load` (de-clicked jump). The
+   queue's next playable entries (also one more of them, after a scratch back into the previous track).
+   Amended 2026-12-14 (slice 5.0b, device report of IPA #43: 11,547 starved frames): every load, skip and seek
+   waits for decoded PCM at its target before the platter jumps (the old track keeps playing meanwhile), and a
+   start waits for the loaded window; `setUpcoming` keeps a following track with the same file. Starved frames
+   are logged with the engine event before them (`platter-dsp.md` §12). A user move inside the window is `skip(to:)`; outside it, a new `load` (de-clicked jump). The
    player tracks the engine track it put the platter in, rather than reading the engine state, which lags until the
    render thread runs. The render path does not change.
 4. **Rows and files:** the queue holds IDs; rows (title, artist, file) come from the tapped list, else from

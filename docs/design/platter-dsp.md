@@ -361,8 +361,19 @@ one. `AVAudioEngineConfigurationChange` restarts the engine if the deck was play
 **Diagnostics (S0.2 device criterion).** Starved frames (kernel, mailbox), render callbacks, longest callback
 (`mach_absolute_time`, real-time safe) against the duration of the buffer it filled, callbacks longer than their
 buffer. All atomics, read on the main thread; the app shows them in a 10-minute soak readout and in the report.
-Starved frames also count the first quanta after a load or a seek while the background decoder catches up:
-reset the counters at the start of the soak and do not seek during it.
+Since slice 5.0b a load, skip or seek no longer starves while the decoder catches up (see "Held targets" below):
+the counter must stay at 0 through queue use too. `onStarved` reports every growth with the engine's last event
+(load, loadAt, skip, seek, setUpcoming, crossing, queueEnd, scratch, start) and the time since it; the app logs it
+and sums it per event in the report.
+
+**Held targets (slice 5.0b).** The jump of `load`, `skip(to:)` and `seek(toSeconds:)` is held on the main actor
+until the feeder has published PCM at the target (`PCMFeeder.isReady`: a window with margins around the target,
+the next track's head when the target is near the end, and on the device a table acknowledged by a callback).
+The feeder plans a held target first with a short window (1 s behind, 5 s ahead), then the full one. On a running
+engine the old track keeps playing meanwhile and the reads already answer with the target; on a stopped engine the
+command goes to the ring at once and only `play()` (or a configuration-change restart) waits. A hold gives up
+after 1 s or on a decode failure (`releasedUnready`). `setUpcoming` keeps the following tracks whose files match
+the first new URLs in order (same id, PCM kept) and returns the tracks for all URLs.
 
 **Tests** (`SonanceAudioTests`, macOS CI, offline manual rendering, synthetic fixtures generated in a temporary
 directory and deleted):
@@ -381,6 +392,7 @@ directory and deleted):
 | `testPlayAfterALoadWhileStoppedFadesIn` | DC track loaded while stopped, then `play()`: the gate starts at 0 and fades in (no snap) |
 | `testTheFeederKeepsThePlayingWindowWhenTheRefillCannotDecode` | 2 slots, previous tail kept 3 s: the refill finds no free slot, the playing window stays; 0 starved, bit-exact |
 | `testASeekOutsideTheWindowThatCompletesMidBufferIsNotAMiss` | 4 s windows, seek 0.5 s -> 15 s completing 144 frames into a buffer: 0 starved, bit-exact after the fade-in |
+| `PlaybackEngineStarvationTests` (5.0b) | background feeding, 4 s windows, one callback right after each action: skip into an undecoded track, seeks outside the window and near the end, load while running (at 0 and at a position), queue end then load, play right after a load while stopped, repeat one then off: 0 starved; `setUpcoming` keeps a same-file next track; `onStarved` attribution (synchronous and background) |
 
 Linux (`SonanceCoreTests` / `SonanceDSPTests`, new): `PlatterRebaseTests` (time, rate and motor kept; alignment
 kept; a gesture follows the same trajectory in seconds across a rebase at 48, 44.1 and 96 kHz; pending seek
