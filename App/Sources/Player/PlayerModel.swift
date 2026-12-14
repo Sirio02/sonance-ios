@@ -54,6 +54,9 @@ final class PlayerModel {
     @ObservationIgnored private var generation: Int = 0
     /// Incremented by every window extension: only the newest one reaches the engine.
     @ObservationIgnored private var upcomingTicket: Int = 0
+    /// The ticket of the window load in flight (nil: none). Meanwhile the old window's crossings and end are
+    /// ignored, so they cannot move the queue away from the entry the user chose.
+    @ObservationIgnored private var loadingTicket: Int?
     /// Seconds into the current entry before the engine has it (a restored queue).
     @ObservationIgnored private var pendingPosition: Double = 0
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -96,8 +99,11 @@ final class PlayerModel {
             (id: Int64) -> Bool in rows[id] == nil
         }
         guard !missing.isEmpty else { return }
+        let before: Int = rows.count
         await fetchRows(missing)
-        queueRevision &+= 1
+        // Only when rows arrived: the sheet's task restarts on every bump, and an ID the store no longer has would
+        // otherwise be asked for again and again.
+        if rows.count != before { queueRevision &+= 1 }
     }
 
     // MARK: Starting a queue
@@ -309,6 +315,7 @@ final class PlayerModel {
     private func startCurrent(at position: Double, play: Bool) {
         generation &+= 1
         let ticket: Int = generation
+        loadingTicket = ticket
         pendingPosition = max(position, 0)
         updateNowPlayingRow()
         Task { [weak self] in
@@ -317,12 +324,21 @@ final class PlayerModel {
     }
 
     private func loadWindow(ticket: Int, position: Double, play: Bool) async {
+        defer { if loadingTicket == ticket { loadingTicket = nil } }
         var skipped: Int = 0
         while let current: QueueEntry = queue.current {
             let window: [QueueEntry] = queue.window(count: Self.windowSize)
-            await fetchRows(window.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            let readable: Bool = await fetchRows(window.map { (entry: QueueEntry) -> Int64 in entry.trackID })
             guard ticket == generation else { return }  // a newer action took over
             if fileURL(for: current) != nil { break }
+            if !readable && rows[current.trackID] == nil {
+                // The library could not be read (not open yet, or a read error): unknown is not "gone". The queue
+                // stays where it is.
+                DiagLog.log("queue: library not readable, nothing skipped")
+                isPlaying = false
+                stateChanged()
+                return
+            }
             // The current file is gone: skip it (at most once around the queue).
             skipped += 1
             guard skipped < queue.count, queue.next() else {
@@ -353,6 +369,8 @@ final class PlayerModel {
             let alone: Bool = urls.count > 1
                 && (try? engine.load([urls[0]], startIndex: 0, startSeconds: start, repeatAll: loops)) != nil
             guard alone else {
+                // Nothing changed in the engine: the old window must not keep sounding behind a "paused" player.
+                engine.pause()
                 engineTrackID = nil
                 isPlaying = false
                 stateChanged()
@@ -370,7 +388,7 @@ final class PlayerModel {
 
     /// The engine crossed into another track by itself: the queue follows and the window grows.
     private func engineChangedTrack(_ track: PlaybackEngine.Track) {
-        guard let entryID: UInt64 = engineEntries[track.id] else { return }
+        guard loadingTicket == nil, let entryID: UInt64 = engineEntries[track.id] else { return }
         if queue.current?.entryID != entryID {
             if !queue.jump(toEntry: entryID) {
                 DiagLog.log("queue: engine track not in the queue")
@@ -385,8 +403,18 @@ final class PlayerModel {
         refreshUpcoming()
     }
 
-    /// The last track ended with repeat off: back to the first entry, paused.
+    /// The engine has nothing more the player knows of: past the end of its last track, or in a track it no longer
+    /// lists (a window extension that lost a race). The window may end before the queue does (missing files, a
+    /// failed extension): the queue goes on from its current entry. At the real end (repeat off): back to the first
+    /// entry, paused.
     private func engineReachedQueueEnd() {
+        guard loadingTicket == nil else { return }
+        if queue.advanceAtTrackEnd() {
+            DiagLog.log("player: engine window ended, queue continues")
+            queueChanged()
+            startCurrent(at: 0, play: true)
+            return
+        }
         DiagLog.log("player: queue end")
         isPlaying = false
         engine?.pause()
@@ -424,7 +452,7 @@ final class PlayerModel {
                     self.engineEntries[t.id]
                 }
                 let wanted: [UInt64?] = entries.map { (e: QueueEntry) -> UInt64? in e.entryID }
-                if following.starts(with: wanted) { return }
+                if following == wanted { return }
             }
             do {
                 let added: [PlaybackEngine.Track] = try engine.setUpcoming(
@@ -451,6 +479,7 @@ final class PlayerModel {
         isPlaying = false
         engineEntries = [:]
         engineTrackID = nil
+        loadingTicket = nil
         pendingPosition = 0
         updateNowPlayingRow()
         stateChanged()
@@ -498,14 +527,28 @@ final class PlayerModel {
         if row != nowPlaying { nowPlaying = row }
     }
 
-    /// Reads the rows of `ids` that are not cached.
-    private func fetchRows(_ ids: [Int64]) async {
+    /// Reads the rows of `ids` that are not cached. Returns false when the store could not be asked (still not open
+    /// after waiting for it, or the read failed): an unknown row then means "not read", not "deleted".
+    @discardableResult
+    private func fetchRows(_ ids: [Int64]) async -> Bool {
         let missing: [Int64] = Array(Set(ids.filter { (id: Int64) -> Bool in rows[id] == nil }))
-        guard !missing.isEmpty, LibraryDemo.mode == nil, let store: LibraryStore = LibraryHost.shared.store,
+        guard !missing.isEmpty, LibraryDemo.mode == nil else { return true }
+        guard let store: LibraryStore = await openedStore(),
             let records: [TrackRecord] = try? await store.tracks(ids: missing)
-        else { return }
+        else { return false }
         for record: TrackRecord in records { rows[record.id] = TrackRow(record) }
         updateNowPlayingRow()
+        return true
+    }
+
+    /// The library store, waiting up to 10 s for it at launch (it opens off the main actor).
+    private func openedStore() async -> LibraryStore? {
+        var waited: Int = 0
+        while LibraryHost.shared.store == nil && waited < 40 {
+            try? await Task.sleep(for: .milliseconds(250))
+            waited += 1
+        }
+        return LibraryHost.shared.store
     }
 
     /// The audio file of an entry, nil when the row is unknown or its file is gone. Demo rows (no file) play the
@@ -564,21 +607,25 @@ final class PlayerModel {
     }
 
     private func pruneRestoredQueue() async {
-        // The store opens off the main actor at launch: wait for it (a few seconds at most).
-        var store: LibraryStore? = LibraryHost.shared.store
-        var waited: Int = 0
-        while store == nil && waited < 40 {
-            try? await Task.sleep(for: .milliseconds(250))
-            waited += 1
-            store = LibraryHost.shared.store
-        }
-        guard let store else { return }
-        let ids: [Int64] = Array(Set(queue.entries.map { (entry: QueueEntry) -> Int64 in entry.trackID }))
+        // Only the restored entries are judged: a queue the user starts meanwhile has new entry IDs.
+        let restored: [QueueEntry] = queue.entries
+        let restoredIDs: Set<UInt64> = Set(restored.map { (entry: QueueEntry) -> UInt64 in entry.entryID })
+        guard let store: LibraryStore = await openedStore() else { return }
+        let ids: [Int64] = Array(Set(restored.map { (entry: QueueEntry) -> Int64 in entry.trackID }))
         guard let records: [TrackRecord] = try? await store.tracks(ids: ids) else { return }
         for record: TrackRecord in records where rows[record.id] == nil { rows[record.id] = TrackRow(record) }
         let known: Set<Int64> = Set(records.map { (record: TrackRecord) -> Int64 in record.id })
-        if queue.retainTracks({ (id: Int64) -> Bool in known.contains(id) }) { pendingPosition = 0 }
-        if queue.isEmpty { DiagLog.log("queue: restored tracks are gone") }
+        let gone: Set<UInt64> = Set(queue.entries.filter { (entry: QueueEntry) -> Bool in
+            restoredIDs.contains(entry.entryID) && !known.contains(entry.trackID)
+        }.map { (entry: QueueEntry) -> UInt64 in entry.entryID })
+        if !gone.isEmpty {
+            DiagLog.log("queue: \(gone.count) restored entries no longer in the library")
+            if queue.remove(entryIDs: gone) {
+                pendingPosition = 0
+                if engineTrackID != nil { moveToCurrent() }
+            }
+            if queue.isEmpty { stopEngine() }
+        }
         queueChanged()
         stateChanged()
     }

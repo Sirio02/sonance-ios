@@ -387,16 +387,19 @@ private struct PlayerQueuePosition: View {
     let player: PlayerModel
 
     var body: some View {
-        if let position = player.queuePosition {
-            Text("Brano \(position.index) di \(position.count)")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.7))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        } else {
-            Text("Sonance")
-                .font(.footnote)
-                .foregroundStyle(Color.white.opacity(0.7))
+        Group {
+            if let position = player.queuePosition {
+                Text("Brano \(position.index) di \(position.count)")
+                    .font(.footnote.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            } else {
+                Text("Sonance")
+                    .font(.footnote)
+            }
         }
+        .foregroundStyle(Color.white.opacity(0.7))
+        // Secondary line between two icon buttons: at the accessibility sizes it would crowd them (QA, screenshot 72).
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }

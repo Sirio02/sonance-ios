@@ -16,6 +16,13 @@ it ships. Source in brackets.
 - Empty Libreria has no "go to Home" button (needs a tab-selection action from the shell). Album page shows the
   title twice (bar + heading). Search results: Album/Artisti sections not yet seen in a screenshot. [4.4 QA]
 - The widget is still the S0.1b probe. [review 12-09]
+- Home library (screenshot 58): the A–Z index column overlaps the right end of the "Appena aggiunti" cards; the sort
+  button sits alone above the large title. [5.0 QA]
+- Player: the disc label shows the lab pressing, not the playing track, when the queue is empty (5.1 puts the track
+  on the label); "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
+  within ~20 ms of a window change, repeat-one drops scratch-back into the previous track. [5.0 QA, review]
+- UI smoke: a simulator system banner can cover the top of a screenshot (03): dismiss notifications before shots.
+  [5.0 QA]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
