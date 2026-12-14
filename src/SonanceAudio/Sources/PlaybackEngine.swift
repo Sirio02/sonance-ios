@@ -812,6 +812,11 @@ public final class PlaybackEngine {
         settledLoadPending = false
         // A target asked for while stopped is reached now: judge the events then.
         if appTarget != nil { recheckWhenTargetSettles() }
+        // A hold that went dormant while stopped is watched again, with the running deadline from now.
+        if held != nil {
+            held?.asked = ProcessInfo.processInfo.systemUptime
+            resolveHold()
+        }
     }
 
     // MARK: EQ
