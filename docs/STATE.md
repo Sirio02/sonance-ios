@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0 ·
-**Next: slice 5.1 — cover as the disc label and pressing from the cover.**
+**Next: slice 5.0b — starved frames of the queue paths (rule: 0 on the device), then 5.1.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -16,8 +16,9 @@ Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `re
   next/previous/scrub, queue saved in `queue.json` and restored paused; product player around the disc (title band,
   scrub bar, transport, shuffle/repeat/queue, «…» menu with the measuring tools), queue sheet, track context menu.
   Screenshots 70-73. `/code-review` 3 rounds (16 findings fixed: window races, unreadable library, launch prune,
-  queue end past a short window); QA: top bar capped at XXXL, rest in BACKLOG. CI green. Device checks:
-  `docs/checklist-5.0.md`.
+  queue end past a short window); QA: top bar capped at XXXL, rest in BACKLOG. CI green. Device 12-14 (IPA #43,
+  112 tracks): checklist 5.0 passed by ear, but Diagnostics «frame affamati 11547» (≈ 0.26 s; rule: 0) →
+  **slice 5.0b**: reproduce in background-feeding tests, fix, attribute misses to the engine event in the log.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
