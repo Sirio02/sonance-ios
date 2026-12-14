@@ -102,9 +102,9 @@ public final class PlaybackEngine {
         let frame: Double
         /// Send the de-clicked jump on release (the engine was running when it was asked for).
         let sendsJump: Bool
-        /// `systemUptime` when asked for, and the decoder's failure count then.
-        let asked: Double
-        let failures: Int
+        /// `systemUptime` when the wait began: when asked for on a running engine, else when a start began waiting
+        /// (a stopped engine with no start pending waits without a deadline).
+        var asked: Double
     }
 
     public enum EngineError: Error {
@@ -279,6 +279,11 @@ public final class PlaybackEngine {
         feeder.setQueue(newTracks.map { $0.feederEntry }, repeatAll: repeatAll)
         hold(first, frame: startFrame, sendsJump: running)
         noteAppTarget(first, frame: startFrame, changesTrack: true, held: running)
+        // Also when `play()` below throws: the hold must be resolved (or polled), or the target stays held.
+        defer {
+            feeder.serviceIfSynchronous()
+            resolveHold()
+        }
         if running {
             // The jump goes out from `resolveHold` once the window is there.
             if playing && !isPlaying { try play() }
@@ -289,8 +294,6 @@ public final class PlaybackEngine {
             settledLoadPending = playing
             isPlaying = playing
         }
-        feeder.serviceIfSynchronous()
-        resolveHold()
     }
 
     /// Replaces the tracks after `trackID` without touching the platter: `trackID` keeps its id, its position, its
@@ -421,20 +424,23 @@ public final class PlaybackEngine {
         feeder.setTarget(id: track.id, frame: frame, token: nextHoldToken)
         held = HeldTarget(
             token: nextHoldToken, track: track, frame: frame, sendsJump: sendsJump,
-            asked: ProcessInfo.processInfo.systemUptime, failures: decodeFailures)
+            asked: ProcessInfo.processInfo.systemUptime)
     }
 
     /// Releases the held target once the decoder published its window: sends the jump (if it waits) and starts
-    /// the engine (if `play()` asked meanwhile). Gives up after `holdTimeout` or a decode failure (counted in
-    /// `releasedUnready`). Otherwise, in background feeding, checks again in a few milliseconds.
+    /// the engine (if `play()` asked meanwhile). Gives up after `holdTimeout` or when the target's own file failed
+    /// to decode (counted in `releasedUnready`); a stopped engine with no start pending has no deadline (nothing
+    /// waits, and the forced acknowledgements must go on until the window is there). Otherwise, in background
+    /// feeding, checks again in a few milliseconds.
     private func resolveHold() {
         guard let target = held else { return }
         let running = graph.engine.isRunning
         // Offline rendering runs on this actor, so no callback can be between its table load and its command
         // drain while this runs; on the device the table must also have been acknowledged once.
         let ready = feeder.isReady(token: target.token, acknowledged: running && !configuration.manualRendering)
-        let failed = decodeFailures > target.failures
-        let late = ProcessInfo.processInfo.systemUptime - target.asked > Self.holdTimeout
+        let failed = feeder.targetFailed(token: target.token)
+        let waiting = running || startWhenReady
+        let late = waiting && ProcessInfo.processInfo.systemUptime - target.asked > Self.holdTimeout
         guard ready || failed || late else {
             scheduleHoldCheck()
             return
@@ -470,7 +476,10 @@ public final class PlaybackEngine {
         guard !configuration.synchronousFeeding, holdTask == nil else { return }
         holdTask = Task { @MainActor [weak self] in
             while true {
-                try? await Task.sleep(for: .milliseconds(4))
+                // Every 4 ms while something waits (a jump, a start); a paused engine only needs its window by the
+                // next play, so it is polled more slowly.
+                let waiting: Bool = self.map { $0.graph.engine.isRunning || $0.startWhenReady } ?? false
+                try? await Task.sleep(for: .milliseconds(waiting ? 4 : 20))
                 guard let self, !Task.isCancelled else { return }
                 guard self.held != nil else {
                     self.holdTask = nil
@@ -676,6 +685,8 @@ public final class PlaybackEngine {
         if !running {
             if held != nil && configuration.synchronousFeeding { settleHoldWhileStopped() }
             if held != nil && !configuration.synchronousFeeding {
+                // The deadline counts from now: until a start waited, nothing was late.
+                if !startWhenReady { held?.asked = ProcessInfo.processInfo.systemUptime }
                 startWhenReady = true
                 scheduleHoldCheck()
             } else {
@@ -931,6 +942,7 @@ public final class PlaybackEngine {
             graph.controls.setGate(open: true, snap: .fromSilence)
             if held != nil {
                 // A target asked for meanwhile has no PCM yet: start once it has, as `play()` does.
+                if !startWhenReady { held?.asked = ProcessInfo.processInfo.systemUptime }
                 startWhenReady = true
                 scheduleHoldCheck()
             } else {

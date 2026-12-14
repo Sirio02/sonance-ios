@@ -66,6 +66,8 @@ final class PCMFeeder: @unchecked Sendable {
         var held: Bool
         /// Mailbox generation when the engine released it (meaningful once `held` is false).
         var generation: UInt64
+        /// Its own file failed to open or read (`noteFailure`).
+        var failed: Bool = false
     }
 
     /// Shared by the engine (main actor) and the feeder under `shared`'s lock.
@@ -639,7 +641,9 @@ final class PCMFeeder: @unchecked Sendable {
                     !windows.contains(where: { $0.slot == kept.slot }) {
                     windows.append(withCurrentGuards(kept))
                 }
-                if !descriptors.contains(where: { $0.id == lateID }) { descriptors.append(descriptor(ti)) }
+                // First, so that the truncation below never drops it (a window must not lose its entry).
+                descriptors.removeAll { $0.id == lateID }
+                descriptors.insert(descriptor(ti), at: 0)
             }
             if descriptors.count > FeedExchange.maximumEntries {
                 descriptors.removeLast(descriptors.count - FeedExchange.maximumEntries)
@@ -664,8 +668,28 @@ final class PCMFeeder: @unchecked Sendable {
             if guardRead { guardReaders[entry.id] = file } else { readers[entry.id] = file }
             return file
         } catch {
-            _ = decodeFailures.wrappingAdd(1, ordering: .relaxed)
+            noteFailure(entry: entry.id)
             return nil
+        }
+    }
+
+    /// Counts a failed open or read (Diagnostics) and, when it is the app's target's own file, marks the target
+    /// failed (`targetFailed`): its window will not come. A neighbour's failure (a guard read, a next head) is not
+    /// the target's. Feeder queue (or the synchronous caller), never inside `shared`'s lock.
+    private func noteFailure(entry id: UInt64) {
+        _ = decodeFailures.wrappingAdd(1, ordering: .relaxed)
+        shared.withLock { state in
+            guard var target = state.target, target.id == id else { return }
+            target.failed = true
+            state.target = target
+        }
+    }
+
+    /// Whether the file of target `token` failed to open or read since it was named. Any thread.
+    func targetFailed(token: UInt64) -> Bool {
+        shared.withLock { state in
+            guard let target = state.target, target.token == token else { return false }
+            return target.failed
         }
     }
 
@@ -691,7 +715,7 @@ final class PCMFeeder: @unchecked Sendable {
             do {
                 try file.read(into: buffer, frameCount: AVAudioFrameCount(want))
             } catch {
-                _ = decodeFailures.wrappingAdd(1, ordering: .relaxed)
+                noteFailure(entry: entries[i].id)
                 break
             }
             let got = Int(buffer.frameLength)
