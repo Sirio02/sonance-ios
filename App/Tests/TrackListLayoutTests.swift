@@ -1,8 +1,9 @@
 import Foundation
+import SonanceCore
 import XCTest
 @testable import Sonance
 
-/// The pure parts of the track list: sections and strip targets of a loaded list, and the play window.
+/// The pure parts of the track list: sections and strip targets of a loaded list, and the queue mapping of a row.
 @MainActor
 final class TrackListLayoutTests: XCTestCase {
     private func row(_ id: Int64, key: String, hash: String = "h") -> TrackRow {
@@ -45,31 +46,12 @@ final class TrackListLayoutTests: XCTestCase {
         XCTAssertFalse(TrackSortChoice.recent.hasIndex)
     }
 
-    func testPlayWindowStartsAtTappedRowAndIsCapped() {
-        let rows: [TrackRow] = (1...30).map { (i: Int) -> TrackRow in row(Int64(i), key: "k\(i)") }
-        let window: [TrackRow] = LibraryPlayback.windowRows(rows, startAt: 5) { (_: TrackRow) -> Bool in true }
-        XCTAssertEqual(window.count, LibraryPlayback.windowSize)
-        XCTAssertEqual(window.first?.id, 6)
-        XCTAssertEqual(window.last?.id, Int64(5 + LibraryPlayback.windowSize))
-    }
-
-    func testPlayWindowStopsAtEndOfList() {
-        let rows: [TrackRow] = (1...5).map { (i: Int) -> TrackRow in row(Int64(i), key: "k\(i)") }
-        let window: [TrackRow] = LibraryPlayback.windowRows(rows, startAt: 3) { (_: TrackRow) -> Bool in true }
-        XCTAssertEqual(window.map { (r: TrackRow) -> Int64 in r.id }, [4, 5])
-    }
-
-    func testPlayWindowSkipsMissingFilesAndEmptyHashes() {
-        let rows: [TrackRow] = [
-            row(1, key: "a"), row(2, key: "b", hash: ""), row(3, key: "c"), row(4, key: "d"),
-        ]
-        let window: [TrackRow] = LibraryPlayback.windowRows(rows, startAt: 0) { (r: TrackRow) -> Bool in r.id != 3 }
-        XCTAssertEqual(window.map { (r: TrackRow) -> Int64 in r.id }, [1, 4])
-    }
-
-    func testPlayWindowWithBadIndexIsEmpty() {
-        let rows: [TrackRow] = [row(1, key: "a")]
-        XCTAssertTrue(LibraryPlayback.windowRows(rows, startAt: 1) { (_: TrackRow) -> Bool in true }.isEmpty)
-        XCTAssertTrue(LibraryPlayback.windowRows(rows, startAt: -1) { (_: TrackRow) -> Bool in true }.isEmpty)
+    /// The queue keeps a row's track ID and artist key (slice 5.0: the engine window itself is tested in Core).
+    func testQueueTrackKeepsTheArtistKey() {
+        let keyed: TrackRow = TrackRow(id: 7, title: "Brano", artist: "Gruppo", sortKey: "brano", artistKey: "gruppo")
+        let track: QueueTrack = PlayerModel.queueTrack(keyed)
+        XCTAssertEqual(track.trackID, 7)
+        XCTAssertEqual(track.artistKey, "gruppo")
+        XCTAssertNil(PlayerModel.queueTrack(row(8, key: "x")).artistKey)
     }
 }

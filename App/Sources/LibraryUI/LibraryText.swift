@@ -96,7 +96,7 @@ struct PlayButtonsRow: View {
 
     @ViewBuilder private var buttons: some View {
         Button {
-            LibraryPlayback.shared.play(rows, startAt: 0)
+            PlayerModel.shared.play(rows, startAt: 0)
         } label: {
             Label("Riproduci", systemImage: "play.fill")
         }
@@ -104,7 +104,7 @@ struct PlayButtonsRow: View {
         .disabled(rows.isEmpty)
         .accessibilityIdentifier("\(identifier).play")
         Button {
-            LibraryPlayback.shared.play(rows.shuffled(), startAt: 0)
+            PlayerModel.shared.playShuffled(rows)
         } label: {
             Label("Casuale", systemImage: "shuffle")
         }

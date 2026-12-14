@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// App entry. `SpikePlayer` (playback through the scratch engine, lock screen, Live Activity, soak counters) and
-/// `VinylLab` (vinyl measurements, engine adapter) are the live player and engine adapter until Phase 5; the shell
-/// (own tab bar, mini-vinyl, shared transition) and the library, import and recognition services hang off them.
+/// App entry. `PlayerModel` (queue + scratch engine, lock screen; slice 5.0) and `VinylLab` (vinyl measurements,
+/// engine adapter) drive the disc; the shell (own tab bar, mini-vinyl, shared transition) and the library, import
+/// and recognition services hang off them.
 @main
 struct SonanceApp: App {
-    @State private var player: SpikePlayer
+    @State private var player: PlayerModel
     @State private var vinyl: VinylLab
     /// The one disc (S0.3b): texture and angle shared by every disc surface.
     @State private var disc: DiscModel
@@ -15,19 +15,18 @@ struct SonanceApp: App {
 
     init() {
         LibraryHost.applyPendingRestoreSettings()  // before any model reads UserDefaults (ADR 0033 #3)
-        let spikePlayer = SpikePlayer()
+        let playerModel: PlayerModel = PlayerModel.shared
         let lab = VinylLab()
         let discModel = DiscModel(lab: lab)
-        _player = State(initialValue: spikePlayer)
+        _player = State(initialValue: playerModel)
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)
-        _shell = State(initialValue: ShellModel(player: spikePlayer, vinyl: lab, disc: discModel))
+        _shell = State(initialValue: ShellModel(player: playerModel, vinyl: lab, disc: discModel))
         DiagnosticsCenter.shared.start(launchedInBackground: UIApplication.shared.applicationState == .background)
         MaintenanceTask.register()
         MetricsSubscriber.shared.start()
         BrandFont.applyNavigationBarTitles()
         LibraryHost.shared.start()  // opens + migrates the library DB off the main actor (ADR 0029)
-        LibraryPlayback.shared.attach(spikePlayer)  // slice 4.4 play bridge (ADR 0032 #6)
         DiagLog.log("launch state=\(Self.launchState)")
     }
 

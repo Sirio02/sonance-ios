@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The Impostazioni tab: signing countdown and reminder, app info, and Avanzate (diagnostics, spike labs).
 struct SettingsView: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
@@ -143,7 +143,7 @@ private struct SigningRow: View {
 
 /// Impostazioni → Avanzate (SPEC 16.1): the HUD switch, the shareable report and log, the spike labs.
 struct AdvancedView: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel

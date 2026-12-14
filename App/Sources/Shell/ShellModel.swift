@@ -78,7 +78,7 @@ final class ShellModel {
     /// The software keyboard is on screen (search field): the collapsed mini-vinyl hides meanwhile.
     private(set) var keyboardVisible = false
 
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let disc: DiscModel
     let lab: ShellLab
@@ -114,7 +114,7 @@ final class ShellModel {
     /// Keyboard notification observers, removed in `deinit` (block observers are not removed automatically).
     @ObservationIgnored nonisolated(unsafe) private var keyboardObservers: [NSObjectProtocol] = []
 
-    init(player: SpikePlayer, vinyl: VinylLab, disc: DiscModel) {
+    init(player: PlayerModel, vinyl: VinylLab, disc: DiscModel) {
         self.player = player
         self.vinyl = vinyl
         self.disc = disc
@@ -213,12 +213,12 @@ final class ShellModel {
         return CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
     }
 
-    /// Fraction of the current track played (`nil` without an engine).
+    /// Fraction of the current track played (`nil` with an empty queue or an unknown duration).
     var playbackProgress: Double? {
-        guard let engine = vinyl.engine else { return nil }
-        let duration = engine.currentDuration
+        guard player.hasQueue else { return nil }
+        let duration: Double = player.currentDuration
         guard duration > 0 else { return nil }
-        return min(max(engine.currentTime / duration, 0), 1)
+        return min(max(player.currentTime / duration, 0), 1)
     }
 
     // MARK: Geometry inputs

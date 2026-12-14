@@ -83,7 +83,7 @@ final class DiagnosticsCenter {
         }
     }
 
-    /// Playback started or stopped (SpikePlayer). Matters in the background: the process then stays alive.
+    /// Playback started or stopped (PlayerModel). Matters in the background: the process then stays alive.
     func audioStateChanged(playing: Bool) {
         guard audioPlaying != playing else { return }
         audioPlaying = playing

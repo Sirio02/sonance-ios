@@ -22,11 +22,14 @@ struct TrackRow: Identifiable, Sendable, Equatable {
     let needsReview: Bool
     let contentHash: String
     let fileExtension: String
+    /// `SearchKey` of the first credited artist (nil: none): the queue's shuffle keeps equal artists apart.
+    let artistKey: String?
 
     init(
         id: Int64, title: String, artist: String?, albumID: Int64? = nil, albumTitle: String? = nil,
         durationMs: Int? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, coverFile: String? = nil,
-        sortKey: String, needsReview: Bool = false, contentHash: String = "", fileExtension: String = ""
+        sortKey: String, needsReview: Bool = false, contentHash: String = "", fileExtension: String = "",
+        artistKey: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -41,6 +44,7 @@ struct TrackRow: Identifiable, Sendable, Equatable {
         self.needsReview = needsReview
         self.contentHash = contentHash
         self.fileExtension = fileExtension
+        self.artistKey = artistKey
     }
 
     init(_ record: TrackRecord, sort: TrackSort = .title) {
@@ -61,7 +65,8 @@ struct TrackRow: Identifiable, Sendable, Equatable {
             id: record.id, title: record.title, artist: names.isEmpty ? nil : names.joined(separator: ", "),
             albumID: record.albumID, albumTitle: record.albumTitle, durationMs: record.durationMs,
             trackNumber: record.trackNumber, discNumber: record.discNumber, coverFile: record.coverFile,
-            sortKey: key, needsReview: review, contentHash: record.contentHash, fileExtension: record.fileExtension)
+            sortKey: key, needsReview: review, contentHash: record.contentHash, fileExtension: record.fileExtension,
+            artistKey: record.artistKey.isEmpty ? nil : record.artistKey)
     }
 }
 

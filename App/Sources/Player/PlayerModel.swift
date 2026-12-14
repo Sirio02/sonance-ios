@@ -1,0 +1,590 @@
+import Foundation
+import Observation
+import SonanceAudio
+import SonanceCore
+import SonanceData
+
+/// The product player (slice 5.0, ADR 0036): the queue (`PlaybackQueue`, pure, SonanceCore) and the engine
+/// (`PlaybackEngine`). The queue may hold the whole library; the engine gets a window of `windowSize` entries
+/// (current + the next ones) because `PlaybackEngine.load` opens every file on the main actor. When the platter
+/// crosses into the next track by itself (gapless) the engine reports it (`onTrackChange`), the queue follows and
+/// the window is extended with `setUpcoming` (no jump). A user move inside the window is `skip(to:)`; outside it, a
+/// new `load` (a de-clicked jump).
+///
+/// Tracks are resolved to rows (`TrackRow`: title, artist, file) from a cache seeded by the list that was tapped,
+/// else from the store. A track whose file is missing is left out of the engine window and skipped. Nothing is
+/// created at launch: the engine exists from the first play on (`onEngineCreated` tells `VinylLab`).
+///
+/// System glue (Now Playing, remote commands, session notifications) is in `PlayerModel+System.swift`; the spike
+/// probes that are still useful (Live Activity, soak, widget) in `Spike/PlaybackProbes.swift`.
+@MainActor
+@Observable
+final class PlayerModel {
+    static let shared: PlayerModel = PlayerModel()
+    /// Entries handed to the engine: the current one and the next two.
+    static let windowSize: Int = 3
+    /// "Precedente" restarts the track instead when more than this has played (SPEC 7.3).
+    static let restartThreshold: Double = 3
+
+    /// The motor is on (or switching on).
+    private(set) var isPlaying = false
+    private(set) var queue: PlaybackQueue = PlaybackQueue()
+    /// The current entry's row; nil with an empty queue, or while it is being read from the store.
+    private(set) var nowPlaying: TrackRow?
+    /// Bumped when anything the queue sheet shows may have changed.
+    private(set) var queueRevision: Int = 0
+    /// Session counters (set by the notification observers in `PlayerModel+System.swift`).
+    var interruptions = 0
+    var routeChanges = 0
+
+    /// Live Activity, soak, widget probes (spike, still useful for Diagnostics).
+    let probes: PlaybackProbes = PlaybackProbes()
+
+    @ObservationIgnored private(set) var engine: PlaybackEngine?
+    /// Called once, when the engine is created (the vinyl lab attaches it to the disc).
+    @ObservationIgnored var onEngineCreated: ((PlaybackEngine) -> Void)?
+    /// Rows by track ID (seeded by the tapped list, else read from the store).
+    @ObservationIgnored private var rows: [Int64: TrackRow] = [:]
+    /// Queue entry of each engine track (engine track id -> entry id).
+    @ObservationIgnored private var engineEntries: [UInt64: UInt64] = [:]
+    /// The engine track the player last put the platter in (load, skip, or the engine's own crossing). Kept here
+    /// rather than read from the engine, whose state lags until the render thread runs.
+    @ObservationIgnored private var engineTrackID: UInt64?
+    /// Incremented by every user action that reloads the engine: a slower, older reload then does nothing.
+    @ObservationIgnored private var generation: Int = 0
+    /// Incremented by every window extension: only the newest one reaches the engine.
+    @ObservationIgnored private var upcomingTicket: Int = 0
+    /// Seconds into the current entry before the engine has it (a restored queue).
+    @ObservationIgnored private var pendingPosition: Double = 0
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored var observers: [NSObjectProtocol] = []
+    @ObservationIgnored var commandsInstalled = false
+
+    init() {
+        observeSession()
+        restoreQueue()
+    }
+
+    // MARK: Reading
+
+    var hasQueue: Bool { !queue.isEmpty }
+
+    /// Seconds into the current track (the engine's, else the restored position).
+    var currentTime: Double {
+        if let engine, engineHasCurrentEntry { return engine.currentTime }
+        return pendingPosition
+    }
+
+    /// Duration of the current track (the engine's, else the catalog's).
+    var currentDuration: Double {
+        if let engine, engineHasCurrentEntry, let track = engine.currentTrack { return track.duration }
+        return Double(nowPlaying?.durationMs ?? 0) / 1000
+    }
+
+    /// Position of the current entry and the queue length, for "Brano 3 di 40".
+    var queuePosition: (index: Int, count: Int)? {
+        guard let index: Int = queue.currentIndex else { return nil }
+        return (index: index + 1, count: queue.count)
+    }
+
+    /// A known row for a queue entry (the queue sheet reads it; nil = not loaded yet).
+    func row(for entry: QueueEntry) -> TrackRow? { rows[entry.trackID] }
+
+    /// Reads the rows of these entries from the store if they are not cached (the queue sheet's visible part).
+    func loadRows(for entries: [QueueEntry]) async {
+        let missing: [Int64] = entries.map { (entry: QueueEntry) -> Int64 in entry.trackID }.filter {
+            (id: Int64) -> Bool in rows[id] == nil
+        }
+        guard !missing.isEmpty else { return }
+        await fetchRows(missing)
+        queueRevision &+= 1
+    }
+
+    // MARK: Starting a queue
+
+    /// A tap on a track: the whole list becomes the queue, playing from `index`.
+    func play(_ list: [TrackRow], startAt index: Int) {
+        guard list.indices.contains(index) else { return }
+        for row: TrackRow in list { rows[row.id] = row }
+        queue.replace(with: list.map(Self.queueTrack), startAt: index)
+        DiagLog.log("queue: list count=\(list.count) start=\(index)")
+        queueChanged()
+        startCurrent(at: 0, play: true)
+    }
+
+    /// "Casuale" of an album or artist page: the list shuffled, from a random track.
+    func playShuffled(_ list: [TrackRow]) {
+        guard !list.isEmpty else { return }
+        for row: TrackRow in list { rows[row.id] = row }
+        var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
+        queue.replace(
+            with: list.map(Self.queueTrack), startAt: Int.random(in: list.indices), shuffle: true,
+            using: &generator)
+        DiagLog.log("queue: shuffled list count=\(list.count)")
+        queueChanged()
+        startCurrent(at: 0, play: true)
+    }
+
+    /// "Riproduci in shuffle": the whole library, shuffled. Returns false when there is nothing to play.
+    @discardableResult
+    func shuffleLibrary() async -> Bool {
+        if LibraryDemo.mode != nil {
+            let demo: [TrackRow] = LibraryDemo.rows(sort: .title)
+            guard !demo.isEmpty else { return false }
+            playShuffled(demo)
+            return true
+        }
+        guard let store: LibraryStore = LibraryHost.shared.store,
+            let entries: [(id: Int64, artistKey: String?)] = try? await store.shuffleEntries(), !entries.isEmpty
+        else { return false }
+        let tracks: [QueueTrack] = entries.map { (entry: (id: Int64, artistKey: String?)) -> QueueTrack in
+            QueueTrack(trackID: entry.id, artistKey: entry.artistKey)
+        }
+        var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
+        // The store's order is already random; the queue's shuffle spreads the artists and keeps "shuffle off".
+        queue.replace(with: tracks, startAt: 0, shuffle: true, using: &generator)
+        DiagLog.log("queue: library shuffle count=\(tracks.count)")
+        queueChanged()
+        startCurrent(at: 0, play: true)
+        return true
+    }
+
+    /// "Riproduci dopo".
+    func playNext(_ list: [TrackRow]) {
+        guard !list.isEmpty else { return }
+        let wasEmpty: Bool = queue.isEmpty
+        for row: TrackRow in list { rows[row.id] = row }
+        queue.playNext(list.map(Self.queueTrack))
+        DiagLog.log("queue: play next count=\(list.count)")
+        queueChanged()
+        if wasEmpty { startCurrent(at: 0, play: false) } else { refreshUpcoming() }
+    }
+
+    /// "Aggiungi in coda".
+    func addToQueue(_ list: [TrackRow]) {
+        guard !list.isEmpty else { return }
+        let wasEmpty: Bool = queue.isEmpty
+        for row: TrackRow in list { rows[row.id] = row }
+        queue.append(list.map(Self.queueTrack))
+        DiagLog.log("queue: append count=\(list.count)")
+        queueChanged()
+        if wasEmpty { startCurrent(at: 0, play: false) } else { refreshUpcoming() }
+    }
+
+    // MARK: Transport
+
+    func toggle() { isPlaying ? pause() : play() }
+
+    func play() {
+        guard hasQueue else { return }
+        guard let engine, engineHasCurrentEntry else {
+            startCurrent(at: pendingPosition, play: true)
+            return
+        }
+        do {
+            try engine.play()  // the engine sets the session to .playback and activates it
+            isPlaying = true
+        } catch {
+            isPlaying = false
+            DiagLog.log("engine: play FAILED (\((error as NSError).code))")
+        }
+        installRemoteCommands()
+        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") rate=\(Int(engine.sampleRate))")
+        stateChanged()
+    }
+
+    /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
+    func pause() {
+        engine?.pause()
+        isPlaying = false
+        DiagLog.log("player: pause")
+        stateChanged()
+        saveSoon()
+    }
+
+    func next() {
+        guard queue.next() else { return }
+        moveToCurrent()
+    }
+
+    /// More than 3 s played (or no previous entry): back to the start of the track; else the previous entry.
+    func previous() {
+        if currentTime > Self.restartThreshold || !queue.previous() {
+            seek(to: 0)
+            return
+        }
+        moveToCurrent()
+    }
+
+    func seek(to seconds: Double) {
+        guard let engine, engineHasCurrentEntry else {
+            pendingPosition = max(0, min(seconds, currentDuration))
+            stateChanged()
+            return
+        }
+        engine.seek(toSeconds: seconds)
+        stateChanged()
+        saveSoon()
+    }
+
+    func skip(by seconds: Double) {
+        seek(to: currentTime + seconds)
+    }
+
+    /// A tap on a queue row.
+    func jump(toEntry entryID: UInt64) {
+        guard queue.jump(toEntry: entryID) else { return }
+        moveToCurrent()
+    }
+
+    // MARK: Modes and editing
+
+    func cycleRepeat() {
+        queue.repeatMode = queue.repeatMode.next
+        DiagLog.log("queue: repeat \(queue.repeatMode.rawValue)")
+        queueChanged()
+        refreshUpcoming()
+    }
+
+    /// Shuffle on (also: reshuffle) or off.
+    func setShuffle(_ on: Bool) {
+        if !on && !queue.isShuffled { return }
+        queue.setShuffle(on)
+        DiagLog.log("queue: shuffle \(on ? "on" : "off")")
+        queueChanged()
+        refreshUpcoming()
+    }
+
+    /// Reorders the upcoming entries (`onMove` offsets relative to `upNext`).
+    func moveUpcoming(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard let current: Int = queue.currentIndex else { return }
+        queue.move(fromOffsets: offsets.map { (i: Int) -> Int in i + current + 1 }, toOffset: destination + current + 1)
+        queueChanged()
+        refreshUpcoming()
+    }
+
+    func remove(entryIDs: Set<UInt64>) {
+        let currentChanged: Bool = queue.remove(entryIDs: entryIDs)
+        queueChanged()
+        if queue.isEmpty {
+            stopEngine()
+        } else if currentChanged {
+            moveToCurrent()
+        } else {
+            refreshUpcoming()
+        }
+    }
+
+    // MARK: Engine window
+
+    /// Whether the engine holds the queue's current entry as its current track.
+    private var engineHasCurrentEntry: Bool {
+        guard engine != nil, let trackID: UInt64 = engineTrackID, let current: QueueEntry = queue.current else {
+            return false
+        }
+        return engineEntries[trackID] == current.entryID
+    }
+
+    /// The queue's current entry changed by a user action: inside the engine window = `skip(to:)`, else a reload.
+    private func moveToCurrent() {
+        queueChanged()
+        guard let engine, let current: QueueEntry = queue.current,
+            let index: Int = engine.tracks.firstIndex(where: { (track: PlaybackEngine.Track) -> Bool in
+                engineEntries[track.id] == current.entryID
+            })
+        else {
+            startCurrent(at: 0, play: isPlaying)
+            return
+        }
+        generation &+= 1
+        engine.skip(to: index)
+        engineTrackID = engine.tracks[index].id
+        pendingPosition = 0
+        updateNowPlayingRow()
+        stateChanged()
+        refreshUpcoming()
+    }
+
+    /// Loads the window from the queue's current entry (skipping entries whose file is gone), at `position`.
+    private func startCurrent(at position: Double, play: Bool) {
+        generation &+= 1
+        let ticket: Int = generation
+        pendingPosition = max(position, 0)
+        updateNowPlayingRow()
+        Task { [weak self] in
+            await self?.loadWindow(ticket: ticket, position: position, play: play)
+        }
+    }
+
+    private func loadWindow(ticket: Int, position: Double, play: Bool) async {
+        var skipped: Int = 0
+        while let current: QueueEntry = queue.current {
+            let window: [QueueEntry] = queue.window(count: Self.windowSize)
+            await fetchRows(window.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            guard ticket == generation else { return }  // a newer action took over
+            if fileURL(for: current) != nil { break }
+            // The current file is gone: skip it (at most once around the queue).
+            skipped += 1
+            guard skipped < queue.count, queue.next() else {
+                DiagLog.log("queue: no playable file (skipped \(skipped))")
+                pause()
+                return
+            }
+        }
+        if skipped > 0 {
+            DiagLog.log("queue: skipped \(skipped) missing file(s)")
+            queueChanged()
+        }
+        let start: Double = skipped > 0 ? 0 : position
+        guard let current: QueueEntry = queue.current, let engine = createdEngine() else { return }
+        var entries: [QueueEntry] = []
+        var urls: [URL] = []
+        for entry: QueueEntry in queue.window(count: Self.windowSize) {
+            guard let url: URL = fileURL(for: entry) else { continue }
+            entries.append(entry)
+            urls.append(url)
+        }
+        let loops: Bool = queue.loopsCurrent
+        do {
+            try engine.load(urls, startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
+        } catch {
+            DiagLog.log("engine: load FAILED (\((error as NSError).code)) count=\(urls.count)")
+            // One file of the window could not be opened: the current one alone.
+            let alone: Bool = urls.count > 1
+                && (try? engine.load([urls[0]], startIndex: 0, startSeconds: start, repeatAll: loops)) != nil
+            guard alone else {
+                engineTrackID = nil
+                isPlaying = false
+                stateChanged()
+                return
+            }
+            entries = [entries[0]]
+        }
+        mapEngineTracks(engine.tracks, to: entries)
+        engineTrackID = engine.tracks.first?.id
+        pendingPosition = 0
+        updateNowPlayingRow()
+        DiagLog.log("player: window count=\(entries.count) current=\(current.entryID == entries.first?.entryID)")
+        if play { self.play() } else { stateChanged() }
+    }
+
+    /// The engine crossed into another track by itself: the queue follows and the window grows.
+    private func engineChangedTrack(_ track: PlaybackEngine.Track) {
+        guard let entryID: UInt64 = engineEntries[track.id] else { return }
+        if queue.current?.entryID != entryID {
+            if !queue.jump(toEntry: entryID) {
+                DiagLog.log("queue: engine track not in the queue")
+                return
+            }
+        }
+        engineTrackID = track.id
+        DiagLog.log("player: next track (gapless)")
+        queueChanged()
+        updateNowPlayingRow()
+        stateChanged()
+        refreshUpcoming()
+    }
+
+    /// The last track ended with repeat off: back to the first entry, paused.
+    private func engineReachedQueueEnd() {
+        DiagLog.log("player: queue end")
+        isPlaying = false
+        engine?.pause()
+        queue.jump(to: 0)
+        queueChanged()
+        startCurrent(at: 0, play: false)
+    }
+
+    /// Replaces the engine's tracks after the current one with the queue's next entries (no jump).
+    private func refreshUpcoming() {
+        guard engine != nil, engineHasCurrentEntry, let currentTrackID: UInt64 = engineTrackID else { return }
+        upcomingTicket &+= 1
+        let ticket: Int = upcomingTicket
+        let upcoming: [QueueEntry] = Array(queue.window(count: Self.windowSize).dropFirst())
+        let loops: Bool = queue.loopsCurrent
+        Task { [weak self] in
+            guard let self else { return }
+            await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            // Superseded by a newer extension, or the platter is no longer in that track (a crossing or a user move
+            // since): replacing the tracks after it would drop the one playing.
+            guard ticket == self.upcomingTicket, self.engineTrackID == currentTrackID, let engine = self.engine
+            else { return }
+            var entries: [QueueEntry] = []
+            var urls: [URL] = []
+            for entry: QueueEntry in upcoming {
+                guard let url: URL = self.fileURL(for: entry) else { continue }
+                entries.append(entry)
+                urls.append(url)
+            }
+            do {
+                let added: [PlaybackEngine.Track] = try engine.setUpcoming(
+                    after: currentTrackID, urls: loops ? [] : urls, loopCurrent: loops)
+                self.mapEngineTracks(added, to: loops ? [] : entries)
+            } catch {
+                // The platter already moved on (its own crossing will extend the window) or a file failed to open.
+                DiagLog.log("engine: upcoming FAILED (\((error as NSError).code))")
+            }
+        }
+    }
+
+    private func mapEngineTracks(_ tracks: [PlaybackEngine.Track], to entries: [QueueEntry]) {
+        let live: Set<UInt64> = Set((engine?.tracks ?? []).map { (track: PlaybackEngine.Track) -> UInt64 in track.id })
+        engineEntries = engineEntries.filter { (pair: (key: UInt64, value: UInt64)) -> Bool in live.contains(pair.key) }
+        for (track, entry) in zip(tracks, entries) {
+            engineEntries[track.id] = entry.entryID
+        }
+    }
+
+    private func stopEngine() {
+        generation &+= 1
+        engine?.pause()
+        isPlaying = false
+        engineEntries = [:]
+        engineTrackID = nil
+        pendingPosition = 0
+        updateNowPlayingRow()
+        stateChanged()
+    }
+
+    /// The engine, created on first use, with nothing loaded by this call.
+    private func createdEngine() -> PlaybackEngine? {
+        if let engine { return engine }
+        let created: PlaybackEngine
+        do {
+            created = try PlaybackEngine()
+        } catch {
+            DiagLog.log("engine: init FAILED (\((error as NSError).code))")
+            return nil
+        }
+        created.setEQPreset(probes.bassBoost ? .bassBoost : .flat)
+        created.onStateChange = { [weak self] in self?.engineStateChanged() }
+        created.onTrackChange = { [weak self] (track: PlaybackEngine.Track) in self?.engineChangedTrack(track) }
+        created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
+        engine = created
+        onEngineCreated?(created)
+        return created
+    }
+
+    /// A call, Siri or another app took the audio session: the deck is paused.
+    func interruptionBegan() {
+        isPlaying = false
+        stateChanged()
+    }
+
+    /// The engine changed state by itself (interruption, route change, configuration change).
+    func engineStateChanged() {
+        isPlaying = engine?.isPlaying ?? false
+        stateChanged()
+    }
+
+    // MARK: Rows and files
+
+    nonisolated static func queueTrack(_ row: TrackRow) -> QueueTrack {
+        QueueTrack(trackID: row.id, artistKey: row.artistKey)
+    }
+
+    private func updateNowPlayingRow() {
+        let row: TrackRow? = queue.current.flatMap { (entry: QueueEntry) -> TrackRow? in rows[entry.trackID] }
+        if row != nowPlaying { nowPlaying = row }
+    }
+
+    /// Reads the rows of `ids` that are not cached.
+    private func fetchRows(_ ids: [Int64]) async {
+        let missing: [Int64] = Array(Set(ids.filter { (id: Int64) -> Bool in rows[id] == nil }))
+        guard !missing.isEmpty, LibraryDemo.mode == nil, let store: LibraryStore = LibraryHost.shared.store,
+            let records: [TrackRecord] = try? await store.tracks(ids: missing)
+        else { return }
+        for record: TrackRecord in records { rows[record.id] = TrackRow(record) }
+        updateNowPlayingRow()
+    }
+
+    /// The audio file of an entry, nil when the row is unknown or its file is gone. Demo rows (no file) play the
+    /// synthetic test tone, so UI tests and screenshots have a working queue.
+    private func fileURL(for entry: QueueEntry) -> URL? {
+        guard let row: TrackRow = rows[entry.trackID] else { return nil }
+        if row.contentHash.isEmpty {
+            return LibraryDemo.mode != nil ? try? ToneMaker.toneURL() : nil
+        }
+        guard let layout: LibraryLayout = LibraryLayout.current else { return nil }
+        let url: URL = layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension)
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
+    }
+
+    // MARK: State fan-out and persistence
+
+    private func queueChanged() {
+        queueRevision &+= 1
+        updateNowPlayingRow()
+        saveSoon()
+    }
+
+    func stateChanged() {
+        updateNowPlaying()
+        probes.playbackChanged(playing: isPlaying, engine: engine)
+    }
+
+    /// Saves the queue within a second (coalesced).
+    private func saveSoon() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled else { return }
+            self.saveNow()
+        }
+    }
+
+    /// Writes the queue and the position now (also when the app goes to the background).
+    func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard LibraryDemo.mode == nil else { return }
+        QueueStorage.save(queue.snapshot(position: currentTime))
+    }
+
+    /// The queue of the last session, paused at its position. Tracks the library no longer has are dropped when
+    /// the store answers.
+    private func restoreQueue() {
+        guard LibraryDemo.mode == nil, let snapshot: QueueSnapshot = QueueStorage.load(),
+            let restored: PlaybackQueue = PlaybackQueue(snapshot: snapshot), !restored.isEmpty
+        else { return }
+        queue = restored
+        pendingPosition = snapshot.position
+        DiagLog.log("queue: restored count=\(restored.count)")
+        Task { [weak self] in await self?.pruneRestoredQueue() }
+    }
+
+    private func pruneRestoredQueue() async {
+        // The store opens off the main actor at launch: wait for it (a few seconds at most).
+        var store: LibraryStore? = LibraryHost.shared.store
+        var waited: Int = 0
+        while store == nil && waited < 40 {
+            try? await Task.sleep(for: .milliseconds(250))
+            waited += 1
+            store = LibraryHost.shared.store
+        }
+        guard let store else { return }
+        let ids: [Int64] = Array(Set(queue.entries.map { (entry: QueueEntry) -> Int64 in entry.trackID }))
+        guard let records: [TrackRecord] = try? await store.tracks(ids: ids) else { return }
+        for record: TrackRecord in records where rows[record.id] == nil { rows[record.id] = TrackRow(record) }
+        let known: Set<Int64> = Set(records.map { (record: TrackRecord) -> Int64 in record.id })
+        if queue.retainTracks({ (id: Int64) -> Bool in known.contains(id) }) { pendingPosition = 0 }
+        if queue.isEmpty { DiagLog.log("queue: restored tracks are gone") }
+        queueChanged()
+        stateChanged()
+    }
+
+    /// One line for the Diagnostics report: counts and modes only (no titles).
+    var queueSummary: String {
+        let position: String = queuePosition.map { "\($0.index)/\($0.count)" } ?? "vuota"
+        return "coda \(position) · shuffle \(queue.isShuffled ? "sì" : "no") · ripeti \(queue.repeatMode.rawValue)"
+            + " · finestra motore \(engine?.tracks.count ?? 0)"
+    }
+
+    func scenePhaseChanged(toBackground: Bool) {
+        DiagLog.log("scene: \(toBackground ? "background" : "foreground") playing=\(isPlaying)")
+        if toBackground {
+            saveNow()
+            MaintenanceTask.submitIfNeeded()
+        }
+    }
+}

@@ -105,8 +105,14 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `LibraryErrorView`, `libraryList(identifier:)`, `Design/CardStyle.swift` (cards and their button).
   `CoverThumbnail`: ImageIO decode at display size off the main actor (`Library/ImageDownsampling.swift`, shared
   with the import's cover code), `NSCache` ~24 MB, blank pressed disc when
-  there is no cover; embedded covers saved at import in `Covers/`. `LibraryPlayback` is the throwaway play bridge
-  until Phase 5 (12-file window into `PlaybackEngine.load`).
+  there is no cover; embedded covers saved at import in `Covers/`. A tap plays through `PlayerModel` (below).
+- Player and queue (ADR 0036): `App/Sources/Player/`. `PlayerModel` (@MainActor, `.shared`) owns the pure
+  `PlaybackQueue` (SonanceCore `Playback/`: play order, repeat, shuffle with artist spread, play next, snapshot) and
+  the `PlaybackEngine`, which gets a 3-entry window extended at each gapless crossing (`onTrackChange` →
+  `setUpcoming`); rows from the tapped list or `LibraryStore.tracks(ids:)`; queue saved as `Library/queue.json`
+  (`QueueStorage`). `PlayerModel+System` = Now Playing, remote commands, session notifications. UI:
+  `PlayerTitleBand`, `PlayerProgress` (scrub), `PlayerTransport` (`PlayerControls.swift`) and `QueueSheet`, placed
+  by `VinylScreen` around the disc.
 - Backup and restore (ADR 0033): `App/Sources/Backup/`. `BackupEngine` exports into a picked folder
   `Sonance backup <date>/` (`LibraryStore.snapshot(to:)` = `VACUUM INTO` in `Staging/`, then `library.sqlite`,
   `Covers/`, optional `Audio/`, whitelisted `settings.json`, `manifest.json` last; pure types `BackupManifest`,
@@ -126,14 +132,15 @@ histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, 
 crash payloads. Measurements for SPEC 12/19 come from here.
 
 ## Spike code still in the app (read before deleting anything)
-- **Live, not throwaway:** `Spike/SpikePlayer.swift` is the app's only player (engine, Now Playing, remote
-  commands; `LibraryPlayback` and `ShellModel` drive it) and `Vinyl/VinylLab.swift` is the engine adapter the disc
-  uses (`DiscModel`, `ScratchTouchView`, `ShellModel`). Both are replaced by the Phase 5 player and queue.
+- **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
+  `ScratchTouchView`, `ShellModel`; it follows `PlayerModel.onEngineCreated`) and the measurement bench of the
+  player's "Strumenti di misura". `Spike/PlaybackProbes.swift` holds the Live Activity, soak, EQ-switch, widget and
+  heartbeat probes (`PlayerModel.probes`) and the synthetic tone of the demo queue.
   `Spike/BackgroundProbes.swift` (`MaintenanceTask`, `MetricsSubscriber`) is registered at launch and supplies the
   MetricKit crash payloads: keep it at least until C4 is read (`docs/BACKLOG.md`).
 - **Lab-only** (Impostazioni → Avanzate → Laboratori): `Settings/LabsView.swift`, `Vinyl/VinylDials.swift`,
-  `Shell/ShellLab.swift`, the player screen around the disc (`VinylScreen`). `DiscView` v1 with `DiscSkin` (3.3) is
-  product code.
+  `Shell/ShellLab.swift`. `VinylScreen` is the product player since slice 5.0 (its S0.3a tools sit in its menu).
+  `DiscView` v1 with `DiscSkin` (3.3) is product code.
 - **Widget:** `Widget/` + `Shared/` are still the S0.1b probes (see the modules table).
 - Removed on 12-09: `TagLab`, `ShazamLab` (no fingerprint, user decision 12-05), the share-receive chain.
 

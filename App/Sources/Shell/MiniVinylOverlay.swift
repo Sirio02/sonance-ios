@@ -73,6 +73,15 @@ struct MiniVinylOverlay: View {
         .ignoresSafeArea()
     }
 
+    /// "Mini-player: titolo, artista" (SPEC 7.6), or "Mini-player" with an empty queue.
+    private var miniLabel: Text {
+        guard let row: TrackRow = shell.player.nowPlaying else { return Text("Mini-player") }
+        if let artist: String = row.artist {
+            return Text("Mini-player: \(row.title), \(artist)")
+        }
+        return Text("Mini-player: \(row.title)")
+    }
+
     /// Progress ring + hit area + the one VoiceOver element of the mini-player.
     private var target: some View {
         // Split out of the modifier chain: the ternary inside it is too slow for the type checker.
@@ -98,7 +107,7 @@ struct MiniVinylOverlay: View {
             if !down { shell.miniDragCancelled() }
         }
         .accessibilityElement()
-        .accessibilityLabel(Text("Mini-player"))
+        .accessibilityLabel(miniLabel)
         .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
         .accessibilityValue(playbackValue)
         .accessibilityHint(Text("Apre il player"))
@@ -106,6 +115,8 @@ struct MiniVinylOverlay: View {
         .accessibilityAction { shell.openPlayer() }
         .accessibilityAction(named: Text("Apri player")) { shell.openPlayer() }
         .accessibilityAction(named: Text("Play o pausa")) { shell.togglePlayback() }
+        .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
+        .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
         .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
         .accessibilityAction(named: Text("Sposta in alto a destra")) { shell.moveMini(to: .topTrailing) }
         .accessibilityAction(named: Text("Sposta in basso a sinistra")) { shell.moveMini(to: .bottomLeading) }

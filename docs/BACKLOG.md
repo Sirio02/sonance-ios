@@ -15,8 +15,7 @@ it ships. Source in brackets.
   candidate's percent; "Cerca online" has no hint that it gates the other candidates. [4.3 QA]
 - Empty Libreria has no "go to Home" button (needs a tab-selection action from the shell). Album page shows the
   title twice (bar + heading). Search results: Album/Artisti sections not yet seen in a screenshot. [4.4 QA]
-- `SpikePlayer` (App/Sources/Spike) and `VinylLab` are the live player and engine adapter: the Phase 5 queue
-  replaces `SpikePlayer` and `LibraryPlayback` (rename/move then). The widget is still the S0.1b probe. [review 12-09]
+- The widget is still the S0.1b probe. [review 12-09]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4

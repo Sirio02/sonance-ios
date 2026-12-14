@@ -3,7 +3,7 @@ import SwiftUI
 /// Impostazioni → Avanzate → Laboratori: the Phase 1 spike labs (playback, shell, vinyl,
 /// Live Activity, background task). Their measurements go into the Diagnostics report.
 struct LabsView: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
@@ -15,18 +15,18 @@ struct LabsView: View {
     var body: some View {
         Form {
             Section("Riproduzione (motore S0.2)") {
-                Text("Fonte: \(player.sourceLabel)")
+                Text("Coda: \(player.queueSummary)")
                 Button(
                     player.isPlaying ? "Pausa (freno)" : "Riproduci (avvio)",
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill"
                 ) { player.toggle() }
                 Toggle(
                     "EQ bass boost",
-                    isOn: Binding(get: { player.bassBoost }, set: { player.setBassBoost($0) })
+                    isOn: Binding(get: { player.probes.bassBoost }, set: { player.probes.setBassBoost($0) })
                 )
-                Button("Avvia soak 10 minuti", systemImage: "timer") { player.startSoak() }
+                Button("Avvia soak 10 minuti", systemImage: "timer") { player.probes.startSoak() }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(player.soakSummary)
+                    Text(player.probes.soakSummary)
                         .font(.caption.monospaced())
                 }
             }
@@ -59,10 +59,10 @@ struct LabsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Live Activity") {
-                Text(player.liveActivityResult)
-                Button("Avvia Live Activity", systemImage: "livephoto") { player.startLiveActivity() }
+                Text(player.probes.liveActivityResult)
+                Button("Avvia Live Activity", systemImage: "livephoto") { player.probes.startLiveActivity() }
                 Button("Termina Live Activity", systemImage: "xmark.circle", role: .destructive) {
-                    player.endLiveActivity()
+                    player.probes.endLiveActivity()
                 }
             }
             Section("Background task") {

@@ -7,7 +7,7 @@ import SwiftUI
 /// counters. Mounted only while `DiagnosticsCenter.hudEnabled` is on; the display link runs only while shown.
 /// Gesture-to-audio latency stays in the vinyl lab report (it needs the player's touch pipeline).
 struct DiagnosticsHUDHost: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     private let diagnostics = DiagnosticsCenter.shared
 
     var body: some View {
@@ -19,7 +19,7 @@ struct DiagnosticsHUDHost: View {
 }
 
 private struct DiagnosticsHUD: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     @State private var model = HUDModel()
 
     var body: some View {
@@ -42,7 +42,7 @@ private final class HUDModel {
     private(set) var text = "HUD…"
     @ObservationIgnored private var sampler: FrameSampler?
 
-    func start(player: SpikePlayer) {
+    func start(player: PlayerModel) {
         guard sampler == nil else { return }
         let sampler = FrameSampler()
         sampler.onWindow = { [weak self, weak player] window in
@@ -58,14 +58,14 @@ private final class HUDModel {
         sampler = nil
     }
 
-    private static func compose(_ window: FrameSampler.Window, player: SpikePlayer) -> String {
+    private static func compose(_ window: FrameSampler.Window, player: PlayerModel) -> String {
         let session = AVAudioSession.sharedInstance()
         let memory = DiagnosticsCenter.physFootprint().map { "\($0 / 1_048_576) MB" } ?? "?"
         return [
             String(format: "FPS %.0f · persi %d · max %.1f ms", window.fps, window.dropped, window.maxFrameMs),
             String(format: "MEM %@ · IO %.2f ms · outLat %.1f ms", memory,
                    session.ioBufferDuration * 1000, session.outputLatency * 1000),
-            player.soakSummary,
+            player.probes.soakSummary,
         ].joined(separator: "\n")
     }
 }

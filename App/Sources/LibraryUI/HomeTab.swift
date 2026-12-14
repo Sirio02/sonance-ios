@@ -38,7 +38,7 @@ private struct HomeHeader: View {
     var body: some View {
         Section {
             Button {
-                Task { await LibraryPlayback.shared.shuffleAll() }
+                Task { await PlayerModel.shared.shuffleLibrary() }
             } label: {
                 Label("Riproduci in shuffle", systemImage: "shuffle")
             }

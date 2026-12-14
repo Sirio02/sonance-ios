@@ -1,21 +1,22 @@
 import SonanceCore
 import SwiftUI
 
-/// Spike S0.3a screen: handle zone (drag down = reduction), the disc (hand and scratch only),
-/// title band (horizontal swipe = track change), buttons for every gesture, the 60 s
-/// false-positive test, a live HUD and the dials ("Taratura").
+/// The player (slice 5.0, SPEC 7.3): handle zone and top bar (drag down = reduce; "Riduci", queue position, menu
+/// with the queue and the measurement tools), the disc (hand and scratch only), the title band (horizontal swipe =
+/// change track), the progress bar and the transport. The measurement tools of S0.3a (HUD, "Taratura", 60 s
+/// false-positive test, status lines) are in the menu: the 5.4 measurements still need them.
 ///
-/// S0.3b: also the player of the shell, through `hooks` (nil = the stand-alone full-screen
-/// cover, always active). The shell keeps this screen mounted while collapsed, so its inputs are
-/// references only (SwiftUI skips its body when they are the same) and the shell's state is read
-/// in small observed places: `hooks.isActive` (engine attach + dials, HUD, status, system chrome:
-/// changes at the END of transitions) and `ScratchDiscSlot` (`hooks.scratchDiscHidden`, the only
-/// thing that changes when a transition starts). With `hooks.onReduce` set, the handle drag,
-/// "Riduci" and "Chiudi" collapse the player (a reduction GESTURE during the 60 s test is only
-/// counted, it does not collapse); `hooks.onDiscSquare` receives the disc's touch square in
-/// global coordinates (landing rect of the flying disc).
+/// Also the player of the shell, through `hooks` (nil = the stand-alone full-screen cover of the Labs, always
+/// active). The shell keeps this screen mounted while collapsed, so its inputs are references only (SwiftUI skips
+/// its body when they are the same) and the shell's and player's state is read in small observed places:
+/// `hooks.isActive` (engine attach + dials, HUD, progress timer, status, system chrome: changes at the END of
+/// transitions), `ScratchDiscSlot` (`hooks.scratchDiscHidden`, the only thing that changes when a transition
+/// starts), and the player's own subviews (`PlayerTitleBand`, `PlayerProgress`, `PlayerTransport`). With
+/// `hooks.onReduce` set, the handle drag and "Riduci" collapse the player (a reduction GESTURE during the 60 s test
+/// is only counted, it does not collapse); `hooks.onDiscSquare` receives the disc's touch square in global
+/// coordinates (landing rect of the flying disc).
 struct VinylScreen: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let lab: VinylLab
     /// The shared disc (texture + angle); the pressing picked in "Taratura" is pushed into it.
     let discModel: DiscModel
@@ -31,10 +32,13 @@ struct VinylScreen: View {
     @AppStorage("vinyl.ioBuffer") private var ioBuffer: IOBufferChoice = .ms2_5
     @AppStorage("vinyl.discFollows") private var discFollows: DiscFollow = .audio
     @AppStorage("vinyl.pressing") private var pressing: PressingChoice = .vivid
-    @AppStorage("vinyl.hud") private var showHUD = true
+    /// Measurement tools (menu "Strumenti di misura"): off by default in the product player.
+    @AppStorage("player.hud") private var showHUD = false
+    @AppStorage("player.tools") private var showTools = false
     @State private var showTuning = false
+    @State private var showQueue = false
 
-    init(player: SpikePlayer, lab: VinylLab, discModel: DiscModel, hooks: VinylScreenHooks? = nil) {
+    init(player: PlayerModel, lab: VinylLab, discModel: DiscModel, hooks: VinylScreenHooks? = nil) {
         self.player = player
         self.lab = lab
         self.discModel = discModel
@@ -61,18 +65,23 @@ struct VinylScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             handleZone
-            topBar
             neutralGap(Self.topGap)
             disc
             neutralGap(Self.bandGap)
-            titleBand
-            controls
-            status
+            PlayerTitleBand(player: player, lab: lab)
+            PlayerProgress(player: player, active: isActive)
+                .padding(.top, 8)
+            PlayerTransport(player: player) { showQueue = true }
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+            if showTools { status }
         }
         .foregroundStyle(.white)
+        .tint(.white)
         .background(Color.black.ignoresSafeArea())
         .overlay { flash }
         .sheet(isPresented: $showTuning) { tuning }
+        .sheet(isPresented: $showQueue) { QueueSheet(player: player) }
         // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
         // in the shell, after the open transition completed (never during the flight).
         .onChange(of: isActive, initial: true) { _, active in
@@ -93,17 +102,17 @@ struct VinylScreen: View {
 
     // MARK: Zones
 
-    /// Top handle, outside the disc: drag down = "riduzione" (spike: counter + flash only).
+    /// Top zone, outside the disc: the handle and the top bar. Drag down anywhere here = reduce (SPEC 7.3).
     private var handleZone: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             Capsule()
                 .fill(Color.white.opacity(0.5))
                 .frame(width: 44, height: 5)
-            Text("Trascina giù qui per ridurre")
-                .font(.caption2)
-                .foregroundStyle(Color.white.opacity(0.6))
+                .padding(.top, 6)
+                .accessibilityHidden(true)  // "Riduci" is the accessible alternative
+            topBar
         }
-        .frame(maxWidth: .infinity, minHeight: 44)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 12).onEnded { value in
@@ -112,31 +121,55 @@ struct VinylScreen: View {
                     let testRunning = lab.isTestRunning
                     lab.register(.reduction, fromButton: false)
                     // During the 60 s test a reduction gesture is a false positive: counted only.
-                    if !testRunning { hooks?.onReduce?() }
+                    if !testRunning { reduce() }
                 }
             }
         )
-        .accessibilityHidden(true)  // the "Riduci" button is the accessible alternative
+    }
+
+    private func reduce() {
+        if let onReduce = hooks?.onReduce { onReduce() } else { dismiss() }
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Button("Chiudi", systemImage: "xmark") {
-                if let reduce = hooks?.onReduce { reduce() } else { dismiss() }
+        HStack(spacing: 8) {
+            Button {
+                lab.register(.reduction, fromButton: true)
+                reduce()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
             }
+            .accessibilityLabel(Text("Riduci"))
+            .accessibilityIdentifier("player.reduce")
             Spacer()
-            Button(showHUD ? "Nascondi HUD" : "Mostra HUD", systemImage: "gauge.with.dots.needle.33percent") {
-                showHUD.toggle()
-            }
-            Button("Taratura", systemImage: "slider.horizontal.3") { showTuning = true }
+            PlayerQueuePosition(player: player)
+            Spacer()
+            menu
         }
-        .labelStyle(.titleAndIcon)
-        .font(.footnote)
-        .buttonStyle(.bordered)
-        .tint(.white)
-        .controlSize(.large)
-        .frame(minHeight: 44)
+        .buttonStyle(.plain)
         .padding(.horizontal, 12)
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Coda", systemImage: "list.bullet") { showQueue = true }
+            Section("Strumenti di misura") {
+                Toggle("HUD", isOn: $showHUD)
+                Toggle("Righe di stato", isOn: $showTools)
+                Button("Taratura", systemImage: "slider.horizontal.3") { showTuning = true }
+                Button(lab.isTestRunning ? "Test in corso" : "Test 60 s", systemImage: "timer") { lab.startTest() }
+                    .disabled(lab.isTestRunning)
+                Button("Reset misure", systemImage: "arrow.counterclockwise") { lab.resetMeasurements() }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 22, weight: .regular))
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(Text("Altro"))
+        .accessibilityIdentifier("player.menu")
     }
 
     /// No gestures, not hit-testable: touches here reach neither the disc nor the zones around it.
@@ -170,15 +203,15 @@ struct VinylScreen: View {
                 .accessibilityIdentifier("playerDisc")  // UI tests (not shown to the user)
                 .accessibilityValue(playbackValue)
                 .accessibilityHint(Text("Trascina in cerchio per lo scratch, tocca per play o pausa"))
-                .accessibilityAction(named: Text("Play o pausa")) { lab.togglePlayback() }
-                .accessibilityAction(named: Text("Avanti 10 secondi")) { lab.skip(by: 10) }
-                .accessibilityAction(named: Text("Indietro 10 secondi")) { lab.skip(by: -10) }
+                .accessibilityAction(named: Text("Play o pausa")) { player.toggle() }
+                .accessibilityAction(named: Text("Avanti 10 secondi")) { player.skip(by: 10) }
+                .accessibilityAction(named: Text("Indietro 10 secondi")) { player.skip(by: -10) }
                 // VoiceOver swipe up / down on the disc: +10 / -10 s.
                 .accessibilityAdjustableAction { direction in
                     if direction == .increment {
-                        lab.skip(by: 10)
+                        player.skip(by: 10)
                     } else if direction == .decrement {
-                        lab.skip(by: -10)
+                        player.skip(by: -10)
                     }
                 }
         }
@@ -190,62 +223,8 @@ struct VinylScreen: View {
         }
     }
 
-    /// Title band, outside the disc: horizontal swipe = "cambio brano" (spike: counter + flash only).
-    private var titleBand: some View {
-        VStack(spacing: 2) {
-            Text("Brano di prova · Sonance")
-                .font(.headline)
-            Text("Scorri qui in orizzontale per cambiare brano")
-                .font(.caption2)
-                .foregroundStyle(Color.white.opacity(0.6))
-        }
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(Color.white.opacity(0.06))
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 12).onEnded { value in
-                let translation = value.translation
-                if abs(translation.width) > 60 && abs(translation.width) > 1.5 * abs(translation.height) {
-                    lab.register(.trackChange, fromButton: false)
-                }
-            }
-        )
-        .accessibilityHidden(true)  // the "Brano successivo" button is the accessible alternative
-    }
-
-    private var controls: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button(
-                    player.isPlaying ? "Pausa" : "Play",
-                    systemImage: player.isPlaying ? "pause.fill" : "play.fill"
-                ) { player.toggle() }
-                Button(lab.isTestRunning ? "Test in corso" : "Test 60 s", systemImage: "timer") {
-                    lab.startTest()
-                }
-                .disabled(lab.isTestRunning)
-                Button("Reset misure", systemImage: "arrow.counterclockwise") { lab.resetMeasurements() }
-            }
-            HStack(spacing: 8) {
-                Button("Riduci", systemImage: "chevron.down") {
-                    lab.register(.reduction, fromButton: true)
-                    hooks?.onReduce?()
-                }
-                Button("Brano successivo", systemImage: "forward.fill") {
-                    lab.register(.trackChange, fromButton: true)
-                }
-            }
-        }
-        .labelStyle(.titleAndIcon)
-        .font(.footnote)
-        .buttonStyle(.bordered)
-        .tint(.white)
-        .controlSize(.large)
-        .padding(.top, 8)
-    }
-
-    /// Fixed height (5 lines reserved): the disc's GeometryReader takes the leftover height, so a
-    /// reflowing status (e.g. the 60 s result appearing mid-scratch) must not move the disc.
+    /// Measurement status ("Righe di stato"), fixed height (5 lines reserved): the disc's GeometryReader takes the
+    /// leftover height, so a reflowing status (e.g. the 60 s result appearing mid-scratch) must not move the disc.
     /// While collapsed (mounted, inactive) the same reserved height without the 2 Hz timer.
     @ViewBuilder
     private var status: some View {
@@ -400,5 +379,24 @@ private struct ScratchDiscSlot: View {
         ScratchDiscView(lab: lab, model: model, suspended: hidden, linkPaused: linkPaused)
             .opacity(hidden ? 0 : 1)
             .allowsHitTesting(!hidden)
+    }
+}
+
+/// "Brano 3 di 40" in the top bar (its own view: reads the queue position).
+private struct PlayerQueuePosition: View {
+    let player: PlayerModel
+
+    var body: some View {
+        if let position = player.queuePosition {
+            Text("Brano \(position.index) di \(position.count)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.7))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        } else {
+            Text("Sonance")
+                .font(.footnote)
+                .foregroundStyle(Color.white.opacity(0.7))
+        }
     }
 }

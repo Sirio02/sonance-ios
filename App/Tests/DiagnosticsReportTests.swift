@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class DiagnosticsReportTests: XCTestCase {
     private func makeReport() -> String {
-        DiagnosticsReport.make(player: SpikePlayer(), vinyl: VinylLab())
+        DiagnosticsReport.make(player: PlayerModel(), vinyl: VinylLab())
     }
 
     func testReportCarriesNoPathsOrDeviceIdentifiers() {

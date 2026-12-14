@@ -37,7 +37,9 @@ final class VinylLab {
     @ObservationIgnored private(set) var pressingSummary = "non ancora disegnato"
 
     @ObservationIgnored private(set) var engine: PlaybackEngine?
-    @ObservationIgnored private weak var player: SpikePlayer?
+    @ObservationIgnored private weak var player: PlayerModel?
+    /// The dials were applied once (the player was opened): a later engine gets them too.
+    @ObservationIgnored private var dialsActive = false
     @ObservationIgnored private(set) var dials = VinylDials()
     @ObservationIgnored var touchStatistics = TouchStatistics()
     /// Session frame pacing (reset only by "Reset misure").
@@ -59,27 +61,34 @@ final class VinylLab {
 
     // MARK: Engine and dials
 
-    /// Called when the screen appears: takes the prepared engine (the playback source is loaded,
-    /// nothing starts) and applies the dials.
-    func attach(player: SpikePlayer) {
-        self.player = player
-        engine = player.vinylEngine
+    /// Called when the player screen becomes active: takes the player's engine (nil until the first play; the
+    /// player reports its creation through `onEngineCreated`) and applies the dials.
+    func attach(player: PlayerModel) {
+        attachEngine(player: player)
+        dialsActive = true
         route = nil
         apply(dials)
         DiagLog.log("vinyl: screen open engine=\(engine == nil ? "none" : "ok")")
     }
 
-    /// S0.3b, shell launch: takes the prepared engine only so the mini-vinyl can read the audio
-    /// angle. Applies no dials and no IO buffer: `VinylScreen` applies them (`attach` + `apply`)
-    /// on the rising edge of `hooks.isActive`, i.e. at the end of EVERY open transition (the
-    /// stand-alone cover: when it appears). The 2.5 ms buffer then STAYS after the player
-    /// collapses (nothing resets it; the policy off the player is open, ADR 0017 §6).
-    /// Without a prepared engine the mini disc simply stays still.
-    func attachEngine(player: SpikePlayer) {
-        guard engine == nil else { return }
+    /// Shell launch: follows the player's engine so the mini-vinyl can read the audio angle. Applies no dials and no
+    /// IO buffer: `VinylScreen` applies them (`attach` + `apply`) on the rising edge of `hooks.isActive`, i.e. at the
+    /// end of EVERY open transition. The 2.5 ms buffer then STAYS after the player collapses (ADR 0017 §6); an engine
+    /// created later (first play) gets the dials at once if they were applied before. Without an engine the disc
+    /// stays still.
+    func attachEngine(player: PlayerModel) {
+        guard self.player !== player else { return }
         self.player = player
-        engine = player.vinylEngine
+        engine = player.engine
+        player.onEngineCreated = { [weak self] (created: PlaybackEngine) in self?.engineCreated(created) }
         DiagLog.log("vinyl: engine for the mini-vinyl \(engine == nil ? "none" : "ok")")
+    }
+
+    private func engineCreated(_ created: PlaybackEngine) {
+        engine = created
+        route = nil
+        if dialsActive { apply(dials) }
+        DiagLog.log("vinyl: engine created")
     }
 
     func apply(_ newDials: VinylDials) {
@@ -132,18 +141,18 @@ final class VinylLab {
         if isTestRunning { testCounts.grabs += 1 }
     }
 
-    /// A reduction or track change, from its gesture zone or from its button. Spike: only counted
-    /// and flashed, nothing changes. Only gestures count as false positives in the test.
+    /// A reduction or track change, from its gesture zone or from its button: counted (the player screen acts on
+    /// it). Only gestures count as false positives in the test; the flash shows only during the test.
     func register(_ kind: GestureKind, fromButton: Bool) {
         switch kind {
         case .reduction:
             if fromButton { reductionButtons += 1 } else { reductionGestures += 1 }
             if isTestRunning && !fromButton { testCounts.reductions += 1 }
-            flash(fromButton ? "Riduzione (pulsante)" : "Riduzione")
+            if isTestRunning { flash(fromButton ? "Riduzione (pulsante)" : "Riduzione") }
         case .trackChange:
             if fromButton { trackChangeButtons += 1 } else { trackChangeGestures += 1 }
             if isTestRunning && !fromButton { testCounts.trackChanges += 1 }
-            flash(fromButton ? "Cambio brano (pulsante)" : "Cambio brano")
+            if isTestRunning { flash(fromButton ? "Cambio brano (pulsante)" : "Cambio brano") }
         }
     }
 

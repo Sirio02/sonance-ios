@@ -292,4 +292,33 @@ final class StatesUITests: XCTestCase {
         showSettings(app)
         keep("40-inglese-impostazioni", app)
     }
+    /// The product player (slice 5.0) with a queue from the demo library (every demo track plays the synthetic tone):
+    /// playing, the queue sheet, the largest text size and English. Without a queue: screenshot 03 of the smoke test.
+    func testPlayerQueue() {
+        let cases: [(String, String, String?)] = [
+            ("70-player-coda", "it", nil),
+            ("72-player-testo-grande", "it", "UICTContentSizeCategoryAccessibilityXXXL"),
+            ("73-player-inglese", "en", nil),
+        ]
+        for (name, language, contentSize) in cases {
+            let app = launch(["library.demo": "1", "library.section": "tracks"], language: language,
+                             contentSize: contentSize)
+            let shuffle = app.descendants(matching: .any)["home.shuffle"]
+            XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+            shuffle.tap()
+            openPlayer(app)
+            XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 10),
+                          "the player shows no track")
+            settle()
+            keep(name, app)
+            if name == "70-player-coda" {
+                app.descendants(matching: .any)["player.queue"].tap()
+                XCTAssertTrue(app.descendants(matching: .any)["queue.current"].waitForExistence(timeout: 10),
+                              "the queue sheet did not open")
+                settle(seconds: 0.8)
+                keep("71-coda", app)
+            }
+            app.terminate()
+        }
+    }
 }

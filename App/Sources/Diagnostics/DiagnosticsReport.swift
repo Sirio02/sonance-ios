@@ -6,7 +6,7 @@ import WidgetKit
 /// Plain-text report the user shares after each device checklist. No personal data.
 @MainActor
 enum DiagnosticsReport {
-    static func make(player: SpikePlayer, vinyl: VinylLab, shell: ShellModel? = nil) -> String {
+    static func make(player: PlayerModel, vinyl: VinylLab, shell: ShellModel? = nil) -> String {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -27,12 +27,13 @@ enum DiagnosticsReport {
             "App Group: container \(yesNo(probe.container)) · scrittura/lettura \(yesNo(probe.readWrite))",
             keychainLine(),
             "Estensione nel bundle: \(yesNo(widgetExtensionPresent)) · widget ultimo render: \(widgetSeen)",
-            "Live Activity: abilitate \(yesNo(player.liveActivitiesEnabled)) · \(player.liveActivityResult)",
-            "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying)) · fonte \(player.sourceLabel)",
-            "  heartbeat in background \(player.backgroundHeartbeats) · interruzioni \(player.interruptions)"
+            "Live Activity: abilitate \(yesNo(player.probes.liveActivitiesEnabled)) · \(player.probes.liveActivityResult)",
+            "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying))",
+            "  \(player.queueSummary)",  // counts and modes only, no titles
+            "  heartbeat in background \(player.probes.backgroundHeartbeats) · interruzioni \(player.interruptions)"
                 + " · cambi route \(player.routeChanges)",
-            "Motore S0.2: \(player.engineSummary)",
-            "  \(player.soakSummary)",
+            "Motore: \(player.probes.engineSummary)",
+            "  \(player.probes.soakSummary)",
             "BGProcessingTask: \(MaintenanceTask.summary)",
             "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),

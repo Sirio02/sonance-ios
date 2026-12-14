@@ -8,7 +8,7 @@ import UIKit
 /// This body reads only state that changes at the END of a transition (`playerHooks.isActive`),
 /// never `phase`: a transition start must not re-evaluate the root.
 struct ShellRoot: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
@@ -106,7 +106,7 @@ struct ShellRoot: View {
 /// The player layer: its own view, so the phase and chrome opacity are read here and not by the
 /// root; `VinylScreen` gets references only (its body is skipped when they did not change).
 private struct PlayerLayer: View {
-    let player: SpikePlayer
+    let player: PlayerModel
     let vinyl: VinylLab
     let discModel: DiscModel
     let shell: ShellModel
