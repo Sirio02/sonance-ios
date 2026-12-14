@@ -303,6 +303,7 @@ final class PlayerModel {
             return
         }
         generation &+= 1
+        loadingTicket = nil  // a skip inside the window supersedes a reload in flight
         engine.skip(to: index)
         engineTrackID = engine.tracks[index].id
         pendingPosition = 0
@@ -335,6 +336,8 @@ final class PlayerModel {
                 // The library could not be read (not open yet, or a read error): unknown is not "gone". The queue
                 // stays where it is.
                 DiagLog.log("queue: library not readable, nothing skipped")
+                engine?.pause()
+                engineTrackID = nil
                 isPlaying = false
                 stateChanged()
                 return
