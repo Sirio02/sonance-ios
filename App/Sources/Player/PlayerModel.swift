@@ -52,6 +52,8 @@ final class PlayerModel {
     @ObservationIgnored private var engineTrackID: UInt64?
     /// Incremented by every user action that reloads the engine: a slower, older reload then does nothing.
     @ObservationIgnored private var generation: Int = 0
+    /// Starved frames by the engine event before them, since launch (Diagnostics).
+    @ObservationIgnored private(set) var starvedByEvent: [String: UInt64] = [:]
     /// Incremented by every window extension: only the newest one reaches the engine.
     @ObservationIgnored private var upcomingTicket: Int = 0
     /// The ticket of the window load in flight (nil: none). Meanwhile the old window's crossings and end are
@@ -520,9 +522,18 @@ final class PlayerModel {
         created.onStateChange = { [weak self] in self?.engineStateChanged() }
         created.onTrackChange = { [weak self] (track: PlaybackEngine.Track) in self?.engineChangedTrack(track) }
         created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
+        created.onStarved = { [weak self] (event: StarvedEvent) in self?.engineStarved(event) }
         engine = created
         onEngineCreated?(created)
         return created
+    }
+
+    /// Starved frames (the platter outside the decoded audio) with the engine event before them, for Diagnostics:
+    /// the rule on the device is 0 (slice 5.0b). Counts and kinds only.
+    private func engineStarved(_ event: StarvedEvent) {
+        starvedByEvent[event.lastEvent.rawValue, default: 0] &+= event.frames
+        DiagLog.log("engine: starved +\(event.frames) after \(event.lastEvent.rawValue)"
+            + " \(Int(event.millisecondsSinceEvent.rounded())) ms · released unready \(event.releasedUnready)")
     }
 
     /// A call, Siri or another app took the audio session: the deck is paused.
@@ -656,6 +667,15 @@ final class PlayerModel {
         let position: String = queuePosition.map { "\($0.index)/\($0.count)" } ?? "vuota"
         return "coda \(position) · shuffle \(queue.isShuffled ? "sì" : "no") · ripeti \(queue.repeatMode.rawValue)"
             + " · finestra motore \(engine?.tracks.count ?? 0)"
+    }
+
+    /// Starved frames by the event before them, e.g. "affamati per evento: seek 1200 · skip 300" (or "nessuno").
+    var starvedSummary: String {
+        let parts: [String] = starvedByEvent.sorted { (a, b) -> Bool in a.value > b.value }
+            .map { (pair: (key: String, value: UInt64)) -> String in "\(pair.key) \(pair.value)" }
+        let released: Int = engine?.releasedUnready ?? 0
+        return "affamati per evento: \(parts.isEmpty ? "nessuno" : parts.joined(separator: " · "))"
+            + " · salti senza finestra \(released)"
     }
 
     func scenePhaseChanged(toBackground: Bool) {

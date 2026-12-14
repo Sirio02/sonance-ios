@@ -93,6 +93,20 @@ public final class PlaybackEngine {
         public var duration: Double { Double(frameCount) / sampleRate }
     }
 
+    /// A target whose window is not published yet. On a running engine its jump waits (the platter keeps playing
+    /// where it is, then lands where PCM is decoded); on a stopped engine the command already went to the ring and
+    /// only the start waits (`play()`).
+    private struct HeldTarget {
+        let token: UInt64
+        let track: Track
+        let frame: Double
+        /// Send the de-clicked jump on release (the engine was running when it was asked for).
+        let sendsJump: Bool
+        /// `systemUptime` when asked for, and the decoder's failure count then.
+        let asked: Double
+        let failures: Int
+    }
+
     public enum EngineError: Error {
         case emptyQueue
         case notInManualRenderingMode
@@ -128,6 +142,22 @@ public final class PlaybackEngine {
     /// `tracks` (it crossed into a track `setUpcoming` had just replaced). The app continues from its queue.
     /// Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
     public var onQueueEnd: (@MainActor () -> Void)?
+    /// Called on the main actor each time the starved count (`statistics.starvedFrames`) grew, with the frames
+    /// added and the engine's last event before it (Diagnostics: which action left the platter without PCM).
+    /// Background feeding: from the decoder's 20 ms timer; synchronous feeding: after the render block.
+    public var onStarved: (@MainActor (StarvedEvent) -> Void)?
+    /// Jumps (and held starts) released without their window: it did not arrive within `holdTimeout`, or a
+    /// decode failed meanwhile. Diagnostics; 0 in a healthy session.
+    public private(set) var releasedUnready = 0
+    /// The engine waits for the window of its latest `load` / `skip(to:)` / `seek(toSeconds:)` before it sends
+    /// the jump (running engine) or starts (`play()` on a stopped engine).
+    public var isWaitingForWindow: Bool { held != nil }
+    /// `AVAudioEngine` is running (render callbacks happen). `play()` on a stopped engine may start it a little
+    /// later, once the window of the latest target is decoded.
+    public var isEngineRunning: Bool { graph.engine.isRunning }
+
+    /// Longest wait for a target's window before its jump (or start) is released anyway.
+    private static let holdTimeout: Double = 1.0
 
     private let graph: AudioGraph
     private let feeder: PCMFeeder
@@ -145,10 +175,22 @@ public final class PlaybackEngine {
     /// reported `onTrackChange`.
     private var reportedTimeline: UInt64 = 0
     private var queueEndReported = false
-    /// The target of the latest `load`, `skip(to:)` or `seek(toSeconds:)` and the mailbox generation when it was
-    /// asked for. Until the render thread has published a state that includes it (`pendingTarget`), the reads
-    /// (`currentTrack`, `currentTime`, ...) answer with it and no track event is judged.
-    private var appTarget: (id: UInt64, frame: Double, generation: UInt64)?
+    /// The target of the latest `load`, `skip(to:)` or `seek(toSeconds:)` and the mailbox generation when its
+    /// command was sent (`held`: not sent yet, the window is being decoded). Until the render thread has published
+    /// a state that includes it (`pendingTarget`), the reads (`currentTrack`, `currentTime`, ...) answer with it and
+    /// no track event is judged.
+    private var appTarget: (id: UInt64, frame: Double, generation: UInt64, held: Bool)?
+    /// The latest target while its window is not published yet (see `hold`).
+    private var held: HeldTarget?
+    private var nextHoldToken: UInt64 = 0
+    /// Background feeding: polls the held target every few milliseconds until it is released.
+    private var holdTask: Task<Void, Never>?
+    /// `play()` found the engine stopped while a target was held: start once it is released.
+    private var startWhenReady = false
+    /// Attribution (`onStarved`): the engine's last event and its time (`systemUptime`), and the starved count
+    /// (the render state's own counter) at the last report.
+    private var lastEvent: (kind: EngineEventKind, time: Double) = (.none, 0)
+    private var starvedReported: UInt64 = 0
     /// The latest track length the decoder measured (shorter than `Track.frameCount` when a file ends early).
     private var measuredLength: (id: UInt64, frameCount: Int)?
     /// Background feeding: the re-check that waits for a pending app target (`recheckWhenTargetSettles`).
@@ -202,7 +244,8 @@ public final class PlaybackEngine {
 
     /// Loads a queue and starts at `startSeconds` (rounded down to a whole frame, clamped to the track) of track
     /// `startIndex`. While the engine is stopped the first track is loaded at once (no fade) and `playing` starts
-    /// the motor already settled; while it runs, the change is a de-clicked jump. The reads (`currentTrack`,
+    /// the motor already settled; while it runs, the change is a de-clicked jump, sent once the decoder has
+    /// published PCM at the target (until then the platter plays on where it is). The reads (`currentTrack`,
     /// `currentTime`, ...) answer with the new target at once, also while the engine is stopped.
     public func load(
         _ urls: [URL], startIndex: Int = 0, startSeconds: Double = 0, repeatAll: Bool = false, playing: Bool = false
@@ -232,16 +275,12 @@ public final class PlaybackEngine {
             }
             graph.exchange.forceAcknowledge()
         }
-        feeder.setQueue(
-            newTracks.map {
-                PCMFeeder.Entry(
-                    id: $0.id, url: $0.url, sampleRate: $0.sampleRate, frameCount: $0.frameCount,
-                    channels: $0.channelCount)
-            },
-            repeatAll: repeatAll, focusID: first.id, frame: startFrame)
-        noteAppTarget(first, frame: startFrame, changesTrack: true)
+        record(startFrame > 0 ? .loadAt : .load)
+        feeder.setQueue(newTracks.map { $0.feederEntry }, repeatAll: repeatAll)
+        hold(first, frame: startFrame, sendsJump: running)
+        noteAppTarget(first, frame: startFrame, changesTrack: true, held: running)
         if running {
-            controller.jump(toFrame: startFrame, timeline: first.id, sourceSampleRate: first.sampleRate)
+            // The jump goes out from `resolveHold` once the window is there.
             if playing && !isPlaying { try play() }
             if !playing && isPlaying { pause() }
         } else {
@@ -251,13 +290,16 @@ public final class PlaybackEngine {
             isPlaying = playing
         }
         feeder.serviceIfSynchronous()
+        resolveHold()
     }
 
     /// Replaces the tracks after `trackID` without touching the platter: `trackID` keeps its id, its position, its
     /// PCM window and its open reader (no jump, no gate change, nothing audible), and so does the track before it
-    /// (scratching back over the start). Every other track is replaced by new tracks for `urls`, in order, with new
-    /// ids; a later natural crossing into them is gapless, as inside a loaded queue. The app wraps a repeat-all
-    /// queue itself, by passing the first entries again; `repeatAll` becomes `loopCurrent`.
+    /// (scratching back over the start). The tracks that already follow `trackID` with the same files as the first
+    /// `urls`, in order, are kept too (same ids, their decoded PCM is not decoded again); every other track is
+    /// replaced by new tracks for the rest of `urls`, in order, with new ids. A later natural crossing into them is
+    /// gapless, as inside a loaded queue. The app wraps a repeat-all queue itself, by passing the first entries
+    /// again; `repeatAll` becomes `loopCurrent`.
     ///
     /// `loopCurrent` (repeat one): `trackID` alone stays and loops by itself, gaplessly and with the same id (no
     /// `onTrackChange`); `urls` is ignored; scratching back over its start plays its own tail. `false` ends it.
@@ -267,7 +309,8 @@ public final class PlaybackEngine {
     /// in `tracks`, and replacing it would race the platter crossing forward again.
     ///
     /// Throws `EngineError.staleTrack` (the app is late: follow the platter, or `load`) or a file error; in both
-    /// cases nothing changed. Returns the new tracks; `tracks` is the kept ones followed by them. The files are
+    /// cases nothing changed. Returns the tracks for `urls`, in order (the kept following ones, then the new ones;
+    /// empty with `loopCurrent`); `tracks` is the previous and current track followed by them. The files are
     /// opened here, on the main actor: pass only the few the window needs.
     @discardableResult
     public func setUpcoming(after trackID: UInt64, urls: [URL], loopCurrent: Bool) throws -> [Track] {
@@ -279,6 +322,18 @@ public final class PlaybackEngine {
             if let previous { kept.append(tracks[previous]) }
         }
         kept.append(tracks[index])
+        // The following tracks that are already right (same files, in order) stay as they are.
+        var following: [Track] = []
+        if !loopCurrent {
+            var k = index + 1
+            while following.count < urls.count, k < tracks.count,
+                tracks[k].url.standardizedFileURL == urls[following.count].standardizedFileURL,
+                !kept.contains(where: { $0.id == tracks[k].id }) {
+                following.append(tracks[k])
+                k += 1
+            }
+        }
+        kept.append(contentsOf: following)
         // Late: the platter (or where a pending skip takes it) is in a track this call would replace.
         let state = graph.mailbox.read()
         let headed: UInt64 = pendingTarget(state)?.id ?? state.platter.timeline
@@ -289,7 +344,7 @@ public final class PlaybackEngine {
         var added: [Track] = []
         var id = nextTrackID
         if !loopCurrent {
-            for url in urls {
+            for url in urls.dropFirst(following.count) {
                 let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
                 let format = file.processingFormat
                 added.append(Track(
@@ -302,11 +357,12 @@ public final class PlaybackEngine {
         tracks = kept + added
         repeatAll = loopCurrent
         queueEndReported = false
+        record(.setUpcoming)
         prepareFeeding()
         feeder.splice(
             keeping: kept.map { $0.feederEntry }, upcoming: added.map { $0.feederEntry }, repeatAll: loopCurrent)
         feeder.serviceIfSynchronous()
-        return added
+        return following + added
     }
 
     /// The track the platter is in, from the latest render quantum; right after `load`, `skip(to:)` or
@@ -336,22 +392,139 @@ public final class PlaybackEngine {
     }
 
     /// The app's latest target until the render thread has published a state that includes it: two publications
-    /// after the request (the callback that may have been running then, and one that drained the command) and no
-    /// jump fading. On a stopped engine nothing is published, so it stays until the engine runs.
+    /// after the command was sent (the callback that may have been running then, and one that drained the command)
+    /// and no jump fading. A held target (command not sent yet) stays. On a stopped engine nothing is published, so
+    /// it stays until the engine runs.
     private func pendingTarget(_ state: PublishedPlatterState) -> (id: UInt64, frame: Double)? {
         guard let target = appTarget else { return nil }
-        if state.generation >= target.generation &+ 2 && !state.platter.pendingJump {
+        if !target.held && state.generation >= target.generation &+ 2 && !state.platter.pendingJump {
             appTarget = nil
             return nil
         }
         return (target.id, target.frame)
     }
 
-    /// Records a target the app asked for. Call before sending the command to the render thread.
-    private func noteAppTarget(_ track: Track, frame: Double, changesTrack: Bool) {
-        appTarget = (track.id, frame, graph.mailbox.read().generation)
+    /// Records a target the app asked for. Call before sending the command to the render thread (`held`: the
+    /// command waits for the window; `resolveHold` stamps the generation when it goes).
+    private func noteAppTarget(_ track: Track, frame: Double, changesTrack: Bool, held: Bool) {
+        appTarget = (track.id, frame, graph.mailbox.read().generation, held)
         if changesTrack { reportedTimeline = track.id }
         queueEndReported = false
+    }
+
+    // MARK: Held targets (slice 5.0b)
+
+    /// Names the target to the decoder (planned first, a short window) and holds it until the published table
+    /// holds PCM there. Replaces any target still held (its jump is never sent).
+    private func hold(_ track: Track, frame: Double, sendsJump: Bool) {
+        nextHoldToken &+= 1
+        feeder.setTarget(id: track.id, frame: frame, token: nextHoldToken)
+        held = HeldTarget(
+            token: nextHoldToken, track: track, frame: frame, sendsJump: sendsJump,
+            asked: ProcessInfo.processInfo.systemUptime, failures: decodeFailures)
+    }
+
+    /// Releases the held target once the decoder published its window: sends the jump (if it waits) and starts
+    /// the engine (if `play()` asked meanwhile). Gives up after `holdTimeout` or a decode failure (counted in
+    /// `releasedUnready`). Otherwise, in background feeding, checks again in a few milliseconds.
+    private func resolveHold() {
+        guard let target = held else { return }
+        let running = graph.engine.isRunning
+        // Offline rendering runs on this actor, so no callback can be between its table load and its command
+        // drain while this runs; on the device the table must also have been acknowledged once.
+        let ready = feeder.isReady(token: target.token, acknowledged: running && !configuration.manualRendering)
+        let failed = decodeFailures > target.failures
+        let late = ProcessInfo.processInfo.systemUptime - target.asked > Self.holdTimeout
+        guard ready || failed || late else {
+            scheduleHoldCheck()
+            return
+        }
+        if !ready { releasedUnready += 1 }
+        held = nil
+        if target.sendsJump {
+            if let pending = appTarget, pending.id == target.track.id, pending.held {
+                appTarget = (pending.id, pending.frame, graph.mailbox.read().generation, false)
+            }
+            controller.jump(toFrame: target.frame, timeline: target.track.id, sourceSampleRate: target.track.sampleRate)
+        }
+        feeder.releaseTarget(token: target.token)
+        if startWhenReady {
+            startWhenReady = false
+            if isPlaying && !graph.engine.isRunning {
+                do {
+                    try start()
+                } catch {
+                    lastError = "start \((error as NSError).code)"
+                    controller.setMotor(on: false)
+                    isPlaying = false
+                    onStateChange?()
+                }
+            }
+        }
+    }
+
+    /// Background feeding: polls the held target every 4 ms until it is released. While the engine is stopped no
+    /// callback acknowledges the decoder's tables, so the acknowledgement is forced here (as `load` does) and the
+    /// decoder asked for another round at once.
+    private func scheduleHoldCheck() {
+        guard !configuration.synchronousFeeding, holdTask == nil else { return }
+        holdTask = Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: .milliseconds(4))
+                guard let self, !Task.isCancelled else { return }
+                guard self.held != nil else {
+                    self.holdTask = nil
+                    return
+                }
+                if !self.graph.engine.isRunning {
+                    self.graph.exchange.forceAcknowledge()
+                    self.feeder.kick()
+                }
+                self.resolveHold()
+                if self.held == nil {
+                    self.holdTask = nil
+                    return
+                }
+            }
+        }
+    }
+
+    /// Synchronous feeding on a stopped engine: a few planning rounds with forced acknowledgements, so that a
+    /// held start is decided deterministically before `play()` returns.
+    private func settleHoldWhileStopped() {
+        var rounds = 0
+        while held != nil && !graph.engine.isRunning && rounds < 4 {
+            graph.exchange.forceAcknowledge()
+            feeder.serviceIfSynchronous()
+            resolveHold()
+            rounds += 1
+        }
+    }
+
+    // MARK: Attribution (slice 5.0b)
+
+    private func record(_ kind: EngineEventKind) {
+        lastEvent = (kind, ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Reports a growth of the starved count with the last event before it. The count is read here (reports may
+    /// arrive out of order); a smaller count than the last report is a new render state that started from 0.
+    private func checkStarved() {
+        let total = graph.mailbox.read().starvedFrames
+        let added = total >= starvedReported ? total - starvedReported : total
+        starvedReported = total
+        guard added > 0, let onStarved else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        var event = lastEvent
+        // A hand command is newer than the engine's own event: the scratch is the last event. Its timestamp is
+        // `UITouch.timestamp`, seconds of system uptime like `systemUptime`.
+        if let hand = controller.lastHandTimestamp, hand > event.time, hand <= now + 1 {
+            event = (.scratch, hand)
+        }
+        let milliseconds = event.kind == .none ? 0 : max(0, (now - event.time) * 1_000)
+        onStarved(StarvedEvent(
+            frames: added, lastEvent: event.kind, millisecondsSinceEvent: milliseconds,
+            releasedUnready: releasedUnready))
     }
 
     // MARK: Track events
@@ -359,6 +532,9 @@ public final class PlaybackEngine {
     private func observeFeeder() {
         feeder.setObserver { [weak self] (timeline: UInt64, frameCount: Int) in
             Task { @MainActor in self?.feederObserved(timeline: timeline, frameCount: frameCount) }
+        }
+        feeder.setStarvedObserver { [weak self] (_: UInt64) in
+            Task { @MainActor in self?.checkStarved() }
         }
     }
 
@@ -409,6 +585,7 @@ public final class PlaybackEngine {
         let timeline = state.platter.timeline
         guard timeline != reportedTimeline, let track = tracks.first(where: { $0.id == timeline }) else { return }
         reportedTimeline = timeline
+        record(.crossing)
         onTrackChange?(track)
     }
 
@@ -425,6 +602,7 @@ public final class PlaybackEngine {
         let ended = !repeatAll && timeline == last.id && state.platter.playhead >= Double(length)
         guard lost || ended else { return }
         queueEndReported = true
+        record(.queueEnd)
         onQueueEnd?()
     }
 
@@ -436,25 +614,35 @@ public final class PlaybackEngine {
     /// De-clicked seek inside the current track (after `load` / `skip(to:)`, the track they asked for, even
     /// before the render thread got there). The target names its track, so a seek that races a gapless crossing
     /// still lands in the track it was meant for. A crossing that happened before the seek is still reported.
+    /// Outside the decoded PCM the jump waits for its window (see `jump(to:frame:changesTrack:)`).
     public func seek(toSeconds seconds: Double) {
         guard let track = currentTrack else { return }
         let frame = min(max(seconds, 0), track.duration) * track.sampleRate
-        prepareFeeding()
-        feeder.setFocus(id: track.id, frame: frame)
-        noteAppTarget(track, frame: frame, changesTrack: false)
-        controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
-        feeder.serviceIfSynchronous()
+        record(.seek)
+        jump(to: track, frame: frame, changesTrack: false)
     }
 
     /// De-clicked change to another track of the queue.
     public func skip(to index: Int) {
         guard tracks.indices.contains(index) else { return }
-        let track = tracks[index]
+        record(.skip)
+        jump(to: tracks[index], frame: 0, changesTrack: true)
+    }
+
+    /// The reads answer with the target at once. Running engine: the de-clicked jump is sent as soon as the
+    /// published table holds PCM around the target (at once when it already does; otherwise after the decoder's
+    /// short window, while the platter plays on where it is), so that it never lands where nothing is decoded.
+    /// Stopped engine: the jump goes to the ring now (the first callback applies it) and `play()` waits instead.
+    private func jump(to track: Track, frame: Double, changesTrack: Bool) {
+        let running = graph.engine.isRunning
         prepareFeeding()
-        feeder.setFocus(id: track.id, frame: 0)
-        noteAppTarget(track, frame: 0, changesTrack: true)
-        controller.jump(toFrame: 0, timeline: track.id, sourceSampleRate: track.sampleRate)
+        hold(track, frame: frame, sendsJump: running)
+        noteAppTarget(track, frame: frame, changesTrack: changesTrack, held: running)
+        if !running {
+            controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
+        }
         feeder.serviceIfSynchronous()
+        resolveHold()
     }
 
     private func prepareFeeding() {
@@ -463,7 +651,9 @@ public final class PlaybackEngine {
 
     // MARK: Transport (through the motor)
 
-    /// Starts the engine if needed, opens the output gate and switches the motor on (start curve).
+    /// Starts the engine if needed, opens the output gate and switches the motor on (start curve). A stopped engine
+    /// whose latest target (`load`, `skip(to:)`, `seek(toSeconds:)`) has no decoded PCM yet starts once it has
+    /// (`isWaitingForWindow`; at most `holdTimeout` later): no callback renders a missing window.
     public func play() throws {
         pauseTask?.cancel()
         pauseTask = nil
@@ -483,7 +673,16 @@ public final class PlaybackEngine {
         // first callback already sees it.
         let snap: GateSnap = running ? .none : (settledLoadPending ? .toTarget : .fromSilence)
         graph.controls.setGate(open: true, snap: snap)
-        if !running { try start() }
+        if !running {
+            if held != nil && configuration.synchronousFeeding { settleHoldWhileStopped() }
+            if held != nil && !configuration.synchronousFeeding {
+                startWhenReady = true
+                scheduleHoldCheck()
+            } else {
+                startWhenReady = false
+                try start()
+            }
+        }
         isPlaying = true
     }
 
@@ -491,6 +690,7 @@ public final class PlaybackEngine {
     public func pause() {
         controller.setMotor(on: false)
         isPlaying = false
+        startWhenReady = false
         pauseTask?.cancel()
         let brake = motorBrake
         pauseTask = Task { @MainActor [weak self] in
@@ -582,10 +782,12 @@ public final class PlaybackEngine {
     }
     #endif
 
-    /// Starts `AVAudioEngine` (also required before `renderOffline`).
+    /// Starts `AVAudioEngine` now (also required before `renderOffline`), whether or not the latest target's window
+    /// is decoded: the app starts through `play()`, which waits for it.
     public func start() throws {
         graph.engine.prepare()
         try graph.engine.start()
+        record(.start)
         settledLoadPending = false
         // A target asked for while stopped is reached now: judge the events then.
         if appTarget != nil { recheckWhenTargetSettles() }
@@ -684,6 +886,8 @@ public final class PlaybackEngine {
         var done = 0
         while done < frameCount {
             feeder.serviceIfSynchronous()
+            // Synchronous feeding: a held jump goes before the block that follows its window's publication.
+            if configuration.synchronousFeeding { resolveHold() }
             let block = min(frameCount - done, Int(engine.manualRenderingMaximumFrameCount))
             let status = try engine.renderOffline(AVAudioFrameCount(block), to: buffer)
             guard status == .success, let data = buffer.floatChannelData else {
@@ -696,7 +900,10 @@ public final class PlaybackEngine {
             done += got
             // Synchronous feeding: track events after every block, so that tests see each one deterministically.
             // (Background feeding: the feeder reports them, as on the device.)
-            if configuration.synchronousFeeding { checkTrackEvents() }
+            if configuration.synchronousFeeding {
+                checkTrackEvents()
+                checkStarved()
+            }
             if got == 0 { break }
         }
         return output
@@ -722,10 +929,16 @@ public final class PlaybackEngine {
             graph.exchange.forceAcknowledge()
             // The last callback before the stop may have left the gate open: fade back in.
             graph.controls.setGate(open: true, snap: .fromSilence)
-            do {
-                try start()
-            } catch {
-                lastError = "restart \((error as NSError).code)"
+            if held != nil {
+                // A target asked for meanwhile has no PCM yet: start once it has, as `play()` does.
+                startWhenReady = true
+                scheduleHoldCheck()
+            } else {
+                do {
+                    try start()
+                } catch {
+                    lastError = "restart \((error as NSError).code)"
+                }
             }
         }
         onStateChange?()
@@ -755,6 +968,7 @@ public final class PlaybackEngine {
             // The system already silenced the engine: settle the deck as paused, gate closed.
             resumeAfterInterruption = isPlaying
             pauseTask?.cancel()
+            startWhenReady = false
             controller.setMotor(on: false)
             graph.controls.setGate(open: false, snap: .toTarget)
             isPlaying = false
@@ -780,6 +994,7 @@ public final class PlaybackEngine {
         if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue && isPlaying {
             controller.setMotor(on: false)
             isPlaying = false
+            startWhenReady = false
             pauseTask?.cancel()
             graph.controls.setGate(open: false, snap: .none)
             pauseTask = Task { @MainActor [weak self] in

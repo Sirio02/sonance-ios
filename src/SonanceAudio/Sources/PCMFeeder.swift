@@ -8,11 +8,21 @@
 // Window contract: a window that holds the playhead is never retired unless another published
 // window already holds it with margin.
 //
+// Jump targets (slice 5.0b). The app's latest target (load, skip, seek) is shared with the engine under a lock
+// (`shared`), together with a copy of the latest published table. A target the engine still holds (its jump not
+// sent yet) gets a short window first (`jumpBehindSeconds` / `jumpAheadSeconds`), so the jump can be released
+// soon; the engine releases it only once that copy holds the target (`isReady`), so the platter never lands
+// where nothing is decoded. The full window follows once the platter is there. The target is read again in the
+// same locked section that publishes, so a table planned before the target arrived still keeps a published
+// window that holds it.
+//
 // Threading: in `.background` mode every method runs on a private serial queue (a timer polls
 // every 20 ms); in `.synchronous` mode (tests, manual rendering) the caller calls `service()`
 // before every render block, which makes offline rendering deterministic. The background timer also
-// watches the mailbox for track events (another timeline, the end of the last entry) and tells the
-// engine, which judges them on the main actor; in synchronous mode the engine checks after each block.
+// watches the mailbox for track events (another timeline, the end of the last entry) and for starved frames,
+// and tells the engine, which judges them on the main actor; in synchronous mode the engine checks after each
+// block. `shared` is the one lock: taken by the main actor and this queue only (both non-real-time), never by the
+// render thread, and never held during a decode.
 
 import AVFoundation
 import Dispatch
@@ -39,8 +49,32 @@ final class PCMFeeder: @unchecked Sendable {
         var refillBehindSeconds: Double = 5
         /// Keep the previous track's window for this long after a crossing.
         var keepPreviousSeconds: Double = 10
+        /// The first window of a held jump target: this much behind it (at most `behindSeconds`) and ahead of it
+        /// (within `windowSeconds`). Short, so that the jump is released soon; half of each is what `isReady` asks.
+        var jumpBehindSeconds: Double = 1
+        var jumpAheadSeconds: Double = 5
         /// Frames per `AVAudioFile.read`.
         var chunkFrames: Int = 32_768
+    }
+
+    /// The app's latest target (load, skip, seek), set by the engine on the main actor.
+    struct Target: Sendable, Equatable {
+        let id: UInt64
+        let frame: Double
+        let token: UInt64
+        /// The engine has not sent the jump yet: the target is planned for whatever the platter does.
+        var held: Bool
+        /// Mailbox generation when the engine released it (meaningful once `held` is false).
+        var generation: UInt64
+    }
+
+    /// Shared by the engine (main actor) and the feeder under `shared`'s lock.
+    private struct Shared: Sendable {
+        var target: Target?
+        /// Copy of the latest published table and its generation.
+        var windows: [WindowDescriptor] = []
+        var entries: [EntryDescriptor] = []
+        var generation: UInt64 = 0
     }
 
     struct Entry: Sendable {
@@ -86,10 +120,12 @@ final class PCMFeeder: @unchecked Sendable {
     private let queue: DispatchQueue
     private var timer: DispatchSourceTimer?
 
+    /// The app's target and the published table's copy (see the file header).
+    private let shared = Mutex<Shared>(Shared())
+
     // Confined to `queue` (background) or to the caller (synchronous).
     private var entries: [Entry] = []
     private var repeatAll = false
-    private var focus: (id: UInt64, frame: Double, generation: UInt64)?
     private var legacyEntries: [Entry] = []
     private var readers: [UInt64: AVAudioFile] = [:]
     /// Separate readers for guard frames, so that window decodes read their file sequentially.
@@ -103,6 +139,9 @@ final class PCMFeeder: @unchecked Sendable {
     private var observer: (@Sendable (UInt64, Int) -> Void)?
     private var observedTimeline: UInt64 = 0
     private var observedEnd = false
+    /// Starved frames (background mode): called with the render state's counter whenever it changed.
+    private var starvedObserver: (@Sendable (UInt64) -> Void)?
+    private var observedStarved: UInt64 = 0
     /// Files that could not be opened or read (Diagnostics; any thread).
     let decodeFailures = Atomic<Int>(0)
 
@@ -164,26 +203,97 @@ final class PCMFeeder: @unchecked Sendable {
         }
     }
 
-    func setQueue(_ newEntries: [Entry], repeatAll newRepeat: Bool, focusID: UInt64, frame: Double) {
+    /// Installs the starved-frames handler (see `starvedObserver`). Background mode only.
+    func setStarvedObserver(_ handler: @escaping @Sendable (UInt64) -> Void) {
+        perform { feeder in
+            feeder.starvedObserver = handler
+        }
+    }
+
+    /// Replaces the queue. The engine names the target with `setTarget` right after.
+    func setQueue(_ newEntries: [Entry], repeatAll newRepeat: Bool) {
         perform { feeder in
             feeder.legacyEntries = feeder.entries
             feeder.entries = newEntries
             feeder.repeatAll = newRepeat
             feeder.readers = [:]
             feeder.guardReaders = [:]
-            feeder.focus = (focusID, frame, feeder.mailbox.read().generation)
         }
     }
 
-    func setFocus(id: UInt64, frame: Double) {
-        perform { feeder in
-            feeder.focus = (id, frame, feeder.mailbox.read().generation)
+    /// The app's new target, held: planned first (a short window) until `releaseTarget(token:)`. Takes effect at
+    /// once (an id the feeder does not know yet waits for its `setQueue`); background mode plans at once too.
+    func setTarget(id: UInt64, frame: Double, token: UInt64) {
+        shared.withLock { state in
+            state.target = Target(id: id, frame: frame, token: token, held: true, generation: 0)
+        }
+        kick()
+    }
+
+    /// The engine sent the target's jump (or gave up waiting). Call after the command is in the ring: the target
+    /// stays planned until the platter has published two states since then, with no jump fading, near it.
+    func releaseTarget(token: UInt64) {
+        let generation = mailbox.read().generation
+        shared.withLock { state in
+            guard var target = state.target, target.token == token else { return }
+            target.held = false
+            target.generation = generation
+            state.target = target
+        }
+    }
+
+    /// Whether the latest published table holds target `token` well enough to send its jump: a window of its
+    /// entry with half the short window's PCM behind and ahead of it (a track edge needs none), and, when the
+    /// target is that close to the end, the next entry's head. With `acknowledged`, also that the render thread
+    /// has finished a callback with that table (every later callback reads it or a newer one). Any thread.
+    func isReady(token: UInt64, acknowledged: Bool) -> Bool {
+        let covered: (ready: Bool, generation: UInt64) = shared.withLock { state in
+            guard let target = state.target, target.token == token,
+                let entry = state.entries.first(where: { $0.id == target.id })
+            else { return (false, 0) }
+            let margins = readyMargins(sampleRate: entry.sampleRate)
+            let n = entry.frameCount
+            let frame = min(max(target.frame, 0), Double(n))
+            let holding = state.windows.contains {
+                $0.entry == entry.id && $0.frameCount > 0
+                    && holds($0, frame: frame, behind: margins.behind, ahead: margins.ahead, trackFrames: n)
+            }
+            guard holding else { return (false, 0) }
+            if Double(n) - frame < margins.ahead && entry.nextID != 0 {
+                let head = state.windows.contains { $0.entry == entry.nextID && $0.startFrame <= 0 && $0.frameCount > 0 }
+                guard head else { return (false, 0) }
+            }
+            return (true, state.generation)
+        }
+        guard covered.ready else { return false }
+        return !acknowledged || exchange.acknowledged.load(ordering: .acquiring) >= covered.generation
+    }
+
+    /// Background mode: one planning round on the feeder's queue now, instead of at the next timer tick.
+    func kick() {
+        guard mode == .background else { return }
+        queue.async { [self] in
+            _ = self.service()
         }
     }
 
     /// Runs one planning round now, in synchronous mode only.
     func serviceIfSynchronous() {
         if mode == .synchronous { _ = service() }
+    }
+
+    /// Frames of PCM behind and ahead of a held target its short window has, and half of each (`isReady`). Pure:
+    /// reads constants only, so any thread may call it.
+    private func shortWindow(sampleRate rate: Double) -> (behind: Double, length: Double) {
+        let behindSeconds = max(min(settings.jumpBehindSeconds, settings.behindSeconds), 0)
+        let full = Double(max(min(Int(settings.windowSeconds * rate), exchange.pool.capacity), 1))
+        let length = max(min(full, (behindSeconds + max(settings.jumpAheadSeconds, 0)) * rate), 1)
+        return (min(behindSeconds * rate, length / 2), length)
+    }
+
+    private func readyMargins(sampleRate rate: Double) -> (behind: Double, ahead: Double) {
+        let short = shortWindow(sampleRate: rate)
+        return (0.5 * short.behind, 0.5 * (short.length - short.behind))
     }
 
     private func perform(_ work: @escaping @Sendable (PCMFeeder) -> Void) {
@@ -202,10 +312,15 @@ final class PCMFeeder: @unchecked Sendable {
     }
 
     /// Calls the observer when the platter entered another timeline or reached (or left) the end of the last
-    /// entry. Cheap: one mailbox read, no allocation.
+    /// entry, and the starved observer when the starved count changed. Cheap: one mailbox read, no allocation.
     private func observe() {
+        let state = mailbox.read()
+        if let starvedObserver, state.starvedFrames != observedStarved {
+            observedStarved = state.starvedFrames
+            starvedObserver(state.starvedFrames)
+        }
         guard let observer else { return }
-        let platter = mailbox.read().platter
+        let platter = state.platter
         var atEnd = false
         var length = 0
         if let i = index(of: platter.timeline) {
@@ -246,6 +361,24 @@ final class PCMFeeder: @unchecked Sendable {
         var start = Int(frame - settings.behindSeconds * entries[i].sampleRate)
         start = min(max(start, 0), max(n - length, 0))
         return Spec(entryIndex: i, start: start, end: min(start + length, n))
+    }
+
+    /// The short window for a held jump target (`Settings.jumpBehindSeconds` / `jumpAheadSeconds`).
+    private func shortSpec(around frame: Double, entry i: Int) -> Spec {
+        let n = entries[i].frameCount
+        let short = shortWindow(sampleRate: entries[i].sampleRate)
+        let length = min(Int(short.length), n)
+        var start = Int(frame - short.behind)
+        start = min(max(start, 0), max(n - length, 0))
+        return Spec(entryIndex: i, start: start, end: min(start + length, n))
+    }
+
+    private func descriptor(_ i: Int) -> EntryDescriptor {
+        let entry = entries[i]
+        return EntryDescriptor(
+            id: entry.id, sampleRate: entry.sampleRate, frameCount: entry.frameCount,
+            nextID: nextIndex(i).map { entries[$0].id } ?? 0,
+            previousID: previousIndex(i).map { entries[$0].id } ?? 0)
     }
 
     /// Whether the guard frames of `w` were made from the neighbours its entry has now (always true for a window
@@ -297,22 +430,33 @@ final class PCMFeeder: @unchecked Sendable {
         if index(of: platter.timeline) != nil { legacyEntries = [] }
         let legacy = legacyEntries.first { $0.id == platter.timeline }
 
-        // A pending target (load, seek, track change) is dropped once the kernel got there.
-        if let f = focus, let fi = index(of: f.id) {
-            let near = abs(platter.playhead - f.frame) < settings.refillAheadSeconds * entries[fi].sampleRate
-            if (platter.timeline == f.id && !platter.pendingJump && near) || state.generation &- f.generation > 400 {
-                focus = nil
+        // The app's target (load, skip, seek). Held: planned whatever the platter does. Released: dropped once the
+        // platter got there (two publications since the release, so the jump was drained and is no longer fading,
+        // and near it), or long after the release. An id this feeder does not know yet is not planned (its
+        // `setQueue` is still on the way) but kept.
+        let target: Target? = shared.withLock { shared in
+            guard let current = shared.target else { return nil }
+            if current.held { return current }
+            let rate = index(of: current.id).map { entries[$0].sampleRate } ?? 48_000
+            let near = abs(platter.playhead - current.frame) < settings.refillAheadSeconds * rate
+            let since = state.generation >= current.generation ? state.generation - current.generation : 0
+            let landed = platter.timeline == current.id && !platter.pendingJump && since >= 2 && near
+            if landed || since > 400 {
+                shared.target = nil
+                return nil
             }
-        } else {
-            focus = nil
+            return current
         }
 
-        var targets: [(entry: Int, frame: Double)] = []
-        if let f = focus, let fi = index(of: f.id) { targets.append((fi, f.frame)) }
+        // Targets in priority order; `jump` marks the app's target (short window, ready margins).
+        var targets: [(entry: Int, frame: Double, jump: Bool)] = []
+        if let target, let ti = index(of: target.id) {
+            targets.append((ti, min(max(target.frame, 0), Double(entries[ti].frameCount)), true))
+        }
         let currentIndex = index(of: platter.timeline)
         if let ci = currentIndex {
             let frame = min(max(platter.playhead, 0), Double(entries[ci].frameCount))
-            targets.append((ci, frame))
+            targets.append((ci, frame, false))
         }
         guard !targets.isEmpty else { return false }
 
@@ -349,12 +493,19 @@ final class PCMFeeder: @unchecked Sendable {
             }
         }
 
-        // 2. Each target: a comfortable window, and the next track's head when it reaches the end.
+        // 2. Each target: a comfortable window, and the next track's head when it reaches the end. The app's
+        //    target asks only for the ready margins and decodes a short window (decoded first, so its jump is
+        //    released soon); once the platter is there, the playhead target asks for the comfortable window.
         for target in targets {
             let i = target.entry
             let entry = entries[i]
-            let behind = settings.refillBehindSeconds * entry.sampleRate
-            let ahead = settings.refillAheadSeconds * entry.sampleRate
+            var behind = settings.refillBehindSeconds * entry.sampleRate
+            var ahead = settings.refillAheadSeconds * entry.sampleRate
+            if target.jump {
+                let margins = readyMargins(sampleRate: entry.sampleRate)
+                behind = margins.behind
+                ahead = margins.ahead
+            }
             var reachesEnd = false
             if let w = published.first(where: {
                 $0.entry == entry.id
@@ -364,7 +515,7 @@ final class PCMFeeder: @unchecked Sendable {
                 if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 reachesEnd = w.endFrame >= entry.frameCount
             } else {
-                let s = spec(around: target.frame, entry: i)
+                let s = target.jump ? shortSpec(around: target.frame, entry: i) : spec(around: target.frame, entry: i)
                 if !plannedDecode(s) { needs.append(.decode(s)) }
                 reachesEnd = s.end >= entry.frameCount
             }
@@ -373,7 +524,7 @@ final class PCMFeeder: @unchecked Sendable {
                 if let w = published.first(where: { $0.entry == next.id && $0.startFrame == 0 && guardsCurrent($0) }) {
                     if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 } else {
-                    let s = spec(around: 0, entry: ni)
+                    let s = target.jump ? shortSpec(around: 0, entry: ni) : spec(around: 0, entry: ni)
                     if !plannedDecode(s) { needs.append(.decode(s)) }
                 }
             }
@@ -462,14 +613,7 @@ final class PCMFeeder: @unchecked Sendable {
                 id: legacy.id, sampleRate: legacy.sampleRate, frameCount: legacy.frameCount, nextID: 0, previousID: 0))
         }
         for i in entryIndices {
-            let entry = entries[i]
-            descriptors.append(EntryDescriptor(
-                id: entry.id, sampleRate: entry.sampleRate, frameCount: entry.frameCount,
-                nextID: nextIndex(i).map { entries[$0].id } ?? 0,
-                previousID: previousIndex(i).map { entries[$0].id } ?? 0))
-        }
-        if descriptors.count > FeedExchange.maximumEntries {
-            descriptors.removeLast(descriptors.count - FeedExchange.maximumEntries)
+            descriptors.append(descriptor(i))
         }
 
         // 7. A window kept for the playhead whose guard came from a replaced neighbour (`splice`) is published
@@ -477,10 +621,37 @@ final class PCMFeeder: @unchecked Sendable {
         //    (A no-op for every window of a queue that was not spliced.)
         windows = windows.map { withCurrentGuards($0) }
 
-        // Nothing decoded, nothing retired, same entries: no new table.
-        if decoded == 0 && windows == published && descriptors == exchange.publishedEntries() { return false }
-        exchange.publish(windows: windows, entries: descriptors)
-        return true
+        // 8. Publish under the lock, against the app's target as it is now: it may have arrived (or changed) while
+        //    this round decoded, and the engine may already have sent a jump that a published window holds. Such a
+        //    window stays (its slot is distinct from every slot in `windows`, as in 5b), with its entry.
+        return shared.withLock { shared in
+            if let late = shared.target, let ti = index(of: late.id) {
+                let n = entries[ti].frameCount
+                let frame = min(max(late.frame, 0), Double(n))
+                let margins = readyMargins(sampleRate: entries[ti].sampleRate)
+                let lateID = late.id
+                let holdsTarget: (WindowDescriptor) -> Bool = { w in
+                    w.entry == lateID
+                        && self.holds(w, frame: frame, behind: margins.behind, ahead: margins.ahead, trackFrames: n)
+                }
+                if !windows.contains(where: holdsTarget),
+                    let kept = published.first(where: holdsTarget),
+                    !windows.contains(where: { $0.slot == kept.slot }) {
+                    windows.append(withCurrentGuards(kept))
+                }
+                if !descriptors.contains(where: { $0.id == lateID }) { descriptors.append(descriptor(ti)) }
+            }
+            if descriptors.count > FeedExchange.maximumEntries {
+                descriptors.removeLast(descriptors.count - FeedExchange.maximumEntries)
+            }
+            // Nothing decoded, nothing retired, same entries: no new table.
+            if decoded == 0 && windows == published && descriptors == exchange.publishedEntries() { return false }
+            exchange.publish(windows: windows, entries: descriptors)
+            shared.windows = Array(windows.prefix(FeedExchange.maximumWindows))
+            shared.entries = Array(descriptors.prefix(FeedExchange.maximumEntries))
+            shared.generation = exchange.published.load(ordering: .relaxed)
+            return true
+        }
     }
 
     // MARK: Decoding

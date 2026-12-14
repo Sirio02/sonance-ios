@@ -34,6 +34,7 @@ enum DiagnosticsReport {
                 + " · cambi route \(player.routeChanges)",
             "Motore: \(player.probes.engineSummary)",
             "  \(player.probes.soakSummary)",
+            "  \(player.starvedSummary)",
             "BGProcessingTask: \(MaintenanceTask.summary)",
             "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),

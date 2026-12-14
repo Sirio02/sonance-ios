@@ -12,6 +12,9 @@ public final class ScratchController {
     /// Commands that could not be queued because the ring was full (render thread stalled).
     /// Touch-batch markers are not commands and are never counted here.
     public private(set) var droppedCommands: Int = 0
+    /// Timestamp of the latest hand command (`begin` / `move` / `end`), `nil` before the first one. The engine
+    /// uses it to attribute starved frames to a scratch (Diagnostics).
+    public private(set) var lastHandTimestamp: Double?
 
     private var carriedTurns: Double = 0
     private var deferredEnd: ScratchCommand?
@@ -44,6 +47,7 @@ public final class ScratchController {
         _ = angle
         flush()
         carriedTurns = 0
+        noteHand(timestamp)
         send(.handBegin(timestamp: timestamp))
     }
 
@@ -51,6 +55,7 @@ public final class ScratchController {
     public func move(deltaAngle: Double, timestamp: Double) {
         flush()
         guard deltaAngle.isFinite else { return }
+        noteHand(timestamp)
         let turns = carriedTurns + deltaAngle / Self.radiansPerTurn
         if ring.push(.handMove(deltaTurns: turns, timestamp: timestamp)) {
             carriedTurns = 0
@@ -64,6 +69,7 @@ public final class ScratchController {
     /// The finger lifted with `angularVelocity` radians per second.
     public func end(angularVelocity: Double, timestamp: Double) {
         flush()
+        noteHand(timestamp)
         if carriedTurns != 0 {
             if ring.push(.handMove(deltaTurns: carriedTurns, timestamp: timestamp)) { carriedTurns = 0 }
         }
@@ -103,6 +109,10 @@ public final class ScratchController {
     /// Hard load of a track (timeline) while the output is inaudible; see `ScratchCommand.load`.
     public func load(frame: Double, timeline: UInt64, sourceSampleRate: Double, motorOn: Bool) {
         send(.load(frame: frame, timeline: timeline, sourceSampleRate: sourceSampleRate, motorOn: motorOn))
+    }
+
+    private func noteHand(_ timestamp: Double) {
+        if timestamp.isFinite { lastHandTimestamp = timestamp }
     }
 
     private func send(_ command: ScratchCommand) {
