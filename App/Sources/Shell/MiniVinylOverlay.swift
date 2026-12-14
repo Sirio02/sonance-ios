@@ -82,11 +82,35 @@ struct MiniVinylOverlay: View {
         return Text("Mini-player: \(row.title)")
     }
 
-    /// Progress ring + hit area + the one VoiceOver element of the mini-player.
+    /// Progress ring + hit area + the one VoiceOver element of the mini-player. Built in three steps (ring and
+    /// gestures, the element, its actions): one modifier chain is too slow for the type checker.
     private var target: some View {
+        described
+            .accessibilityAction { shell.openPlayer() }
+            .accessibilityAction(named: Text("Apri player")) { shell.openPlayer() }
+            .accessibilityAction(named: Text("Play o pausa")) { shell.togglePlayback() }
+            .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
+            .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
+            .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
+            .accessibilityAction(named: Text("Sposta in alto a destra")) { shell.moveMini(to: .topTrailing) }
+            .accessibilityAction(named: Text("Sposta in basso a sinistra")) { shell.moveMini(to: .bottomLeading) }
+            .accessibilityAction(named: Text("Sposta in basso a destra")) { shell.moveMini(to: .bottomTrailing) }
+    }
+
+    private var described: some View {
         // Split out of the modifier chain: the ternary inside it is too slow for the type checker.
         let playbackValue: Text = shell.isPlaying ? Text("in riproduzione") : Text("in pausa")
-        return TimelineView(.periodic(from: .now, by: 1)) { _ in
+        return interactiveRing
+            .accessibilityElement()
+            .accessibilityLabel(miniLabel)
+            .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
+            .accessibilityValue(playbackValue)
+            .accessibilityHint(Text("Apre il player"))
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var interactiveRing: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
             ZStack {
                 // Mockup A, chosen 12-06 (docs/design/mini-vinyl-mockup.html): track + accent arc.
                 Circle()
@@ -106,21 +130,6 @@ struct MiniVinylOverlay: View {
             // After a normal release `onEnded` already cleared the finger: no-op.
             if !down { shell.miniDragCancelled() }
         }
-        .accessibilityElement()
-        .accessibilityLabel(miniLabel)
-        .accessibilityIdentifier("miniVinyl")  // UI smoke test (not shown to the user)
-        .accessibilityValue(playbackValue)
-        .accessibilityHint(Text("Apre il player"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { shell.openPlayer() }
-        .accessibilityAction(named: Text("Apri player")) { shell.openPlayer() }
-        .accessibilityAction(named: Text("Play o pausa")) { shell.togglePlayback() }
-        .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
-        .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
-        .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
-        .accessibilityAction(named: Text("Sposta in alto a destra")) { shell.moveMini(to: .topTrailing) }
-        .accessibilityAction(named: Text("Sposta in basso a sinistra")) { shell.moveMini(to: .bottomLeading) }
-        .accessibilityAction(named: Text("Sposta in basso a destra")) { shell.moveMini(to: .bottomTrailing) }
     }
 
     private var dragGesture: some Gesture {
