@@ -326,11 +326,15 @@ final class PlayerModel {
 
     private func loadWindow(ticket: Int, position: Double, play: Bool) async {
         defer { if loadingTicket == ticket { loadingTicket = nil } }
+        // The position belongs to this entry only (a restored place): any other entry starts at 0.
+        let positionEntry: UInt64? = queue.current?.entryID
         var skipped: Int = 0
         while let current: QueueEntry = queue.current {
             let window: [QueueEntry] = queue.window(count: Self.windowSize)
             let readable: Bool = await fetchRows(window.map { (entry: QueueEntry) -> Int64 in entry.trackID })
             guard ticket == generation else { return }  // a newer action took over
+            // The queue moved during the read (the launch prune removed this entry): judge the new current one.
+            if queue.current?.entryID != current.entryID { continue }
             if fileURL(for: current) != nil { break }
             if !readable && rows[current.trackID] == nil {
                 // The library could not be read (not open yet, or a read error): unknown is not "gone". The queue
@@ -354,7 +358,7 @@ final class PlayerModel {
             DiagLog.log("queue: skipped \(skipped) missing file(s)")
             queueChanged()
         }
-        let start: Double = skipped > 0 ? 0 : position
+        let start: Double = queue.current?.entryID == positionEntry ? position : 0
         guard let current: QueueEntry = queue.current, let engine = createdEngine() else { return }
         var entries: [QueueEntry] = []
         var urls: [URL] = []
@@ -415,7 +419,8 @@ final class PlayerModel {
         if queue.advanceAtTrackEnd() {
             DiagLog.log("player: engine window ended, queue continues")
             queueChanged()
-            startCurrent(at: 0, play: true)
+            // A pause in the last moments (the platter coasting past the end) stays a pause.
+            startCurrent(at: 0, play: isPlaying)
             return
         }
         DiagLog.log("player: queue end")
@@ -435,11 +440,16 @@ final class PlayerModel {
         let loops: Bool = queue.loopsCurrent
         Task { [weak self] in
             guard let self else { return }
-            await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            let readable: Bool = await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
             // Superseded by a newer extension, or the platter is no longer in that track (a crossing or a user move
             // since): replacing the tracks after it would drop the one playing.
             guard ticket == self.upcomingTicket, self.engineTrackID == currentTrackID, let engine = self.engine
             else { return }
+            // The library could not be read: unknown rows are not gone; the engine keeps what it has.
+            if !readable, upcoming.contains(where: { (entry: QueueEntry) -> Bool in self.rows[entry.trackID] == nil }) {
+                DiagLog.log("engine: upcoming kept, library not readable")
+                return
+            }
             var entries: [QueueEntry] = []
             var urls: [URL] = []
             for entry: QueueEntry in upcoming {
@@ -447,8 +457,9 @@ final class PlayerModel {
                 entries.append(entry)
                 urls.append(url)
             }
-            // Already right (e.g. after a scratch back into the previous track, the tracks that follow are still
-            // the queue's next ones): replacing them would race the platter crossing forward again.
+            // Already right: exactly the wanted ones, or (after a scratch back into the previous track) more of the
+            // queue's next entries than the window asks for. Replacing them would drop the decoded track the user is
+            // scratching over and race the platter crossing forward again.
             if !loops, !engine.repeatAll,
                 let at: Int = engine.tracks.firstIndex(where: { (t: PlaybackEngine.Track) -> Bool in t.id == currentTrackID }) {
                 let following: [UInt64?] = engine.tracks[(at + 1)...].map { (t: PlaybackEngine.Track) -> UInt64? in
@@ -456,6 +467,11 @@ final class PlayerModel {
                 }
                 let wanted: [UInt64?] = entries.map { (e: QueueEntry) -> UInt64? in e.entryID }
                 if following == wanted { return }
+                if following.count > wanted.count, following.starts(with: wanted) {
+                    let longer: [UInt64?] = self.queue.window(count: 1 + following.count).dropFirst()
+                        .map { (e: QueueEntry) -> UInt64? in e.entryID }
+                    if following == longer { return }
+                }
             }
             do {
                 let added: [PlaybackEngine.Track] = try engine.setUpcoming(
