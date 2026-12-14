@@ -498,6 +498,7 @@ final class PCMFeeder: @unchecked Sendable {
         // 2. Each target: a comfortable window, and the next track's head when it reaches the end. The app's
         //    target asks only for the ready margins and decodes a short window (decoded first, so its jump is
         //    released soon); once the platter is there, the playhead target asks for the comfortable window.
+        var targetSpec: Spec?
         for target in targets {
             let i = target.entry
             let entry = entries[i]
@@ -518,6 +519,7 @@ final class PCMFeeder: @unchecked Sendable {
                 reachesEnd = w.endFrame >= entry.frameCount
             } else {
                 let s = target.jump ? shortSpec(around: target.frame, entry: i) : spec(around: target.frame, entry: i)
+                if target.jump { targetSpec = s }
                 if !plannedDecode(s) { needs.append(.decode(s)) }
                 reachesEnd = s.end >= entry.frameCount
             }
@@ -565,9 +567,12 @@ final class PCMFeeder: @unchecked Sendable {
         var used = Set(published.map(\.slot))
         for w in windows { used.insert(w.slot) }
         var decoded = 0
+        // The app's target's own window was decoded this round (judged in step 8).
+        var triedTarget: UInt64?
         for s in specs {
             guard let slot = (0..<slotCount).first(where: { !used.contains($0) }) else { break }
             used.insert(slot)
+            if let target, s == targetSpec { triedTarget = target.token }
             if let w = decode(s, slot: slot) {
                 windows.append(w)
                 decoded += 1
@@ -641,6 +646,14 @@ final class PCMFeeder: @unchecked Sendable {
                     !windows.contains(where: { $0.slot == kept.slot }) {
                     windows.append(withCurrentGuards(kept))
                 }
+                // This round decoded for the target and still has nothing that holds it: its window will not come
+                // (open or read error, or no frames there). Judged after the round, so a read error part-way still
+                // publishes the frames it got, and those may hold the target.
+                if late.token == triedTarget && !windows.contains(where: holdsTarget) {
+                    var failed = late
+                    failed.failed = true
+                    shared.target = failed
+                }
                 // First, so that the truncation below never drops it (a window must not lose its entry).
                 descriptors.removeAll { $0.id == lateID }
                 descriptors.insert(descriptor(ti), at: 0)
@@ -673,19 +686,15 @@ final class PCMFeeder: @unchecked Sendable {
         }
     }
 
-    /// Counts a failed open or read (Diagnostics) and, when it is the app's target's own file, marks the target
-    /// failed (`targetFailed`): its window will not come. A neighbour's failure (a guard read, a next head) is not
-    /// the target's. Feeder queue (or the synchronous caller), never inside `shared`'s lock.
+    /// Counts a failed open or read (Diagnostics). Whether the target failed is judged per round, in step 8 of
+    /// `service()`: a read error part-way still publishes the frames it got.
     private func noteFailure(entry id: UInt64) {
+        _ = id
         _ = decodeFailures.wrappingAdd(1, ordering: .relaxed)
-        shared.withLock { state in
-            guard var target = state.target, target.id == id else { return }
-            target.failed = true
-            state.target = target
-        }
     }
 
-    /// Whether the file of target `token` failed to open or read since it was named. Any thread.
+    /// Whether a round decoded for target `token` and still published no window that holds it (the file failed to
+    /// open or read, or holds no frames there: a file shorter than its header says). Any thread.
     func targetFailed(token: UInt64) -> Bool {
         shared.withLock { state in
             guard let target = state.target, target.token == token else { return false }

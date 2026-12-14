@@ -327,6 +327,29 @@ final class PlaybackEngineStarvationTests: XCTestCase {
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
     }
 
+    /// Review finding: a stopped engine whose target can never be decoded (here its file is gone; a file shorter
+    /// than its header behaves alike: the round decodes nothing there) must not stay held and polling: the round
+    /// that decoded for it and published nothing that holds it releases it, and `play()` then starts.
+    func testAStoppedEngineReleasesATargetThatCannotBeDecoded() async throws {
+        let directory = try FixtureDirectory()
+        let x = try makeTrack(directory, "first", seconds: 6, seed: 103)
+        let a = try makeTrack(directory, "never", seconds: 6, seed: 102)
+        let engine = try makeEngine()
+        try engine.load([x, a])
+        try await waitUntil { !engine.isWaitingForWindow }
+        XCTAssertEqual(engine.releasedUnready, 0, "the first track's window was decoded")
+        // The second track was never read by the decoder (the first window ends before the first track does).
+        try FileManager.default.removeItem(at: a)
+        engine.skip(to: 1)
+        try await waitUntil { !engine.isWaitingForWindow }
+        XCTAssertFalse(engine.isWaitingForWindow, "released by the failed round, not after a deadline")
+        XCTAssertEqual(engine.releasedUnready, 1)
+        try engine.play()
+        try await waitUntil { engine.isEngineRunning }
+        XCTAssertTrue(engine.isEngineRunning, "play() does not wait for a window that will not come")
+        XCTAssertFalse(engine.isWaitingForWindow)
+    }
+
     // MARK: Attribution (onStarved)
 
     /// Synchronous feeding: the next track's file is gone before its PCM was decoded. The skip waits for a window

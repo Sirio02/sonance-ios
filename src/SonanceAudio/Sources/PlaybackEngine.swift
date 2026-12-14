@@ -158,6 +158,8 @@ public final class PlaybackEngine {
 
     /// Longest wait for a target's window before its jump (or start) is released anyway.
     private static let holdTimeout: Double = 1.0
+    /// A stopped engine with no start pending stops polling a target whose window has not come by then.
+    private static let dormantAfter: Double = 5.0
 
     private let graph: AudioGraph
     private let feeder: PCMFeeder
@@ -481,11 +483,19 @@ public final class PlaybackEngine {
                 let waiting: Bool = self.map { $0.graph.engine.isRunning || $0.startWhenReady } ?? false
                 try? await Task.sleep(for: .milliseconds(waiting ? 4 : 20))
                 guard let self, !Task.isCancelled else { return }
-                guard self.held != nil else {
+                guard let target = self.held else {
                     self.holdTask = nil
                     return
                 }
-                if !self.graph.engine.isRunning {
+                let running = self.graph.engine.isRunning
+                if !running && !self.startWhenReady
+                    && ProcessInfo.processInfo.systemUptime - target.asked > Self.dormantAfter {
+                    // Paused with nothing waiting and still no window: stop polling quietly (battery). The target
+                    // stays held, so a later `play()` waits for it again (with its own deadline).
+                    self.holdTask = nil
+                    return
+                }
+                if !running {
                     self.graph.exchange.forceAcknowledge()
                     self.feeder.kick()
                 }
