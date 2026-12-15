@@ -8,7 +8,7 @@ final class SmokeUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT"]
+        app.launchArguments += ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-skipSplash", "YES"]
         app.launch()
         return app
     }

@@ -331,7 +331,7 @@ final class BackupEngineTests: XCTestCase {
     func testWhitelistKeysMatchTheRealPreferenceKeys() {
         XCTAssertEqual(BackupSettings.themeKey, ThemeStore.key)
         XCTAssertEqual(BackupSettings.themePressingKey, ThemeStore.pressingKey)
-        XCTAssertEqual(BackupSettings.discPressingKey, DiscModel.pressingKey)
+        XCTAssertEqual(BackupSettings.discPressingKey, DiscModel.modeKey)
         XCTAssertFalse(BackupSettings.stringKeys.contains(BackupCoordinator.lastBackupKey))
     }
 }

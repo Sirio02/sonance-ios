@@ -35,6 +35,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                TurntableSection(discModel: discModel)
                 MetadataSection()
                 BackupSettingsSection()
                 Section("Informazioni") {
@@ -54,6 +55,122 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
+        }
+    }
+}
+
+/// "Giradischi" (slice 5.1): where the disc takes its pressing from: the album cover (default), classic black, or one
+/// fixed colour. Writes go through `DiscModel.setMode`, which persists the choice.
+private struct TurntableSection: View {
+    let discModel: DiscModel
+    /// The colour offered when the user switches to "Colore fisso" (and kept while another mode is on).
+    @State private var lastTint: PressingTint = .terracotta
+    private let themeStore = ThemeStore.shared
+
+    /// The mode without its colour: what the picker shows.
+    private enum Choice: Hashable {
+        case cover
+        case classicBlack
+        case fixed
+    }
+
+    /// Pressing of each tint, computed once (the extractor runs per tint, not per render).
+    private struct Swatch: Identifiable, Sendable {
+        let tint: PressingTint
+        let disc: OKLCH
+        var id: String { tint.rawValue }
+    }
+
+    private static let swatches: [Swatch] = PressingTint.allCases.map { (tint: PressingTint) -> Swatch in
+        Swatch(tint: tint, disc: tint.palette.disc)
+    }
+
+    private var choice: Binding<Choice> {
+        Binding<Choice>(
+            get: { () -> Choice in
+                switch discModel.mode {
+                case .cover: return .cover
+                case .classicBlack: return .classicBlack
+                case .fixed: return .fixed
+                }
+            },
+            set: { (value: Choice) in
+                switch value {
+                case .cover: discModel.setMode(.cover)
+                case .classicBlack: discModel.setMode(.classicBlack)
+                case .fixed: discModel.setMode(.fixed(lastTint))
+                }
+            })
+    }
+
+    private var selectedTint: PressingTint? {
+        if case .fixed(let tint) = discModel.mode { return tint }
+        return nil
+    }
+
+    var body: some View {
+        Section {
+            Picker("Pressing", selection: choice) {
+                Text("Dalla copertina").tag(Choice.cover)
+                Text("Nero classico").tag(Choice.classicBlack)
+                Text("Colore fisso").tag(Choice.fixed)
+            }
+            .accessibilityIdentifier("disc.pressing.mode")
+            if let current: PressingTint = selectedTint {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], alignment: .leading, spacing: 8) {
+                    ForEach(Self.swatches) { (item: Swatch) in
+                        swatch(item.tint, disc: item.disc, selected: item.tint == current)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("disc.pressing.tint")
+                Text(Self.name(current))
+                    .font(.footnote)
+                    .foregroundStyle(themeStore.colors.textSecondary)
+            }
+        } header: {
+            Text("Giradischi")
+        } footer: {
+            Text("Dalla copertina: il disco prende il colore dell'album; senza colore usabile, nero classico.")
+        }
+    }
+
+    private func swatch(_ tint: PressingTint, disc: OKLCH, selected: Bool) -> some View {
+        Button {
+            lastTint = tint
+            discModel.setMode(.fixed(tint))
+        } label: {
+            ZStack {
+                Circle().fill(Color(disc))
+                Circle().strokeBorder(themeStore.colors.textSecondary.opacity(0.6), lineWidth: 1)
+                if selected {
+                    Circle()
+                        .strokeBorder(themeStore.colors.accent, lineWidth: 3)
+                        .padding(-4)
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.name(tint))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("disc.pressing.tint." + tint.rawValue)
+    }
+
+    private static func name(_ tint: PressingTint) -> LocalizedStringKey {
+        switch tint {
+        case .terracotta: "Terracotta"
+        case .amber: "Ambra"
+        case .bordeaux: "Bordeaux"
+        case .sage: "Salvia"
+        case .petrol: "Ottanio"
+        case .night: "Blu notte"
+        case .plum: "Prugna"
         }
     }
 }

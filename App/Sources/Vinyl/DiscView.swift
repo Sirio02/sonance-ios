@@ -82,12 +82,25 @@ final class DiscLayers {
         highlight.setAffineTransform(transform)
     }
 
-    func setImage(_ image: CGImage) {
+    /// Swaps the texture. `animated` (a track change, `DiscModel` decides: never the first image, a size-only
+    /// re-render or with Reduce Motion): a `CATransition` fade of `DiscModel.fadeDuration` on the disc layer, a GPU
+    /// cross-fade of the two textures with no per-frame redraw. Only `contents` changes: the rotation transform,
+    /// set every frame, keeps turning the disc through the fade. A newer fade replaces a running one (same key).
+    func setImage(_ image: CGImage, animated: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if animated && disc.contents != nil {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = DiscModel.fadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            disc.add(fade, forKey: Self.fadeKey)
+        }
         disc.contents = image
         CATransaction.commit()
     }
+
+    private static let fadeKey = "disc.trackFade"
 
     /// Radians, clockwise.
     func setAngle(_ radians: Double) {
@@ -180,8 +193,8 @@ final class DiscView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            model.addTextureObserver(self) { [weak self] image in
-                self?.layers.setImage(image)
+            model.addTextureObserver(self) { [weak self] (image: CGImage, animated: Bool) in
+                self?.layers.setImage(image, animated: animated)
             }
             startDisplayLink()
         } else {

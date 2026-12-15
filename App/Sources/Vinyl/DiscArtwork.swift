@@ -30,8 +30,25 @@ struct SplitMix64 {
 struct RenderedArtwork: @unchecked Sendable {
     let image: CGImage?
     let palette: PressingPalette
-    /// Background render time (palette + label + texture), milliseconds.
+    /// Background render time (cover decode + palette + label + texture), milliseconds.
     let milliseconds: Double
+    /// The request named a cover file that could not be decoded: the label shows the brand mark instead.
+    let coverMissing: Bool
+}
+
+/// What one disc texture shows (slice 5.1), decided on the main actor (`DiscModel`, `PressingResolver`) and drawn
+/// off it by `DiscArtwork.render`. With the same skin and size, equal requests give the same texture: it is the
+/// texture cache key. Holds a cover FILE NAME, never pixels: the cover is decoded in the background render.
+struct DiscRenderRequest: Equatable, Sendable {
+    /// For the Diagnostics line.
+    let source: PressingSource
+    /// Vinyl and label colours; nil only for a laboratory fixture, whose palette is extracted off main.
+    let palette: PressingPalette?
+    /// The cover drawn at the centre of the label (`CoverImage` name); nil = the brand mark.
+    let coverFile: String?
+    /// Laboratory fixture (Strumenti di misura → Taratura): a code-generated cover and its palette.
+    let labFixture: PressingFixture?
+    let label: DiscLabelText
 }
 
 /// The disc texture (SPEC 7.2), drawn ONCE per pressing and size, then only rotated by the GPU.
@@ -45,15 +62,35 @@ enum DiscArtwork {
     /// Fixed seed: the same texture on every launch.
     static let seed: UInt64 = 0x50_4E_41_4E_43_45
 
-    /// Palette and texture for `fixture` (`nil` = no cover, classic black) through `skin`. Call off main.
-    static func render(fixture: PressingFixture?, label: DiscLabelText, skin: any DiscSkin,
-                       pixels: Int) -> RenderedArtwork {
-        let started = CACurrentMediaTime()
-        let palette = fixture.map { PaletteExtractor().extract($0.image(size: 64)) } ?? PressingPalette.classicBlack()
-        let cover = fixture.flatMap { cgImage($0.image(size: 256)) }
-        let request = DiscSkinRequest(pixels: pixels, palette: palette, cover: cover, label: label, seed: seed)
-        let image = skin.render(request)
-        return RenderedArtwork(image: image, palette: palette, milliseconds: (CACurrentMediaTime() - started) * 1_000)
+    /// The texture of `request` through `skin`, `pixels` wide. The cover is decoded here (`CoverImage`, ImageIO
+    /// downsampling) at the label cover's pixel size; a laboratory fixture is generated at that size and gives its
+    /// own palette. A cover file that cannot be decoded leaves the brand mark at the centre (`coverMissing`).
+    /// Call off main.
+    static func render(_ request: DiscRenderRequest, skin: any DiscSkin, pixels: Int) -> RenderedArtwork {
+        let started: Double = CACurrentMediaTime()
+        let coverPixels: Int = coverPixelSize(discPixels: pixels)
+        var palette: PressingPalette = request.palette ?? PressingPalette.classicBlack()
+        var cover: CGImage?
+        if let fixture: PressingFixture = request.labFixture {
+            if request.palette == nil { palette = PaletteExtractor().extract(fixture.image(size: 64)) }
+            cover = cgImage(fixture.image(size: coverPixels))
+        } else if let file: String = request.coverFile {
+            cover = CoverImage.cgImage(file: file, pixels: coverPixels)
+        }
+        let coverMissing: Bool = request.coverFile != nil && cover == nil
+        let skinRequest = DiscSkinRequest(pixels: pixels, palette: palette, cover: cover, label: request.label, seed: seed)
+        let image: CGImage? = skin.render(skinRequest)
+        return RenderedArtwork(
+            image: image, palette: palette, milliseconds: (CACurrentMediaTime() - started) * 1_000,
+            coverMissing: coverMissing)
+    }
+
+    /// Pixel side of the cover on a disc texture `discPixels` wide: the label's centre circle
+    /// (`labelFraction` of the disc radius, `DiscLabelRenderer.coverFraction` of that), rounded up; at least 16.
+    static func coverPixelSize(discPixels: Int) -> Int {
+        let radius: CGFloat = CGFloat(discPixels) / 2 - 1
+        let diameter: CGFloat = 2 * radius * labelFraction * DiscLabelRenderer.coverFraction
+        return max(16, Int(diameter.rounded(.up)))
     }
 
     /// `CGImage` of an RGBA fixture (straight alpha).

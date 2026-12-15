@@ -25,7 +25,7 @@ struct DiscLabelText: Equatable, Sendable {
 struct DiscSkinRequest: @unchecked Sendable {
     var pixels: Int
     var palette: PressingPalette
-    /// The cover, square; `nil` = brand mark at the centre.
+    /// The cover (drawn aspect-fill in the centre circle); `nil` = brand mark at the centre.
     var cover: CGImage?
     var label: DiscLabelText
     var seed: UInt64
@@ -83,7 +83,13 @@ enum DiscLabelRenderer {
         cg.addEllipse(in: circle(center, coverRadius))
         cg.clip()
         if let cover {
-            let rect = circle(center, coverRadius)
+            // Aspect fill: a cover that is not square is cropped by the circle, never stretched.
+            let side = 2 * coverRadius
+            let width = CGFloat(max(cover.width, 1))
+            let height = CGFloat(max(cover.height, 1))
+            let scale = max(side / width, side / height)
+            let rect = CGRect(x: center.x - width * scale / 2, y: center.y - height * scale / 2,
+                              width: width * scale, height: height * scale)
             // The context is y-down: flip locally so the image is drawn upright.
             cg.translateBy(x: 0, y: rect.minY + rect.maxY)
             cg.scaleBy(x: 1, y: -1)

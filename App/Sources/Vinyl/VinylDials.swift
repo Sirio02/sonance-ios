@@ -49,7 +49,8 @@ enum DiscFollow: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Label and pressing of the disc: a code-generated fixture or no cover (classic black).
+/// Laboratory pressings of the disc (Strumenti di misura → Taratura, `DiscModel.setLabFixture`, kept for the 5.4
+/// measurements): a code-generated fixture or no cover (classic black). The product disc follows the track.
 enum PressingChoice: String, CaseIterable, Identifiable, Sendable {
     case vivid
     case monochrome
@@ -105,14 +106,13 @@ struct VinylDials: Equatable, Sendable {
     var tapStrategy: TapClassifier.Strategy = .deferred
     var ioBuffer: IOBufferChoice = .ms2_5
     var discFollows: DiscFollow = .audio
-    var pressing: PressingChoice = .vivid
 
-    /// One line for the HUD and the Diagnostics report.
+    /// One line for the HUD and the Diagnostics report (the pressing has its own line, `VinylLab.setPressing`).
     var summary: String {
         "handLead \(Self.number(handLead)) · flick \(Self.number(flickThreshold))x"
             + " decel \(Self.number(flickDeceleration))/s · rilascio \(Self.number(releaseTime)) s"
             + " · previsti \(predicted ? "sì" : "no") · tap \(tapStrategy == .deferred ? "differito" : "immediato")"
-            + " · IO \(ioBuffer.label) · disco segue \(discFollows.label) · pressing \(pressing.label)"
+            + " · IO \(ioBuffer.label) · disco segue \(discFollows.label)"
     }
 
     private static func number(_ value: Double) -> String {

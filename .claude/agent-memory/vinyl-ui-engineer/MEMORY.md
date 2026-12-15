@@ -1,0 +1,1 @@
+- [Parallel agents on shared files](project_parallel-agents.md) — check git status before editing UITests/xcstrings/Settings/SonanceApp

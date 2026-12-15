@@ -176,8 +176,8 @@ final class ScratchTouchView: UIView {
         model.requestTexture(pixels: Int((diameter * scale).rounded()))
         guard !observingTexture else { return }
         observingTexture = true
-        model.addTextureObserver(self) { [weak self] image in
-            self?.layers.setImage(image)
+        model.addTextureObserver(self) { [weak self] (image: CGImage, animated: Bool) in
+            self?.layers.setImage(image, animated: animated)
         }
     }
 

@@ -35,6 +35,8 @@ final class VinylLab {
     private(set) var lastTestResult = "mai eseguito"
     /// Written by the disc view during layout: not observed (no SwiftUI update from a view update).
     @ObservationIgnored private(set) var pressingSummary = "non ancora disegnato"
+    /// Session counters of the disc texture (`DiscModel` writes them; report only).
+    @ObservationIgnored var pressingCounters = DiscPressingCounters()
 
     @ObservationIgnored private(set) var engine: PlaybackEngine?
     @ObservationIgnored private weak var player: PlayerModel?
@@ -166,26 +168,62 @@ final class VinylLab {
         }
     }
 
-    /// A pressing was applied: `renderMilliseconds` off the main thread (palette, label, texture),
-    /// `applyMilliseconds` on the main actor (layer contents swap on every disc surface).
-    /// `cached`: the texture came from `DiscModel`'s cache (rendered earlier, nothing re-rendered).
+    /// A pressing was applied: `source` and `mode` by name (never titles or file names), `renderMilliseconds` off
+    /// the main thread (cover decode, palette, label, texture), `applyMilliseconds` on the main actor (layer
+    /// contents swap on every disc surface). `cached`: the texture came from `DiscModel`'s cache (rendered earlier
+    /// or ahead, nothing re-rendered). `faded`: the surfaces cross-fade to it.
     func setPressing(
-        _ palette: PressingPalette, choice: PressingChoice, pixels: Int, renderMilliseconds: Double,
-        applyMilliseconds: Double, imageMissing: Bool, cached: Bool = false
+        _ palette: PressingPalette, source: PressingSource, mode: PressingMode, pixels: Int,
+        renderMilliseconds: Double, applyMilliseconds: Double, imageMissing: Bool, cached: Bool, faded: Bool
     ) {
-        var text = "\(choice.label): "
+        var text = "sorgente \(Self.sourceLabel(source)) · modo \(Self.modeLabel(mode)) · "
         if palette.kind == .classicBlack {
-            text += "nero classico"
+            text += "vinile nero classico"
         } else {
             text += String(
-                format: "pressing L %.2f C %.3f h %.0f°", palette.disc.l, palette.disc.c, palette.disc.hueDegrees)
+                format: "vinile L %.2f C %.3f h %.0f°", palette.disc.l, palette.disc.c, palette.disc.hueDegrees)
         }
         text += " · texture \(pixels) px · render in background \(String(format: "%.0f", renderMilliseconds)) ms"
             + " · applicata sul main \(String(format: "%.2f", applyMilliseconds)) ms"
-        if cached { text += " · dalla cache (render precedente)" }
+        if cached { text += " · dalla cache" }
+        if faded { text += " · sfumata" }
         if imageMissing { text += " · TEXTURE NON CREATA (resta la precedente)" }
         pressingSummary = text
         DiagLog.log("vinyl: pressing \(text)")
+    }
+
+    /// Italian name of a pressing source for the report (the raw value in brackets, for searching logs).
+    static func sourceLabel(_ source: PressingSource) -> String {
+        let name: String
+        switch source {
+        case .cover: name = "copertina"
+        case .coverLowChroma: name = "copertina croma bassa"
+        case .noCover: name = "senza copertina"
+        case .brand: name = "marca"
+        case .classicBlack: name = "nero classico"
+        case .fixed: name = "fisso"
+        case .lab: name = "laboratorio"
+        }
+        return "\(name) (\(source.rawValue))"
+    }
+
+    static func modeLabel(_ mode: PressingMode) -> String {
+        switch mode {
+        case .cover: return "dalla copertina"
+        case .classicBlack: return "nero classico"
+        case .fixed(let tint): return "colore fisso \(tint.rawValue)"
+        }
+    }
+
+    /// The pressing counters line of the report.
+    private var pressingCountersLine: String {
+        let counters = pressingCounters
+        return "pressing contatori: cache hit \(counters.cacheHits) / miss \(counters.cacheMisses)"
+            + " · preparati \(counters.preparedRenders) (usati \(counters.preparedUsed))"
+            + " · sfumature \(counters.fades) (interrotte \(counters.fadesInterrupted))"
+            + " · copertine non decodificate \(counters.coverDecodeFailures)"
+            + " · render max \(String(format: "%.0f", counters.renderMaxMilliseconds)) ms"
+            + " · main max \(String(format: "%.2f", counters.applyMaxMilliseconds)) ms"
     }
 
     /// Display-link frame (main thread): session pacing always, test pacing during the 60 s test.
@@ -348,7 +386,10 @@ final class VinylLab {
     /// Lines for `DiagnosticsReport` (no personal data).
     var reportLines: [String] {
         guard engine != nil else {
-            return ["S0.3a vinile: schermo mai aperto in questa sessione", "  taratura: \(dials.summary)"]
+            return [
+                "S0.3a vinile: schermo mai aperto in questa sessione", "  taratura: \(dials.summary)",
+                "  pressing: \(pressingSummary)", "  \(pressingCountersLine)",
+            ]
         }
         var lines = ["S0.3a vinile:"]
         lines += measurementLines(now: CACurrentMediaTime()).map { "  " + $0 }
@@ -360,6 +401,7 @@ final class VinylLab {
         lines.append("  test 60 s: \(isTestRunning ? "in corso" : lastTestResult)")
         lines.append("  taratura: \(dials.summary)")
         lines.append("  pressing: \(pressingSummary)")
+        lines.append("  \(pressingCountersLine)")
         lines.append("  \(TiltSheenSource.shared.summary)")
         return lines
     }
@@ -391,4 +433,22 @@ final class VinylLab {
         ]
         return labels[kind.rawValue] ?? kind.rawValue
     }
+}
+
+/// Disc texture counters of the session (slice 5.1, Diagnostics): counts and times only.
+struct DiscPressingCounters: Equatable, Sendable {
+    /// A requested texture was already in the cache / had to be rendered.
+    var cacheHits = 0
+    var cacheMisses = 0
+    /// Next-track textures rendered ahead, and those later shown.
+    var preparedRenders = 0
+    var preparedUsed = 0
+    /// Cross-fades started, and those replaced by a newer one before they ended.
+    var fades = 0
+    var fadesInterrupted = 0
+    /// Cover files that could not be decoded (the brand mark was drawn instead).
+    var coverDecodeFailures = 0
+    /// Longest background render and main-actor apply, milliseconds.
+    var renderMaxMilliseconds: Double = 0
+    var applyMaxMilliseconds: Double = 0
 }

@@ -9,7 +9,8 @@ enum BackupSettings {
     // in step by `BackupSettingsTests`.
     static let themeKey: String = "theme"
     static let themePressingKey: String = "theme.pressing"
-    static let discPressingKey: String = "vinyl.pressing"
+    /// `DiscModel.modeKey` (slice 5.1). The old `vinyl.pressing` of earlier backups is not whitelisted: ignored.
+    static let discPressingKey: String = "disc.pressingMode"
 
     static let boolKeys: Set<String> = [
         RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,

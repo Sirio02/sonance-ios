@@ -6,12 +6,17 @@ import XCTest
 /// theme, pressing (code-generated covers), mini-vinyl position, Dynamic Type size, language. No personal data.
 @MainActor
 final class StatesUITests: XCTestCase {
+    /// `splash: true` launches as a cold start with the splash (no `skipSplash`) and returns at once, without waiting
+    /// for the tab bar; every other state skips the splash.
     private func launch(_ defaults: [String: String] = [:], language: String = "it",
-                        contentSize: String? = nil) -> XCUIApplication {
+                        contentSize: String? = nil, splash: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         let locale = language == "it" ? "it_IT" : "en_US"
         app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        if !splash {
+            app.launchArguments += ["-skipSplash", "YES"]
+        }
         for (key, value) in defaults.sorted(by: { $0.key < $1.key }) {
             app.launchArguments += ["-\(key)", value]
         }
@@ -19,6 +24,7 @@ final class StatesUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", contentSize]
         }
         app.launch()
+        if splash { return app }
         let launched: Bool = app.buttons["tab.home"].waitForExistence(timeout: 15)
         if !launched {
             // Readable from Windows (the failure text is only in the xcresult): what the screen showed instead.
@@ -58,11 +64,11 @@ final class StatesUITests: XCTestCase {
     /// in the top-left corner.
     func testThemes() {
         let cases: [(String, [String: String])] = [
-            ("10-tema-notte", ["theme": "notte", "vinyl.pressing": "vivid"]),
-            ("11-tema-crema-mini-alto-sx", ["theme": "crema", "vinyl.pressing": "monochrome",
+            ("10-tema-notte", ["theme": "notte", "disc.pressingMode": "cover"]),
+            ("11-tema-crema-mini-alto-sx", ["theme": "crema", "disc.pressingMode": "fixed.amber",
                                             "shell.mini.x": "0", "shell.mini.y": "0"]),
-            ("12-tema-aura", ["theme": "aura", "vinyl.pressing": "gradient"]),
-            ("13-tema-carbone", ["theme": "carbone", "vinyl.pressing": "classicBlack"]),
+            ("12-tema-aura", ["theme": "aura", "disc.pressingMode": "fixed.sage"]),
+            ("13-tema-carbone", ["theme": "carbone", "disc.pressingMode": "classicBlack"]),
         ]
         for (name, defaults) in cases {
             let app = launch(defaults)
@@ -75,8 +81,8 @@ final class StatesUITests: XCTestCase {
 
     /// The player disc with a long title (truncation on the arc) and without a cover (brand label).
     func testPlayerPressings() {
-        for (name, pressing) in [("20-player-titolo-lungo", "gradient"), ("21-player-senza-cover", "classicBlack")] {
-            let app = launch(["vinyl.pressing": pressing])
+        for (name, pressing) in [("20-player-titolo-lungo", "fixed.night"), ("21-player-nero-classico", "classicBlack")] {
+            let app = launch(["disc.pressingMode": pressing])
             openPlayer(app)
             keep(name, app)
             app.terminate()
@@ -318,6 +324,86 @@ final class StatesUITests: XCTestCase {
                 settle(seconds: 0.8)
                 keep("71-coda", app)
             }
+            app.terminate()
+        }
+    }
+
+    /// Plays demo album `id` from its page (Libreria → Album → Riproduci), then opens the player.
+    private func playAlbum(_ app: XCUIApplication, id: Int) {
+        app.buttons["tab.library"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["library.albums"].waitForExistence(timeout: 10),
+                      "missing the album grid")
+        let tile = app.descendants(matching: .any)["library.album.\(id)"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "missing the demo album \(id)")
+        tile.tap()
+        let play = app.buttons["album.play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "missing the album play button")
+        play.tap()
+        openPlayer(app)
+        XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 10),
+                      "the player shows no track")
+        settle(seconds: 1.0)
+    }
+
+    /// The disc by cover (slice 5.1, "Dalla copertina"): a vivid cover (coloured pressing), a monochrome one (weak
+    /// colour: classic black vinyl, the cover on the label), no cover (classic black, brand mark), an empty queue.
+    func testDiscFromCover() {
+        let cases: [(String, Int)] = [
+            ("74-disco-copertina-vivace", 1),
+            ("75-disco-copertina-monocromo", 3),
+            ("76-disco-senza-copertina", 6),
+        ]
+        for (name, album) in cases {
+            let app = launch(["library.demo": "1", "library.section": "albums", "disc.pressingMode": "cover"])
+            playAlbum(app, id: album)
+            keep(name, app)
+            app.terminate()
+        }
+        let empty = launch(["library.demo": "empty", "disc.pressingMode": "cover"])
+        openPlayer(empty)
+        settle(seconds: 1.0)
+        keep("77-disco-coda-vuota", empty)
+    }
+
+    /// Scrolls Impostazioni until the Giradischi picker is hittable.
+    private func showTurntable(_ app: XCUIApplication) {
+        showSettings(app)
+        let picker = app.descendants(matching: .any)["disc.pressing.mode"]
+        var swipes = 0
+        while !(picker.exists && picker.isHittable) && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(picker.exists, "missing the Giradischi picker")
+        settle(seconds: 0.5)
+    }
+
+    /// Impostazioni → Giradischi: cover mode (picker and footer), fixed colour (swatches), and at XXXL.
+    func testTurntableSettings() {
+        let cover = launch(["disc.pressingMode": "cover", "theme": "crema"])
+        showTurntable(cover)
+        keep("78-giradischi-copertina", cover)
+        cover.terminate()
+
+        let fixed = launch(["disc.pressingMode": "fixed.plum", "theme": "crema"])
+        showTurntable(fixed)
+        XCTAssertTrue(fixed.descendants(matching: .any)["disc.pressing.tint"].waitForExistence(timeout: 5),
+                      "missing the colour swatches")
+        keep("79-giradischi-colore-fisso", fixed)
+        fixed.terminate()
+
+        let large = launch(["disc.pressingMode": "fixed.plum"],
+                           contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        showTurntable(large)
+        keep("82-giradischi-testo-grande", large)
+    }
+
+    /// The splash at a cold launch, Italian and English: captured within the first second.
+    func testSplash() {
+        for (name, language) in [("80-splash-italiano", "it"), ("81-splash-inglese", "en")] {
+            let app = launch(language: language, splash: true)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            keep(name, app)
             app.terminate()
         }
     }

@@ -427,3 +427,12 @@ Existence and availability checked by the compiler (deployment target 26.0, CI r
   `sensoryFeedback(.selection, trigger:)` (iOS 17) for the scrub ticks; `accessibilityAdjustableAction` (iOS 13).
 - Foundation `DateComponentsFormatter` with `unitsStyle = .full` (iOS 8): the spoken track position.
 - `JSONEncoder` / `JSONDecoder` of the Core `QueueSnapshot` (Codable, stdlib + Foundation, Linux-tested round trip).
+
+## Disc of the track and splash (slice 5.1, ADR 0037; recorded 2026-12-15; target iOS 26.0)
+To be confirmed by the compiler (deployment target 26.0) at the slice's CI run.
+- QuartzCore: `CATransition` with `type = .fade` and `CAMediaTimingFunction(name: .easeInEaseOut)` (iOS 2) added to
+  the disc layer before its `contents` changes: the GPU cross-fades the two textures. NOT CONFIRMED on the device:
+  the per-frame rotation (layer transform) keeps running smoothly during the 0.4 s fade (checklist 5.1).
+- UIKit `UIAccessibility.isReduceMotionEnabled` (iOS 8): no fade, short splash.
+- ImageIO `CGImageSourceCreateThumbnailAtIndex` (already used, ADR 0032 #5) now also decodes the label cover and the
+  palette computed at the first play (`CoverImage`).

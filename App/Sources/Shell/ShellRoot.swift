@@ -3,7 +3,7 @@ import UIKit
 
 /// Root of the app (spike S0.3b): 4 tabs + our tab bar, the player layer (`VinylScreen` driven by
 /// `ShellModel`) and the mini-vinyl as a SwiftUI overlay (ADR 0018). Z-order: tabs < player <
-/// mini < HUD.
+/// mini < HUD < splash (cold launch only, `SplashHost`).
 ///
 /// This body reads only state that changes at the END of a transition (`playerHooks.isActive`),
 /// never `phase`: a transition start must not re-evaluate the root.
@@ -41,6 +41,9 @@ struct ShellRoot: View {
                 hud
                     .zIndex(3)
             }
+            // Cold launch only, over everything; the shell above is built and loads underneath at once.
+            SplashHost()
+                .zIndex(4)
         }
         .background {
             WindowReader { window in

@@ -18,7 +18,7 @@ import SwiftUI
 struct VinylScreen: View {
     let player: PlayerModel
     let lab: VinylLab
-    /// The shared disc (texture + angle); the pressing picked in "Taratura" is pushed into it.
+    /// The shared disc (texture + angle); a laboratory pressing picked in "Taratura" overrides the track's.
     let discModel: DiscModel
     let hooks: VinylScreenHooks?
 
@@ -31,7 +31,6 @@ struct VinylScreen: View {
     @AppStorage("vinyl.tapStrategy") private var tapStrategy: TapClassifier.Strategy = .deferred
     @AppStorage("vinyl.ioBuffer") private var ioBuffer: IOBufferChoice = .ms2_5
     @AppStorage("vinyl.discFollows") private var discFollows: DiscFollow = .audio
-    @AppStorage("vinyl.pressing") private var pressing: PressingChoice = .vivid
     /// Measurement tools (menu "Strumenti di misura"): off by default in the product player.
     @AppStorage("player.hud") private var showHUD = false
     @AppStorage("player.tools") private var showTools = false
@@ -52,7 +51,14 @@ struct VinylScreen: View {
         VinylDials(
             handLead: handLead, flickThreshold: flickThreshold, flickDeceleration: flickDeceleration,
             releaseTime: releaseTime, predicted: predicted, tapStrategy: tapStrategy, ioBuffer: ioBuffer,
-            discFollows: discFollows, pressing: pressing)
+            discFollows: discFollows)
+    }
+
+    /// The laboratory pressing of "Taratura" (nil = the track): an override in `DiscModel`, never persisted.
+    private var labFixture: Binding<PressingChoice?> {
+        Binding<PressingChoice?>(
+            get: { discModel.labFixture },
+            set: { (choice: PressingChoice?) in discModel.setLabFixture(choice) })
     }
 
     /// Neutral gap between the disc's touchable square (rim + 10% of the radius) and the title band:
@@ -91,9 +97,6 @@ struct VinylScreen: View {
         }
         .onChange(of: dials) { _, newDials in
             if isActive { lab.apply(newDials) }
-        }
-        .onChange(of: pressing, initial: true) { _, newPressing in
-            discModel.setPressing(newPressing)
         }
         .defersSystemGestures(on: isActive ? .vertical : [])
         .persistentSystemOverlays(isActive ? .hidden : .automatic)
@@ -326,15 +329,16 @@ struct VinylScreen: View {
                             Text(choice.label).tag(choice)
                         }
                     }
-                    Picker("Pressing", selection: $pressing) {
+                    Picker("Pressing di laboratorio", selection: labFixture) {
+                        Text("brano (come il prodotto)").tag(PressingChoice?.none)
                         ForEach(PressingChoice.allCases) { choice in
-                            Text(choice.label).tag(choice)
+                            Text(choice.label).tag(PressingChoice?.some(choice))
                         }
                     }
                 } header: {
                     Text("Disco")
                 } footer: {
-                    Text("Le copertine sono generate dal codice (nessuna cover reale).")
+                    Text("Solo per le misure, non salvato: le copertine sono generate dal codice (nessuna cover reale).")
                 }
             }
             .navigationTitle("Taratura")
