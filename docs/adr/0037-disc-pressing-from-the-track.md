@@ -47,6 +47,8 @@ Status: Accepted (2026-12-15, slice 5.1; plan approved by the user on 12-15 in `
    0.55 s, fade-out ending at 1.8 s. A tap (or the VoiceOver default action) dismisses it; it is one accessibility
    element «Sonance», not modal. The shell and the library load underneath from the first frame. Cold launch
    only; `-skipSplash YES` skips it (UI tests). Reduce Motion: the static mark for 1.0 s, then a short cross-fade.
+   Amended 2026-12-16 (user decision after the device test of IPA #45): the splash motto is always the English
+   «Let it spin.», Sonance's fixed motto, also in Italian (amends ADR 0025 #2 for the splash).
 8. **Diagnostics:** a pressing line (source, mode, vinyl colour, texture size, background and main-thread times,
    cache or fade) and a counters line (cache hit/miss, prepared and used, fades and interrupted fades, cover
    decode failures, render and apply maxima). Counts and colours only.

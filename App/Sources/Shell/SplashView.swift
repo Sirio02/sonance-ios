@@ -50,7 +50,7 @@ struct SplashHost: View {
 }
 
 /// The Risonanza mark of `assets/brand/splash-*.svg` (terracotta label, spindle hole, five rings whose stroke and
-/// opacity fall outward), the wordmark «Sonance» and the motto «Lascialo girare.» / «Let it spin.». The rings
+/// opacity fall outward), the wordmark «Sonance» and the fixed English motto «Let it spin.». The rings
 /// propagate ONCE out of the label (staggered `MotionToken.Splash.ringStagger`), then the wordmark settles
 /// (`wordmarkFade`); the splash fades out so that it ends at `MotionToken.Splash.total` (1.8 s). Transforms and
 /// opacity only. Reduce Motion: the static mark, a short hold, a cross-fade (`reducedCrossFade`).
@@ -162,7 +162,8 @@ struct SplashView: View {
         return VStack(spacing: 4) {
             Text(verbatim: "Sonance")
                 .font(Font(BrandFont.uiFont(size: 54, weight: 500)))
-            Text("Lascialo girare.")
+            // The motto is Sonance's fixed English line in every language (user decision 12-16, ADR 0037 #7).
+            Text(verbatim: "Let it spin.")
                 .font(Font(BrandFont.uiFont(size: 20, weight: 400)))
                 .opacity(0.72)
         }
