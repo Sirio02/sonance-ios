@@ -169,6 +169,9 @@ public struct TrackRecord: Sendable, Equatable {
     public let coverFile: String?
     /// `SearchKey` of the name of the credit at position 0 ("" for a track without credits). The artist sort key.
     public let artistKey: String
+    /// Pressing palette of the track's album (`album.palette`): nil without an album, when never computed, or when the
+    /// stored text is not a valid `PaletteCodec` string. The player's disc reads it (slice 5.1).
+    public let albumPalette: PressingPalette?
 }
 
 public struct ArtistRecord: Sendable, Equatable {

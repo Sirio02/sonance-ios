@@ -24,12 +24,14 @@ struct TrackRow: Identifiable, Sendable, Equatable {
     let fileExtension: String
     /// `SearchKey` of the first credited artist (nil: none): the queue's shuffle keeps equal artists apart.
     let artistKey: String?
+    /// Pressing palette of the album (nil: no album, or not computed yet): the player's disc (slice 5.1).
+    let palette: PressingPalette?
 
     init(
         id: Int64, title: String, artist: String?, albumID: Int64? = nil, albumTitle: String? = nil,
         durationMs: Int? = nil, trackNumber: Int? = nil, discNumber: Int? = nil, coverFile: String? = nil,
         sortKey: String, needsReview: Bool = false, contentHash: String = "", fileExtension: String = "",
-        artistKey: String? = nil
+        artistKey: String? = nil, palette: PressingPalette? = nil
     ) {
         self.id = id
         self.title = title
@@ -45,6 +47,7 @@ struct TrackRow: Identifiable, Sendable, Equatable {
         self.contentHash = contentHash
         self.fileExtension = fileExtension
         self.artistKey = artistKey
+        self.palette = palette
     }
 
     init(_ record: TrackRecord, sort: TrackSort = .title) {
@@ -66,7 +69,16 @@ struct TrackRow: Identifiable, Sendable, Equatable {
             albumID: record.albumID, albumTitle: record.albumTitle, durationMs: record.durationMs,
             trackNumber: record.trackNumber, discNumber: record.discNumber, coverFile: record.coverFile,
             sortKey: key, needsReview: review, contentHash: record.contentHash, fileExtension: record.fileExtension,
-            artistKey: record.artistKey.isEmpty ? nil : record.artistKey)
+            artistKey: record.artistKey.isEmpty ? nil : record.artistKey, palette: record.albumPalette)
+    }
+
+    /// The same row with the album palette set (computed at the first play of an album that had none).
+    func with(palette: PressingPalette?) -> TrackRow {
+        TrackRow(
+            id: id, title: title, artist: artist, albumID: albumID, albumTitle: albumTitle, durationMs: durationMs,
+            trackNumber: trackNumber, discNumber: discNumber, coverFile: coverFile, sortKey: sortKey,
+            needsReview: needsReview, contentHash: contentHash, fileExtension: fileExtension, artistKey: artistKey,
+            palette: palette)
     }
 }
 

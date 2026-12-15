@@ -77,3 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 12-12 s20-s21 (opus, no Fable): starts session 0%/14% · Fable 5%/17%; ends not noted.
 - 12-13 s22 (opus, no Fable): start session 0%.
 - 12-14..15 s23 (opus, no Fable): start session 2% · Fable 0%; end not noted.
+- 12-15 s24 (opus, no Fable): start session 1% · Fable week 6%.

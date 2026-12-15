@@ -224,11 +224,6 @@ public struct PaletteExtractor: Sendable {
         let dominant = ColorSpaces.lch(dominantCluster.center)
         guard dominant.c >= minimumChroma else { return .classicBlack(dominant: dominant) }
 
-        let disc = ColorSpaces.gamutMapped(OKLCH(
-            l: CoreMath.clamp(dominant.l, discLightness.lowerBound, discLightness.upperBound),
-            c: min(dominant.c, discMaximumChroma),
-            h: dominant.h))
-
         let total = clusters.reduce(0) { $0 + $1.weight }
         let candidates = clusters
             .filter { $0.index != dominantCluster.index && $0.weight >= 0.03 * total }
@@ -244,7 +239,23 @@ public struct PaletteExtractor: Sendable {
             else { continue }
             picked.append(candidate.center)
         }
-        var raw = picked.map { ColorSpaces.lch($0) }
+        return harmonized(dominant: dominant, accents: picked.map { ColorSpaces.lch($0) })
+    }
+
+    /// The pressing of a single colour (Impostazioni → Giradischi → Colore fisso, slice 5.1): harmonized exactly as
+    /// a cover whose dominant is `seed` and that has no distinct accents.
+    public func palette(seed: OKLCH) -> PressingPalette {
+        harmonized(dominant: seed, accents: [])
+    }
+
+    /// Disc and accents from the dominant and up to two raw accents (synthesized from the dominant when fewer):
+    /// lightness and chroma capped, mapped into sRGB.
+    func harmonized(dominant: OKLCH, accents picked: [OKLCH]) -> PressingPalette {
+        let disc = ColorSpaces.gamutMapped(OKLCH(
+            l: CoreMath.clamp(dominant.l, discLightness.lowerBound, discLightness.upperBound),
+            c: min(dominant.c, discMaximumChroma),
+            h: dominant.h))
+        var raw = Array(picked.prefix(2))
         let synthesized = [
             OKLCH(l: dominant.l + 0.25, c: dominant.c, h: dominant.h + 0.6),
             OKLCH(l: dominant.l + 0.12, c: dominant.c * 0.8, h: dominant.h - 0.6),

@@ -786,6 +786,29 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(cleared.first?.palette)
     }
 
+    /// The player's disc reads the album palette with the track (slice 5.1): set, cleared, and absent without album.
+    func testTrackReadCarriesTheAlbumPalette() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let track: TrackRecord = try await store.insertTrack(makeTrack(1, album: AlbumRef(title: "Painted")))
+        let loose: TrackRecord = try await store.insertTrack(makeTrack(2))
+        guard let albumID: Int64 = track.albumID else {
+            XCTFail("album expected")
+            return
+        }
+        let before: [TrackRecord] = try await store.tracks(ids: [track.id, loose.id])
+        XCTAssertNil(before.first?.albumPalette, "never computed")
+        let palette: PressingPalette = PaletteExtractor().extract(PressingFixture.vivid.image())
+        try await store.setPalette(albumID: albumID, palette)
+        let after: [TrackRecord] = try await store.tracks(ids: [track.id, loose.id])
+        XCTAssertEqual(after.count, 2)
+        XCTAssertEqual(after.first?.albumPalette?.kind, .pressing)
+        XCTAssertEqual(after.first?.albumPalette?.disc.h ?? -1, palette.disc.h, accuracy: 1e-4)
+        XCTAssertNil(after.last?.albumPalette, "a track without album has no palette")
+        try await store.setPalette(albumID: albumID, nil)
+        let cleared: [TrackRecord] = try await store.tracks(ids: [track.id])
+        XCTAssertNil(cleared.first?.albumPalette)
+    }
+
     // MARK: - Persistence
 
     func testReopeningAFileDatabaseKeepsDataAndDoesNotRerunMigrations() async throws {

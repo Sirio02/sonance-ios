@@ -255,7 +255,7 @@ public actor LibraryStore {
         t.title, t.title_key, t.version, t.album_id, al.title, t.track_no, t.disc_no, t.year, t.genre, t.source_name, \
         t.rec_state, t.rec_score, t.rec_source, t.rec_reason, t.recording_mbid, \
         t.rg_track_gain, t.rg_track_peak, t.rg_album_gain, t.rg_album_peak, t.itunnorm_gain_db, \
-        t.added_at, t.updated_at, t.source_folder, al.mbid, al.cover_file, t.artist_key
+        t.added_at, t.updated_at, t.source_folder, al.mbid, al.cover_file, t.artist_key, al.palette
         """
 
     static let trackFrom: String = "FROM track t LEFT JOIN album al ON al.id = t.album_id"
@@ -299,6 +299,9 @@ public actor LibraryStore {
         let releaseGroupMBID: String? = reader.optionalText()
         let coverFile: String? = reader.optionalText()
         let artistKey: String = reader.text()
+        let albumPalette: PressingPalette? = reader.optionalText().flatMap { (text: String) -> PressingPalette? in
+            PaletteCodec.decode(text)
+        }
         // An unknown state can only come from a damaged file (a newer app's database is refused at open):
         // surface the track in the Inbox instead of failing the whole list.
         let recognition: RecognitionState =
@@ -312,7 +315,8 @@ public actor LibraryStore {
             year: year, genre: genre, sourceName: sourceName, recognition: recognition,
             recordingMBID: recordingMBID, replayGain: replayGain, itunnormGainDB: itunnorm,
             addedAt: addedAt, updatedAt: updatedAt, sourceFolder: sourceFolder,
-            releaseGroupMBID: releaseGroupMBID, coverFile: coverFile, artistKey: artistKey)
+            releaseGroupMBID: releaseGroupMBID, coverFile: coverFile, artistKey: artistKey,
+            albumPalette: albumPalette)
     }
 
     func trackID(contentHash: String) throws -> Int64? {
