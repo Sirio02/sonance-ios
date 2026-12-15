@@ -394,9 +394,13 @@ final class StatesUITests: XCTestCase {
         let large = launch(["disc.pressingMode": "fixed.plum"],
                            contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
         showTurntable(large)
-        // At XXXL the picker becomes hittable at the tab bar's edge: one more swipe shows the row and the swatches.
-        large.swipeUp()
-        settle(seconds: 0.5)
+        // At XXXL the picker becomes hittable at the tab bar's edge: drag its row (from the left margin, outside the
+        // card, so nothing is tapped) up to a fifth of the screen, which shows the row and the swatches.
+        let picker = large.descendants(matching: .any)["disc.pressing.mode"]
+        let top = large.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0))
+        top.withOffset(CGVector(dx: 0, dy: picker.frame.minY))
+            .press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: large.frame.height * 0.2)))
+        settle(seconds: 0.8)
         keep("82-giradischi-testo-grande", large)
     }
 
