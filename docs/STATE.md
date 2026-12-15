@@ -29,8 +29,9 @@ Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `re
 1. Ask the user to paste `/usage`; note it in the Fable log.
 2. Device: IPA **#44** installed (5.0b verified 12-15). Ask whether jumps (skip, scrub, tap) feel slower than before
    (held targets wait for decoded PCM; latency not measured).
-3. **Slice 5.1** on `wip/slice-5.1`: cover as the disc label + pressing from the cover (SPEC 7, ADR 0024-0028,
-   BACKLOG «Phase 5»); plan, user approval, build, review, CI, IPA.
+3. **Slice 5.1** on `wip/slice-5.1` (from `main`): plan **approved 12-15** in `reports/slice-5.1-piano.md`; read it,
+   ADR 0012/0024-0027, `.claude/rules/audio.md`; build (vinyl-ui-engineer: DiscModel/skin, splash; app-ui-engineer:
+   Settings → Giradischi, generated demo covers), review, CI, QA, IPA (next #45).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -46,6 +47,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 ## Decided by the user
 - 12-14: slice 5.0 plan approved; «Mi piace» deferred to 5.3; the mini-vinyl stays visible with an empty queue.
   Bash commands without asking for session s23 only.
+- 12-15: 5.0b by ear: jumps fine. Slice 5.1 plan approved; track change = colour fade (slide-away judged in 5.2).
 - 12-15: slice 5.0b before 5.1; git, push and CI reruns without asking, for session s23 only.
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
