@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0 ·
-**Next: slice 5.0b — starved frames of the queue paths (rule: 0 on the device), then 5.1.**
+Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0b ·
+**Next: device check of 5.0b (IPA #44), then slice 5.1 — cover as the disc label.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -17,13 +17,17 @@ Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `re
   scrub bar, transport, shuffle/repeat/queue, «…» menu with the measuring tools), queue sheet, track context menu.
   Screenshots 70-73. `/code-review` 3 rounds (16 findings fixed: window races, unreadable library, launch prune,
   queue end past a short window); QA: top bar capped at XXXL, rest in BACKLOG. CI green. Device 12-14 (IPA #43,
-  112 tracks): checklist 5.0 passed by ear, but Diagnostics «frame affamati 11547» (≈ 0.26 s; rule: 0) →
-  **slice 5.0b**: reproduce in background-feeding tests, fix, attribute misses to the engine event in the log.
+  112 tracks): checklist 5.0 passed by ear, but Diagnostics «frame affamati 11547» (≈ 0.26 s; rule: 0).
+- **Slice 5.0b** (12-15, IPA **#44**): cause = jumps and starts sent before the decoder had PCM at the target.
+  Load / skip / seek / start now wait for a short decoded window at the target (old track keeps playing; 1 s
+  deadline, `releasedUnready`); `setUpcoming` keeps a same-file next track; `onStarved` → log line and Diagnostics
+  «affamati per evento». 9 background-feeding tests (`PlaybackEngineStarvationTests`), render path unchanged.
+  `/code-review` 4 rounds (7 findings fixed). CI green. Device checks: `docs/checklist-5.0b.md`.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Ask whether IPA **#43** (5.0) is installed and how `docs/checklist-5.0.md` went on the device (gapless
-   crossings, queue restore, lock screen, Diagnostics starved frames); fix what fails first.
+2. Ask for the Diagnostics report of IPA **#44** after `docs/checklist-5.0b.md`: «frame affamati» must be 0;
+   otherwise the per-event line and the log say which engine event starved; also whether jumps feel slower.
 3. **Slice 5.1** on `wip/slice-5.1`: cover as the disc label + pressing from the cover (SPEC 7, ADR 0024-0028,
    BACKLOG «Phase 5»); plan, user approval, build, review, CI, IPA.
 
@@ -41,6 +45,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 ## Decided by the user
 - 12-14: slice 5.0 plan approved; «Mi piace» deferred to 5.3; the mini-vinyl stays visible with an empty queue.
   Bash commands without asking for session s23 only.
+- 12-15: slice 5.0b before 5.1; git, push and CI reruns without asking, for session s23 only.
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
