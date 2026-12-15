@@ -343,22 +343,7 @@ enum ImportCover {
         guard let source: CGImageSource = CGImageSourceCreateWithData(data, nil) else { return nil }
         guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: side, cacheImmediately: true)
         else { return nil }
-        let width: Int = image.width
-        let height: Int = image.height
-        if width <= 0 || height <= 0 || width > 4096 || height > 4096 { return nil }
-        var pixels: [UInt8] = [UInt8](repeating: 0, count: width * height * 4)
-        let space: CGColorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo: CGBitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        let drawn: Bool = pixels.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Bool in
-            guard let context: CGContext = CGContext(
-                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width * 4, space: space, bitmapInfo: bitmapInfo.rawValue
-            ) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        if !drawn { return nil }
-        return RGBAImage(width: width, height: height, pixels: pixels)
+        return CoverImage.rgbaImage(image)
     }
 
     /// The cover re-encoded as JPEG, longest side at most `side` pixels (never upscaled). Nil for data ImageIO

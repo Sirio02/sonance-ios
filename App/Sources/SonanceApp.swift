@@ -18,6 +18,11 @@ struct SonanceApp: App {
         let playerModel: PlayerModel = PlayerModel.shared
         let lab = VinylLab()
         let discModel = DiscModel(lab: lab)
+        // The disc follows the track (slice 5.1): the current one is shown, the next one's texture is prepared.
+        playerModel.onDiscTracks = { [weak discModel] (current: DiscTrack?, next: DiscTrack?) in
+            discModel?.setTrack(current)
+            discModel?.prepare(next)
+        }
         _player = State(initialValue: playerModel)
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)

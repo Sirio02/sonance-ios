@@ -64,6 +64,23 @@ final class PlayerModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var observers: [NSObjectProtocol] = []
     @ObservationIgnored var commandsInstalled = false
+    /// The disc follows the track (slice 5.1): called with the current track (nil = empty queue) and the next one
+    /// (to prepare its texture), only when one of them changed. Set once at launch (`SonanceApp`).
+    @ObservationIgnored var onDiscTracks: ((_ current: DiscTrack?, _ next: DiscTrack?) -> Void)? {
+        didSet {
+            lastDiscTracks = nil
+            updateDiscTracks()
+        }
+    }
+    /// The pair last sent to `onDiscTracks` (nil: nothing sent yet).
+    @ObservationIgnored private var lastDiscTracks: DiscTrackPair?
+    /// Albums whose missing palette was already computed (or tried) this session: never twice.
+    @ObservationIgnored private var paletteAttempted: Set<Int64> = []
+
+    private struct DiscTrackPair: Equatable {
+        let current: DiscTrack?
+        let next: DiscTrack?
+    }
 
     init() {
         observeSession()
@@ -557,6 +574,60 @@ final class PlayerModel {
     private func updateNowPlayingRow() {
         let row: TrackRow? = queue.current.flatMap { (entry: QueueEntry) -> TrackRow? in rows[entry.trackID] }
         if row != nowPlaying { nowPlaying = row }
+        updateDiscTracks()
+    }
+
+    // MARK: Disc
+
+    /// Tells the disc the current and the next track when either changed. A current entry whose row is not read yet
+    /// changes nothing (the disc keeps what it shows until the row arrives); an empty queue gives the brand disc.
+    private func updateDiscTracks() {
+        guard let onDiscTracks else { return }
+        let pair: DiscTrackPair
+        if queue.isEmpty {
+            pair = DiscTrackPair(current: nil, next: nil)
+        } else {
+            guard let entry: QueueEntry = queue.current, let row: TrackRow = rows[entry.trackID] else { return }
+            let following: QueueEntry? = queue.window(count: 2).dropFirst().first
+            let nextRow: TrackRow? = following.flatMap { (next: QueueEntry) -> TrackRow? in rows[next.trackID] }
+            pair = DiscTrackPair(current: DiscTrack(row), next: nextRow.map { (next: TrackRow) -> DiscTrack in DiscTrack(next) })
+            computeMissingPalette(for: row)
+            if let nextRow { computeMissingPalette(for: nextRow) }
+        }
+        guard pair != lastDiscTracks else { return }
+        lastDiscTracks = pair
+        onDiscTracks(pair.current, pair.next)
+    }
+
+    /// An album with a cover but no stored palette (a cover stored before palettes were computed, or a failed
+    /// computation): the palette is computed now off the main actor, stored, and the cached rows of the album take it,
+    /// so the disc changes colour once and it is never computed again.
+    private func computeMissingPalette(for row: TrackRow) {
+        guard row.palette == nil, let file: String = row.coverFile, let albumID: Int64 = row.albumID,
+            LibraryDemo.mode == nil, !paletteAttempted.contains(albumID)
+        else { return }
+        paletteAttempted.insert(albumID)
+        Task { [weak self] in
+            let palette: PressingPalette? = await Task.detached(priority: .utility) { () -> PressingPalette? in
+                CoverImage.palette(file: file)
+            }.value
+            guard let self, let palette else {
+                DiagLog.log("disc: album palette not computed (cover unreadable)")
+                return
+            }
+            if let store: LibraryStore = LibraryHost.shared.store {
+                do {
+                    try await store.setPalette(albumID: albumID, palette)
+                } catch {
+                    DiagLog.log("disc: album palette not stored (\((error as NSError).code))")
+                }
+            }
+            for (id, cached) in self.rows where cached.albumID == albumID && cached.palette == nil {
+                self.rows[id] = cached.with(palette: palette)
+            }
+            DiagLog.log("disc: album palette computed at first play")
+            self.updateNowPlayingRow()
+        }
     }
 
     /// Reads the rows of `ids` that are not cached. Returns false when the store could not be asked (still not open

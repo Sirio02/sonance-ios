@@ -42,13 +42,7 @@ enum CoverLoader {
     }
 
     private static func decode(file: String, pixels: Int) -> UIImage? {
-        guard let layout: LibraryLayout = LibraryLayout.current else { return nil }
-        let url: URL = layout.coverURL(fileName: file)
-        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let source: CGImageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary)
-        else { return nil }
-        guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: pixels, cacheImmediately: true)
-        else { return nil }
+        guard let image: CGImage = CoverImage.cgImage(file: file, pixels: pixels) else { return nil }
         return UIImage(cgImage: image)
     }
 }
