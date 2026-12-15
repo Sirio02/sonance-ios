@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0b ·
-**Next: device check of 5.0b (IPA #44), then slice 5.1 — cover as the disc label.**
+**Next: slice 5.1 — cover as the disc label and pressing from the cover.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -22,12 +22,13 @@ Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `re
   Load / skip / seek / start now wait for a short decoded window at the target (old track keeps playing; 1 s
   deadline, `releasedUnready`); `setUpcoming` keeps a same-file next track; `onStarved` → log line and Diagnostics
   «affamati per evento». 9 background-feeding tests (`PlaybackEngineStarvationTests`), render path unchanged.
-  `/code-review` 4 rounds (7 findings fixed). CI green. Device checks: `docs/checklist-5.0b.md`.
+  `/code-review` 4 rounds (7 findings fixed). CI green. **Device 12-15 (IPA #44): 0 starved frames** over 114,714
+  callbacks (crossings, swipes, scrub, repeat one, scratch), max callback 0.15 ms; shell open p95 319 ms.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Ask for the Diagnostics report of IPA **#44** after `docs/checklist-5.0b.md`: «frame affamati» must be 0;
-   otherwise the per-event line and the log say which engine event starved; also whether jumps feel slower.
+2. Device: IPA **#44** installed (5.0b verified 12-15). Ask whether jumps (skip, scrub, tap) feel slower than before
+   (held targets wait for decoded PCM; latency not measured).
 3. **Slice 5.1** on `wip/slice-5.1`: cover as the disc label + pressing from the cover (SPEC 7, ADR 0024-0028,
    BACKLOG «Phase 5»); plan, user approval, build, review, CI, IPA.
 

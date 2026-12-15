@@ -21,8 +21,8 @@ it ships. Source in brackets.
 - Player: the disc label shows the lab pressing, not the playing track, when the queue is empty (5.1 puts the track
   on the label); "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
   within ~20 ms of a window change, repeat-one drops scratch-back into the previous track. [5.0 QA, review]
-- Shell open on IPA #43 (n 14): p50 317 ms but p95/max 430 ms (OVER 350; slice 3.3 measured max 324 ms): one slow
-  open, likely the first after launch with the heavier player. Measure first vs later opens in 5.2. [5.0 device]
+- Shell open: one open of 430 ms on IPA #43 (slice 3.3 max 324 ms); on #44 p95 319 ms over 26 opens. Likely the
+  first open after launch with the heavier player: measure first vs later opens in 5.2. [5.0 device]
 - UI smoke: a simulator system banner can cover the top of a screenshot (03): dismiss notifications before shots.
   [5.0 QA]
 
