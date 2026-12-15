@@ -17,7 +17,7 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); disc pressing source (`PressingResolver`, `PressingMode`, `PressingTint`, ADR 0037); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
@@ -51,6 +51,14 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   v1 `StandardDiscSkin` = `DiscArtwork` grooves + `DiscLabelRenderer` I-09 label) → one texture per pressing.
 - `DiscView` (display disc: mini-vinyl, flying disc) and `ScratchTouchView` (player) share `DiscLayers`; the
   player's highlight follows `TiltSheenSource` (I-08).
+- **Disc of the track (slice 5.1, ADR 0037):** `PlayerModel.onDiscTracks` → `DiscModel.setTrack` (current;
+  nil = empty queue = brand disc) and `prepare` (next, rendered ahead at utility priority into the 4-texture
+  cache). `PressingResolver` (Core) picks the source from the mode (`PressingMode`, Impostazioni → Giradischi,
+  `disc.pressingMode`) and the track (`DiscTrack`: cover file, album palette); `DiscArtwork.render` decodes the
+  cover through `CoverImage` (the one ImageIO cover decode, also for list thumbnails and the palette computed at a
+  first play) off main. A content change cross-fades the layer (`CATransition` 0.4 s; none with Reduce Motion).
+  Laboratory fixtures only via `setLabFixture` (Taratura). `SplashHost`/`SplashView` (cold launch, tap to skip,
+  `-skipSplash YES` in UI tests) sit on top of `ShellRoot`.
 
 ## Data and services
 - Tags: AVFoundation first, own parsers fill the gaps and are the only reader for WAV INFO (ADR 0019) and for the

@@ -37,10 +37,24 @@ Status: Accepted (2026-12-15, slice 5.1; plan approved by the user on 12-15 in `
 5. **Label = cover:** the I-09 label keeps its ring (title, artist, «Lato A · 33⅓», colours from the pressing,
    AA); the cover, decoded at the label's pixel size off the main thread, fills the centre circle; the spindle
    hole is drawn over it.
-6. **Fade:** see the implementation note below.
-7. **Splash:** see the implementation note below.
+6. **Fade:** when the content of the disc changes (track, mode, fixture; not a size-only re-render) over an
+   existing image, every disc layer (scratch disc, mini-vinyl, flying disc) gets a `CATransition` `.fade` of
+   0.4 s (ease-in-out) before its `contents` change: the GPU cross-fades the two textures, nothing is redrawn per
+   frame and the rotation (a transform) is untouched. No fade with Reduce Motion. A fade started within 0.4 s of
+   the previous one counts as interrupted (Diagnostics). The slide-away of the disc on a swipe is judged in 5.2.
+7. **Splash:** the Risonanza mark of `assets/brand/splash-*.svg` (terracotta label, hole, five rings), the rings
+   propagating once out of the label (from 0.15 s, staggered 0.12 s, 0.75 s each), wordmark and motto from
+   0.55 s, fade-out ending at 1.8 s. A tap (or the VoiceOver default action) dismisses it; it is one accessibility
+   element «Sonance», not modal. The shell and the library load underneath from the first frame. Cold launch
+   only; `-skipSplash YES` skips it (UI tests). Reduce Motion: the static mark for 1.0 s, then a short cross-fade.
+8. **Diagnostics:** a pressing line (source, mode, vinyl colour, texture size, background and main-thread times,
+   cache or fade) and a counters line (cache hit/miss, prepared and used, fades and interrupted fades, cover
+   decode failures, render and apply maxima). Counts and colours only.
 
 ## Consequences
 - The laboratory fixtures stay only in «Strumenti di misura → Taratura», as an override for the 5.4 measurements.
 - The backup carries `disc.pressingMode`; an old `vinyl.pressing` value is ignored.
 - Album covers that change later (recognition) reach the disc at the next read of the track's row.
+- A restored queue shows the brand disc until its first row is read from the library, then fades to the track
+  (hidden by the splash at a cold launch).
+- The texture cache holds 4 textures (~16 MB at 1024 px); the one on screen is never evicted.
