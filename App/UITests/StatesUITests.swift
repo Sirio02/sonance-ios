@@ -14,9 +14,8 @@ final class StatesUITests: XCTestCase {
         let app = XCUIApplication()
         let locale = language == "it" ? "it_IT" : "en_US"
         app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
-        if !splash {
-            app.launchArguments += ["-skipSplash", "YES"]
-        }
+        // The splash is skipped, or held on its last frame (XCUITest waits for an idle app, longer than it lasts).
+        app.launchArguments += splash ? ["-holdSplash", "YES"] : ["-skipSplash", "YES"]
         for (key, value) in defaults.sorted(by: { $0.key < $1.key }) {
             app.launchArguments += ["-\(key)", value]
         }
@@ -81,7 +80,7 @@ final class StatesUITests: XCTestCase {
 
     /// The player disc with a long title (truncation on the arc) and without a cover (brand label).
     func testPlayerPressings() {
-        for (name, pressing) in [("20-player-titolo-lungo", "fixed.night"), ("21-player-nero-classico", "classicBlack")] {
+        for (name, pressing) in [("20-player-colore-fisso", "fixed.night"), ("21-player-nero-classico", "classicBlack")] {
             let app = launch(["disc.pressingMode": pressing])
             openPlayer(app)
             keep(name, app)
@@ -395,15 +394,22 @@ final class StatesUITests: XCTestCase {
         let large = launch(["disc.pressingMode": "fixed.plum"],
                            contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
         showTurntable(large)
+        // At XXXL the picker becomes hittable at the tab bar's edge: one more swipe shows the row and the swatches.
+        large.swipeUp()
+        settle(seconds: 0.5)
         keep("82-giradischi-testo-grande", large)
     }
 
-    /// The splash at a cold launch, Italian and English: captured within the first second.
+    /// The splash at a cold launch, Italian and English, on its last frame (held), then dismissed by a tap.
     func testSplash() {
         for (name, language) in [("80-splash-italiano", "it"), ("81-splash-inglese", "en")] {
             let app = launch(language: language, splash: true)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            let splash = app.descendants(matching: .any)["splash"]
+            XCTAssertTrue(splash.waitForExistence(timeout: 15), "splash shown at a cold launch")
+            RunLoop.current.run(until: Date().addingTimeInterval(2.0))  // rings and wordmark settled
             keep(name, app)
+            splash.tap()
+            XCTAssertTrue(app.buttons["tab.home"].waitForExistence(timeout: 5), "a tap dismisses the splash")
             app.terminate()
         }
     }

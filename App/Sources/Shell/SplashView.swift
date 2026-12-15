@@ -7,6 +7,11 @@ import SwiftUI
 enum SplashGate {
     /// Launch-argument key (`UserDefaults` argument domain) that skips the splash.
     static let skipKey = "skipSplash"
+    /// Launch-argument key that keeps the splash on its last frame until a tap (UI-test screenshots: XCUITest waits
+    /// for the app to be idle, longer than the splash lasts).
+    static let holdKey = "holdSplash"
+
+    static var holds: Bool { UserDefaults.standard.bool(forKey: holdKey) }
     private(set) static var finished = false
 
     static var shouldShow: Bool {
@@ -113,6 +118,7 @@ struct SplashView: View {
         .task {
             // Set after the first frame, so the rings animate from the label.
             if !reduceMotion { started = true }
+            guard !SplashGate.holds else { return }  // UI-test screenshots: dismissed by a tap only
             let hold: Double = reduceMotion ? Self.reducedHold : MotionToken.Splash.total - Self.exitFade
             try? await Task.sleep(for: .seconds(hold))
             guard !Task.isCancelled else { return }
