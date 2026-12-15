@@ -34,8 +34,8 @@ enum LibraryDemo {
         1: "Lumen Quartet", 2: "Marea Alta", 3: "Orsa Minore", 4: "Velluto Blu", 5: "Piccolo Faro",
     ]
 
-    /// Album 1 vivid, 2 gradient, 3 monochrome (weak colour: the disc falls back to classic black), 4 white,
-    /// 5 black, 6 no cover and no palette.
+    /// Album 1 vivid, 2 gradient, 3 monochrome (one hue), 4 white and 5 black (too little colour: the disc falls
+    /// back to classic black), 6 no cover and no palette.
     private static let albums: [Album] = [
         album(id: 1, title: "Notti di cartone", artistID: 1, year: 1998, cover: .vivid),
         album(id: 2, title: "Mappe d'estate", artistID: 2, year: 2004, cover: .gradient),

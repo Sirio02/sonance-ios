@@ -345,12 +345,12 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 1.0)
     }
 
-    /// The disc by cover (slice 5.1, "Dalla copertina"): a vivid cover (coloured pressing), a monochrome one (weak
-    /// colour: classic black vinyl, the cover on the label), no cover (classic black, brand mark), an empty queue.
+    /// The disc by cover (slice 5.1, "Dalla copertina"): a vivid cover (coloured pressing), a white one (too
+    /// little colour: classic black vinyl, the cover on the label), no cover (classic black, brand mark), an empty queue.
     func testDiscFromCover() {
         let cases: [(String, Int)] = [
             ("74-disco-copertina-vivace", 1),
-            ("75-disco-copertina-monocromo", 3),
+            ("75-disco-copertina-bianca-nero", 4),
             ("76-disco-senza-copertina", 6),
         ]
         for (name, album) in cases {

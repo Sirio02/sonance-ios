@@ -44,6 +44,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-15 s24: push, CI runs/reruns and the end-of-slice `main` fast-forward without asking, for session s24 only.
 - 12-14: slice 5.0 plan approved; «Mi piace» deferred to 5.3; the mini-vinyl stays visible with an empty queue.
   Bash commands without asking for session s23 only.
 - 12-15: 5.0b by ear: jumps fine. Slice 5.1 plan approved; track change = colour fade (slide-away judged in 5.2).

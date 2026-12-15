@@ -4,11 +4,11 @@ import XCTest
 /// Where the player's disc takes its pressing from (slice 5.1).
 final class DiscPressingSourceTests: XCTestCase {
     private let vivid = PaletteExtractor().extract(PressingFixture.vivid.image())
-    private let muted = PaletteExtractor().extract(PressingFixture.monochrome.image())
+    private let muted = PaletteExtractor().extract(PressingFixture.white.image())
 
     func testFixturesAreWhatTheTestsAssume() {
         XCTAssertEqual(vivid.kind, .pressing)
-        XCTAssertEqual(muted.kind, .classicBlack, "monochrome cover: chroma under the threshold")
+        XCTAssertEqual(muted.kind, .classicBlack, "white cover: chroma under the threshold")
     }
 
     func testCoverModeUsesAColouredAlbumPalette() {
