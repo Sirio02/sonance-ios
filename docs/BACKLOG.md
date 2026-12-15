@@ -18,13 +18,15 @@ it ships. Source in brackets.
 - The widget is still the S0.1b probe. [review 12-09]
 - Home library (screenshot 58): the A–Z index column overlaps the right end of the "Appena aggiunti" cards; the sort
   button sits alone above the large title. [5.0 QA]
-- Player: the disc label shows the lab pressing, not the playing track, when the queue is empty (5.1 puts the track
-  on the label); "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
+- Player: "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
   within ~20 ms of a window change, repeat-one drops scratch-back into the previous track. [5.0 QA, review]
 - Shell open: one open of 430 ms on IPA #43 (slice 3.3 max 324 ms); on #44 p95 319 ms over 26 opens. Likely the
   first open after launch with the heavier player: measure first vs later opens in 5.2. [5.0 device]
 - UI smoke: a simulator system banner can cover the top of a screenshot (03): dismiss notifications before shots.
   [5.0 QA]
+- Giradischi swatches wrap 5+2 on an iPhone 17 Pro (a 4+3 or one-row grid would look tidier); the UI smoke job now
+  takes ~20 min of its 30-min limit (a slow runner timed out once): split the states or raise the limit in 5.2.
+  [5.1 QA, CI]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
