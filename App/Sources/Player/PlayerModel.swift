@@ -76,6 +76,9 @@ final class PlayerModel {
     @ObservationIgnored private var lastDiscTracks: DiscTrackPair?
     /// Albums whose missing palette was already computed (or tried) this session: never twice.
     @ObservationIgnored private var paletteAttempted: Set<Int64> = []
+    /// Palettes computed at the first play, by album: a row cached later from an older list (read before the palette
+    /// existed) takes it too, so the disc does not fall back to classic black.
+    @ObservationIgnored private var computedPalettes: [Int64: PressingPalette] = [:]
 
     private struct DiscTrackPair: Equatable {
         let current: DiscTrack?
@@ -130,7 +133,7 @@ final class PlayerModel {
     /// A tap on a track: the whole list becomes the queue, playing from `index`.
     func play(_ list: [TrackRow], startAt index: Int) {
         guard list.indices.contains(index) else { return }
-        for row: TrackRow in list { rows[row.id] = row }
+        for row: TrackRow in list { remember(row) }
         queue.replace(with: list.map(Self.queueTrack), startAt: index)
         DiagLog.log("queue: list count=\(list.count) start=\(index)")
         queueChanged()
@@ -140,7 +143,7 @@ final class PlayerModel {
     /// "Casuale" of an album or artist page: the list shuffled, from a random track.
     func playShuffled(_ list: [TrackRow]) {
         guard !list.isEmpty else { return }
-        for row: TrackRow in list { rows[row.id] = row }
+        for row: TrackRow in list { remember(row) }
         var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
         queue.replace(
             with: list.map(Self.queueTrack), startAt: Int.random(in: list.indices), shuffle: true,
@@ -178,7 +181,7 @@ final class PlayerModel {
     func playNext(_ list: [TrackRow]) {
         guard !list.isEmpty else { return }
         let wasEmpty: Bool = queue.isEmpty
-        for row: TrackRow in list { rows[row.id] = row }
+        for row: TrackRow in list { remember(row) }
         queue.playNext(list.map(Self.queueTrack))
         DiagLog.log("queue: play next count=\(list.count)")
         queueChanged()
@@ -189,7 +192,7 @@ final class PlayerModel {
     func addToQueue(_ list: [TrackRow]) {
         guard !list.isEmpty else { return }
         let wasEmpty: Bool = queue.isEmpty
-        for row: TrackRow in list { rows[row.id] = row }
+        for row: TrackRow in list { remember(row) }
         queue.append(list.map(Self.queueTrack))
         DiagLog.log("queue: append count=\(list.count)")
         queueChanged()
@@ -599,6 +602,15 @@ final class PlayerModel {
         onDiscTracks(pair.current, pair.next)
     }
 
+    /// Caches a row; a row without palette takes the one computed for its album this session.
+    private func remember(_ row: TrackRow) {
+        if row.palette == nil, let albumID: Int64 = row.albumID, let palette: PressingPalette = computedPalettes[albumID] {
+            rows[row.id] = row.with(palette: palette)
+        } else {
+            rows[row.id] = row
+        }
+    }
+
     /// An album with a cover but no stored palette (a cover stored before palettes were computed, or a failed
     /// computation): the palette is computed now off the main actor, stored, and the cached rows of the album take it,
     /// so the disc changes colour once and it is never computed again.
@@ -622,8 +634,9 @@ final class PlayerModel {
                     DiagLog.log("disc: album palette not stored (\((error as NSError).code))")
                 }
             }
-            for (id, cached) in self.rows where cached.albumID == albumID && cached.palette == nil {
-                self.rows[id] = cached.with(palette: palette)
+            self.computedPalettes[albumID] = palette
+            for (_, cached) in self.rows where cached.albumID == albumID && cached.palette == nil {
+                self.remember(cached)
             }
             DiagLog.log("disc: album palette computed at first play")
             self.updateNowPlayingRow()
@@ -639,7 +652,7 @@ final class PlayerModel {
         guard let store: LibraryStore = await openedStore(),
             let records: [TrackRecord] = try? await store.tracks(ids: missing)
         else { return false }
-        for record: TrackRecord in records { rows[record.id] = TrackRow(record) }
+        for record: TrackRecord in records { remember(TrackRow(record)) }
         updateNowPlayingRow()
         return true
     }
@@ -716,7 +729,7 @@ final class PlayerModel {
         guard let store: LibraryStore = await openedStore() else { return }
         let ids: [Int64] = Array(Set(restored.map { (entry: QueueEntry) -> Int64 in entry.trackID }))
         guard let records: [TrackRecord] = try? await store.tracks(ids: ids) else { return }
-        for record: TrackRecord in records where rows[record.id] == nil { rows[record.id] = TrackRow(record) }
+        for record: TrackRecord in records where rows[record.id] == nil { remember(TrackRow(record)) }
         let known: Set<Int64> = Set(records.map { (record: TrackRecord) -> Int64 in record.id })
         let gone: Set<UInt64> = Set(queue.entries.filter { (entry: QueueEntry) -> Bool in
             restoredIDs.contains(entry.entryID) && !known.contains(entry.trackID)
