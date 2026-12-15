@@ -1,5 +1,5 @@
 # STATE
-Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0b ·
+Updated: 2026-12-15 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.0b ·
 **Next: slice 5.1 — cover as the disc label and pressing from the cover.**
 
 ## Done
@@ -23,12 +23,11 @@ Updated: 2026-12-14 (s23) · Phase: **5 — Player and mini-vinyl** (plan in `re
   deadline, `releasedUnready`); `setUpcoming` keeps a same-file next track; `onStarved` → log line and Diagnostics
   «affamati per evento». 9 background-feeding tests (`PlaybackEngineStarvationTests`), render path unchanged.
   `/code-review` 4 rounds (7 findings fixed). CI green. **Device 12-15 (IPA #44): 0 starved frames** over 114,714
-  callbacks (crossings, swipes, scrub, repeat one, scratch), max callback 0.15 ms; shell open p95 319 ms.
+  callbacks, max callback 0.15 ms; shell open p95 319 ms (`reports/slice-5.0-prova.md`).
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Device: IPA **#44** installed (5.0b verified 12-15). Ask whether jumps (skip, scrub, tap) feel slower than before
-   (held targets wait for decoded PCM; latency not measured).
+2. Device: IPA **#44** installed (5.0b verified 12-15: 0 starved frames, jumps fine by ear). Nothing pending on it.
 3. **Slice 5.1** on `wip/slice-5.1` (from `main`): plan **approved 12-15** in `reports/slice-5.1-piano.md`; read it,
    ADR 0012/0024-0027, `.claude/rules/audio.md`; build (vinyl-ui-engineer: DiscModel/skin, splash; app-ui-engineer:
    Settings → Giradischi, generated demo covers), review, CI, QA, IPA (next #45).
@@ -77,4 +76,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 12-11 s19 (opus, no Fable): start session 5% · week 56% · Fable 17%; end 12-12 not noted.
 - 12-12 s20-s21 (opus, no Fable): starts session 0%/14% · Fable 5%/17%; ends not noted.
 - 12-13 s22 (opus, no Fable): start session 0%.
-- 12-14 s23 (opus, no Fable): start session 2% · Fable 0%.
+- 12-14..15 s23 (opus, no Fable): start session 2% · Fable 0%; end not noted.
