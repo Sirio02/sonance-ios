@@ -215,6 +215,8 @@ struct ArtistDetailView: View {
                         }
                         .padding(.horizontal, 16)
                     }
+                    // The list's mini-vinyl margins must not reach this nested scroll view.
+                    .contentMargins(.vertical, 0, for: .scrollContent)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)

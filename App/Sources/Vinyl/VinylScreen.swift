@@ -140,16 +140,20 @@ struct VinylScreen: View {
     /// without a fade and slides in. Reduce Motion, or a swipe during a slide: no slide (the pressing changes as with
     /// the buttons: `DiscModel`'s fade, immediate with Reduce Motion).
     private func changeTrack(_ swipe: TrackSwipe) {
-        let perform: @MainActor () -> Void = {
-            if swipe == .next { player.next() } else { player.previous() }
+        let perform: @MainActor () -> Bool = {
+            swipe == .next ? player.next() : player.previous()
         }
         guard !UIAccessibility.isReduceMotionEnabled, !slide.isSliding else {
-            perform()
+            _ = perform()
             return
         }
         // Held BEFORE the change: a prepared texture may be applied synchronously from the cache.
         discModel.holdTextureChanges()
-        perform()
+        // No slide when the entry stays (end of the queue, a restart from 0): it would look like a change.
+        guard perform() else {
+            discModel.releaseTextureChanges()
+            return
+        }
         // Next: the disc leaves to the left, with the finger.
         slide.run(toward: swipe == .next ? -1 : 1, releasing: discModel)
     }

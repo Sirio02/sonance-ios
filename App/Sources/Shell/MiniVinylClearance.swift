@@ -49,8 +49,8 @@ private struct VisibleBand: Equatable {
 private struct MiniVinylClearanceModifier: ViewModifier {
     @Environment(\.miniVinylInsets) private var insets
     @Environment(\.miniVinylScrollReporter) private var reporter
-    /// Top of the visible band with the large title expanded (the largest seen: it shrinks as the title
-    /// collapses, and the top margin only matters at the start of the content).
+    /// Top of the visible band as first laid out (large title expanded, content at its start: the only place
+    /// the top margin matters). Taken once per appearance, so a collapsing or rubber-banding title never moves it.
     @State private var visibleTop: CGFloat?
     @State private var visibleBottom: CGFloat?
 
@@ -65,11 +65,16 @@ private struct MiniVinylClearanceModifier: ViewModifier {
                 let safe: EdgeInsets = proxy.safeAreaInsets
                 return VisibleBand(top: frame.minY + safe.top, bottom: frame.maxY - safe.bottom)
             } action: { (band: VisibleBand) in
-                visibleTop = max(visibleTop ?? band.top, band.top)
+                if visibleTop == nil { visibleTop = band.top }
                 visibleBottom = band.bottom
             }
             .onScrollPhaseChange { _, phase in
                 reporter?.report(phase == .decelerating)
+            }
+            .onDisappear {
+                // A list removed mid-fling (pop, section change) never reports the end of its fling.
+                reporter?.report(false)
+                visibleTop = nil
             }
     }
 

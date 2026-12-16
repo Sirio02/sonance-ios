@@ -70,6 +70,8 @@ private struct HomeHeader: View {
                     .padding(.leading, 16)
                     .padding(.trailing, stripShown ? 22 + 8 : 16)
                 }
+                // The list's mini-vinyl margins must not reach this nested scroll view.
+                .contentMargins(.vertical, 0, for: .scrollContent)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(theme.background)

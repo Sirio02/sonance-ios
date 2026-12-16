@@ -188,7 +188,8 @@ private struct StripOverlay: View {
     var body: some View {
         GeometryReader { (proxy: GeometryProxy) in
             let frame: CGRect = proxy.frame(in: .global)
-            let cut: (top: CGFloat, bottom: CGFloat) = Self.cut(frame: frame, exclusion: insets.exclusion)
+            let cut: (top: CGFloat, bottom: CGFloat) = Self.cut(
+                frame: frame, exclusion: Self.cutsStrip(insets) ? insets.exclusion : nil, letters: letters.count)
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 AlphaStrip(letters: letters, onSelect: onSelect)
@@ -198,15 +199,27 @@ private struct StripOverlay: View {
         }
     }
 
-    /// Extra top / bottom padding for a strip at the trailing edge of `frame` (global).
-    static func cut(frame: CGRect, exclusion: CGRect?) -> (top: CGFloat, bottom: CGFloat) {
+    /// Smallest height per letter that keeps the letters apart and touchable.
+    private static let minimumLetterHeight: CGFloat = 14
+
+    /// Only a disc resting in the top or bottom band shortens the strip; a disc in the middle (middle anchors,
+    /// parked mid-height) would cut it in half: it is left as is there.
+    static func cutsStrip(_ insets: MiniVinylInsets) -> Bool {
+        insets.top > 0 || insets.bottom > 0
+    }
+
+    /// Extra top / bottom padding for a strip at the trailing edge of `frame` (global); none when what would
+    /// remain is too short for `letters`.
+    static func cut(frame: CGRect, exclusion: CGRect?, letters: Int) -> (top: CGFloat, bottom: CGFloat) {
         guard let disc: CGRect = exclusion, disc.maxX > frame.maxX - 22 - 4, disc.minX < frame.maxX,
             disc.maxY > frame.minY, disc.minY < frame.maxY
         else { return (0, 0) }
-        if disc.midY > frame.midY {
-            return (0, max(frame.maxY - disc.minY + gap - 16, 0))
-        }
-        return (max(disc.maxY - frame.minY + gap - 8, 0), 0)
+        let result: (top: CGFloat, bottom: CGFloat) = disc.midY > frame.midY
+            ? (0, max(frame.maxY - disc.minY + gap - 16, 0))
+            : (max(disc.maxY - frame.minY + gap - 8, 0), 0)
+        let remaining: CGFloat = frame.height - 8 - 16 - result.top - result.bottom
+        guard remaining >= CGFloat(letters) * minimumLetterHeight else { return (0, 0) }
+        return result
     }
 }
 

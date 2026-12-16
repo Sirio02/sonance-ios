@@ -230,18 +230,24 @@ final class PlayerModel {
         saveSoon()
     }
 
-    func next() {
-        guard queue.next() else { return }
+    /// The next entry; `false` when there is none (nothing changes).
+    @discardableResult
+    func next() -> Bool {
+        guard queue.next() else { return false }
         moveToCurrent()
+        return true
     }
 
     /// More than 3 s played (or no previous entry): back to the start of the track; else the previous entry.
-    func previous() {
+    /// `true` only when the entry changed (not for a restart).
+    @discardableResult
+    func previous() -> Bool {
         if currentTime > Self.restartThreshold || !queue.previous() {
             seek(to: 0)
-            return
+            return false
         }
         moveToCurrent()
+        return true
     }
 
     func seek(to seconds: Double) {
