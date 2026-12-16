@@ -131,6 +131,19 @@ final class ShellModel {
     @ObservationIgnored private var transitionIsCrossFade = false
     /// Incremented per transition: a cross-fade step whose token is stale does nothing.
     @ObservationIgnored private var crossFadeToken = 0
+    /// Player prewarm behind the splash (slice 5.2): `pending` until the player reported its disc while the splash
+    /// is up, `running` for `prewarmDuration`, then `done` (once per process).
+    @ObservationIgnored private var prewarmState: PrewarmState = .pending
+    private enum PrewarmState {
+        case pending
+        case running
+        case done
+    }
+    /// How long the hidden player is drawn behind the splash, seconds (a few frames are enough).
+    static let prewarmDuration: Double = 0.25
+    /// Chrome opacity while prewarming: not 0, so SwiftUI and Core Animation really draw it (the opaque splash
+    /// covers it).
+    static let prewarmOpacity: Double = 0.02
     /// Keyboard notification observers, removed in `deinit` (block observers are not removed automatically).
     @ObservationIgnored nonisolated(unsafe) private var keyboardObservers: [NSObjectProtocol] = []
 
@@ -156,6 +169,16 @@ final class ShellModel {
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
         observeKeyboard()
+        lab.idleContext = { [weak self] in self?.hitchContext ?? "" }
+    }
+
+    /// What was on screen at an idle hitch (`ShellLab` log line).
+    private var hitchContext: String {
+        var parts: [String] = ["player \(phase.rawValue)"]
+        if keyboardVisible { parts.append("tastiera") }
+        if miniParked != nil { parts.append("parcheggiato") }
+        if usesClassicBar { parts.append("barra classica") }
+        return parts.joined(separator: " · ")
     }
 
     deinit {
@@ -324,6 +347,36 @@ final class ShellModel {
                 refreshDiscBase()
             }
         }
+        prewarmIfNeeded()
+    }
+
+    // MARK: Prewarm
+
+    /// The first open after a launch cost more than the later ones (IPA #45: 430 ms against p95 319 ms): the
+    /// player's chrome and scratch disc had never been drawn (opacity 0 while collapsed, the disc suspended). While
+    /// the opaque splash covers everything, they are drawn once, at `prewarmOpacity`, for `prewarmDuration`, then
+    /// put back. No phase change: no engine attach, no system chrome, no hit testing (the player layer takes touches
+    /// only when expanded). Skipped without a splash (UI tests: it would show).
+    private func prewarmIfNeeded() {
+        guard prewarmState == .pending, phase == .collapsed, SplashGate.shouldShow else { return }
+        prewarmState = .running
+        withoutAnimation { chromeOpacity = Self.prewarmOpacity }
+        playerHooks.scratchDiscHidden = false
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.prewarmDuration))
+            self?.endPrewarm()
+        }
+    }
+
+    /// Puts the player back to its collapsed state (also at once when an open starts first).
+    private func endPrewarm() {
+        guard prewarmState == .running else { return }
+        prewarmState = .done
+        if phase == .collapsed {
+            withoutAnimation { chromeOpacity = 0 }
+        }
+        applyHooks()
+        DiagLog.log("shell: player preparato dietro lo splash")
     }
 
     /// The landing rect moved during the open: the flight bends toward it with
@@ -350,6 +403,7 @@ final class ShellModel {
     func openPlayer() {
         guard phase == .collapsed else { return }
         let start = CACurrentMediaTime()
+        endPrewarm()
         if miniDragActive || miniFingerDown { abortMiniDrag() }
         lab.beginTransition(.open, start: start)
         flightStartRect = miniRect(center: miniCenter)
@@ -617,6 +671,7 @@ final class ShellModel {
     func setScrollFlinging(_ flinging: Bool) {
         guard flinging != miniTranslucent else { return }
         miniTranslucent = flinging
+        lab.setScrolling(flinging)
     }
 
     // MARK: Frames

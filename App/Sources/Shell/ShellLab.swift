@@ -2,10 +2,18 @@ import Foundation
 import Observation
 import QuartzCore
 import SonanceCore
+import UIKit
 
 /// Measurements of the S0.3b shell (SwiftUI overlay, ADR 0018): open / close transitions
-/// (`TransitionTimer`), frame pacing of the disc's display link split into drag, transition and
-/// idle windows, and drag sessions. Main thread only.
+/// (`TransitionTimer`; the first open and the first close after a launch are reported apart, slice 5.2), frame
+/// pacing of the disc's display link split into windows, and drag sessions. Main thread only.
+///
+/// Pacing windows (slice 5.2): `launch` (from the first frame until `launchSettle` after the splash went away,
+/// at most `launchCap`: the library load and the first layouts), `transition`, `drag` (the mini-vinyl under the
+/// finger and its snap), `scroll` (a list flinging under the mini) and `idle` (everything else: navigation, sheets,
+/// the keyboard...). Frames while the app is not active (Control Center, app switcher, a call) are not counted.
+/// An idle interval of `idleHitchThreshold` or longer is logged with its context (at most
+/// `idleHitchLogLimit` lines per launch), so the device test can tell what the idle drops are.
 ///
 /// Everything is `@ObservationIgnored`: written per frame without invalidating SwiftUI; the HUD
 /// polls `hudText` at 4 Hz.
@@ -24,16 +32,27 @@ import SonanceCore
 @Observable
 final class ShellLab {
     enum Activity: String {
+        case launch
         case idle
+        case scroll
         case drag
         case transition
     }
+
+    /// The launch window ends this long after the splash is gone (or the first frame without a splash).
+    static let launchSettle: Double = 1.0
+    /// The launch window never lasts longer than this after the first frame (a splash held by UI tests).
+    static let launchCap: Double = 8.0
+    static let idleHitchThreshold: Double = 0.1
+    static let idleHitchLogLimit = 20
 
     struct Stats {
         var transitions = TransitionTimer(capacity: 100)
         var dragPacing = FramePacing()
         var transitionPacing = FramePacing()
         var idlePacing = FramePacing()
+        var launchPacing = FramePacing()
+        var scrollPacing = FramePacing()
         var dragSessions = 0
         var dragSeconds: Double = 0
         var frames = 0
@@ -49,6 +68,8 @@ final class ShellLab {
                 dragPacing: carried.dragPacing.adding(PacingTotals(dragPacing)),
                 transitionPacing: carried.transitionPacing.adding(PacingTotals(transitionPacing)),
                 idlePacing: carried.idlePacing.adding(PacingTotals(idlePacing)),
+                launchPacing: carried.launchPacing.adding(PacingTotals(launchPacing)),
+                scrollPacing: carried.scrollPacing.adding(PacingTotals(scrollPacing)),
                 dragSessions: carried.dragSessions + dragSessions,
                 dragSeconds: carried.dragSeconds + dragSeconds,
                 interrupted: carried.interrupted + transitions.interrupted)
@@ -62,16 +83,68 @@ final class ShellLab {
     private static let legacyWindowKey = "shell.lab.uikitWindow"
 
     @ObservationIgnored private var stats = Stats()
-    @ObservationIgnored private(set) var activity: Activity = .idle
+    @ObservationIgnored private(set) var activity: Activity = .launch
     @ObservationIgnored private var transitionRunning = false
     @ObservationIgnored private var movingFrameMarked = false
     @ObservationIgnored private var dragRunning = false
     @ObservationIgnored private var dragStartedAt: Double?
     /// Pacing of the current drag session only (one log line per session).
     @ObservationIgnored private var sessionPacing = FramePacing()
+    @ObservationIgnored private var scrolling = false
+    /// The app is active (not under Control Center, the app switcher, a call...).
+    @ObservationIgnored private var appActive = true
+    @ObservationIgnored private var firstFrameAt: Double?
+    /// When the launch window ends (`nil` until the splash is gone).
+    @ObservationIgnored private var launchEndsAt: Double?
+    @ObservationIgnored private var launchOver = false
+    /// An open / close already happened in this launch (the next one is not "first after launch").
+    @ObservationIgnored private var openedSinceLaunch = false
+    @ObservationIgnored private var closedSinceLaunch = false
+    @ObservationIgnored private var lastIdleFrame: Double?
+    @ObservationIgnored private var idleHitchesLogged = 0
+    @ObservationIgnored nonisolated(unsafe) private var appObservers: [NSObjectProtocol] = []
 
     init() {
         restore()
+        observeAppState()
+    }
+
+    deinit {
+        for observer: NSObjectProtocol in appObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    private func observeAppState() {
+        let center: NotificationCenter = NotificationCenter.default
+        let resign: NSObjectProtocol = center.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] (_: Notification) in
+            MainActor.assumeIsolated { self?.setAppActive(false) }
+        }
+        let active: NSObjectProtocol = center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] (_: Notification) in
+            MainActor.assumeIsolated { self?.setAppActive(true) }
+        }
+        appObservers = [resign, active]
+    }
+
+    private func setAppActive(_ active: Bool) {
+        guard active != appActive else { return }
+        appActive = active
+        // Whatever happened while inactive is no interval of any window.
+        breakAllSequences()
+    }
+
+    private func breakAllSequences() {
+        stats.idlePacing.breakSequence()
+        stats.dragPacing.breakSequence()
+        stats.transitionPacing.breakSequence()
+        stats.launchPacing.breakSequence()
+        stats.scrollPacing.breakSequence()
+        sessionPacing.breakSequence()
+        lastIdleFrame = nil
     }
 
     // MARK: Persistence
@@ -110,26 +183,70 @@ final class ShellLab {
 
     // MARK: Recording
 
-    /// A display-link frame of the shell's disc: recorded in the window of the current activity.
+    /// A display-link frame of the shell's disc: recorded in the window of the current activity (not while the
+    /// app is inactive).
     func recordFrame(timestamp: Double, targetTimestamp: Double) {
+        guard appActive else { return }
         stats.frames += 1
+        updateLaunch(now: timestamp)
         if activity == .drag && dragRunning {
             sessionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
         if stats.frames % 600 == 0 { persist() }
         switch activity {
-        case .idle: stats.idlePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .launch: stats.launchPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .idle:
+            noteIdleInterval(timestamp: timestamp)
+            stats.idlePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .scroll: stats.scrollPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .drag: stats.dragPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .transition: stats.transitionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
     }
+
+    /// Ends the launch window `launchSettle` after the splash went away (`launchCap` at most).
+    private func updateLaunch(now: Double) {
+        guard !launchOver else { return }
+        let first: Double = firstFrameAt ?? now
+        firstFrameAt = first
+        if launchEndsAt == nil && !SplashGate.shouldShow { launchEndsAt = now + Self.launchSettle }
+        let end: Double = min(launchEndsAt ?? .infinity, first + Self.launchCap)
+        guard now >= end else { return }
+        launchOver = true
+        let launch = stats.launchPacing
+        DiagLog.log(
+            "shell: avvio \(Self.number(now - first, digits: 1)) s · persi"
+                + " \(launch.droppedFrames)/\(launch.frames + launch.droppedFrames)"
+                + " · max \(Self.ms(launch.longestInterval)) ms")
+        enter(settledActivity())
+    }
+
+    /// Logs a long idle interval with its context (the idle drops of IPA #45 were not explained).
+    private func noteIdleInterval(timestamp: Double) {
+        defer { lastIdleFrame = timestamp }
+        guard let previous = lastIdleFrame, idleHitchesLogged < Self.idleHitchLogLimit else { return }
+        let interval = timestamp - previous
+        guard interval >= Self.idleHitchThreshold, interval <= 0.5 else { return }
+        idleHitchesLogged += 1
+        let sinceLaunch: Double = timestamp - (firstFrameAt ?? timestamp)
+        DiagLog.log(
+            "shell: riposo, frame lungo \(Self.ms(interval)) ms a \(Self.number(sinceLaunch, digits: 1)) s"
+                + " dall'avvio · \(idleContext())")
+    }
+
+    /// Context of an idle hitch, set by the shell (keyboard, sheet...). Empty = nothing known.
+    @ObservationIgnored var idleContext: @MainActor () -> String = { "" }
 
     private func enter(_ newActivity: Activity) {
         guard newActivity != activity else { return }
         activity = newActivity
         // The time spent in the other windows is not a frame interval of this one.
         switch newActivity {
-        case .idle: stats.idlePacing.breakSequence()
+        case .launch: stats.launchPacing.breakSequence()
+        case .idle:
+            stats.idlePacing.breakSequence()
+            lastIdleFrame = nil
+        case .scroll: stats.scrollPacing.breakSequence()
         case .drag: stats.dragPacing.breakSequence()
         case .transition: stats.transitionPacing.breakSequence()
         }
@@ -137,11 +254,29 @@ final class ShellLab {
 
     private func settledActivity() -> Activity {
         if transitionRunning { return .transition }
-        return dragRunning ? .drag : .idle
+        if dragRunning { return .drag }
+        if !launchOver { return .launch }
+        return scrolling ? .scroll : .idle
+    }
+
+    /// A list started / stopped flinging (the mini-vinyl turns translucent meanwhile).
+    func setScrolling(_ flinging: Bool) {
+        guard flinging != scrolling else { return }
+        scrolling = flinging
+        enter(settledActivity())
     }
 
     func beginTransition(_ kind: TransitionKind, start: Double) {
-        stats.transitions.begin(kind, inputTimestamp: start)
+        let first: Bool
+        switch kind {
+        case .open:
+            first = !openedSinceLaunch
+            openedSinceLaunch = true
+        case .close:
+            first = !closedSinceLaunch
+            closedSinceLaunch = true
+        }
+        stats.transitions.begin(kind, inputTimestamp: start, firstAfterLaunch: first)
         transitionRunning = true
         movingFrameMarked = false
         enter(.transition)
@@ -159,9 +294,10 @@ final class ShellLab {
         guard transitionRunning else { return }
         if let sample = stats.transitions.complete(timestamp: timestamp) {
             let delay = sample.startDelay.map { Self.ms($0) } ?? "n/d"
+            let first: String = sample.firstAfterLaunch ? " · prima dopo l'avvio" : ""
             DiagLog.log(
                 "shell: \(sample.kind.rawValue) \(Self.ms(sample.totalDuration)) ms"
-                    + " (avvio \(delay) ms)")
+                    + " (avvio \(delay) ms)\(first)")
         }
         transitionRunning = false
         enter(settledActivity())
@@ -206,7 +342,8 @@ final class ShellLab {
         transitionRunning = false
         dragRunning = false
         dragStartedAt = nil
-        activity = .idle
+        activity = launchOver ? (scrolling ? .scroll : .idle) : .launch
+        lastIdleFrame = nil
         DiagLog.log("shell: measurements reset")
     }
 
@@ -234,6 +371,10 @@ final class ShellLab {
                 + " (limite superiore, +-1 frame); fine = completamento dell'animazione.")
         lines.append("  nota: misure conservate tra gli avvii dell'app; \"Reset misure shell\" le azzera.")
         lines.append(
+            "  nota: finestre dei frame: avvio (fino a 1 s dopo lo splash), transizioni, trascinamento del mini,"
+                + " scorrimento veloce delle liste, riposo (il resto); app non attiva esclusa. I frame lunghi a"
+                + " riposo (>= 100 ms) sono nel log con il contesto.")
+        lines.append(
             "  nota: un display link vede i ritardi dell'app (commit tardivi), non quelli del render server:"
                 + " conta anche il giudizio a occhio.")
         return lines
@@ -244,19 +385,15 @@ final class ShellLab {
         let totals = entry.record
         var lines: [String] = []
         for kind in TransitionKind.allCases {
-            let summary = entry.transitions.summary(for: kind)
             let name = kind == .open ? "apertura" : "chiusura"
-            guard summary.count > 0 else {
-                lines.append("\(name) n 0")
-                continue
+            lines.append(Self.transitionLine(name, entry.transitions.summary(for: kind)))
+            if !compact {
+                // Slice 5.2: the first one after a launch apart (IPA #45: the first open was the 430 ms max).
+                lines.append(Self.transitionLine(
+                    "  \(name) prima dopo l'avvio", entry.transitions.summary(for: kind, firstAfterLaunch: true)))
+                lines.append(Self.transitionLine(
+                    "  \(name) successive", entry.transitions.summary(for: kind, firstAfterLaunch: false)))
             }
-            let verdict = (summary.totalP95 ?? .infinity) <= 0.350 ? "<= 350 OK" : "OLTRE 350"
-            var line = "\(name) n \(summary.count) · totale \(Self.ms(summary.totalP50))/\(Self.ms(summary.totalP95))"
-                + "/\(Self.ms(summary.totalMax)) ms (\(verdict))"
-            if summary.delayCount > 0 {
-                line += " · avvio \(Self.ms(summary.delayP50))/\(Self.ms(summary.delayP95)) ms"
-            }
-            lines.append(line)
         }
         let dragVerdict = totals.dragPacing.droppedFrames == 0 ? "OK" : "PERSI"
         lines.append(
@@ -264,10 +401,25 @@ final class ShellLab {
                 + " · persi \(Self.pacingText(totals.dragPacing)) (\(dragVerdict))")
         lines.append("transizioni persi \(Self.pacingText(totals.transitionPacing))")
         if !compact {
+            lines.append("avvio persi \(Self.pacingText(totals.launchPacing))")
+            lines.append("scorrimento veloce persi \(Self.pacingText(totals.scrollPacing))")
             lines.append("riposo persi \(Self.pacingText(totals.idlePacing))")
             lines.append("transizioni interrotte \(totals.interrupted)")
         }
         return lines
+    }
+
+    /// "apertura n 12 · totale p50/p95/max ms (verdict) · avvio p50/p95 ms" (the 350 ms criterion on the p95; the
+    /// max is shown too).
+    private static func transitionLine(_ name: String, _ summary: TransitionSummary) -> String {
+        guard summary.count > 0 else { return "\(name) n 0" }
+        let verdict = (summary.totalP95 ?? .infinity) <= 0.350 ? "<= 350 OK" : "OLTRE 350"
+        var line = "\(name) n \(summary.count) · totale \(ms(summary.totalP50))/\(ms(summary.totalP95))"
+            + "/\(ms(summary.totalMax)) ms (\(verdict))"
+        if summary.delayCount > 0 {
+            line += " · avvio \(ms(summary.delayP50))/\(ms(summary.delayP95)) ms"
+        }
+        return line
     }
 
     // MARK: Formatting

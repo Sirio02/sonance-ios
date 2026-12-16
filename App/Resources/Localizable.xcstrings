@@ -3040,6 +3040,16 @@
           }
         }
       }
+    },
+    "Richiama il mini-player": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back the mini-player"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

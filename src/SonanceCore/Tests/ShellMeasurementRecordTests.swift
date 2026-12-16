@@ -91,4 +91,49 @@ final class ShellMeasurementRecordTests: XCTestCase {
         XCTAssertNil(decoded?.dragPacing.longestInterval)
         XCTAssertEqual(decoded?.dragSeconds, 0)
     }
+
+    func testFirstOpenFlagAndNewWindowsRoundTrip() {
+        let record = ShellMeasurementRecord(
+            samples: [
+                TransitionSample(kind: .open, start: 5, firstMovingFrame: 5.02, completion: 5.43, firstAfterLaunch: true),
+                TransitionSample(kind: .open, start: 9, firstMovingFrame: nil, completion: 9.3),
+                TransitionSample(kind: .close, start: 12, firstMovingFrame: nil, completion: 12.3, firstAfterLaunch: true),
+            ],
+            launchPacing: PacingTotals(frames: 90, droppedFrames: 4, longestInterval: 0.2),
+            scrollPacing: PacingTotals(frames: 300, droppedFrames: 1, longestInterval: 0.034))
+        let encoded = record.encoded()
+        XCTAssertEqual(encoded[2], 2)  // first open
+        XCTAssertEqual(encoded[5], 0)
+        XCTAssertEqual(encoded[8], 3)  // first close
+        let decoded = ShellMeasurementRecord(encoded: encoded)
+        XCTAssertEqual(decoded, record)
+        XCTAssertEqual(decoded?.samples.map { $0.firstAfterLaunch }, [true, false, true])
+        XCTAssertEqual(decoded?.launchPacing.droppedFrames, 4)
+        XCTAssertEqual(decoded?.scrollPacing.frames, 300)
+    }
+
+    func testVersionOneIsStillRead() {
+        // [1, n, (kind, delay, total) x n, 3 x (frames, dropped, longest), sessions, seconds, interrupted]
+        let legacy: [Double] = [1, 1, 0, 0.05, 0.33, 600, 0, 0.017, 40, 1, 0.05, 900, 20, 0.484, 2, 4.5, 0]
+        let decoded = ShellMeasurementRecord(encoded: legacy)
+        XCTAssertEqual(decoded?.samples.count, 1)
+        XCTAssertEqual(decoded?.samples.first?.firstAfterLaunch, false)
+        XCTAssertEqual(decoded?.idlePacing.droppedFrames, 20)
+        XCTAssertEqual(decoded?.launchPacing, PacingTotals())
+        XCTAssertEqual(decoded?.dragSessions, 2)
+        var firstOpenInLegacy = legacy
+        firstOpenInLegacy[2] = 2  // version 1 had no first-open kind
+        XCTAssertNil(ShellMeasurementRecord(encoded: firstOpenInLegacy))
+    }
+
+    func testSummaryCanSplitTheFirstOpen() {
+        var timer = TransitionTimer()
+        timer.begin(.open, inputTimestamp: 0, firstAfterLaunch: true)
+        timer.complete(timestamp: 0.43)
+        timer.begin(.open, inputTimestamp: 10)
+        timer.complete(timestamp: 10.3)
+        XCTAssertEqual(timer.summary(for: .open).count, 2)
+        XCTAssertEqual(timer.summary(for: .open, firstAfterLaunch: true).totalMax ?? 0, 0.43, accuracy: 1e-9)
+        XCTAssertEqual(timer.summary(for: .open, firstAfterLaunch: false).totalMax ?? 0, 0.3, accuracy: 1e-9)
+    }
 }

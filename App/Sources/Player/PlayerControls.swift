@@ -1,12 +1,18 @@
+import QuartzCore
+import SonanceCore
 import SwiftUI
 import UIKit
 
 /// Title band under the disc (SPEC 7.3): title and artist of the current track; a horizontal swipe here, outside the
-/// disc, changes track (left = next, right = previous). With an empty queue: "Niente in riproduzione" and the
-/// library shuffle. Reads the player in its own body, so a track change re-renders only this band.
+/// disc, changes track (left = next, right = previous; `TrackSwipeClassifier`: never while a hand is on the disc or
+/// right after it lifted, SPEC 19 #1). The change itself (and the disc's slide) is `onTrackSwipe`'s. With an empty
+/// queue: "Niente in riproduzione" and the library shuffle. Reads the player in its own body, so a track change
+/// re-renders only this band.
 struct PlayerTitleBand: View {
     let player: PlayerModel
     let lab: VinylLab
+    let discModel: DiscModel
+    let onTrackSwipe: @MainActor (TrackSwipe) -> Void
 
     var body: some View {
         Group {
@@ -44,15 +50,19 @@ struct PlayerTitleBand: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 12).onEnded { value in
-                let translation: CGSize = value.translation
-                guard abs(translation.width) > 60 && abs(translation.width) > 1.5 * abs(translation.height) else {
-                    return
+                let lifted: Double? = discModel.lastGestureEndedAt.map { (end: Double) -> Double in
+                    CACurrentMediaTime() - end
                 }
+                let swipe: TrackSwipe? = TrackSwipeClassifier.classify(
+                    translationX: Double(value.translation.width), translationY: Double(value.translation.height),
+                    velocityX: Double(value.velocity.width), handOnDisc: discModel.isGestureActive,
+                    secondsSinceHandLifted: lifted)
+                guard let swipe else { return }
                 let testRunning: Bool = lab.isTestRunning
                 lab.register(.trackChange, fromButton: false)
                 // During the 60 s test a track-change gesture is a false positive: counted only.
                 guard !testRunning else { return }
-                if translation.width < 0 { player.next() } else { player.previous() }
+                onTrackSwipe(swipe)
             }
         )
     }

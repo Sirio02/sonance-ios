@@ -1,5 +1,6 @@
 import SonanceCore
 import SwiftUI
+import UIKit
 
 /// The player (slice 5.0, SPEC 7.3): handle zone and top bar (drag down = reduce; "Riduci", queue position, menu
 /// with the queue and the measurement tools), the disc (hand and scratch only), the title band (horizontal swipe =
@@ -36,6 +37,8 @@ struct VinylScreen: View {
     @AppStorage("player.tools") private var showTools = false
     @State private var showTuning = false
     @State private var showQueue = false
+    /// The disc's horizontal slide on a track swipe (read by `ScratchDiscSlot` only).
+    @State private var slide = DiscSlide()
 
     init(player: PlayerModel, lab: VinylLab, discModel: DiscModel, hooks: VinylScreenHooks? = nil) {
         self.player = player
@@ -74,7 +77,9 @@ struct VinylScreen: View {
             neutralGap(Self.topGap)
             disc
             neutralGap(Self.bandGap)
-            PlayerTitleBand(player: player, lab: lab)
+            PlayerTitleBand(player: player, lab: lab, discModel: discModel) { (swipe: TrackSwipe) in
+                changeTrack(swipe)
+            }
             PlayerProgress(player: player, active: isActive)
                 .padding(.top, 8)
             PlayerTransport(player: player) { showQueue = true }
@@ -128,6 +133,25 @@ struct VinylScreen: View {
                 }
             }
         )
+    }
+
+    /// Track swipe (SPEC 7.3, slice 5.2): the audio changes at once; the disc slides out on the swipe's side with its
+    /// pressing (the new texture is held back meanwhile), jumps to the other side off screen, takes the new pressing
+    /// without a fade and slides in. Reduce Motion, or a swipe during a slide: no slide (the pressing changes as with
+    /// the buttons: `DiscModel`'s fade, immediate with Reduce Motion).
+    private func changeTrack(_ swipe: TrackSwipe) {
+        let perform: @MainActor () -> Void = {
+            if swipe == .next { player.next() } else { player.previous() }
+        }
+        guard !UIAccessibility.isReduceMotionEnabled, !slide.isSliding else {
+            perform()
+            return
+        }
+        // Held BEFORE the change: a prepared texture may be applied synchronously from the cache.
+        discModel.holdTextureChanges()
+        perform()
+        // Next: the disc leaves to the left, with the finger.
+        slide.run(toward: swipe == .next ? -1 : 1, releasing: discModel)
     }
 
     private func reduce() {
@@ -193,7 +217,7 @@ struct VinylScreen: View {
             let side = min(geometry.size.width, geometry.size.height)
             // Out of the modifier chain: keeps the type checker fast.
             let playbackValue: Text = player.isPlaying ? Text("in riproduzione") : Text("in pausa")
-            ScratchDiscSlot(lab: lab, model: discModel, hooks: hooks)
+            ScratchDiscSlot(lab: lab, model: discModel, hooks: hooks, slide: slide, travel: geometry.size.width)
                 .frame(width: side, height: side)
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)
@@ -374,15 +398,69 @@ private struct ScratchDiscSlot: View {
     let lab: VinylLab
     let model: DiscModel
     let hooks: VinylScreenHooks?
+    let slide: DiscSlide
+    /// Width the slide travels per unit of `slide.position` (the player's width: the disc leaves the screen).
+    let travel: CGFloat
 
     var body: some View {
         let hidden = hooks?.scratchDiscHidden ?? false
         // The link stops only when the player is not the active screen (end of a close, or during
         // an open): it runs through the whole close, so a deferred hand `end` is flushed.
         let linkPaused = !(hooks?.isActive ?? true)
+        // A render-time offset only: the square reported to the shell (landing rect) never moves with the slide.
         ScratchDiscView(lab: lab, model: model, suspended: hidden, linkPaused: linkPaused)
             .opacity(hidden ? 0 : 1)
-            .allowsHitTesting(!hidden)
+            .offset(x: slide.position * travel)
+            .allowsHitTesting(!hidden && !slide.isSliding)
+    }
+}
+
+/// The disc's slide on a track swipe (slice 5.2): `position` in player widths (-1 = off to the left), animated by
+/// `VinylScreen.changeTrack`; no touches on the disc while it slides.
+@MainActor
+@Observable
+final class DiscSlide {
+    var position: CGFloat = 0
+    var isSliding = false
+
+    /// Out: accelerating, short (the audio has already changed). In: a soft spring, so the whole slide stays
+    /// under half a second.
+    static let outDuration: Double = 0.16
+    static let inDuration: Double = 0.3
+    static let inBounce: Double = 0.12
+    /// Delay between the off-screen jump and the slide in (one 60 Hz frame).
+    static let jumpFrame: Double = 0.017
+
+    init() {}
+
+    /// Slides the disc out toward `side` (-1 left, 1 right), then in from the other side; `model`'s texture changes
+    /// (held by the caller) are released while the disc is off screen.
+    func run(toward side: CGFloat, releasing model: DiscModel) {
+        isSliding = true
+        withAnimation(.easeIn(duration: Self.outDuration), completionCriteria: .logicallyComplete) {
+            position = side
+        } completion: { [weak self] in
+            MainActor.assumeIsolated { self?.slideIn(from: -side, model: model) }
+        }
+    }
+
+    /// Off screen: jump to the other side, show the held texture (no fade), and one frame later slide in.
+    private func slideIn(from side: CGFloat, model: DiscModel) {
+        var jump = Transaction()
+        jump.disablesAnimations = true
+        withTransaction(jump) { position = side }
+        model.releaseTextureChanges()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.jumpFrame))
+            guard let self else { return }
+            withAnimation(
+                .spring(duration: Self.inDuration, bounce: Self.inBounce), completionCriteria: .logicallyComplete
+            ) {
+                self.position = 0
+            } completion: { [weak self] in
+                MainActor.assumeIsolated { self?.isSliding = false }
+            }
+        }
     }
 }
 

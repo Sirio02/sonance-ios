@@ -59,6 +59,15 @@ final class DiscModel {
     @ObservationIgnored private var observers: [ObjectIdentifier: TextureObserver] = [:]
     /// Views with a gesture in progress (a render waits until it is empty).
     @ObservationIgnored private var gestureOwners: Set<ObjectIdentifier> = []
+    /// Host time the last scratch gesture ended (`nil` = none yet): the track swipe waits a moment after it.
+    @ObservationIgnored private(set) var lastGestureEndedAt: Double?
+    /// A track-change slide is running (slice 5.2): a new texture is held back, then shown without the fade while
+    /// the disc is off screen (`holdTextureChanges` / `releaseTextureChanges`).
+    @ObservationIgnored private var textureHeld = false
+    @ObservationIgnored private var heldTexture: CGImage?
+    @ObservationIgnored private var holdToken = 0
+    /// A hold never outlives this, seconds (a slide that never ends must not freeze the pressing).
+    static let maximumHold: Double = 1.0
     @ObservationIgnored private var renderDeferred = false
     /// Key of the newest requested texture of the current track.
     @ObservationIgnored private var requestedKey: TextureKey?
@@ -208,12 +217,40 @@ final class DiscModel {
         } else {
             gestureOwners.remove(key)
             guard gestureOwners.isEmpty else { return }
+            lastGestureEndedAt = CACurrentMediaTime()
             if renderDeferred {
                 renderDeferred = false
                 renderIfNeeded()
             } else {
                 prepareIfNeeded()
             }
+        }
+    }
+
+    /// A scratch gesture is active on some disc surface (the hand is on the disc).
+    var isGestureActive: Bool { !gestureOwners.isEmpty }
+
+    /// Track-change slide (slice 5.2): until `releaseTextureChanges`, a new texture is kept back (observers keep
+    /// the old disc while it slides out). Released automatically after `maximumHold`.
+    func holdTextureChanges() {
+        textureHeld = true
+        holdToken &+= 1
+        let token = holdToken
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.maximumHold))
+            guard let self, self.holdToken == token else { return }
+            self.releaseTextureChanges()
+        }
+    }
+
+    /// The disc is off screen: the held texture (if any) is shown at once, without the fade; later ones fade.
+    func releaseTextureChanges() {
+        guard textureHeld else { return }
+        textureHeld = false
+        holdToken &+= 1
+        if let held = heldTexture {
+            heldTexture = nil
+            notifyObservers(held, animated: false)
         }
     }
 
@@ -338,7 +375,7 @@ final class DiscModel {
         if let newImage = rendered.image {
             // A new content (track, mode, fixture) over an existing image fades; a size-only re-render does not.
             let contentChanged: Bool = appliedKey != nil && appliedKey?.request != key.request
-            faded = image != nil && contentChanged && !UIAccessibility.isReduceMotionEnabled
+            faded = image != nil && contentChanged && !UIAccessibility.isReduceMotionEnabled && !textureHeld
             if faded {
                 if started - lastFadeStart < Self.fadeDuration { lab.pressingCounters.fadesInterrupted += 1 }
                 lastFadeStart = started
@@ -346,7 +383,11 @@ final class DiscModel {
             }
             image = newImage
             appliedKey = key
-            notifyObservers(newImage, animated: faded)
+            if textureHeld {
+                heldTexture = newImage  // shown when the sliding disc is off screen
+            } else {
+                notifyObservers(newImage, animated: faded)
+            }
         }
         let applyMilliseconds = (CACurrentMediaTime() - started) * 1_000
         lab.pressingCounters.applyMaxMilliseconds = max(lab.pressingCounters.applyMaxMilliseconds, applyMilliseconds)

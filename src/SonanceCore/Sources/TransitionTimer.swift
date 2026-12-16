@@ -20,12 +20,19 @@ public struct TransitionSample: Sendable, Equatable {
     public var firstMovingFrame: Double?
     /// The animation reported completion.
     public var completion: Double
+    /// The first transition of its kind after the app launched (slice 5.2: the first open is reported apart,
+    /// it used to cost more than the later ones).
+    public var firstAfterLaunch: Bool
 
-    public init(kind: TransitionKind, start: Double, firstMovingFrame: Double?, completion: Double) {
+    public init(
+        kind: TransitionKind, start: Double, firstMovingFrame: Double?, completion: Double,
+        firstAfterLaunch: Bool = false
+    ) {
         self.kind = kind
         self.start = start
         self.firstMovingFrame = firstMovingFrame
         self.completion = completion
+        self.firstAfterLaunch = firstAfterLaunch
     }
 
     /// Input -> completion: the number compared with the 350 ms criterion.
@@ -69,11 +76,12 @@ public struct TransitionTimer: Sendable, Equatable {
     /// Kind of the running transition.
     public var runningKind: TransitionKind? { running?.kind }
 
-    /// Starts timing at the input's timestamp.
-    public mutating func begin(_ kind: TransitionKind, inputTimestamp: Double) {
+    /// Starts timing at the input's timestamp; `firstAfterLaunch` marks the sample (see `TransitionSample`).
+    public mutating func begin(_ kind: TransitionKind, inputTimestamp: Double, firstAfterLaunch: Bool = false) {
         if running != nil { interrupted += 1 }
         running = TransitionSample(
-            kind: kind, start: inputTimestamp, firstMovingFrame: nil, completion: inputTimestamp)
+            kind: kind, start: inputTimestamp, firstMovingFrame: nil, completion: inputTimestamp,
+            firstAfterLaunch: firstAfterLaunch)
     }
 
     /// A display-link frame in which the disc has moved: only the first one after `begin` counts.
@@ -111,9 +119,14 @@ public struct TransitionTimer: Sendable, Equatable {
         if samples.count > capacity { samples.removeFirst(samples.count - capacity) }
     }
 
-    /// Statistics of the kept samples of `kind` (`nil` = all kinds).
-    public func summary(for kind: TransitionKind? = nil) -> TransitionSummary {
-        let selected = kind.map { wanted in samples.filter { $0.kind == wanted } } ?? samples
+    /// Statistics of the kept samples of `kind` (`nil` = all kinds); `firstAfterLaunch` keeps only the first
+    /// transitions after a launch (`true`), only the later ones (`false`), or both (`nil`).
+    public func summary(for kind: TransitionKind? = nil, firstAfterLaunch: Bool? = nil) -> TransitionSummary {
+        let selected: [TransitionSample] = samples.filter { (sample: TransitionSample) -> Bool in
+            if let kind, sample.kind != kind { return false }
+            if let firstAfterLaunch, sample.firstAfterLaunch != firstAfterLaunch { return false }
+            return true
+        }
         var totals = RollingWindow(capacity: max(1, selected.count))
         var delays = RollingWindow(capacity: max(1, selected.count))
         for sample in selected {
