@@ -51,7 +51,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.advanced")
                 }
             }
-            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+            .miniVinylClearance()
             .scrollContentBackground(.hidden)
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")

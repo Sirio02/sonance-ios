@@ -69,7 +69,7 @@ struct RealCorpusView: View {
                 namesSections(report)
             }
         }
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+        .miniVinylClearance()
         .scrollContentBackground(.hidden)
         .background(themeStore.colors.background)
         .navigationTitle(Text(verbatim: "Corpus reale"))

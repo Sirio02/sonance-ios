@@ -20,8 +20,10 @@ struct ShellRoot: View {
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
-                tabContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                MiniVinylInsetsProvider(shell: shell) {
+                    tabContent
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SonanceTabBar(selection: $tab)
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.frame(in: .global).minY

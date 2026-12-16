@@ -44,7 +44,7 @@ struct ReviewDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+        .miniVinylClearance()
         .scrollContentBackground(.hidden)
         .background(theme.background)
         .navigationTitle("Da rivedere")

@@ -51,7 +51,7 @@ struct MiniVinylOverlay: View {
             .frame(width: side, height: side)
             .opacity(discOpacity)  // < 1 during a Reduce Motion cross-fade or while the keyboard is up
             .animation(.easeOut(duration: MotionToken.quick), value: hiddenByKeyboard)
-            .scaleEffect(atPlayer ? landing.width / side : ShellModel.miniDiameter / side)
+            .scaleEffect(atPlayer ? landing.width / side : shell.miniDiameter / side)
             .offset(atPlayer ? playerOffset : miniOffset)
             .position(baseCenter)
             .allowsHitTesting(false)

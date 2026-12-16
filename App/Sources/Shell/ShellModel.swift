@@ -37,11 +37,12 @@ enum PlayerPhase: String, Sendable {
 @MainActor
 @Observable
 final class ShellModel {
-    static let miniDiameter: CGFloat = 72
     static let miniMargin: CGFloat = 12
-    /// Extra space at the end of scrolling content, so the last rows can scroll clear of a
-    /// mini-vinyl parked in a bottom corner (ring + margins).
-    static let scrollClearance: CGFloat = 96
+    /// Space kept below the window's top safe inset, where the mini-vinyl never rests: navigation bar
+    /// (44) + large title (52), so a top anchor sits under the title, never over it (slice 5.2).
+    static let miniTopReserve: CGFloat = 96
+    /// Breathing room between the drawn mini disc and scrolling content (ring + gap), for the clearance.
+    static let clearanceOutset: CGFloat = 12
     static var flightAnimation: Animation {
         .spring(duration: MotionToken.flight.duration, bounce: MotionToken.flight.bounce)
     }
@@ -53,6 +54,11 @@ final class ShellModel {
     /// `UserDefaults` keys of the normalized mini position (the `@AppStorage` storage).
     static let miniXKey = "shell.mini.x"
     static let miniYKey = "shell.mini.y"
+    /// `UserDefaults` keys of the size (`MiniVinylSize` raw value), the style (`MiniPlayerStyle`) and the
+    /// parked edge (`MiniVinylEdge` raw value, absent = not parked). Written only through `ShellModel`.
+    static let miniSizeKey = "shell.mini.size"
+    static let miniStyleKey = "shell.mini.style"
+    static let miniParkedKey = "shell.mini.parked"
 
     private(set) var phase: PlayerPhase = .collapsed
     /// The flying disc rests on the landing rect (animated).
@@ -75,6 +81,18 @@ final class ShellModel {
     /// position); the drag offset is added to it, so the disc stays under the finger.
     private(set) var miniGrabCenter: CGPoint?
 
+    /// Mini-vinyl size (Impostazioni -> Giradischi), persisted.
+    private(set) var miniSize: MiniVinylSize
+    /// Floating mini-vinyl or "Barra classica" (Impostazioni -> Giradischi), persisted.
+    private(set) var miniStyle: MiniPlayerStyle
+    /// The mini-vinyl rests half past this side edge ("parcheggio"; `nil` = at an anchor), persisted with
+    /// `miniNormalized.y` as its height.
+    private(set) var miniParked: MiniVinylEdge?
+    /// A list is flinging (fast scroll): the collapsed mini-vinyl turns translucent meanwhile (SPEC 7.6).
+    private(set) var miniTranslucent = false
+    /// The "Barra classica" artwork square (global), reported by the bar: the flight starts and ends there.
+    private(set) var classicBarArtwork: CGRect?
+
     /// The software keyboard is on screen (search field): the collapsed mini-vinyl hides meanwhile.
     private(set) var keyboardVisible = false
 
@@ -84,6 +102,8 @@ final class ShellModel {
     let lab: ShellLab
     /// What the player screen needs from the shell (read by `VinylScreen` in small observed slots).
     let playerHooks: VinylScreenHooks
+    /// The lists' fling reports (`miniVinylClearance()`), one instance for the app's lifetime.
+    @ObservationIgnored private(set) var scrollReporter: MiniVinylScrollReporter?
 
     @ObservationIgnored private var windowSize: CGSize = .zero
     @ObservationIgnored private var windowInsets: UIEdgeInsets = .zero
@@ -128,6 +148,10 @@ final class ShellModel {
         } else {
             miniNormalized = MiniVinylAnchor.bottomTrailing.normalized
         }
+        miniSize = defaults.string(forKey: Self.miniSizeKey).flatMap(MiniVinylSize.init(rawValue:)) ?? .default
+        miniStyle = defaults.string(forKey: Self.miniStyleKey).flatMap(MiniPlayerStyle.init(rawValue:)) ?? .vinyl
+        miniParked = defaults.string(forKey: Self.miniParkedKey).flatMap(MiniVinylEdge.init(rawValue:))
+        scrollReporter = MiniVinylScrollReporter { [weak self] flinging in self?.setScrollFlinging(flinging) }
         playerHooks.onReduce = { [weak self] in self?.closePlayer() }
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
@@ -185,13 +209,42 @@ final class ShellModel {
             safeRect: LayoutRect(
                 x: Double(safeRect.minX), y: Double(safeRect.minY), width: Double(safeRect.width),
                 height: Double(safeRect.height)),
-            diameter: Double(Self.miniDiameter), margin: Double(Self.miniMargin))
+            diameter: miniSize.diameter, margin: Double(Self.miniMargin))
     }
 
-    /// Mini-vinyl resting center (global coordinates).
+    /// The "Barra classica" is on: no floating disc while collapsed, the flight uses the bar's artwork.
+    var usesClassicBar: Bool { miniStyle == .classicBar }
+
+    /// Side of the collapsed disc: the mini-vinyl's size, or the bar's artwork with the "Barra classica".
+    var miniDiameter: CGFloat {
+        if usesClassicBar, let artwork = classicBarArtwork { return artwork.width }
+        return CGFloat(miniSize.diameter)
+    }
+
+    /// Mini-vinyl resting center (global coordinates): its anchor, its parking place, or the bar's artwork.
     var miniCenter: CGPoint {
-        let point = miniLayout.position(normalized: miniNormalized)
+        if usesClassicBar, let artwork = classicBarArtwork { return CGPoint(x: artwork.midX, y: artwork.midY) }
+        let layout = miniLayout
+        let point = miniParked.map { layout.parkedPosition(edge: $0, normalizedY: miniNormalized.y) }
+            ?? layout.position(normalized: miniNormalized)
         return CGPoint(x: point.x, y: point.y)
+    }
+
+    /// Space scrolling content reserves for the collapsed mini-vinyl at rest (top or bottom band only;
+    /// none with the "Barra classica", which takes its own room above the tab bar). Read through
+    /// `\.miniVinylInsets`, never per frame: it changes when the disc lands, is resized or the style changes.
+    var contentClearance: MiniVinylClearance {
+        guard !usesClassicBar, safeRect.height > 0 else { return .zero }
+        let center = miniCenter
+        return miniLayout.clearance(
+            center: DiscPoint(x: Double(center.x), y: Double(center.y)), outset: Double(Self.clearanceOutset))
+    }
+
+    /// The collapsed disc's resting square plus its outset (global), for overlays that must step aside
+    /// (search clear button, A–Z index); `nil` with the "Barra classica" or before the first layout.
+    var miniExclusionRect: CGRect? {
+        guard !usesClassicBar, safeRect.height > 0 else { return nil }
+        return miniRect(center: miniCenter).insetBy(dx: -Self.clearanceOutset, dy: -Self.clearanceOutset)
     }
 
     /// The base the drag offset is added to (the grab point during a re-grab).
@@ -199,7 +252,7 @@ final class ShellModel {
 
     /// The mini disc's square around `center` (global).
     private func miniRect(center: CGPoint) -> CGRect {
-        let side = Self.miniDiameter
+        let side = miniDiameter
         return CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
     }
 
@@ -238,7 +291,7 @@ final class ShellModel {
 
     private func updateSafeRect() {
         guard windowSize.width > 0, windowSize.height > 0 else { return }
-        let top = windowInsets.top
+        let top = windowInsets.top + Self.miniTopReserve
         let bottom = tabBarTop ?? (windowSize.height - windowInsets.bottom - 49)
         let rect = CGRect(
             x: windowInsets.left, y: top, width: max(0, windowSize.width - windowInsets.left - windowInsets.right),
@@ -389,10 +442,11 @@ final class ShellModel {
 
     // MARK: Mini-vinyl drag and snap
 
-    /// The drag offset (from `miniRestCenter`) that keeps the whole disc inside the safe rect.
+    /// The drag offset (from `miniRestCenter`) that keeps the disc inside the safe rect, except that it may
+    /// be pushed half past a side edge (to park, `MiniVinylLayout.dragArea`).
     func clampedDrag(_ translation: CGSize) -> CGSize {
         let center = miniRestCenter
-        let point = miniLayout.clamp(position: DiscPoint(
+        let point = miniLayout.clampForDrag(position: DiscPoint(
             x: Double(center.x + translation.width), y: Double(center.y + translation.height)))
         return CGSize(width: CGFloat(point.x) - center.x, height: CGFloat(point.y) - center.y)
     }
@@ -462,18 +516,29 @@ final class ShellModel {
 
     /// Release + snap animation; the @GestureState offset resets with the same
     /// spring, so the disc moves continuously from the release point to the anchor.
+    /// A release pushed or thrown against a side edge parks the disc there, at the release height.
     func settleMini(releasedAt center: CGPoint, velocity: CGVector) {
-        let anchor = miniLayout.nearestAnchor(
-            position: DiscPoint(x: Double(center.x), y: Double(center.y)),
-            velocity: DiscPoint(x: Double(velocity.dx), y: Double(velocity.dy)))
+        let layout = miniLayout
+        let released = DiscPoint(x: Double(center.x), y: Double(center.y))
+        let speed = DiscPoint(x: Double(velocity.dx), y: Double(velocity.dy))
+        let parking: MiniVinylEdge? = layout.parkingEdge(position: released, velocity: speed)
+        let normalized: DiscPoint
+        if let parking {
+            normalized = DiscPoint(x: parking == .leading ? 0 : 1, y: layout.normalized(position: released).y)
+            snapTo = layout.parkedPosition(edge: parking, normalizedY: normalized.y).cgPoint
+        } else {
+            let anchor = layout.nearestAnchor(position: released, velocity: speed)
+            normalized = anchor.normalized
+            snapTo = layout.position(of: anchor).cgPoint
+        }
         miniFingerDown = false
         let generation = dragGeneration
         snapFrom = center
-        snapTo = miniLayout.position(of: anchor).cgPoint
         snapStartedAt = CACurrentMediaTime()
         withAnimation(Self.snapAnimation, completionCriteria: .logicallyComplete) {
             miniGrabCenter = nil
-            setMiniNormalized(anchor.normalized)
+            setMiniParked(parking)
+            setMiniNormalized(normalized)
         } completion: { [weak self] in
             MainActor.assumeIsolated { self?.snapFinished(generation: generation) }
         }
@@ -496,14 +561,62 @@ final class ShellModel {
         guard phase == .collapsed else { return }
         withAnimation(Self.snapAnimation) {
             miniGrabCenter = nil
+            setMiniParked(nil)
             setMiniNormalized(anchor.normalized)
         }
+    }
+
+    /// A tap on the parked disc: back to the nearest anchor on its side (no-op when not parked).
+    func unparkMini() {
+        guard phase == .collapsed, let edge = miniParked else { return }
+        moveMini(to: miniLayout.unparkAnchor(edge: edge, normalizedY: miniNormalized.y))
     }
 
     private func setMiniNormalized(_ point: DiscPoint) {
         miniNormalized = point
         UserDefaults.standard.set(point.x, forKey: Self.miniXKey)
         UserDefaults.standard.set(point.y, forKey: Self.miniYKey)
+    }
+
+    private func setMiniParked(_ edge: MiniVinylEdge?) {
+        guard edge != miniParked else { return }
+        miniParked = edge
+        if let edge {
+            UserDefaults.standard.set(edge.rawValue, forKey: Self.miniParkedKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.miniParkedKey)
+        }
+    }
+
+    // MARK: Settings and content
+
+    /// Impostazioni -> Giradischi -> Dimensione. The normalized position keeps the disc at its anchor.
+    func setMiniSize(_ size: MiniVinylSize) {
+        guard size != miniSize else { return }
+        withAnimation(Self.snapAnimation) { miniSize = size }
+        UserDefaults.standard.set(size.rawValue, forKey: Self.miniSizeKey)
+    }
+
+    /// Impostazioni -> Giradischi -> Stile del mini-player.
+    func setMiniStyle(_ style: MiniPlayerStyle) {
+        guard style != miniStyle else { return }
+        miniStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: Self.miniStyleKey)
+        if style == .vinyl { classicBarArtwork = nil }
+    }
+
+    /// The "Barra classica" reports its artwork square (global) after layout; ignored while a transition
+    /// runs (the flight's end must not move under it).
+    func setClassicBarArtwork(_ rect: CGRect?) {
+        guard phase == .collapsed, rect != classicBarArtwork else { return }
+        if let rect, !(rect.width > 0 && rect.minX.isFinite && rect.minY.isFinite) { return }
+        classicBarArtwork = rect
+    }
+
+    /// From the lists' scroll phase (`miniVinylClearance()`): a fling makes the collapsed disc translucent.
+    func setScrollFlinging(_ flinging: Bool) {
+        guard flinging != miniTranslucent else { return }
+        miniTranslucent = flinging
     }
 
     // MARK: Frames

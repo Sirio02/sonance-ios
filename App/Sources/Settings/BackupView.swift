@@ -134,7 +134,7 @@ struct BackupView: View {
                 Text("Sostituisce la libreria attuale. Serve spazio libero quanto il backup.")
             }
         }
-        .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+        .miniVinylClearance()
         .scrollContentBackground(.hidden)
         .background(themeStore.colors.background)
         .navigationTitle("Backup")

@@ -16,7 +16,7 @@ private struct LibraryListStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .listStyle(.plain)
-            .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+            .miniVinylClearance()
             .scrollContentBackground(.hidden)
             .background(theme.background)
             .accessibilityElement(children: .contain)
@@ -217,7 +217,7 @@ struct AlbumsGridView: View {
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                     }
-                    .contentMargins(.bottom, ShellModel.scrollClearance, for: .scrollContent)
+                    .miniVinylClearance()
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("library.albums")
                 }
