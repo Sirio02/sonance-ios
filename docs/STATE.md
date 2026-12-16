@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-16 (s24) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.1 ·
-**Next: slice 5.2 — product mini-vinyl and transition (plan `reports/slice-5.2-piano.md`, awaiting approval).**
+**Next: slice 5.2 — product mini-vinyl and transition (plan `reports/slice-5.2-piano.md`, approved 12-16).**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -26,8 +26,8 @@ Updated: 2026-12-16 (s24) · Phase: **5 — Player and mini-vinyl** (plan in `re
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log.
-2. Device: IPA **#45** installed (5.1 verified 12-16). The splash motto «Let it spin.» (12-16) ships with 5.2.
-3. **Slice 5.2** on `wip/slice-5.2` (from `main`): plan `reports/slice-5.2-piano.md`, if approved; read it, SPEC
+2. Device: IPA **#45** installed (5.1 verified 12-16). The motto «Let it spin.» (12-16) ships with 5.2.
+3. **Slice 5.2** on `wip/slice-5.2` (from `main`): plan `reports/slice-5.2-piano.md` (approved 12-16); read it, SPEC
    7.6, ADR 0017/0018/0027, BACKLOG Phase 5.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -43,7 +43,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-16: 5.1 device test passed; the splash motto is always the English «Let it spin.» (ADR 0037 #7).
+- 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (splash and brand disc, ADR
+  0037 #7). Slice 5.2 plan approved as written (Barra classica and swipe track change included).
 - 12-15 s24: push, CI runs/reruns and the end-of-slice `main` fast-forward without asking, for session s24 only.
 - 12-14: slice 5.0 plan approved; «Mi piace» deferred to 5.3; the mini-vinyl stays visible with an empty queue.
   Bash commands without asking for session s23 only.

@@ -1,4 +1,4 @@
-# Slice 5.2 — Mini-vinile di prodotto e transizione (piano, da approvare)
+# Slice 5.2 — Mini-vinile di prodotto e transizione (piano approvato il 16-12)
 
 Piano della Fase 5 (`reports/phase-4.md`): «5.2 Mini-vinile di prodotto (non copre titoli e righe), transizione
 condivisa ≤ 350 ms». SPEC 7.6 e SPEC 19 #15.
