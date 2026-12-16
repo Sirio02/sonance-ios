@@ -103,11 +103,33 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  # Two parallel shards (BACKLOG Phase 5: one job took ~20 min and timed out once). Shard "heavy" is an explicit
+  # list; shard "rest" is the whole UI bundle minus that list, so a NEW test method lands in "rest" on its own.
+  # Each shard builds on its own (build-for-testing + xctestrun upload judged not worth the extra job and artifact).
   ui-smoke:
-    name: UI smoke test with screenshots (Simulator)
+    name: UI smoke test (Simulator, shard ${{ matrix.shard }})
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: heavy
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testLibrary
+              -only-testing:SonanceUITests/StatesUITests/testPlayerQueue
+              -only-testing:SonanceUITests/StatesUITests/testBackupAndCorpus
+              -only-testing:SonanceUITests/StatesUITests/testDiscFromCover
+              -only-testing:SonanceUITests/StatesUITests/testImport
+          - shard: rest
+            tests: >-
+              -only-testing:SonanceUITests
+              -skip-testing:SonanceUITests/StatesUITests/testLibrary
+              -skip-testing:SonanceUITests/StatesUITests/testPlayerQueue
+              -skip-testing:SonanceUITests/StatesUITests/testBackupAndCorpus
+              -skip-testing:SonanceUITests/StatesUITests/testDiscFromCover
+              -skip-testing:SonanceUITests/StatesUITests/testImport
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,12 +139,15 @@ jobs:
         with:
           simulator: "true"
 
-      - name: UI smoke test
+      - name: UI smoke test (shard ${{ matrix.shard }})
+        env:
+          TEST_FILTER: ${{ matrix.tests }}
         run: |
+          # TEST_FILTER is intentionally unquoted: it holds several flags without spaces inside them.
           xcodebuild test -quiet \
             -project Sonance.xcodeproj -scheme Sonance \
             -destination "id=$SIM_ID" \
-            -only-testing:SonanceUITests \
+            $TEST_FILTER \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
@@ -138,7 +163,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: ui-smoke-screenshots
+          name: ui-smoke-screenshots-${{ matrix.shard }}
           path: ${{ runner.temp }}/shots
           retention-days: 7
           if-no-files-found: warn
@@ -146,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: ui-smoke-xcresult
+          name: ui-smoke-xcresult-${{ matrix.shard }}
           path: ${{ runner.temp }}/ui.xcresult
           retention-days: 3
           if-no-files-found: ignore

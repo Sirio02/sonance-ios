@@ -15,7 +15,7 @@ Run in order on the slice branch `wip/slice-X.Y`. Push only from step 4 on. Neve
    on dispatch). Wait with `gh run watch <id> --exit-status` in the background, never poll.
    - Cancelled jobs (runner capacity): `gh run rerun <id> --failed`.
    - Unit/package failures: "Failure details" step in `gh run view <id> --log-failed`.
-   - UI smoke failures: `gh run download <id> -n ui-smoke-screenshots -D <scratchpad>/ui<id>`; `manifest.json`
+   - UI smoke failures: `gh run download <id> -p 'ui-smoke-screenshots-*' -D <scratchpad>/ui<id>` (one subfolder per shard, heavy and rest); each `manifest.json`
      maps names to files; the failing test has a "Complete Issue Description" txt and, if the app did not launch,
      a `launch-failed` screenshot. A one-off launch hang with an `.ips` showing `AURemoteIO::Initialize` /
      `_ReportRPCTimeout` is the Simulator audio server: rerun before debugging.
