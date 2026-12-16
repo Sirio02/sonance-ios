@@ -48,7 +48,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 
 ## Decided by the user
 - 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (splash and brand disc, ADR
-  0037 #7). Slice 5.2 plan approved as written (Barra classica and swipe track change included).
+  0037 #7). Slice 5.2 plan approved as written (Barra classica and swipe track change included). s25: push/CI/
+  `main` without asking granted for this session only.
 - 12-14..15: 5.0 plan approved («Mi piace» in 5.3, mini-vinyl visible with an empty queue); 5.0b before 5.1;
   5.1 plan approved (track change = colour fade). Push/CI/`main` without asking was granted per session (s23,
   s24) only: ask again in a new session.
@@ -78,3 +79,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
 - 12-14..15 s23 (opus, no Fable): start session 2% · Fable 0%; end not noted.
 - 12-15..16 s24 (opus, no Fable): start session 1% · Fable week 6%; end not noted.
+- 12-16 s25 (opus, no Fable): start session 1% · Fable week 6%.
