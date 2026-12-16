@@ -417,4 +417,147 @@ final class StatesUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // MARK: Slice 5.2: the mini-vinyl and the content
+
+    /// Scrolls the Home track list to its end (the demo library is short: a few fast swipes).
+    private func scrollToEnd(_ app: XCUIApplication) {
+        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+        settle(seconds: 1.0)
+    }
+
+    /// Demo Home with the disc where `defaults` put it, scrolled to the last row: the row must be fully visible
+    /// above the disc (bottom anchors), and the A-Z index must stop short of it.
+    func testMiniClearanceBottom() {
+        let cases: [(String, [String: String])] = [
+            ("90-mini-basso-destra-fine-lista", ["shell.mini.x": "1", "shell.mini.y": "1"]),
+            ("91-mini-basso-sinistra-fine-lista", ["shell.mini.x": "0", "shell.mini.y": "1"]),
+        ]
+        for (name, position) in cases {
+            let app = launch(["library.demo": "1", "library.section": "tracks", "theme": "crema"]
+                .merging(position) { (_: String, new: String) -> String in new })
+            XCTAssertTrue(app.descendants(matching: .any)["library.tracks"].waitForExistence(timeout: 10),
+                          "missing the track list")
+            scrollToEnd(app)
+            keep(name, app)
+            app.terminate()
+        }
+    }
+
+    /// The disc at the top (below the large title) on Home at rest, and on the Libreria album grid.
+    func testMiniClearanceTop() {
+        let home = launch(["library.demo": "1", "library.section": "tracks",
+                           "shell.mini.x": "1", "shell.mini.y": "0"])
+        settle(seconds: 0.8)
+        keep("92-mini-alto-destra-home", home)
+        home.terminate()
+
+        let albums = launch(["library.demo": "1", "library.section": "albums",
+                             "shell.mini.x": "0", "shell.mini.y": "0"])
+        albums.buttons["tab.library"].tap()
+        XCTAssertTrue(albums.descendants(matching: .any)["library.albums"].waitForExistence(timeout: 10),
+                      "missing the album grid")
+        settle(seconds: 0.8)
+        keep("93-mini-alto-sinistra-album", albums)
+    }
+
+    /// Parked at each side edge (half a disc visible), over the track list.
+    func testMiniParked() {
+        let cases: [(String, [String: String])] = [
+            ("94-mini-parcheggiato-destra",
+             ["shell.mini.parked": "trailing", "shell.mini.x": "1", "shell.mini.y": "0.6"]),
+            ("95-mini-parcheggiato-sinistra",
+             ["shell.mini.parked": "leading", "shell.mini.x": "0", "shell.mini.y": "0.6"]),
+        ]
+        for (name, position) in cases {
+            let app = launch(["library.demo": "1", "library.section": "tracks"]
+                .merging(position) { (_: String, new: String) -> String in new })
+            settle(seconds: 0.8)
+            keep(name, app)
+            app.terminate()
+        }
+    }
+
+    /// Sizes S and L (the default M is in every other state), at the bottom right over the list end.
+    func testMiniSizes() {
+        for (name, size) in [("96-mini-piccolo", "small"), ("97-mini-grande", "large")] {
+            let app = launch(["library.demo": "1", "library.section": "tracks", "shell.mini.size": size,
+                              "shell.mini.x": "1", "shell.mini.y": "1"])
+            scrollToEnd(app)
+            keep(name, app)
+            app.terminate()
+        }
+    }
+
+    /// "Barra classica": with a track playing (bar with cover, title, artist, pause), with an empty queue, and the
+    /// list end clear of the bar at XXXL.
+    func testClassicBar() {
+        let classic: [String: String] = ["shell.mini.style": "classicBar", "library.demo": "1"]
+        let playing = launch(classic.merging(["library.section": "albums"]) { (_: String, new: String) -> String in new })
+        playing.buttons["tab.library"].tap()
+        XCTAssertTrue(playing.descendants(matching: .any)["library.albums"].waitForExistence(timeout: 10),
+                      "missing the album grid")
+        let tile = playing.descendants(matching: .any)["library.album.1"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "missing the demo album")
+        tile.tap()
+        let play = playing.buttons["album.play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "missing the album play button")
+        play.tap()
+        XCTAssertTrue(playing.descendants(matching: .any)["classicBar"].waitForExistence(timeout: 10),
+                      "missing the classic bar")
+        settle(seconds: 1.0)
+        keep("98-barra-classica-in-riproduzione", playing)
+        playing.terminate()
+
+        let empty = launch(["shell.mini.style": "classicBar", "library.demo": "empty", "library.section": "tracks"])
+        XCTAssertTrue(empty.descendants(matching: .any)["classicBar"].waitForExistence(timeout: 10),
+                      "missing the classic bar")
+        settle(seconds: 0.5)
+        keep("99-barra-classica-vuota", empty)
+        empty.terminate()
+
+        let large = launch(classic.merging(["library.section": "tracks"]) { (_: String, new: String) -> String in new },
+                           contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        scrollToEnd(large)
+        keep("100-barra-classica-testo-grande", large)
+    }
+
+    /// Search with the keyboard up and the disc at the bottom right (the disc hides while typing), then the results
+    /// with the keyboard dismissed: last result clear of the disc.
+    func testMiniSearch() {
+        let app = launch(["library.demo": "1", "library.section": "tracks",
+                          "shell.mini.x": "1", "shell.mini.y": "1"])
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "missing the search field")
+        field.tap()
+        let focused = app.searchFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 10), "the search field did not take the focus")
+        focused.typeText("a")
+        XCTAssertTrue(app.descendants(matching: .any)["search.results"].waitForExistence(timeout: 10),
+                      "missing the search results")
+        settle(seconds: 0.8)
+        keep("101-mini-ricerca-tastiera", app)
+        app.swipeUp(velocity: .fast)  // `scrollDismissesKeyboard(.immediately)`: the keyboard goes, the disc returns
+        settle(seconds: 1.0)
+        keep("102-mini-ricerca-risultati", app)
+    }
+
+    /// Impostazioni → Giradischi → Mini-player: style and size (S/M/L), and with the classic bar chosen (size
+    /// disabled).
+    func testMiniPlayerSettings() {
+        for (name, style) in [("103-mini-player-impostazioni-vinile", "vinyl"),
+                              ("104-mini-player-impostazioni-barra", "classicBar")] {
+            let app = launch(["shell.mini.style": style, "theme": "crema", "disc.pressingMode": "fixed.plum"])
+            showTurntable(app)
+            let styleRow = app.descendants(matching: .any)["mini.style"]
+            var swipes = 0
+            while !(styleRow.exists && styleRow.isHittable) && swipes < 6 {
+                app.swipeUp()
+                swipes += 1
+            }
+            settle(seconds: 0.5)
+            keep(name, app)
+            app.terminate()
+        }
+    }
 }

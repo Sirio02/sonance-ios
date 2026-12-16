@@ -24,6 +24,9 @@ struct ShellRoot: View {
                     tabContent
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if shell.usesClassicBar {
+                    ClassicMiniBar(shell: shell)
+                }
                 SonanceTabBar(selection: $tab)
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.frame(in: .global).minY

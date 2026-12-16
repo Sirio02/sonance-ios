@@ -34,6 +34,12 @@ private struct HomeHeader: View {
     let model: TrackListModel
     let recent: [TrackRow]
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    /// The A-Z strip is on screen (same rule as `TrackListScaffold`): the cards stop short of it.
+    private var stripShown: Bool {
+        return model.sort.hasIndex && model.state == .loaded && !voiceOver && model.stripTargets.count > 1
+    }
 
     var body: some View {
         Section {
@@ -61,7 +67,8 @@ private struct HomeHeader: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.leading, 16)
+                    .padding(.trailing, stripShown ? 22 + 8 : 16)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)

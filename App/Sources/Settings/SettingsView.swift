@@ -36,6 +36,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 TurntableSection(discModel: discModel)
+                MiniPlayerSection(shell: shell)
                 MetadataSection()
                 BackupSettingsSection()
                 Section("Informazioni") {
@@ -117,7 +118,9 @@ private struct TurntableSection: View {
             }
             .accessibilityIdentifier("disc.pressing.mode")
             if let current: PressingTint = selectedTint {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], alignment: .leading, spacing: 8) {
+                // Four columns (4 + 3): the same layout on every phone width, no 5 + 2 wrap.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 8), count: 4),
+                          alignment: .leading, spacing: 8) {
                     ForEach(Self.swatches) { (item: Swatch) in
                         swatch(item.tint, disc: item.disc, selected: item.tint == current)
                     }
@@ -171,6 +174,54 @@ private struct TurntableSection: View {
         case .petrol: "Ottanio"
         case .night: "Blu notte"
         case .plum: "Prugna"
+        }
+    }
+}
+
+/// "Mini-player" (slice 5.2, SPEC 7.6): the style (floating mini-vinyl or "Barra classica") and the disc size.
+/// Both go through the shell's setters, which persist them.
+private struct MiniPlayerSection: View {
+    let shell: ShellModel
+
+    private var style: Binding<MiniPlayerStyle> {
+        Binding<MiniPlayerStyle>(
+            get: { () -> MiniPlayerStyle in shell.miniStyle },
+            set: { (value: MiniPlayerStyle) in shell.setMiniStyle(value) })
+    }
+
+    private var size: Binding<MiniVinylSize> {
+        Binding<MiniVinylSize>(
+            get: { () -> MiniVinylSize in shell.miniSize },
+            set: { (value: MiniVinylSize) in shell.setMiniSize(value) })
+    }
+
+    private static func sizeLabel(_ size: MiniVinylSize) -> LocalizedStringKey {
+        switch size {
+        case .small: "S"
+        case .medium: "M"
+        case .large: "L"
+        }
+    }
+
+    var body: some View {
+        Section {
+            Picker("Stile", selection: style) {
+                Text("Mini-vinile").tag(MiniPlayerStyle.vinyl)
+                Text("Barra classica").tag(MiniPlayerStyle.classicBar)
+            }
+            .accessibilityIdentifier("mini.style")
+            Picker("Dimensione", selection: size) {
+                ForEach(MiniVinylSize.allCases, id: \.self) { (item: MiniVinylSize) in
+                    Text(Self.sizeLabel(item)).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(shell.usesClassicBar)
+            .accessibilityIdentifier("mini.size")
+        } header: {
+            Text("Mini-player")
+        } footer: {
+            Text("La barra classica è consigliata con VoiceOver o Controllo interruttori.")
         }
     }
 }
@@ -303,6 +354,7 @@ struct AdvancedView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .miniVinylClearance()
         .navigationTitle("Avanzate")
         .onAppear { refresh() }
         .confirmationDialog("Chiudere l'app come un crash?", isPresented: $confirmCrash, titleVisibility: .visible) {

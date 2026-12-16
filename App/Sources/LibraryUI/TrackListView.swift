@@ -88,15 +88,13 @@ struct TrackListScaffold<Header: View>: View {
                     AccessibilityRotorEntry(LocalizedStringResource(stringLiteral: target.letter), id: target.rowID, in: rotorSpace)
                 }
             }
-            .overlay(alignment: .trailing) {
+            .overlay {
                 if showsStrip {
-                    AlphaStrip(letters: model.stripTargets.map { (t: TrackListModel.StripTarget) -> String in t.letter }) {
+                    StripOverlay(letters: model.stripTargets.map { (t: TrackListModel.StripTarget) -> String in t.letter }) {
                         (index: Int) in
                         guard model.stripTargets.indices.contains(index) else { return }
                         proxy.scrollTo(model.stripTargets[index].rowID, anchor: .top)
                     }
-                    .padding(.vertical, 8)
-                    .padding(.bottom, 16)
                 }
             }
         }
@@ -174,6 +172,41 @@ private struct TrackButton: View {
             TrackRowView(row: row)
         }
         .accessibilityRotorEntry(id: row.id, in: rotorSpace)
+    }
+}
+
+/// The strip at the trailing edge, shortened so it never sits under the resting mini-vinyl (slice 5.2): the part
+/// of the strip the disc's resting square covers is cut off, from the top or the bottom, whichever is nearer.
+private struct StripOverlay: View {
+    let letters: [String]
+    let onSelect: (Int) -> Void
+    @Environment(\.miniVinylInsets) private var insets
+
+    /// Gap kept between the strip and the disc.
+    private static let gap: CGFloat = 4
+
+    var body: some View {
+        GeometryReader { (proxy: GeometryProxy) in
+            let frame: CGRect = proxy.frame(in: .global)
+            let cut: (top: CGFloat, bottom: CGFloat) = Self.cut(frame: frame, exclusion: insets.exclusion)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                AlphaStrip(letters: letters, onSelect: onSelect)
+                    .padding(.top, 8 + cut.top)
+                    .padding(.bottom, 16 + cut.bottom)
+            }
+        }
+    }
+
+    /// Extra top / bottom padding for a strip at the trailing edge of `frame` (global).
+    static func cut(frame: CGRect, exclusion: CGRect?) -> (top: CGFloat, bottom: CGFloat) {
+        guard let disc: CGRect = exclusion, disc.maxX > frame.maxX - 22 - 4, disc.minX < frame.maxX,
+            disc.maxY > frame.minY, disc.minY < frame.maxY
+        else { return (0, 0) }
+        if disc.midY > frame.midY {
+            return (0, max(frame.maxY - disc.minY + gap - 16, 0))
+        }
+        return (max(disc.maxY - frame.minY + gap - 8, 0), 0)
     }
 }
 

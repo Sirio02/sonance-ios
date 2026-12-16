@@ -74,6 +74,7 @@ struct LabsView: View {
                 }
             }
         }
+        .miniVinylClearance()
         .navigationTitle("Laboratori")
         .onAppear { bgSummary = MaintenanceTask.summary }
         .fullScreenCover(isPresented: $showVinyl, onDismiss: vinylClosed) {
