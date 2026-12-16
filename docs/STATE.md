@@ -1,15 +1,13 @@
 # STATE
-Updated: 2026-12-16 (s24) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.1 ·
-**Next: slice 5.2 — product mini-vinyl and transition (plan `reports/slice-5.2-piano.md`, approved 12-16).**
+Updated: 2026-12-16 (s25) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2 ·
+**Next: device checklist 5.2 on IPA #46 (`docs/checklist-5.2.md`), then the 5.3 plan.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
   `github.com/Sirio02/sonance-ios`, `main` = reference (the user's repo `sonance` is an unrelated PWA: never modify).
   Deferred QA/review findings by phase: `docs/BACKLOG.md`.
-- **Phase 4 slices 4.0-4.5f** (12-08..12-13, IPA #28-#42; ADR 0029-0035, ARCHITECTURE): SQLite library, import,
-  recognition, browsing, backup/restore; three device trials (`reports/slice-4.5-prova.md`): parser ≈ 79% on real
-  names, MusicBrainz sheds ~50% (retries, ADR 0034 #7), real wrong accepts 0-1. Each slice: `/code-review` + QA
-  fixed, rest in BACKLOG.
+- **Phase 4** (12-08..13, IPA #28-#42, ADR 0029-0035): library, import, recognition, browsing, backup; trials in
+  `reports/slice-4.5-prova.md` (parser ≈ 79% on real names, real wrong accepts 0-1).
 - **Slices 5.0-5.0b** (12-14..15, IPA #43-#44, ADR 0036): pure `PlaybackQueue`, engine window extended gaplessly,
   `PlayerModel` (Now Playing, remote commands, queue saved), product player and queue sheet; jumps wait for decoded
   PCM at the target. Device 12-15 (#44): **0 starved frames**, callback max 0.15 ms, shell open p95 319 ms
@@ -18,28 +16,30 @@ Updated: 2026-12-16 (s24) · Phase: **5 — Player and mini-vinyl** (plan in `re
   / no cover / brand / classic black / 7 fixed tints), album palette with the track (computed at first play when
   missing), cover label, next texture pre-rendered, 0.4 s fade, Impostazioni → Giradischi, code-made demo covers,
   splash, Diagnostics lines. **Device 12-16: passed**, 0 starved frames, apply on main max 0.21 ms
-  (`reports/slice-5.1-prova.md`). Motto «Let it spin.» in every language (12-16, committed, CI pending).
+  (`reports/slice-5.1-prova.md`). Motto «Let it spin.» in every language (12-16, ships with 5.2).
+- **Slice 5.2** (12-16, IPA **#46**, ADR 0038): product mini-vinyl: pure placement (S/M/L, parking, clearance bands,
+  quick-action arc, track swipe classifier), reserved bands (148 pt top, 80 pt above the tab bar),
+  `.miniVinylClearance()` on every list (margin measured per scroll view), fling translucency, long press
+  (Precedente / Coda / Successivo), Barra classica, swipe track change with a slide, player prewarmed behind the
+  splash, ShellLab windows launch / transition / drag / scroll / idle (first open apart), UI smoke in two shards.
+  `/code-review` (5 findings) and QA (search field, Libreria picker, last row) fixed; rest in BACKLOG. Not yet on
+  the device.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s24 only: ask again.
-2. Close the motto change (12-16): CI run `49679407222` on `wip/slice-5.1` was still running at handoff (macOS
-   runners were scarce: rerun jobs "not acquired by Runner" with `gh run rerun <id> --failed`). Local commit
-   `7e612d1` (plan approved) is not pushed. When green: push `wip/slice-5.1`, fast-forward `main`
-   (`origin/main` = `92e8623` = 5.1 without the motto commits). No IPA for it: the motto ships with 5.2.
-3. Device: IPA **#45** installed (5.1 verified 12-16). Nothing pending on it.
-4. **Slice 5.2** on `wip/slice-5.2` (from the updated `main`): plan `reports/slice-5.2-piano.md` (approved 12-16);
-   read it, SPEC 7.6 (lines 254-263), SPEC 19 #15, ADR 0017/0018/0027, BACKLOG Phase 5. Agents: vinyl-ui
-   (parking, long press, sizes, scroll translucency, swipe track change, transition/drops), app-ui (list
-   clearance, search and A–Z, Barra classica, settings, screenshots), ci-release (UI smoke split in two jobs);
-   me: `ShellModel` anchors and clearance, Diagnostics (launch / idle / drag drops), ADR 0038. Brief each agent
-   to keep within ~50 turns and to list shared files it may touch (two agents edited in parallel in 5.1).
+1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s25 only: ask again.
+2. Device: install IPA **#46** (Sideloadly, `docs/SIDELOAD_WINDOWS.md`) and walk `docs/checklist-5.2.md` with the
+   user; write `reports/slice-5.2-prova.md` from the Diagnostics report (first open ≤ 350 ms, drag 0 dropped frames,
+   idle hitches with context). Not confirmed until then: long press next to drag / tap / double tap, the slide's
+   one-frame jump, the prewarm's effect, the queue sheet from the overlay (`docs/API_NOTES.md` 5.2).
+3. Then the **5.3 plan** (`reports/phase-4.md`: lock screen, «Mi piace», sleep timer, crossfade, EQ; the quick
+   actions gain «Mi piace» and sleep), approved by the user before coding.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
 root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
-0037 disc of the track (pressing source, cover label, fade, splash)
+0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -77,6 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- 12-14..15 s23 (opus, no Fable): start session 2% · Fable 0%; end not noted.
-- 12-15..16 s24 (opus, no Fable): start session 1% · Fable week 6%; end not noted.
-- 12-16 s25 (opus, no Fable): start session 1% · Fable week 6%.
+- s23-s25 (12-14..16, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6; ends not noted.

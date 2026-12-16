@@ -1,6 +1,6 @@
 # ADR 0038 — Product mini-vinyl: clearance, parking, sizes, Barra classica, transition
 
-Status: Proposed (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `reports/slice-5.2-piano.md`).
+Status: Accepted (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `reports/slice-5.2-piano.md`).
 
 ## Context
 - SPEC 7.6 / SPEC 19 #15: the mini-vinyl is draggable anywhere in the safe area with snapping and a persistent
