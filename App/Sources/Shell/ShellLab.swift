@@ -137,6 +137,12 @@ final class ShellLab {
         breakAllSequences()
     }
 
+    /// The disc's display link resumes after a pause (e.g. the "Barra classica" flying disc): the time spent paused
+    /// is no frame interval of any window.
+    func frameSourceResumed() {
+        breakAllSequences()
+    }
+
     private func breakAllSequences() {
         stats.idlePacing.breakSequence()
         stats.dragPacing.breakSequence()

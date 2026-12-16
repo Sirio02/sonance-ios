@@ -33,8 +33,21 @@ Status: Proposed (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `
 5. Size, style and parked edge are persisted in `UserDefaults` (`shell.mini.size / .style / .parked`), written only
    by `ShellModel`.
 
-To be completed at the end of the slice (vinyl-ui, app-ui, CI): long-press quick actions, swipe track change zones,
-first-open prewarm, Diagnostics pacing windows (launch / idle / drag / transition), UI smoke in two jobs.
+6. **Long press** (0.45 s, ≤ 4 pt) opens an arc of three 48 pt buttons (Precedente, Coda, Successivo) around the
+   disc, turned toward the middle of the screen; placement is pure (`MiniVinylQuickActions`: rotate in 2° steps,
+   then widen the radius, clamp last), so it fits at every anchor, parked and at every size. A tap outside, an
+   open, the keyboard or a drag dismiss it; Reduce Motion fades it; "Coda" opens the queue sheet from the overlay.
+   «Mi piace» and sleep join in 5.3.
+7. **Swipe track change** (SPEC 7.3) only in the title band of the player (the player has no separate cover band):
+   pure `TrackSwipeClassifier` (≥ 60 pt, or ≥ 32 pt with ≥ 600 pt/s; horizontal > 1.5 × vertical), refused while a
+   hand is on the disc and for 0.35 s after it lifts (SPEC 19 #1). The disc slides out, takes the new pressing off
+   screen and slides in; buttons and Reduce Motion keep the 0.4 s colour fade (ADR 0037).
+8. **First open = later opens**: the player (chrome + scratch disc) is shown for 0.25 s at opacity 0.02 behind the
+   splash only, so its first real frame is not paid by the first open.
+9. **Diagnostics**: pacing windows launch (until 1 s after the splash, ≤ 8 s) / transition / drag / scroll / idle,
+   inactive time excluded; idle frames ≥ 100 ms logged with their context (≤ 20 per launch); every transition kind
+   reported as all / first after launch / later. Shell measurement record v2 (v1 still read).
+10. **CI**: the UI smoke runs as two parallel shards (an explicit heavy list and "the rest", where new tests land).
 
 ## Consequences
 - Every new scrolling screen must use `.miniVinylClearance()` (code review item).

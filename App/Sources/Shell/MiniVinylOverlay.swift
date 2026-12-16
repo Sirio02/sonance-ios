@@ -34,6 +34,9 @@ struct MiniVinylOverlay: View {
     private var drag: CGSize = .zero
     @GestureState private var fingerDown = false
     @State private var menu = MiniQuickMenu()
+    /// "Barra classica", collapsed, fade-out finished: the flying disc is invisible, its display link is paused
+    /// (no work and no ShellLab frames for a view nobody sees). Cleared at once when an open starts.
+    @State private var linkPausedByBar = false
 
     /// Opacity of the collapsed disc while a list flings (SPEC 7.6 "semi-trasparente").
     static let translucentOpacity: Double = 0.35
@@ -61,7 +64,8 @@ struct MiniVinylOverlay: View {
         let restingOpacity: Double = hidden ? 0 : (translucent ? Self.translucentOpacity : 1)
         let discOpacity: Double = shell.discOpacity * restingOpacity
         ZStack {
-            FlyingDiscRepresentable(model: shell.disc, shell: shell, isHidden: shell.phase == .expanded)
+            FlyingDiscRepresentable(
+                model: shell.disc, shell: shell, isHidden: shell.phase == .expanded || linkPausedByBar)
                 .frame(width: side, height: side)
                 .opacity(discOpacity)  // < 1 during a Reduce Motion cross-fade, a fling, or hidden (keyboard, bar)
                 .animation(.easeOut(duration: MotionToken.quick), value: restingOpacity)
@@ -97,8 +101,32 @@ struct MiniVinylOverlay: View {
         .onChange(of: collapsed) { _, isCollapsed in
             if !isCollapsed { setQuickActions(false) }
         }
+        .onChange(of: hiddenByBar, initial: true) { _, byBar in
+            barHidingChanged(byBar)
+        }
         .onChange(of: hidden) { _, isHidden in
             if isHidden { setQuickActions(false) }
+        }
+    }
+
+    // MARK: Barra classica
+
+    /// Pauses the flying disc's link once the 0.18 s fade to the bar has finished (checked again then: an open may
+    /// have started meanwhile); resumes it at once when the bar no longer hides it (an open starts, or the style
+    /// changes), and ShellLab drops the interval spent paused.
+    private func barHidingChanged(_ byBar: Bool) {
+        let model = shell
+        guard byBar else {
+            if linkPausedByBar {
+                linkPausedByBar = false
+                model.lab.frameSourceResumed()
+            }
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MotionToken.quick + 0.05))
+            guard model.usesClassicBar, model.phase == .collapsed else { return }
+            linkPausedByBar = true
         }
     }
 
