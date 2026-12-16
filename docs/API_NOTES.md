@@ -436,3 +436,13 @@ To be confirmed by the compiler (deployment target 26.0) at the slice's CI run.
 - UIKit `UIAccessibility.isReduceMotionEnabled` (iOS 8): no fade, short splash.
 - ImageIO `CGImageSourceCreateThumbnailAtIndex` (already used, ADR 0032 #5) now also decodes the label cover and the
   palette computed at the first play (`CoverImage`).
+
+## Product mini-vinyl (slice 5.2, ADR 0038; recorded 2026-12-16; target iOS 26.0)
+Compiled by CI run 49891261270 (Release build green); behaviour to confirm on the device (checklist 5.2).
+- SwiftUI `onScrollPhaseChange(_:)` (iOS 18): `ScrollPhase.decelerating` = a fling, drives the disc's translucency.
+- SwiftUI `@Entry` in `EnvironmentValues` (iOS 18) for `\.miniVinylInsets` and the scroll reporter.
+- SwiftUI `onLongPressGesture(minimumDuration:maximumDistance:perform:)` (iOS 13) next to `DragGesture` and the
+  tap / double tap on the same view: coexistence NOT CONFIRMED on the device.
+- SwiftUI `SensoryFeedback.impact(weight:)` (iOS 17), `accessibilityAction(.escape)` (iOS 13),
+  `AnyTransition.scale(scale:)`.
+- UIKit `UIApplication.willResignActiveNotification` / `didBecomeActiveNotification`: inactive time is not paced.
