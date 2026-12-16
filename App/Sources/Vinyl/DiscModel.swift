@@ -114,7 +114,7 @@ final class DiscModel {
 
     // MARK: What the disc shows
 
-    /// The current track (nil = empty queue: the brand disc «Sonance · Lascialo girare.»).
+    /// The current track (nil = empty queue: the brand disc «Sonance · Let it spin.»).
     func setTrack(_ track: DiscTrack?) {
         guard track != self.track else { return }
         self.track = track

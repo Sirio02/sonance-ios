@@ -13,7 +13,7 @@ della Diagnostica ripartono da 0).
 5. **Cambio brano.** Lascia finire un brano da solo e usa successivo/precedente: il colore del disco sfuma in circa
    mezzo secondo, **mentre il disco continua a girare senza scatti**. Nota se vedi uno scatto o un lampo.
 6. **Scratch:** identico a prima, anche subito dopo un cambio brano.
-7. **Coda vuota** (svuota la coda dal foglio «Coda»): disco di marca «Sonance · Lascialo girare.».
+7. **Coda vuota** (svuota la coda dal foglio «Coda»): disco di marca «Sonance · Let it spin.».
 8. **Impostazioni → Giradischi → Pressing:** prova *Nero classico* e *Colore fisso* (scegli 2-3 colori): il disco e
    il mini-vinile cambiano subito; torna a *Dalla copertina*. Riapri l'app: la scelta è rimasta.
 9. **Aura** (Impostazioni → Aspetto → Tema → Aura): lo sfondo segue il colore del disco del brano.

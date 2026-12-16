@@ -12,7 +12,8 @@ Principles from SPEC 4.1: calm before density, the vinyl is the heart, one disc,
   wordmark + motto), default vinyl label. Sources and PNG 1x/2x/3x in `assets/brand/`; regenerate with
   `powershell -File tools/brand/New-BrandAssets.ps1 -Png` (Edge headless, nothing installed).
 - **Clear space** around the mark = the label radius; minimum size 29 px (only label + inner rings read below 40).
-- **Motto:** "Lascialo girare." / "Let it spin." on the splash only.
+- **Motto:** "Let it spin.", in English in every language (user decision 12-16, ADR 0037): on the splash and on the
+  brand disc of the empty queue.
 
 ## Colour (OKLCH, degrees; hex = sRGB after gamut mapping)
 | Brand token | OKLCH | Hex |

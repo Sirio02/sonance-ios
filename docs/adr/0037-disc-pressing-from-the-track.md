@@ -17,7 +17,7 @@ Status: Accepted (2026-12-15, slice 5.1; plan approved by the user on 12-15 in `
 1. **Source of the pressing, pure** (`SonanceCore/DiscPressingSource.swift`, Linux tests): `PressingResolver`
    maps the mode (`PressingMode`: cover / classic black / fixed `PressingTint`) and the track (has a cover, album
    palette) to a `PressingDecision` (source, palette, cover on the label, brand label):
-   - empty queue → the brand disc «Sonance · Lascialo girare.» (classic black vinyl, or the fixed colour);
+   - empty queue → the brand disc «Sonance · Let it spin.» (classic black vinyl, or the fixed colour);
    - *cover* mode: the album palette when it is a coloured pressing; otherwise classic black (palette with too
      little chroma, `PaletteExtractor.minimumChroma`, or not computed yet), the cover still on the label;
      no cover → brand mark at the centre of the label, the track's title and artist around it;
@@ -48,7 +48,8 @@ Status: Accepted (2026-12-15, slice 5.1; plan approved by the user on 12-15 in `
    element «Sonance», not modal. The shell and the library load underneath from the first frame. Cold launch
    only; `-skipSplash YES` skips it (UI tests). Reduce Motion: the static mark for 1.0 s, then a short cross-fade.
    Amended 2026-12-16 (user decision after the device test of IPA #45): the splash motto is always the English
-   «Let it spin.», Sonance's fixed motto, also in Italian (amends ADR 0025 #2 for the splash).
+   «Let it spin.», Sonance's fixed motto, also in Italian; the same on the brand disc of the empty queue (amends
+   ADR 0025 #2).
 8. **Diagnostics:** a pressing line (source, mode, vinyl colour, texture size, background and main-thread times,
    cache or fade) and a counters line (cache hit/miss, prepared and used, fades and interrupted fades, cover
    decode failures, render and apply maxima). Counts and colours only.

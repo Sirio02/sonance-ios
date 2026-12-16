@@ -69,7 +69,7 @@ public enum PressingSource: String, Sendable {
     case coverLowChroma
     /// No cover: classic black vinyl, the brand mark at the centre of the label, the track's title around it.
     case noCover
-    /// Empty queue: the brand disc ("Sonance · Lascialo girare.").
+    /// Empty queue: the brand disc ("Sonance · Let it spin.").
     case brand
     /// The user chose classic black.
     case classicBlack

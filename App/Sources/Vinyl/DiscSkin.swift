@@ -13,7 +13,8 @@ struct DiscLabelText: Equatable, Sendable {
 
     /// The brand label (no track): wordmark and motto.
     static func brand(side: String) -> DiscLabelText {
-        DiscLabelText(title: "Sonance", artist: String(localized: "Lascialo girare."), side: side)
+        // The fixed English motto in every language (user decision 12-16, ADR 0037).
+        DiscLabelText(title: "Sonance", artist: "Let it spin.", side: side)
     }
 }
 
