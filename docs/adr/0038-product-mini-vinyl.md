@@ -22,10 +22,14 @@ Status: Proposed (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `
    - **Clearance**: a disc resting in the top or bottom quarter of the free height asks scrolling content for the
      space from the safe edge to the disc's far side + 12 pt; in the middle band (middle anchors) none — no margin
      keeps rows from passing under a mid-screen disc, the scroll translucency does.
-2. **Top anchors rest under the large title**: the mini's safe rect starts 96 pt (bar 44 + large title 52) below
-   the top safe inset, so a title or a toolbar button is never covered.
-3. **One modifier for every list**: `.miniVinylClearance()` reads `\.miniVinylInsets` (top / bottom margins of the
-   scroll content and the disc's exclusion square, global) set once at the root by `MiniVinylInsetsProvider`,
+2. **Reserved bands, the same on every screen** (the disc never jumps on a tab change): the mini's safe rect starts
+   148 pt below the top safe inset (bar 44 + large title 52 + Libreria's section picker 52) and ends 80 pt above
+   the tab bar (the iOS 26 search field of Home and Libreria). CI screenshots 90, 91 and 93 showed the disc over
+   the search field and the picker with 96 / 0 pt.
+3. **One modifier for every list**: `.miniVinylClearance()` reads `\.miniVinylInsets` (the band and the disc's
+   exclusion square, global) set once at the root by `MiniVinylInsetsProvider`, measures the margin against the
+   scroll view's own visible band (frame minus its safe-area insets: bars, picker, search field counted once; the
+   top with the large title expanded),
    and reports flings (`ScrollPhase.decelerating`) to the shell, which turns the collapsed disc translucent. The
    insets change only when the disc lands, is resized or the style changes, never per frame.
 4. **Barra classica** (`MiniPlayerStyle`): a bar above the tab bar takes its own room (no clearance); its artwork

@@ -39,8 +39,12 @@ enum PlayerPhase: String, Sendable {
 final class ShellModel {
     static let miniMargin: CGFloat = 12
     /// Space kept below the window's top safe inset, where the mini-vinyl never rests: navigation bar
-    /// (44) + large title (52), so a top anchor sits under the title, never over it (slice 5.2).
-    static let miniTopReserve: CGFloat = 96
+    /// (44) + large title (52) + Libreria's section picker (52), so a top anchor sits under the title and the
+    /// picker, never over them (slice 5.2, CI screenshot 93). Same on every screen: the disc never jumps.
+    static let miniTopReserve: CGFloat = 148
+    /// Space kept above the tab bar: the iOS 26 search field of Home and Libreria sits there (CI screenshots 90,
+    /// 91: about 75 pt from its top to the tab bar). Same on every screen.
+    static let miniBottomReserve: CGFloat = 80
     /// Breathing room between the drawn mini disc and scrolling content (ring + gap), for the clearance.
     static let clearanceOutset: CGFloat = 12
     static var flightAnimation: Animation {
@@ -254,8 +258,10 @@ final class ShellModel {
     }
 
     /// Space scrolling content reserves for the collapsed mini-vinyl at rest (top or bottom band only;
-    /// none with the "Barra classica", which takes its own room above the tab bar). Read through
-    /// `\.miniVinylInsets`, never per frame: it changes when the disc lands, is resized or the style changes.
+    /// none with the "Barra classica", which takes its own room above the tab bar), measured from the mini's safe
+    /// rect. It tells the band; `miniVinylClearance()` measures the exact margin against each scroll view's own
+    /// visible band and uses this only as a fallback. Read through `\.miniVinylInsets`, never per frame: it
+    /// changes when the disc lands, is resized or the style changes.
     var contentClearance: MiniVinylClearance {
         guard !usesClassicBar, safeRect.height > 0 else { return .zero }
         let center = miniCenter
@@ -315,7 +321,7 @@ final class ShellModel {
     private func updateSafeRect() {
         guard windowSize.width > 0, windowSize.height > 0 else { return }
         let top = windowInsets.top + Self.miniTopReserve
-        let bottom = tabBarTop ?? (windowSize.height - windowInsets.bottom - 49)
+        let bottom = (tabBarTop ?? (windowSize.height - windowInsets.bottom - 49)) - Self.miniBottomReserve
         let rect = CGRect(
             x: windowInsets.left, y: top, width: max(0, windowSize.width - windowInsets.left - windowInsets.right),
             height: max(0, bottom - top))

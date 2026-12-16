@@ -37,17 +37,53 @@ extension View {
     }
 }
 
+/// The part of a scroll view not under its bars (global y): below the navigation bar and title, above a bottom
+/// search field.
+private struct VisibleBand: Equatable {
+    var top: CGFloat
+    var bottom: CGFloat
+}
+
+/// Margins measured against the scroll view's own visible band, so the system's bars (large title, Libreria's
+/// picker above the list, the iOS 26 search field at the bottom) are counted once whatever the screen.
 private struct MiniVinylClearanceModifier: ViewModifier {
     @Environment(\.miniVinylInsets) private var insets
     @Environment(\.miniVinylScrollReporter) private var reporter
+    /// Top of the visible band with the large title expanded (the largest seen: it shrinks as the title
+    /// collapses, and the top margin only matters at the start of the content).
+    @State private var visibleTop: CGFloat?
+    @State private var visibleBottom: CGFloat?
 
     func body(content: Content) -> some View {
+        let margins: (top: CGFloat, bottom: CGFloat) = Self.margins(
+            insets: insets, visibleTop: visibleTop, visibleBottom: visibleBottom)
         content
-            .contentMargins(.top, insets.top, for: .scrollContent)
-            .contentMargins(.bottom, insets.bottom, for: .scrollContent)
+            .contentMargins(.top, margins.top, for: .scrollContent)
+            .contentMargins(.bottom, margins.bottom, for: .scrollContent)
+            .onGeometryChange(for: VisibleBand.self) { (proxy: GeometryProxy) -> VisibleBand in
+                let frame: CGRect = proxy.frame(in: .global)
+                let safe: EdgeInsets = proxy.safeAreaInsets
+                return VisibleBand(top: frame.minY + safe.top, bottom: frame.maxY - safe.bottom)
+            } action: { (band: VisibleBand) in
+                visibleTop = max(visibleTop ?? band.top, band.top)
+                visibleBottom = band.bottom
+            }
             .onScrollPhaseChange { _, phase in
                 reporter?.report(phase == .decelerating)
             }
+    }
+
+    /// Top band: from the visible top to the disc's bottom + outset; bottom band: from the disc's top - outset
+    /// to the visible bottom. Before the first geometry (or without a disc) the shell's estimate.
+    static func margins(
+        insets: MiniVinylInsets, visibleTop: CGFloat?, visibleBottom: CGFloat?
+    ) -> (top: CGFloat, bottom: CGFloat) {
+        guard let disc: CGRect = insets.exclusion else { return (insets.top, insets.bottom) }
+        var top: CGFloat = insets.top
+        var bottom: CGFloat = insets.bottom
+        if insets.top > 0, let visibleTop { top = max(0, disc.maxY - visibleTop) }
+        if insets.bottom > 0, let visibleBottom { bottom = max(0, visibleBottom - disc.minY) }
+        return (top, bottom)
     }
 }
 
