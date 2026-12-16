@@ -37,8 +37,8 @@ extension View {
     }
 }
 
-/// The part of a scroll view not under its bars (global y): below the navigation bar and title, above a bottom
-/// search field.
+/// The part of a scroll view not under its top bars (global y): below the navigation bar and title; the bottom
+/// is the frame's bottom (see the measurement below).
 private struct VisibleBand: Equatable {
     var top: CGFloat
     var bottom: CGFloat
@@ -63,7 +63,10 @@ private struct MiniVinylClearanceModifier: ViewModifier {
             .onGeometryChange(for: VisibleBand.self) { (proxy: GeometryProxy) -> VisibleBand in
                 let frame: CGRect = proxy.frame(in: .global)
                 let safe: EdgeInsets = proxy.safeAreaInsets
-                return VisibleBand(top: frame.minY + safe.top, bottom: frame.maxY - safe.bottom)
+                // Bottom = the frame's own bottom, not minus the safe area: the iOS 26 search field floats over the
+                // content and the margin is not added to its inset (CI screenshot 90, run 49903724112: measured
+                // above the field, the last row stayed under the disc). At worst a little extra room at the end.
+                return VisibleBand(top: frame.minY + safe.top, bottom: frame.maxY)
             } action: { (band: VisibleBand) in
                 if visibleTop == nil { visibleTop = band.top }
                 visibleBottom = band.bottom
