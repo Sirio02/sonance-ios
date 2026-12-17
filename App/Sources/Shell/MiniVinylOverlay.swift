@@ -145,7 +145,9 @@ struct MiniVinylOverlay: View {
         if !shown && menu.highlighted != nil { menu.highlighted = nil }
         guard shown != menu.shown else { return }
         if shown {
-            guard shell.phase == .collapsed else { return }
+            // Same guard as the hold timer: a late "keep menu" release must not arm a menu that is hidden now and
+            // would pop up by itself when the keyboard goes away.
+            guard shell.phase == .collapsed, !shell.keyboardVisible, !shell.usesClassicBar else { return }
             // Fixed while open: the disc does not move under a menu (the hit test and the buttons share it).
             menu.placement = Self.quickActionPlacement(shell: shell, center: shell.miniRestCenter)
         }

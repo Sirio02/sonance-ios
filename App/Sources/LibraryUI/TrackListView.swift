@@ -177,33 +177,19 @@ private struct TrackButton: View {
 
 /// The strip at the trailing edge, always the same height (slice 5.2b, ADR 0038 #3): it ends where the list's end
 /// space for the mini-vinyl starts, so it never reaches a disc resting in a bottom corner and never moves when the
-/// disc moves. When the list is too short for that, the strip keeps its plain margins.
+/// disc moves. On a short list the letters shrink (the drag maps a fraction of the height, any height works).
 private struct StripOverlay: View {
     let letters: [String]
     let onSelect: (Int) -> Void
     @Environment(\.miniVinylListMargin) private var listMargin
 
-    /// Smallest height per letter that keeps the letters apart and touchable.
-    private static let minimumLetterHeight: CGFloat = 14
-
     var body: some View {
-        GeometryReader { (proxy: GeometryProxy) in
-            let bottom: CGFloat = Self.bottomPadding(
-                height: proxy.size.height, listMargin: listMargin, letters: letters.count)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                AlphaStrip(letters: letters, onSelect: onSelect)
-                    .padding(.top, 8)
-                    .padding(.bottom, bottom)
-            }
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            AlphaStrip(letters: letters, onSelect: onSelect)
+                .padding(.top, 8)
+                .padding(.bottom, max(16, listMargin))
         }
-    }
-
-    /// The list's end space, or the plain 16 pt when what would remain is too short for `letters`.
-    static func bottomPadding(height: CGFloat, listMargin: CGFloat, letters: Int) -> CGFloat {
-        let reserved: CGFloat = max(16, listMargin)
-        let remaining: CGFloat = height - 8 - reserved
-        return remaining >= CGFloat(letters) * minimumLetterHeight ? reserved : 16
     }
 }
 
@@ -221,6 +207,7 @@ private struct AlphaStrip: View {
                     Text(letters[index])
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(theme.accent)
+                        .minimumScaleFactor(0.6)  // a short strip (list end space, large mini) shrinks its letters
                         .frame(maxHeight: .infinity)
                 }
             }
