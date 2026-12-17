@@ -8,107 +8,70 @@ enum MiniPlayerStyle: String, CaseIterable, Sendable {
     case classicBar
 }
 
-/// What scrolling content needs to stay clear of the collapsed mini-vinyl (slice 5.2): the space to
-/// reserve at its start / end, and the disc's resting square (global) for overlays that must step aside.
-struct MiniVinylInsets: Equatable, Sendable {
-    var top: CGFloat
-    var bottom: CGFloat
-    var exclusion: CGRect?
+/// What a list is doing, for the shell: any scrolling (the Diagnostics "scorrimento" window, so "riposo" is truly
+/// idle) and a fling (the collapsed disc turns translucent meanwhile, SPEC 7.6).
+struct MiniVinylScrollActivity: Equatable, Sendable {
+    var scrolling: Bool
+    var flinging: Bool
 
-    static let zero = MiniVinylInsets(top: 0, bottom: 0, exclusion: nil)
+    static let idle = MiniVinylScrollActivity(scrolling: false, flinging: false)
+
+    init(scrolling: Bool, flinging: Bool) {
+        self.scrolling = scrolling
+        self.flinging = flinging
+    }
+
+    init(phase: ScrollPhase) {
+        self.init(scrolling: phase != .idle, flinging: phase == .decelerating)
+    }
 }
 
-/// Receives the lists' fling state (the shell turns the disc translucent meanwhile).
+/// Receives the lists' scroll activity.
 struct MiniVinylScrollReporter: Sendable {
-    let report: @MainActor @Sendable (_ flinging: Bool) -> Void
+    let report: @MainActor @Sendable (_ activity: MiniVinylScrollActivity) -> Void
 }
 
 extension EnvironmentValues {
-    /// Set once at the root by `MiniVinylInsetsProvider`; `.zero` outside the shell (previews, sheets).
-    @Entry var miniVinylInsets: MiniVinylInsets = .zero
+    /// Space every list keeps at its end for the mini-vinyl (slice 5.2b, ADR 0038 #3): set once at the root by
+    /// `MiniVinylInsetsProvider`, the same whatever the disc's position (it changes only with the size or the
+    /// style), so moving the disc never moves the content. 0 outside the shell (previews, sheets).
+    @Entry var miniVinylListMargin: CGFloat = 0
     @Entry var miniVinylScrollReporter: MiniVinylScrollReporter? = nil
 }
 
 extension View {
-    /// Every scroll view under the shell uses this (instead of a fixed bottom margin): it reserves the
-    /// mini-vinyl's space at the start / end of the content and reports flings for the translucency.
+    /// Every scroll view under the shell uses this: the fixed end space for the mini-vinyl and the scroll report.
     func miniVinylClearance() -> some View {
         modifier(MiniVinylClearanceModifier())
     }
 }
 
-/// The part of a scroll view not under its top bars (global y): below the navigation bar and title; the bottom
-/// is the frame's bottom (see the measurement below).
-private struct VisibleBand: Equatable {
-    var top: CGFloat
-    var bottom: CGFloat
-}
-
-/// Margins measured against the scroll view's own visible band, so the system's bars (large title, Libreria's
-/// picker above the list, the iOS 26 search field at the bottom) are counted once whatever the screen.
 private struct MiniVinylClearanceModifier: ViewModifier {
-    @Environment(\.miniVinylInsets) private var insets
+    @Environment(\.miniVinylListMargin) private var margin
     @Environment(\.miniVinylScrollReporter) private var reporter
-    /// Top of the visible band as first laid out (large title expanded, content at its start: the only place
-    /// the top margin matters). Taken once per appearance, so a collapsing or rubber-banding title never moves it.
-    @State private var visibleTop: CGFloat?
-    @State private var visibleBottom: CGFloat?
 
     func body(content: Content) -> some View {
-        let margins: (top: CGFloat, bottom: CGFloat) = Self.margins(
-            insets: insets, visibleTop: visibleTop, visibleBottom: visibleBottom)
         content
-            .contentMargins(.top, margins.top, for: .scrollContent)
-            .contentMargins(.bottom, margins.bottom, for: .scrollContent)
-            .onGeometryChange(for: VisibleBand.self) { (proxy: GeometryProxy) -> VisibleBand in
-                let frame: CGRect = proxy.frame(in: .global)
-                let safe: EdgeInsets = proxy.safeAreaInsets
-                // Bottom = the frame's own bottom, not minus the safe area: the iOS 26 search field floats over the
-                // content and the margin is not added to its inset (CI screenshot 90, run 49903724112: measured
-                // above the field, the last row stayed under the disc). At worst a little extra room at the end.
-                return VisibleBand(top: frame.minY + safe.top, bottom: frame.maxY)
-            } action: { (band: VisibleBand) in
-                if visibleTop == nil { visibleTop = band.top }
-                visibleBottom = band.bottom
-            }
+            .contentMargins(.bottom, margin, for: .scrollContent)
             .onScrollPhaseChange { _, phase in
-                reporter?.report(phase == .decelerating)
+                reporter?.report(MiniVinylScrollActivity(phase: phase))
             }
             .onDisappear {
-                // A list removed mid-fling (pop, section change) never reports the end of its fling.
-                reporter?.report(false)
-                visibleTop = nil
+                // A list removed mid-scroll (pop, section change) never reports the end of its scroll.
+                reporter?.report(.idle)
             }
-    }
-
-    /// Top band: from the visible top to the disc's bottom + outset; bottom band: from the disc's top - outset
-    /// to the visible bottom. Before the first geometry (or without a disc) the shell's estimate.
-    static func margins(
-        insets: MiniVinylInsets, visibleTop: CGFloat?, visibleBottom: CGFloat?
-    ) -> (top: CGFloat, bottom: CGFloat) {
-        guard let disc: CGRect = insets.exclusion else { return (insets.top, insets.bottom) }
-        var top: CGFloat = insets.top
-        var bottom: CGFloat = insets.bottom
-        if insets.top > 0, let visibleTop { top = max(0, disc.maxY - visibleTop) }
-        if insets.bottom > 0, let visibleBottom { bottom = max(0, visibleBottom - disc.minY) }
-        return (top, bottom)
     }
 }
 
-/// Puts the shell's clearance in the environment of the tabs. Its own view, so a landing of the disc
-/// re-evaluates this body only, not `ShellRoot`.
+/// Puts the list margin and the scroll reporter in the environment of the tabs. Its own view: it reads only the
+/// size and the style (through `ShellModel.listEndMargin`), never the disc's position.
 struct MiniVinylInsetsProvider<Content: View>: View {
     let shell: ShellModel
     @ViewBuilder let content: Content
 
     var body: some View {
-        let clearance = shell.contentClearance
         content
-            .environment(
-                \.miniVinylInsets,
-                MiniVinylInsets(
-                    top: CGFloat(clearance.top), bottom: CGFloat(clearance.bottom),
-                    exclusion: shell.miniExclusionRect))
+            .environment(\.miniVinylListMargin, shell.listEndMargin)
             .environment(\.miniVinylScrollReporter, shell.scrollReporter)
     }
 }

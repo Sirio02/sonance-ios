@@ -1,5 +1,5 @@
 // Mini-vinyl placement, slice 5.2 (SPEC 7.6, SPEC 19 #15): sizes S/M/L, "parking" half past a side
-// edge, and the space scrolling content reserves so the disc never covers its first or last rows.
+// edge, and the fixed space lists keep at their end (slice 5.2b).
 // Pure, no Foundation: the coordinate space of `MiniVinylLayout` (points, y down, CENTERS of the disc).
 
 /// The three sizes of the mini-vinyl (Impostazioni -> Giradischi), default M.
@@ -26,26 +26,7 @@ public enum MiniVinylEdge: String, CaseIterable, Sendable {
     case trailing
 }
 
-/// Space a scroll view reserves at its start (`top`) and end (`bottom`), so its first / last content
-/// can scroll clear of the disc. Points; at most one of the two is non-zero.
-public struct MiniVinylClearance: Sendable, Equatable {
-    public var top: Double
-    public var bottom: Double
-
-    public init(top: Double, bottom: Double) {
-        self.top = top
-        self.bottom = bottom
-    }
-
-    public static let zero = MiniVinylClearance(top: 0, bottom: 0)
-}
-
 extension MiniVinylLayout {
-    /// Share of the free height, from each end, where a disc counts as "at the top" / "at the bottom" and
-    /// the content reserves space for it. A disc in the middle band (the middle anchors) gets none: no
-    /// margin could keep rows from passing under it, the scroll translucency does that job.
-    public static let clearanceBand = 0.25
-
     /// How far (points, beyond the free area) a release must push the center toward a side edge to park.
     /// The radius: for M, 24 pt of the disc (a third) over the safe edge.
     public var parkingPush: Double { diameter / 2 }
@@ -113,22 +94,12 @@ extension MiniVinylLayout {
         return best
     }
 
-    /// Space the content of a scroll view filling the safe rect reserves for a disc centered at `center`:
-    /// in the top band, from the safe top to the disc's bottom + `outset`; in the bottom band, from the
-    /// disc's top - `outset` to the safe bottom; in the middle band (or a collapsed vertical axis), none.
-    /// `outset` = ring and breathing room around the drawn disc.
-    public func clearance(center: DiscPoint, outset: Double) -> MiniVinylClearance {
-        let area = freeArea
-        guard area.height > 0, center.y.isFinite else { return .zero }
-        let extra = diameter / 2 + max(0, outset.isFinite ? outset : 0)
-        let ny = (Self.clampFinite(center.y, area.minY, area.maxY) - area.minY) / area.height
-        if ny <= Self.clearanceBand {
-            return MiniVinylClearance(top: max(0, center.y + extra - safeRect.minY), bottom: 0)
-        }
-        if ny >= 1 - Self.clearanceBand {
-            return MiniVinylClearance(top: 0, bottom: max(0, safeRect.maxY - (center.y - extra)))
-        }
-        return .zero
+    /// Space every list keeps at its end (slice 5.2b): the room of a disc resting in a bottom corner, from the
+    /// list's bottom edge (the tab bar's top) up to the disc's top + `outset`. The same whatever the disc's
+    /// position, so moving the disc never moves the content; it changes only with the size.
+    public static func listEndMargin(diameter: Double, margin: Double, bottomReserve: Double, outset: Double) -> Double {
+        let values = [diameter, margin, bottomReserve, outset].map { $0.isFinite ? max(0, $0) : 0 }
+        return values.reduce(0, +)
     }
 
     private static func clampFinite(_ value: Double, _ low: Double, _ high: Double) -> Double {

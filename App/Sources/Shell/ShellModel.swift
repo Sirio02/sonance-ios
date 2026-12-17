@@ -106,7 +106,7 @@ final class ShellModel {
     let lab: ShellLab
     /// What the player screen needs from the shell (read by `VinylScreen` in small observed slots).
     let playerHooks: VinylScreenHooks
-    /// The lists' fling reports (`miniVinylClearance()`), one instance for the app's lifetime.
+    /// The lists' scroll reports (`miniVinylClearance()`), one instance for the app's lifetime.
     @ObservationIgnored private(set) var scrollReporter: MiniVinylScrollReporter?
 
     @ObservationIgnored private var windowSize: CGSize = .zero
@@ -168,7 +168,7 @@ final class ShellModel {
         miniSize = defaults.string(forKey: Self.miniSizeKey).flatMap(MiniVinylSize.init(rawValue:)) ?? .default
         miniStyle = defaults.string(forKey: Self.miniStyleKey).flatMap(MiniPlayerStyle.init(rawValue:)) ?? .vinyl
         miniParked = defaults.string(forKey: Self.miniParkedKey).flatMap(MiniVinylEdge.init(rawValue:))
-        scrollReporter = MiniVinylScrollReporter { [weak self] flinging in self?.setScrollFlinging(flinging) }
+        scrollReporter = MiniVinylScrollReporter { [weak self] activity in self?.setScrollActivity(activity) }
         playerHooks.onReduce = { [weak self] in self?.closePlayer() }
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
@@ -257,23 +257,15 @@ final class ShellModel {
         return CGPoint(x: point.x, y: point.y)
     }
 
-    /// Space scrolling content reserves for the collapsed mini-vinyl at rest (top or bottom band only;
-    /// none with the "Barra classica", which takes its own room above the tab bar), measured from the mini's safe
-    /// rect. It tells the band; `miniVinylClearance()` measures the exact margin against each scroll view's own
-    /// visible band and uses this only as a fallback. Read through `\.miniVinylInsets`, never per frame: it
-    /// changes when the disc lands, is resized or the style changes.
-    var contentClearance: MiniVinylClearance {
-        guard !usesClassicBar, safeRect.height > 0 else { return .zero }
-        let center = miniCenter
-        return miniLayout.clearance(
-            center: DiscPoint(x: Double(center.x), y: Double(center.y)), outset: Double(Self.clearanceOutset))
-    }
-
-    /// The collapsed disc's resting square plus its outset (global), for overlays that must step aside
-    /// (search clear button, A–Z index); `nil` with the "Barra classica" or before the first layout.
-    var miniExclusionRect: CGRect? {
-        guard !usesClassicBar, safeRect.height > 0 else { return nil }
-        return miniRect(center: miniCenter).insetBy(dx: -Self.clearanceOutset, dy: -Self.clearanceOutset)
+    /// Space every list keeps at its end (`\.miniVinylListMargin`, ADR 0038 #3): a disc resting in a bottom corner
+    /// clears the last row. Depends only on the size and the style, never on the disc's position, so a landing
+    /// never re-lays out the lists (the drag regression of IPA #46); 0 with the "Barra classica", which takes its
+    /// own room above the tab bar.
+    var listEndMargin: CGFloat {
+        guard !usesClassicBar else { return 0 }
+        return CGFloat(MiniVinylLayout.listEndMargin(
+            diameter: miniSize.diameter, margin: Double(Self.miniMargin), bottomReserve: Double(Self.miniBottomReserve),
+            outset: Double(Self.clearanceOutset)))
     }
 
     /// The base the drag offset is added to (the grab point during a re-grab).
@@ -673,11 +665,12 @@ final class ShellModel {
         classicBarArtwork = rect
     }
 
-    /// From the lists' scroll phase (`miniVinylClearance()`): a fling makes the collapsed disc translucent.
-    func setScrollFlinging(_ flinging: Bool) {
-        guard flinging != miniTranslucent else { return }
-        miniTranslucent = flinging
-        lab.setScrolling(flinging)
+    /// From the lists' scroll phase (`miniVinylClearance()`): a fling makes the collapsed disc translucent; any
+    /// scrolling is the Diagnostics "scorrimento" window (not "riposo").
+    func setScrollActivity(_ activity: MiniVinylScrollActivity) {
+        lab.setScrolling(activity.scrolling)
+        guard activity.flinging != miniTranslucent else { return }
+        miniTranslucent = activity.flinging
     }
 
     // MARK: Frames

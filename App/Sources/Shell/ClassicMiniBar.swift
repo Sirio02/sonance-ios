@@ -2,7 +2,8 @@ import SonanceCore
 import SwiftUI
 
 /// "Barra classica" (slice 5.2, SPEC 7.6): the collapsed player as a bar above the tab bar, for people who use
-/// VoiceOver or Switch Control (the floating disc is hidden in this style). Cover, title, artist, play/pause; a tap
+/// VoiceOver or Switch Control (the floating disc is hidden in this style). Cover, title, artist, previous /
+/// play-pause / next (5.2b, user request after the device test of IPA #46); a tap
 /// anywhere else opens the player, which flies out of the cover's square (`ShellModel.setClassicBarArtwork`).
 /// One VoiceOver element with the same actions as the mini-vinyl.
 struct ClassicMiniBar: View {
@@ -46,7 +47,11 @@ struct ClassicMiniBar: View {
                 }
             texts
             Spacer(minLength: 4)
-            playButton
+            HStack(spacing: 0) {
+                transportButton(symbol: "backward.fill", identifier: "classicBar.previous") { shell.player.previous() }
+                playButton
+                transportButton(symbol: "forward.fill", identifier: "classicBar.next") { shell.player.next() }
+            }
         }
         .padding(.leading, 12)
         .padding(.trailing, 4)
@@ -84,6 +89,25 @@ struct ClassicMiniBar: View {
                     .lineLimit(2)
             }
         }
+    }
+
+    /// Previous / next: 44 pt targets, disabled with an empty queue. Inside the bar's single VoiceOver element,
+    /// which already has the "Brano precedente" / "Brano successivo" actions.
+    private func transportButton(
+        symbol: String, identifier: String, action: @escaping @MainActor () -> Void
+    ) -> some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.body)
+                .foregroundStyle(theme.textPrimary)
+                .frame(width: 44, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(row == nil)
+        .accessibilityIdentifier(identifier)
     }
 
     private var playButton: some View {

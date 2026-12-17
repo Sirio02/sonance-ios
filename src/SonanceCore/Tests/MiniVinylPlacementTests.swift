@@ -74,35 +74,19 @@ final class MiniVinylPlacementTests: XCTestCase {
         XCTAssertEqual(layout.unparkAnchor(edge: .leading, normalizedY: .nan), .middleLeading)
     }
 
-    func testClearanceAtTheBottomAndTopAnchors() {
-        // Bottom corners: disc top - outset = 721 - 36 - 12 = 673; safe bottom 769 - 673 = 96.
-        XCTAssertEqual(layout.clearance(center: layout.position(of: .bottomTrailing), outset: 12),
-                       MiniVinylClearance(top: 0, bottom: 96))
-        XCTAssertEqual(layout.clearance(center: layout.position(of: .bottomLeading), outset: 12),
-                       MiniVinylClearance(top: 0, bottom: 96))
-        // Top corners: 107 + 48 - 59 = 96.
-        XCTAssertEqual(layout.clearance(center: layout.position(of: .topLeading), outset: 12),
-                       MiniVinylClearance(top: 96, bottom: 0))
-        XCTAssertEqual(layout.clearance(center: layout.position(of: .middleTrailing), outset: 12), .zero)
-        // Inside the top band but lower: 200 + 48 - 59.
-        XCTAssertEqual(layout.clearance(center: DiscPoint(x: 345, y: 200), outset: 12),
-                       MiniVinylClearance(top: 189, bottom: 0))
-        // A parked disc keeps the clearance of its height.
-        XCTAssertEqual(layout.clearance(center: layout.parkedPosition(edge: .trailing, normalizedY: 1), outset: 12),
-                       MiniVinylClearance(top: 0, bottom: 96))
+    func testListEndMarginIsTheBottomCornerDiscWhateverItsPosition() {
+        // 80 reserve above the tab bar + 12 margin + diameter + 12 outset.
+        let medium = MiniVinylLayout.listEndMargin(diameter: 72, margin: 12, bottomReserve: 80, outset: 12)
+        XCTAssertEqual(medium, 176, accuracy: 1e-9)
+        XCTAssertEqual(
+            MiniVinylLayout.listEndMargin(diameter: MiniVinylSize.small.diameter, margin: 12, bottomReserve: 80, outset: 12),
+            168, accuracy: 1e-9)
+        XCTAssertEqual(
+            MiniVinylLayout.listEndMargin(diameter: MiniVinylSize.large.diameter, margin: 12, bottomReserve: 80, outset: 12),
+            192, accuracy: 1e-9)
     }
 
-    func testClearanceGrowsWithTheSize() {
-        let small = MiniVinylLayout(safeRect: safe, diameter: MiniVinylSize.small.diameter, margin: 12)
-        let large = MiniVinylLayout(safeRect: safe, diameter: MiniVinylSize.large.diameter, margin: 12)
-        // S: free bottom 769 - 44 = 725, disc top 725 - 32 - 12 = 681 -> 88. L: 713 - 44 - 12 = 657 -> 112.
-        XCTAssertEqual(small.clearance(center: small.position(of: .bottomTrailing), outset: 12).bottom, 88, accuracy: 1e-9)
-        XCTAssertEqual(large.clearance(center: large.position(of: .bottomTrailing), outset: 12).bottom, 112, accuracy: 1e-9)
-    }
-
-    func testClearanceIgnoresNonFiniteInput() {
-        XCTAssertEqual(layout.clearance(center: DiscPoint(x: 0, y: .nan), outset: 12), .zero)
-        XCTAssertEqual(layout.clearance(center: layout.position(of: .bottomTrailing), outset: .infinity).bottom, 84,
-                       accuracy: 1e-9)
+    func testListEndMarginIgnoresNegativeAndNonFiniteInput() {
+        XCTAssertEqual(MiniVinylLayout.listEndMargin(diameter: 72, margin: -5, bottomReserve: .nan, outset: .infinity), 72)
     }
 }

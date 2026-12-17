@@ -175,51 +175,35 @@ private struct TrackButton: View {
     }
 }
 
-/// The strip at the trailing edge, shortened so it never sits under the resting mini-vinyl (slice 5.2): the part
-/// of the strip the disc's resting square covers is cut off, from the top or the bottom, whichever is nearer.
+/// The strip at the trailing edge, always the same height (slice 5.2b, ADR 0038 #3): it ends where the list's end
+/// space for the mini-vinyl starts, so it never reaches a disc resting in a bottom corner and never moves when the
+/// disc moves. When the list is too short for that, the strip keeps its plain margins.
 private struct StripOverlay: View {
     let letters: [String]
     let onSelect: (Int) -> Void
-    @Environment(\.miniVinylInsets) private var insets
-
-    /// Gap kept between the strip and the disc.
-    private static let gap: CGFloat = 4
-
-    var body: some View {
-        GeometryReader { (proxy: GeometryProxy) in
-            let frame: CGRect = proxy.frame(in: .global)
-            let cut: (top: CGFloat, bottom: CGFloat) = Self.cut(
-                frame: frame, exclusion: Self.cutsStrip(insets) ? insets.exclusion : nil, letters: letters.count)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                AlphaStrip(letters: letters, onSelect: onSelect)
-                    .padding(.top, 8 + cut.top)
-                    .padding(.bottom, 16 + cut.bottom)
-            }
-        }
-    }
+    @Environment(\.miniVinylListMargin) private var listMargin
 
     /// Smallest height per letter that keeps the letters apart and touchable.
     private static let minimumLetterHeight: CGFloat = 14
 
-    /// Only a disc resting in the top or bottom band shortens the strip; a disc in the middle (middle anchors,
-    /// parked mid-height) would cut it in half: it is left as is there.
-    static func cutsStrip(_ insets: MiniVinylInsets) -> Bool {
-        insets.top > 0 || insets.bottom > 0
+    var body: some View {
+        GeometryReader { (proxy: GeometryProxy) in
+            let bottom: CGFloat = Self.bottomPadding(
+                height: proxy.size.height, listMargin: listMargin, letters: letters.count)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                AlphaStrip(letters: letters, onSelect: onSelect)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottom)
+            }
+        }
     }
 
-    /// Extra top / bottom padding for a strip at the trailing edge of `frame` (global); none when what would
-    /// remain is too short for `letters`.
-    static func cut(frame: CGRect, exclusion: CGRect?, letters: Int) -> (top: CGFloat, bottom: CGFloat) {
-        guard let disc: CGRect = exclusion, disc.maxX > frame.maxX - 22 - 4, disc.minX < frame.maxX,
-            disc.maxY > frame.minY, disc.minY < frame.maxY
-        else { return (0, 0) }
-        let result: (top: CGFloat, bottom: CGFloat) = disc.midY > frame.midY
-            ? (0, max(frame.maxY - disc.minY + gap - 16, 0))
-            : (max(disc.maxY - frame.minY + gap - 8, 0), 0)
-        let remaining: CGFloat = frame.height - 8 - 16 - result.top - result.bottom
-        guard remaining >= CGFloat(letters) * minimumLetterHeight else { return (0, 0) }
-        return result
+    /// The list's end space, or the plain 16 pt when what would remain is too short for `letters`.
+    static func bottomPadding(height: CGFloat, listMargin: CGFloat, letters: Int) -> CGFloat {
+        let reserved: CGFloat = max(16, listMargin)
+        let remaining: CGFloat = height - 8 - reserved
+        return remaining >= CGFloat(letters) * minimumLetterHeight ? reserved : 16
     }
 }
 
