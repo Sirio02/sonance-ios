@@ -22,6 +22,9 @@ it ships. Source in brackets.
 - UI states 5.2: the XXXL Barra classica shot (100) shows an empty queue, not a track; shots 101-102 are almost the
   same (type a query with results); the disabled S/M/L control is low-contrast (104); the "Impostazioni" tab label
   touches the edge at XXXL (100, 30, 31, 82). [5.2 QA]
+- 5.2b QA (nits): pinned section letter under a half-faded row at the top of a scrolled list (90, 91, 100; iOS 26
+  scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
+  "Brani" and the "A" letter on Home (92). [5.2b QA]
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
 

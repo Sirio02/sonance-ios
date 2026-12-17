@@ -59,14 +59,15 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   first play) off main. A content change cross-fades the layer (`CATransition` 0.4 s; none with Reduce Motion).
   Laboratory fixtures only via `setLabFixture` (Taratura). `SplashHost`/`SplashView` (cold launch, tap to skip,
   `-skipSplash YES` in UI tests) sit on top of `ShellRoot`.
-- **Product mini-vinyl (slice 5.2, ADR 0038):** placement is pure in Core (`MiniVinylLayout` +
-  `MiniVinylPlacement`: sizes S/M/L, parking, clearance bands; `MiniVinylQuickActions` arc;
-  `TrackSwipeClassifier`). `ShellModel` owns size / style / parked edge (`shell.mini.*`), the reserved bands (148 pt
-  under the top inset, 80 pt above the tab bar) and the fling translucency. Every scroll view under the shell uses
-  `.miniVinylClearance()` (`Shell/MiniVinylClearance.swift`): `MiniVinylInsetsProvider` puts the band and the
-  disc's exclusion square in the environment, the modifier measures the margin against its own frame and reports
-  flings. `ClassicMiniBar` (Barra classica) sits above the tab bar and is the flight's collapsed end. The player is
-  prewarmed behind the splash; `ShellLab` paces launch / transition / drag / scroll / idle apart (record v2).
+- **Product mini-vinyl (slices 5.2-5.2b, ADR 0038):** placement is pure in Core (`MiniVinylLayout` +
+  `MiniVinylPlacement`: sizes S/M/L, parking, `listEndMargin`; `MiniVinylQuickActions`: arc, hit test and the
+  `MiniVinylPress` machine for tap / double tap / move / hold-slide-release; `TrackSwipeClassifier`). `ShellModel`
+  owns size / style / parked edge (`shell.mini.*`), the reserved bands (148 pt under the top inset, 80 pt above the
+  tab bar) and the fling translucency. Every scroll view under the shell uses `.miniVinylClearance()`
+  (`Shell/MiniVinylClearance.swift`): one fixed end space from `\.miniVinylListMargin` (size and style only, so
+  moving the disc moves nothing) and the scroll report (any scrolling / fling). `ClassicMiniBar` (Barra classica,
+  ⏮ ⏯ ⏭) sits above the tab bar and is the flight's collapsed end. The player is prewarmed behind the splash;
+  `ShellLab` paces launch / transition / drag / scroll / idle apart (record v2) and logs one line per drag session.
 
 ## Data and services
 - Tags: AVFoundation first, own parsers fill the gaps and are the only reader for WAV INFO (ADR 0019) and for the

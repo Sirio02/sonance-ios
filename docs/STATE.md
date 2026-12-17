@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-16 (s25) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2 ·
-**Next: device checklist 5.2 on IPA #46 (`docs/checklist-5.2.md`), then the 5.3 plan.**
+Updated: 2026-12-18 (s26) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2b ·
+**Next: device checklist 5.2b on IPA #47 (`docs/checklist-5.2b.md`), then the 5.3 plan.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -8,29 +8,28 @@ Updated: 2026-12-16 (s25) · Phase: **5 — Player and mini-vinyl** (plan in `re
   Deferred QA/review findings by phase: `docs/BACKLOG.md`.
 - **Phase 4** (12-08..13, IPA #28-#42, ADR 0029-0035): library, import, recognition, browsing, backup; trials in
   `reports/slice-4.5-prova.md` (parser ≈ 79% on real names, real wrong accepts 0-1).
-- **Slices 5.0-5.0b** (12-14..15, IPA #43-#44, ADR 0036): pure `PlaybackQueue`, engine window extended gaplessly,
-  `PlayerModel` (Now Playing, remote commands, queue saved), product player and queue sheet; jumps wait for decoded
-  PCM at the target. Device 12-15 (#44): **0 starved frames**, callback max 0.15 ms, shell open p95 319 ms
-  (`reports/slice-5.0-prova.md`).
-- **Slice 5.1** (12-15, IPA **#45**, ADR 0037): the disc of the track: pure `PressingResolver` (cover / low chroma
-  / no cover / brand / classic black / 7 fixed tints), album palette with the track (computed at first play when
-  missing), cover label, next texture pre-rendered, 0.4 s fade, Impostazioni → Giradischi, code-made demo covers,
-  splash, Diagnostics lines. **Device 12-16: passed**, 0 starved frames, apply on main max 0.21 ms
-  (`reports/slice-5.1-prova.md`). Motto «Let it spin.» in every language (12-16, ships with 5.2).
+- **Slices 5.0-5.1** (12-14..16, IPA #43-#45, ADR 0036-0037): playback queue, `PlayerModel` (Now Playing, remote
+  commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
+  Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
+  (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
 - **Slice 5.2** (12-16, IPA **#46**, ADR 0038): product mini-vinyl: pure placement (S/M/L, parking, clearance bands,
   quick-action arc, track swipe classifier), reserved bands (148 pt top, 80 pt above the tab bar),
   `.miniVinylClearance()` on every list (margin measured per scroll view), fling translucency, long press
   (Precedente / Coda / Successivo), Barra classica, swipe track change with a slide, player prewarmed behind the
   splash, ShellLab windows launch / transition / drag / scroll / idle (first open apart), UI smoke in two shards.
-  `/code-review` (5 findings) and QA (search field, Libreria picker, last row) fixed; rest in BACKLOG. Not yet on
-  the device.
+  `/code-review` (5 findings) and QA fixed. **Device 12-17 (#46):** open p95 319 ms (first 319), drag **7.56%**
+  dropped, top band ugly, menu only on lift (`reports/slice-5.2-prova.md`).
+- **Slice 5.2b** (12-17..18, IPA **#47**, ADR 0038 amended): moving the disc moves nothing (one fixed list end
+  space by size, no top margin, fixed A–Z strip; the per-landing environment change, likely the drag drops, is
+  gone); quick actions by press-slide-release (pure `MiniVinylPress`, hit test); Barra classica ⏮ ⏯ ⏭; one log
+  line per drag session (finger / snap); "scorrimento" = any scrolling. Review (2) and QA fixed. Not yet on device.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s25 only: ask again.
-2. Device: install IPA **#46** (Sideloadly, `docs/SIDELOAD_WINDOWS.md`) and walk `docs/checklist-5.2.md` with the
-   user; write `reports/slice-5.2-prova.md` from the Diagnostics report (first open ≤ 350 ms, drag 0 dropped frames,
-   idle hitches with context). Not confirmed until then: long press next to drag / tap / double tap, the slide's
-   one-frame jump, the prewarm's effect, the queue sheet from the overlay (`docs/API_NOTES.md` 5.2).
+1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s26 only: ask again.
+2. Device: install IPA **#47** (Sideloadly, `docs/SIDELOAD_WINDOWS.md`), "Reset misure shell", walk
+   `docs/checklist-5.2b.md`; add the results to `reports/slice-5.2-prova.md`. Not confirmed until then: the arc
+   with the finger down, selection ticks, tap after the 0.3 s window, double tap, drag 0 dropped frames (per-session
+   log lines), the slide's one-frame jump, the queue sheet from the overlay (`docs/API_NOTES.md` 5.2).
 3. Then the **5.3 plan** (`reports/phase-4.md`: lock screen, «Mi piace», sleep timer, crossfade, EQ; the quick
    actions gain «Mi piace» and sleep), approved by the user before coding.
 
@@ -47,12 +46,13 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (splash and brand disc, ADR
-  0037 #7). Slice 5.2 plan approved as written (Barra classica and swipe track change included). s25: push/CI/
-  `main` without asking granted for this session only.
+- 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
+  bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved. s26: push/CI/`main`
+  without asking for this session only; `/usage` skipped.
+- 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (ADR 0037 #7). Slice 5.2 plan
+  approved as written. Push/CI/`main` without asking is granted per session only (s23-s26): ask again.
 - 12-14..15: 5.0 plan approved («Mi piace» in 5.3, mini-vinyl visible with an empty queue); 5.0b before 5.1;
-  5.1 plan approved (track change = colour fade). Push/CI/`main` without asking was granted per session (s23,
-  s24) only: ask again in a new session.
+  5.1 plan approved (track change = colour fade).
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
@@ -77,4 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s25 (12-14..16, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6; ends not noted.
+- s23-s26 (12-14..18, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s26 skipped; ends not noted.
