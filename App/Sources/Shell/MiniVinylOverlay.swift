@@ -10,13 +10,17 @@ import UIKit
 /// mid-flight only changes the target transform). The ring and the touch target exist only while
 /// collapsed.
 ///
-/// Drag: `DragGesture` + `@GestureState` offset (reset with the snap spring, so release -> anchor
-/// is continuous), added to `ShellModel.miniRestCenter` (the in-flight point when the disc is
-/// re-grabbed during a snap). A system-cancelled drag never calls `onEnded`: the `fingerDown`
-/// gesture state going back to false without a release ends the session.
-/// Double tap = play/pause; single tap = open the player once the double tap failed (the
-/// transition is timed from the open command, so that wait is not part of it), or bring a parked disc back;
-/// long press = quick actions (`MiniVinylQuickActions`). VoiceOver: actions.
+/// Press (slice 5.2b, ADR 0038 #6): ONE `DragGesture(minimumDistance: 0)` fed to the pure `MiniVinylPress` state
+/// machine owns tap, double tap, the disc move and the press-and-slide quick actions, so no recognizer waits for
+/// another to fail (IPA #46: the long press next to the taps fired only on release). A 0.45 s timer started at
+/// touch-down shows the actions with the finger still down; sliding highlights a button (selection haptic), release
+/// on it performs it. The move: `@GestureState` offset (reset with the snap spring, so release -> anchor is
+/// continuous), non-zero only once the machine says the disc moves, added to `ShellModel.miniRestCenter` (the
+/// in-flight point when the disc is re-grabbed during a snap). A system-cancelled press never calls `onEnded`: the
+/// `fingerDown` gesture state going back to false with the machine still busy ends it.
+/// Double tap = play/pause; single tap = open the player once the double-tap interval passed (the
+/// transition is timed from the open command, so that wait is not part of it), or bring a parked disc back.
+/// VoiceOver: actions.
 ///
 /// Slice 5.2: the size follows `ShellModel.miniDiameter` (the ring and the touch target with it); a parked disc
 /// keeps its ring, half of it past the edge, with a touch target whose visible half is still >= 44 pt; while a list
@@ -34,14 +38,14 @@ struct MiniVinylOverlay: View {
     private var drag: CGSize = .zero
     @GestureState private var fingerDown = false
     @State private var menu = MiniQuickMenu()
+    /// The press state machine (a plain reference: the gesture callbacks mutate it, no view observes it).
+    @State private var press = MiniPressBox()
     /// "Barra classica", collapsed, fade-out finished: the flying disc is invisible, its display link is paused
     /// (no work and no ShellLab frames for a view nobody sees). Cleared at once when an open starts.
     @State private var linkPausedByBar = false
 
     /// Opacity of the collapsed disc while a list flings (SPEC 7.6 "semi-trasparente").
     static let translucentOpacity: Double = 0.35
-    /// Hold before the quick actions show, seconds.
-    static let longPressDuration: Double = 0.45
 
     var body: some View {
         let landing = shell.flightRect
@@ -87,9 +91,9 @@ struct MiniVinylOverlay: View {
                     .transition(.opacity.animation(.easeOut(duration: MotionToken.quick)))
             }
 
-            if menu.shown && collapsed && !hidden {
+            if menu.shown && collapsed && !hidden, let placement = menu.placement {
                 MiniVinylQuickActions(
-                    shell: shell, center: center, reduceMotion: reduceMotion,
+                    menu: menu, placement: placement, reduceMotion: reduceMotion,
                     onAction: { (action: MiniVinylQuickAction) in perform(action) },
                     onDismiss: { setQuickActions(false) })
             }
@@ -97,6 +101,11 @@ struct MiniVinylOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .sensoryFeedback(.impact(weight: .medium), trigger: menu.shownCount)
+        // A tick on each new button under the sliding finger, none when it leaves to empty space.
+        .sensoryFeedback(.selection, trigger: menu.highlighted) {
+            (_: MiniVinylQuickAction?, newValue: MiniVinylQuickAction?) -> Bool in
+            newValue != nil
+        }
         .sheet(isPresented: $menu.showQueue) { QueueSheet(player: shell.player) }
         .onChange(of: collapsed) { _, isCollapsed in
             if !isCollapsed { setQuickActions(false) }
@@ -133,12 +142,29 @@ struct MiniVinylOverlay: View {
     // MARK: Quick actions
 
     private func setQuickActions(_ shown: Bool) {
+        if !shown && menu.highlighted != nil { menu.highlighted = nil }
         guard shown != menu.shown else { return }
+        if shown {
+            guard shell.phase == .collapsed else { return }
+            // Fixed while open: the disc does not move under a menu (the hit test and the buttons share it).
+            menu.placement = Self.quickActionPlacement(shell: shell, center: shell.miniRestCenter)
+        }
         let animation: Animation = reduceMotion
             ? .easeOut(duration: MotionToken.quick)
             : .spring(duration: MotionToken.standard.duration, bounce: 0.25)
         withAnimation(animation) { menu.shown = shown }
         if shown { menu.shownCount &+= 1 }
+    }
+
+    /// The arc of the quick actions around the disc at `center` (global), inside the safe rect.
+    private static func quickActionPlacement(shell: ShellModel, center: CGPoint) -> MiniVinylQuickActionPlacement {
+        let area: CGRect = shell.safeRect
+        return MiniVinylQuickActionPlacement.arc(
+            center: DiscPoint(x: Double(center.x), y: Double(center.y)),
+            discDiameter: Double(shell.miniDiameter + 8),
+            area: LayoutRect(
+                x: Double(area.minX), y: Double(area.minY), width: Double(area.width), height: Double(area.height)),
+            buttonDiameter: Double(MiniVinylQuickActions.buttonSide))
     }
 
     private func perform(_ action: MiniVinylQuickAction) {
@@ -163,50 +189,137 @@ struct MiniVinylOverlay: View {
 
     // MARK: Target
 
-    /// The ring and VoiceOver element (`MiniVinylTarget`, stable inputs) with the gestures, in the order of 3.3:
-    /// drag (4 pt), double tap, tap, then the long press (fails past 4 pt, so a drag never shows the menu).
+    /// The ring and VoiceOver element (`MiniVinylTarget`, stable inputs) with the one press gesture.
     private var interactiveTarget: some View {
         let ring: CGFloat = max(44, shell.miniDiameter + 8)
         let parked: Bool = shell.miniParked != nil
         // Parked: half of the target is past the edge; the visible half stays >= 44 pt wide.
         let hit: CGFloat = parked ? max(ring, 88) : ring
         return MiniVinylTarget(shell: shell, menu: menu, ring: ring, hit: hit, parked: parked)
-            .gesture(dragGesture)
-            .onTapGesture(count: 2) { shell.togglePlayback() }
-            .onTapGesture { tapped() }
-            .onLongPressGesture(minimumDuration: Self.longPressDuration, maximumDistance: 4) {
-                setQuickActions(true)
-            }
+            .gesture(pressGesture)
             .onChange(of: fingerDown) { _, down in
-                if down {
-                    // A drag after the long press moves the disc: the quick actions go away.
-                    setQuickActions(false)
-                } else {
-                    // After a normal release `onEnded` already cleared the finger: no-op.
-                    shell.miniDragCancelled()
-                }
+                // After a release `onEnded` already left the machine idle: no-op. Otherwise the system took the touch.
+                if !down { pressCancelled() }
             }
+            // Removed mid-press (an open, the bar): no gesture-state change will come, the next press must start idle.
+            .onDisappear { pressCancelled() }
     }
 
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .updating($drag) { value, state, _ in
-                state = shell.clampedDrag(value.translation)
+    /// Per touch event while the disc moves, only the `drag` offset changes (the body's one per-event input): the
+    /// machine query is a few comparisons, `onChanged` mutates nothing observed until the menu is up.
+    private var pressGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($drag) { (value: DragGesture.Value, state: inout CGSize, _: inout Transaction) in
+                let moves: Bool = press.machine.movesDisc(translation: Self.discPoint(value.translation))
+                state = moves ? shell.clampedDrag(value.translation) : .zero
             }
-            .updating($fingerDown) { _, state, _ in
+            .updating($fingerDown) { (_: DragGesture.Value, state: inout Bool, _: inout Transaction) in
                 state = true
             }
-            .onChanged { _ in
-                shell.miniDragBegan()  // no-op after the first event of the drag
-            }
-            .onEnded { value in
-                let offset = shell.clampedDrag(value.translation)
-                let center = shell.miniRestCenter
-                let released = CGPoint(x: center.x + offset.width, y: center.y + offset.height)
-                let velocity = CGVector(dx: value.velocity.width, dy: value.velocity.height)
-                shell.settleMini(releasedAt: released, velocity: velocity)
-            }
+            .onChanged { (value: DragGesture.Value) in pressChanged(value) }
+            .onEnded { (value: DragGesture.Value) in pressEnded(value) }
     }
+
+    private static func discPoint(_ size: CGSize) -> DiscPoint {
+        DiscPoint(x: Double(size.width), y: Double(size.height))
+    }
+
+    /// The button under a global point while the actions are up.
+    private func actionUnderFinger(_ location: CGPoint) -> MiniVinylQuickAction? {
+        guard menu.shown, let placement = menu.placement else { return nil }
+        return placement.action(at: DiscPoint(x: Double(location.x), y: Double(location.y)))
+    }
+
+    private func pressChanged(_ value: DragGesture.Value) {
+        let box: MiniPressBox = press
+        if box.machine.mode == .idle {
+            let lateTap: Bool = box.machine.touchDown(at: value.time.timeIntervalSinceReferenceDate)
+            if lateTap { tapped() }
+            startHoldTimer(press: box.machine.pressID)
+        }
+        let over: MiniVinylQuickAction? = actionUnderFinger(value.location)
+        if box.machine.moved(translation: Self.discPoint(value.translation), over: over) {
+            shell.miniDragBegan()
+        }
+        if box.machine.mode == .menu, menu.highlighted != box.machine.highlighted {
+            menu.highlighted = box.machine.highlighted
+        }
+    }
+
+    private func pressEnded(_ value: DragGesture.Value) {
+        let box: MiniPressBox = press
+        let time: Double = value.time.timeIntervalSinceReferenceDate
+        let translation: DiscPoint = Self.discPoint(value.translation)
+        let over: MiniVinylQuickAction? = actionUnderFinger(value.location)
+        // A move first seen at the release still starts (and then ends) a drag session.
+        if box.machine.moved(translation: translation, over: over) { shell.miniDragBegan() }
+        let release: MiniVinylPress.Release = box.machine.touchUp(translation: translation, over: over, at: time)
+        if menu.highlighted != nil { menu.highlighted = nil }
+        switch release {
+        case .ignored:
+            break
+        case .tap:
+            scheduleSingleTap(endedAt: time)
+        case .doubleTap:
+            shell.togglePlayback()
+        case .settle:
+            shell.lab.dragReleased()
+            let offset: CGSize = shell.clampedDrag(value.translation)
+            let center: CGPoint = shell.miniRestCenter
+            let released = CGPoint(x: center.x + offset.width, y: center.y + offset.height)
+            let velocity = CGVector(dx: value.velocity.width, dy: value.velocity.height)
+            shell.settleMini(releasedAt: released, velocity: velocity)
+        case .perform(let action):
+            perform(action)
+        case .keepMenu:
+            setQuickActions(true)
+        case .closeMenu:
+            setQuickActions(false)
+        }
+    }
+
+    private func pressCancelled() {
+        switch press.machine.cancel() {
+        case .moving:
+            shell.lab.dragReleased()
+            shell.miniDragCancelled()
+        case .menu:
+            setQuickActions(false)
+        case .idle, .pressing:
+            break
+        }
+    }
+
+    /// Shows the quick actions if press `id` is still held without moving after `MiniVinylPress.holdDuration`.
+    private func startHoldTimer(press id: UInt) {
+        let box: MiniPressBox = press
+        let model: ShellModel = shell
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MiniVinylPress.holdDuration))
+            guard model.phase == .collapsed, !model.keyboardVisible, !model.usesClassicBar else { return }
+            guard box.machine.holdElapsed(press: id) else { return }
+            setQuickActions(true)
+        }
+    }
+
+    /// Performs the single tap released at `time` unless a second touch-down came within the double-tap interval.
+    private func scheduleSingleTap(endedAt time: Double) {
+        let box: MiniPressBox = press
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MiniVinylPress.doubleTapInterval))
+            guard box.machine.pendingTapExpired(endedAt: time) else { return }
+            tapped()
+        }
+    }
+}
+
+/// The press state machine's box (a plain reference: written by the gesture callbacks and timers, observed by no
+/// view, so a press never re-evaluates a body by itself).
+@MainActor
+final class MiniPressBox {
+    var machine = MiniVinylPress()
+
+    init() {}
 }
 
 /// The quick-actions state of the mini-vinyl (a reference, so `MiniVinylTarget`'s inputs stay equal while dragging).
@@ -216,6 +329,10 @@ final class MiniQuickMenu {
     var shown = false
     /// Incremented each time the actions show (haptic trigger).
     var shownCount = 0
+    /// The button under the sliding finger (press-and-slide), highlighted.
+    var highlighted: MiniVinylQuickAction?
+    /// Where the buttons are while the actions are up (computed once when they show).
+    var placement: MiniVinylQuickActionPlacement?
     /// The queue sheet, from the quick action or the VoiceOver action "Coda".
     var showQueue = false
 
@@ -297,11 +414,13 @@ private struct MiniVinylTarget: View {
 
 /// The quick actions of a long press on the mini-vinyl (slice 5.2): three round buttons on a short arc around the
 /// disc (`MiniVinylQuickActionPlacement`, opening toward the middle of the screen), over a transparent layer that
-/// dismisses them on a tap anywhere else. Each button pops from its own center (Reduce Motion: a fade). VoiceOver:
+/// dismisses them on a tap anywhere else. Each button pops from its own center (Reduce Motion: a fade). Slice 5.2b:
+/// they show with the finger still down; the button under the sliding finger (`MiniQuickMenu.highlighted`, hit test
+/// in `MiniVinylQuickActionPlacement.action(at:)`) is lit, and the press performs it on release. VoiceOver:
 /// three buttons plus the escape gesture; the same actions are on the mini-player element itself.
 private struct MiniVinylQuickActions: View {
-    let shell: ShellModel
-    let center: CGPoint
+    let menu: MiniQuickMenu
+    let placement: MiniVinylQuickActionPlacement
     let reduceMotion: Bool
     let onAction: @MainActor (MiniVinylQuickAction) -> Void
     let onDismiss: @MainActor () -> Void
@@ -310,13 +429,6 @@ private struct MiniVinylQuickActions: View {
     static let buttonSide: CGFloat = 48
 
     var body: some View {
-        let area: CGRect = shell.safeRect
-        let placement: MiniVinylQuickActionPlacement = MiniVinylQuickActionPlacement.arc(
-            center: DiscPoint(x: Double(center.x), y: Double(center.y)),
-            discDiameter: Double(shell.miniDiameter + 8),
-            area: LayoutRect(
-                x: Double(area.minX), y: Double(area.minY), width: Double(area.width), height: Double(area.height)),
-            buttonDiameter: Double(Self.buttonSide))
         let appear: AnyTransition = reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity)
         ZStack {
             Color.clear
@@ -334,18 +446,25 @@ private struct MiniVinylQuickActions: View {
         .accessibilityAction(.escape) { onDismiss() }
     }
 
+    /// A button; under the sliding finger it fills with the accent and grows a little (Reduce Motion: no growth).
     private func button(_ action: MiniVinylQuickAction) -> some View {
-        Button {
+        let lit: Bool = menu.highlighted == action
+        let fill: Color = lit ? theme.accent : theme.surface
+        let ink: Color = lit ? theme.onAccent : theme.textPrimary
+        let grow: CGFloat = lit && !reduceMotion ? 1.15 : 1
+        return Button {
             onAction(action)
         } label: {
             Image(systemName: Self.symbol(action))
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
+                .foregroundStyle(ink)
                 .frame(width: Self.buttonSide, height: Self.buttonSide)
-                .background(Circle().fill(theme.surface))
+                .background(Circle().fill(fill))
                 .overlay(Circle().stroke(theme.textPrimary.opacity(0.12), lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
                 .contentShape(Circle())
+                .scaleEffect(grow)
+                .animation(.easeOut(duration: MotionToken.quick), value: lit)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Self.label(action))

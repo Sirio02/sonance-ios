@@ -39,11 +39,14 @@ Status: Accepted (2026-12-16, slice 5.2; amended 2026-12-17, slice 5.2b, after t
 5. Size, style and parked edge are persisted in `UserDefaults` (`shell.mini.size / .style / .parked`), written only
    by `ShellModel`.
 
-6. **Long press** (0.45 s, ≤ 4 pt) opens an arc of three 48 pt buttons (Precedente, Coda, Successivo) around the
-   disc, turned toward the middle of the screen; placement is pure (`MiniVinylQuickActions`: rotate in 2° steps,
-   then widen the radius, clamp last), so it fits at every anchor, parked and at every size. A tap outside, an
-   open, the keyboard or a drag dismiss it; Reduce Motion fades it; "Coda" opens the queue sheet from the overlay.
-   «Mi piace» and sleep join in 5.3.
+6. **Long press = press, slide, release** (5.2b; in 5.2 the menu appeared only on lift): after 0.45 s with the
+   finger still down an arc of three 48 pt buttons (Precedente, Coda, Successivo) appears around the disc, turned
+   toward the middle of the screen (pure placement, `MiniVinylQuickActions`: rotate in 2° steps, widen, clamp last).
+   Sliding onto a button highlights it (selection haptic); release on it = the action; release without moving keeps
+   the menu open for taps; release elsewhere after moving closes it. One `DragGesture(minimumDistance: 0)` feeds the
+   pure `MiniVinylPress` machine, which also tells tap / double tap (0.3 s) and a move (> 4 pt before the hold), so
+   no recognizer waits for another to fail; hit test `action(at:hitRadius:)` (32 pt). Reduce Motion fades the
+   arc; "Coda" opens the queue sheet from the overlay. «Mi piace» and sleep join in 5.3.
 7. **Swipe track change** (SPEC 7.3) only in the title band of the player (the player has no separate cover band):
    pure `TrackSwipeClassifier` (≥ 60 pt, or ≥ 32 pt with ≥ 600 pt/s; horizontal > 1.5 × vertical), refused while a
    hand is on the disc and for 0.35 s after it lifts (SPEC 19 #1). The disc slides out, takes the new pressing off

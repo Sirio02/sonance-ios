@@ -90,6 +90,8 @@ final class ShellLab {
     @ObservationIgnored private var dragStartedAt: Double?
     /// Pacing of the current drag session only (one log line per session).
     @ObservationIgnored private var sessionPacing = FramePacing()
+    /// `sessionPacing` when the finger lifted (`dragReleased`): the rest of the session is the snap.
+    @ObservationIgnored private var releasedPacing: FramePacing?
     @ObservationIgnored private var scrolling = false
     /// The app is active (not under Control Center, the app switcher, a call...).
     @ObservationIgnored private var appActive = true
@@ -265,7 +267,7 @@ final class ShellLab {
         return scrolling ? .scroll : .idle
     }
 
-    /// A list started / stopped flinging (the mini-vinyl turns translucent meanwhile).
+    /// A list started / stopped scrolling (any phase but idle; the fling translucency is ShellModel's).
     func setScrolling(_ flinging: Bool) {
         guard flinging != scrolling else { return }
         scrolling = flinging
@@ -314,10 +316,19 @@ final class ShellLab {
         dragRunning = true
         dragStartedAt = time
         sessionPacing.reset()
+        releasedPacing = nil
         if !transitionRunning { enter(.drag) }
     }
 
-    /// End of a drag session (the snap included).
+    /// The finger left the mini-vinyl (release or cancel): the session's log line splits its drops into finger and
+    /// snap. Only the first call of a session counts.
+    func dragReleased() {
+        guard dragRunning, releasedPacing == nil else { return }
+        releasedPacing = sessionPacing
+    }
+
+    /// End of a drag session (the snap included): ONE log line per session, e.g.
+    /// "shell: drag 1.4 s · frame 84 · persi 2 (dito 0, snap 2) · max 33.4 ms (dito 16.8 ms)".
     func endDrag(at time: Double) {
         guard dragRunning else { return }
         stats.dragSessions += 1
@@ -327,12 +338,15 @@ final class ShellLab {
             stats.dragSeconds += seconds
         }
         let session = sessionPacing
+        let finger: FramePacing = releasedPacing ?? session
+        let snapDropped: Int = max(0, session.droppedFrames - finger.droppedFrames)
         DiagLog.log(
-            "shell: drag \(Self.number(seconds, digits: 1)) s · persi"
-                + " \(session.droppedFrames)/\(session.frames + session.droppedFrames)"
-                + " · max \(Self.ms(session.longestInterval)) ms")
+            "shell: drag \(Self.number(seconds, digits: 1)) s · frame \(session.frames + session.droppedFrames)"
+                + " · persi \(session.droppedFrames) (dito \(finger.droppedFrames), snap \(snapDropped))"
+                + " · max \(Self.ms(session.longestInterval)) ms (dito \(Self.ms(finger.longestInterval)) ms)")
         dragRunning = false
         dragStartedAt = nil
+        releasedPacing = nil
         enter(settledActivity())
         persist()
     }
@@ -340,6 +354,7 @@ final class ShellLab {
     func reset() {
         stats = Stats()
         sessionPacing.reset()
+        releasedPacing = nil
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.storageKey)
         defaults.removeObject(forKey: Self.legacySwiftUIKey)
@@ -378,7 +393,7 @@ final class ShellLab {
         lines.append("  nota: misure conservate tra gli avvii dell'app; \"Reset misure shell\" le azzera.")
         lines.append(
             "  nota: finestre dei frame: avvio (fino a 1 s dopo lo splash), transizioni, trascinamento del mini,"
-                + " scorrimento veloce delle liste, riposo (il resto); app non attiva esclusa. I frame lunghi a"
+                + " scorrimento delle liste, riposo (il resto); app non attiva esclusa. I frame lunghi a"
                 + " riposo (>= 100 ms) sono nel log con il contesto.")
         lines.append(
             "  nota: un display link vede i ritardi dell'app (commit tardivi), non quelli del render server:"
@@ -408,7 +423,7 @@ final class ShellLab {
         lines.append("transizioni persi \(Self.pacingText(totals.transitionPacing))")
         if !compact {
             lines.append("avvio persi \(Self.pacingText(totals.launchPacing))")
-            lines.append("scorrimento veloce persi \(Self.pacingText(totals.scrollPacing))")
+            lines.append("scorrimento persi \(Self.pacingText(totals.scrollPacing))")
             lines.append("riposo persi \(Self.pacingText(totals.idlePacing))")
             lines.append("transizioni interrotte \(totals.interrupted)")
         }
