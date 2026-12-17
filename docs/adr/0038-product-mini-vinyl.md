@@ -1,6 +1,6 @@
 # ADR 0038 — Product mini-vinyl: clearance, parking, sizes, Barra classica, transition
 
-Status: Accepted (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `reports/slice-5.2-piano.md`).
+Status: Accepted (2026-12-16, slice 5.2; amended 2026-12-17, slice 5.2b, after the device test of IPA #46; plan approved by the user on 12-16 in `reports/slice-5.2-piano.md`).
 
 ## Context
 - SPEC 7.6 / SPEC 19 #15: the mini-vinyl is draggable anywhere in the safe area with snapping and a persistent
@@ -19,21 +19,23 @@ Status: Accepted (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `
      the center is pushed past the free area by ≥ the radius, or a horizontal throw (|vx| > 2|vy|) would carry it a
      whole safe width past the edge (a normal throw to the other corner still snaps). The parked height is the
      release height; a tap returns it to the nearest anchor on its side.
-   - **Clearance**: a disc resting in the top or bottom quarter of the free height asks scrolling content for the
-     space from the safe edge to the disc's far side + 12 pt; in the middle band (middle anchors) none — no margin
-     keeps rows from passing under a mid-screen disc, the scroll translucency does.
+   - **List end space** (5.2b): `listEndMargin` = 80 + 12 + diameter + 12 (M = 176 pt): the room of a disc resting
+     in a bottom corner, measured from the list's bottom edge. It does not depend on the disc's position.
 2. **Reserved bands, the same on every screen** (the disc never jumps on a tab change): the mini's safe rect starts
    148 pt below the top safe inset (bar 44 + large title 52 + Libreria's section picker 52) and ends 80 pt above
    the tab bar (the iOS 26 search field of Home and Libreria). CI screenshots 90, 91 and 93 showed the disc over
    the search field and the picker with 96 / 0 pt.
-3. **One modifier for every list**: `.miniVinylClearance()` reads `\.miniVinylInsets` (the band and the disc's
-   exclusion square, global) set once at the root by `MiniVinylInsetsProvider`, measures the margin against the
-   scroll view's own visible band (frame minus its safe-area insets: bars, picker, search field counted once; the
-   top with the large title expanded),
-   and reports flings (`ScrollPhase.decelerating`) to the shell, which turns the collapsed disc translucent. The
-   insets change only when the disc lands, is resized or the style changes, never per frame.
-4. **Barra classica** (`MiniPlayerStyle`): a bar above the tab bar takes its own room (no clearance); its artwork
-   square is the collapsed end of the shared flight, so the transition stays one disc.
+3. **Moving the disc moves nothing** (5.2b; the user, after IPA #46: a top-anchored disc opened a large empty band
+   above the Home list). `.miniVinylClearance()` gives every list one fixed end space (`\.miniVinylListMargin`,
+   set at the root by `MiniVinylInsetsProvider`; it changes only with the size or the style), no top space; the
+   A–Z strip has a fixed height that ends where that space starts (never under a bottom-corner disc, never moving).
+   A disc elsewhere floats over the rows; scrolling clears them and a fling makes it translucent. The modifier
+   reports the scroll phase: any scrolling = the Diagnostics "scorrimento" window, a fling = translucency.
+   The 5.2 design (margins following the disc's band, measured per scroll view, strip cut around the disc)
+   re-laid out every list at each landing inside the snap animation: likely the 7.56% drag drops of IPA #46.
+4. **Barra classica** (`MiniPlayerStyle`): a bar above the tab bar takes its own room (no end space): cover,
+   title, artist, ⏮ ⏯ ⏭ (previous / next added in 5.2b at the user's request); its artwork square is the collapsed
+   end of the shared flight, so the transition stays one disc.
 5. Size, style and parked edge are persisted in `UserDefaults` (`shell.mini.size / .style / .parked`), written only
    by `ShellModel`.
 
@@ -55,4 +57,5 @@ Status: Accepted (2026-12-16, slice 5.2; plan approved by the user on 12-16 in `
 
 ## Consequences
 - Every new scrolling screen must use `.miniVinylClearance()` (code review item).
-- 96 pt assumes default Dynamic Type; at XXXL the large title is taller (checked on screenshots).
+- A disc resting mid-list or at a top anchor can sit over a row or the first A–Z letters until the list scrolls:
+  accepted by the user (12-17) over moving the interface.

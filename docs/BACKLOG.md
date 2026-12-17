@@ -17,19 +17,13 @@ it ships. Source in brackets.
 - Home library (screenshot 58): the sort button sits alone above the large title. [5.0 QA]
 - Player: "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
   within ~20 ms of a window change, repeat-one drops scratch-back into the previous track. [5.0 QA, review]
-- Shell open: one open of 430 ms on IPA #43 (slice 3.3 max 324 ms); on #44 p95 319 ms over 26 opens. Likely the
-  first open after launch with the heavier player: measure first vs later opens in 5.2. [5.0 device]
 - UI smoke: a simulator system banner can cover the top of a screenshot (03): dismiss notifications before shots.
   [5.0 QA]
-- Mini-vinyl at rest mid-list can cover a row's trailing end (e.g. the «Stile» value in Impostazioni, shots 40 and
-  103): inherent to a floating disc, scrolling clears it. A disc in the middle band (middle anchors, parked
-  mid-height) leaves the A–Z strip whole, so it may sit over a few letters. [5.2 QA, review]
 - UI states 5.2: the XXXL Barra classica shot (100) shows an empty queue, not a track; shots 101-102 are almost the
   same (type a query with results); the disabled S/M/L control is low-contrast (104); the "Impostazioni" tab label
   touches the edge at XXXL (100, 30, 31, 82). [5.2 QA]
-- With the bottom band measured from the list's frame, a list under the iOS 26 search field may keep a little extra
-  room at its end (never covered): check on the device. UI smoke shard "rest" now takes ~20 min with the 5.2 states,
-  "heavy" ~17: move a state test to "heavy" if one shard nears its 30-min limit. [5.2 CI]
+- UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
+  nears its 30-min limit. [5.2 CI]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
