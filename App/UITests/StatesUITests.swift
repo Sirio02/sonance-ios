@@ -560,4 +560,77 @@ final class StatesUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// The quick actions (slice 5.3a: five): a press released without moving keeps them open. Bottom corner, parked
+    /// at an edge, and a top corner.
+    func testQuickActions() {
+        let cases: [(String, [String: String])] = [
+            ("110-azioni-rapide-angolo-basso", ["shell.mini.x": "1", "shell.mini.y": "1"]),
+            ("111-azioni-rapide-parcheggiato",
+             ["shell.mini.parked": "trailing", "shell.mini.x": "1", "shell.mini.y": "0.6"]),
+            ("112-azioni-rapide-angolo-alto", ["shell.mini.x": "0", "shell.mini.y": "0"]),
+        ]
+        for (name, position) in cases {
+            let app = launch(["library.demo": "1", "library.section": "tracks"]
+                .merging(position) { (_: String, new: String) -> String in new })
+            let shuffle = app.descendants(matching: .any)["home.shuffle"]
+            XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+            shuffle.tap()
+            settle(seconds: 1.0)
+            let mini = app.descendants(matching: .any)["miniVinyl"]
+            XCTAssertTrue(mini.waitForExistence(timeout: 10), "missing mini-vinyl")
+            mini.press(forDuration: 1.0)
+            XCTAssertTrue(app.buttons["miniVinyl.quick.like"].waitForExistence(timeout: 5),
+                          "the quick actions did not open")
+            settle(seconds: 0.6)
+            keep(name, app)
+            app.terminate()
+        }
+    }
+
+    /// "Mi piace" and the sleep timer (slice 5.3a): the sheet, the heart and the moon switched on in the player, the
+    /// sheet with the time left, then a liked row.
+    func testLikeAndSleepTimer() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"])
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
+        app.buttons["tab.library"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
+        rows.firstMatch.tap()
+        openPlayer(app)
+        let like = app.buttons["player.like"]
+        XCTAssertTrue(like.waitForExistence(timeout: 10), "missing the heart")
+        like.tap()
+        app.buttons["player.sleep"].tap()
+        let fifteen = app.buttons["sleep.minutes.15"]
+        XCTAssertTrue(fifteen.waitForExistence(timeout: 10), "the sleep timer sheet did not open")
+        settle(seconds: 0.8)
+        keep("113-timer-di-spegnimento", app)
+        fifteen.tap()
+        settle(seconds: 1.0)
+        keep("114-player-mi-piace-e-timer", app)
+        app.buttons["player.sleep"].tap()
+        XCTAssertTrue(app.buttons["sleep.cancel"].waitForExistence(timeout: 10), "the timer is not running")
+        settle(seconds: 0.8)
+        keep("115-timer-attivo", app)
+        app.buttons["sleep.cancel"].tap()
+        settle(seconds: 0.8)
+        app.buttons["player.reduce"].tap()
+        settle(seconds: 1.0)
+        keep("116-riga-che-piace", app)
+    }
+
+    /// Impostazioni → Schermata di blocco.
+    func testLockScreenSettings() {
+        let app = launch(["theme": "crema", "lockscreen.buttons": "seconds"])
+        showSettings(app)
+        let picker = app.descendants(matching: .any)["lockscreen.buttons"]
+        var swipes = 0
+        while !(picker.exists && picker.isHittable) && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(picker.exists, "missing the lock-screen buttons setting")
+        settle(seconds: 0.5)
+        keep("117-schermata-di-blocco", app)
+    }
 }

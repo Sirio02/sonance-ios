@@ -106,9 +106,9 @@ public struct PlaybackQueue: Sendable, Equatable {
     // MARK: Building
 
     /// Replaces the queue with `tracks`, current = `startAt` (clamped). With `shuffle` the start track comes first
-    /// and the rest is shuffled.
+    /// and the rest is shuffled (`disliked`: see `setShuffle`).
     public mutating func replace<G: RandomNumberGenerator>(
-        with tracks: [QueueTrack], startAt: Int, shuffle: Bool, using generator: inout G
+        with tracks: [QueueTrack], startAt: Int, shuffle: Bool, disliked: Set<Int64> = [], using generator: inout G
     ) {
         entries = makeEntries(tracks)
         unshuffledOrder = nil
@@ -117,7 +117,7 @@ public struct PlaybackQueue: Sendable, Equatable {
             return
         }
         currentIndex = min(max(startAt, 0), entries.count - 1)
-        if shuffle { setShuffle(true, using: &generator) }
+        if shuffle { setShuffle(true, disliked: disliked, using: &generator) }
     }
 
     /// Replaces the queue without shuffling.
@@ -304,8 +304,11 @@ public struct PlaybackQueue: Sendable, Equatable {
 
     /// Shuffle on: the current entry first, every other entry once, in random order, keeping equal artists apart
     /// where the queue allows it. Shuffle off: back to the order from before, on the same current entry. Turning on
-    /// while already on reshuffles.
-    public mutating func setShuffle<G: RandomNumberGenerator>(_ on: Bool, using generator: inout G) {
+    /// while already on reshuffles. Tracks in `disliked` ("non mi piace", SPEC 10) weigh `dislikedWeight`: they tend
+    /// to come late, none is left out.
+    public mutating func setShuffle<G: RandomNumberGenerator>(
+        _ on: Bool, disliked: Set<Int64> = [], using generator: inout G
+    ) {
         guard let index: Int = currentIndex else {
             unshuffledOrder = nil
             return
@@ -317,7 +320,7 @@ public struct PlaybackQueue: Sendable, Equatable {
             }
             var others: [QueueEntry] = entries
             others.remove(at: index)
-            others.shuffle(using: &generator)
+            PlaybackQueue.shuffle(&others, disliked: disliked, using: &generator)
             entries = PlaybackQueue.spreadArtists([currentEntry] + others)
             currentIndex = 0
         } else {
@@ -335,9 +338,37 @@ public struct PlaybackQueue: Sendable, Equatable {
         }
     }
 
-    public mutating func setShuffle(_ on: Bool) {
+    public mutating func setShuffle(_ on: Bool, disliked: Set<Int64> = []) {
         var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
-        setShuffle(on, using: &generator)
+        setShuffle(on, disliked: disliked, using: &generator)
+    }
+
+    /// Weight of a disliked track in the shuffle (any other track: 1). `shuffle(_:disliked:using:)` depends on it
+    /// being 1/4.
+    public static let dislikedWeight: Double = 0.25
+
+    /// Random order: plain Fisher–Yates when no entry is disliked, else weighted sampling without replacement
+    /// (Efraimidis–Spirakis: descending `u^(1/weight)`, so a disliked track's key is `u^4`).
+    private static func shuffle<G: RandomNumberGenerator>(
+        _ list: inout [QueueEntry], disliked: Set<Int64>, using generator: inout G
+    ) {
+        let weighted: Bool = !disliked.isEmpty
+            && list.contains { (entry: QueueEntry) -> Bool in disliked.contains(entry.trackID) }
+        guard weighted else {
+            list.shuffle(using: &generator)
+            return
+        }
+        var keyed: [(key: Double, index: Int)] = []
+        keyed.reserveCapacity(list.count)
+        for (index, entry) in list.enumerated() {
+            let u: Double = Double.random(in: 0..<1, using: &generator)
+            keyed.append((key: disliked.contains(entry.trackID) ? u * u * u * u : u, index: index))
+        }
+        keyed.sort { (a: (key: Double, index: Int), b: (key: Double, index: Int)) -> Bool in
+            a.key != b.key ? a.key > b.key : a.index < b.index
+        }
+        let source: [QueueEntry] = list
+        list = keyed.map { (item: (key: Double, index: Int)) -> QueueEntry in source[item.index] }
     }
 
     /// Anti-clump: rebuilds the list in its (random) order, taking at each step the first entry whose artist differs

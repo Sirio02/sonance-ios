@@ -2,8 +2,23 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
-/// Now Playing, remote commands and session notifications of `PlayerModel`. Lock-screen artwork, "mi piace" and
-/// ±10 s commands come with slice 5.3.
+/// What the two side buttons of the lock screen do (Impostazioni, slice 5.3a). iOS shows either the track buttons or
+/// the ±10 s ones, so it is a choice.
+enum LockScreenButtons: String, CaseIterable, Sendable {
+    case tracks
+    case seconds
+
+    /// `UserDefaults` key (carried by the backup, `BackupSettings`).
+    static let key: String = "lockscreen.buttons"
+
+    static func stored(_ defaults: UserDefaults = .standard) -> LockScreenButtons {
+        defaults.string(forKey: key).flatMap { (raw: String) -> LockScreenButtons? in
+            LockScreenButtons(rawValue: raw)
+        } ?? .tracks
+    }
+}
+
+/// Now Playing, remote commands and session notifications of `PlayerModel`.
 extension PlayerModel {
     func updateNowPlaying() {
         guard let row: TrackRow = nowPlaying else {
@@ -23,9 +38,27 @@ extension PlayerModel {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = position.index - 1
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = position.count
         }
-        let image: UIImage = PlayerArtwork.placeholder
-        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+        if let image: MPMediaItemArtwork = artwork.artwork(for: row) { info[MPMediaItemPropertyArtwork] = image }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        updateLikeCommand()
+    }
+
+    /// The system's "mi piace" follows the current track.
+    func updateLikeCommand() {
+        let command: MPFeedbackCommand = MPRemoteCommandCenter.shared().likeCommand
+        let liked: Bool = nowPlaying.map { (row: TrackRow) -> Bool in TrackRatings.shared.isLiked(row.id) } ?? false
+        if command.isActive != liked { command.isActive = liked }
+    }
+
+    /// Track buttons or ±10 s ones (`LockScreenButtons`): the other pair is disabled, else iOS chooses by itself.
+    func applyLockScreenButtons() {
+        guard commandsInstalled else { return }
+        let center: MPRemoteCommandCenter = MPRemoteCommandCenter.shared()
+        let tracks: Bool = LockScreenButtons.stored() == .tracks
+        center.nextTrackCommand.isEnabled = tracks
+        center.previousTrackCommand.isEnabled = tracks
+        center.skipForwardCommand.isEnabled = !tracks
+        center.skipBackwardCommand.isEnabled = !tracks
     }
 
     func installRemoteCommands() {
@@ -58,7 +91,26 @@ extension PlayerModel {
             Task { @MainActor in self?.seek(to: seconds) }
             return .success
         }
-        DiagLog.log("remote commands: installed")
+        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.skip(by: 10) }
+            return .success
+        }
+        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.skip(by: -10) }
+            return .success
+        }
+        center.likeCommand.localizedTitle = String(localized: "Mi piace")
+        center.likeCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in
+                if let row: TrackRow = self?.nowPlaying { TrackRatings.shared.toggleLike(row.id) }
+            }
+            return .success
+        }
+        TrackRatings.shared.onChange = { [weak self] (_: Int64) in self?.updateLikeCommand() }
+        applyLockScreenButtons()
+        DiagLog.log("remote commands: installed buttons=\(LockScreenButtons.stored().rawValue)")
     }
 
     func observeSession() {
@@ -86,18 +138,4 @@ extension PlayerModel {
             }
         })
     }
-}
-
-/// The lock-screen image until covers come in slice 5.3: a disc symbol on black (no real cover).
-@MainActor
-enum PlayerArtwork {
-    static let placeholder: UIImage = {
-        let config: UIImage.SymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 400, weight: .regular)
-        let symbol: UIImage = UIImage(systemName: "opticaldisc", withConfiguration: config) ?? UIImage()
-        return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image { context in
-            UIColor.black.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
-            symbol.withTintColor(.white).draw(in: CGRect(x: 100, y: 100, width: 400, height: 400))
-        }
-    }()
 }

@@ -449,3 +449,15 @@ Compiled by CI run 49891261270 (Release build green); behaviour to confirm on th
 - SwiftUI `SensoryFeedback.impact(weight:)` (iOS 17), `accessibilityAction(.escape)` (iOS 13),
   `AnyTransition.scale(scale:)`.
 - UIKit `UIApplication.willResignActiveNotification` / `didBecomeActiveNotification`: inactive time is not paced.
+
+## Ratings, lock screen, sleep timer (slice 5.3a, ADR 0039; recorded 2026-12-19; target iOS 26.0)
+To be confirmed by the compiler at the slice's CI run; behaviour on the device with checklist 5.3a.
+- MediaPlayer: `MPRemoteCommandCenter.skipForwardCommand` / `skipBackwardCommand` with `preferredIntervals` (iOS 7.1),
+  `likeCommand` (`MPFeedbackCommand.isActive`, `localizedTitle`, iOS 7.1), `MPRemoteCommand.isEnabled`,
+  `MPMediaItemArtwork(boundsSize:requestHandler:)` (iOS 10). NOT CONFIRMED: the system shows `likeCommand`; headset
+  double / triple press with the track commands disabled.
+- AVFAudio: `AVAudioMixerNode.outputVolume` of `mainMixerNode` (iOS 8), changed every 50 ms from the main actor.
+- Darwin `clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)`: seconds that also run while the device sleeps.
+- SwiftUI: `accessibilityActions(_:)` (iOS 16), `sensoryFeedback(.success, trigger:)` (iOS 17), `AppStorage` with a
+  `RawRepresentable` String enum (iOS 14).
+- SQLite: `ALTER TABLE ... ADD COLUMN` with `NOT NULL DEFAULT` and `CHECK` on a STRICT table (3.37+).

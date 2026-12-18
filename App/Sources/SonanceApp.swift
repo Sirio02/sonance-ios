@@ -23,6 +23,7 @@ struct SonanceApp: App {
             discModel?.setTrack(current)
             discModel?.prepare(next)
         }
+        discModel.onHandLifted = { [weak playerModel] in playerModel?.handLifted() }
         _player = State(initialValue: playerModel)
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)

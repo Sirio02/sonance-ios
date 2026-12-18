@@ -37,6 +37,7 @@ struct SettingsView: View {
                 }
                 TurntableSection(discModel: discModel)
                 MiniPlayerSection(shell: shell)
+                LockScreenSection(player: player)
                 MetadataSection()
                 BackupSettingsSection()
                 Section("Informazioni") {
@@ -57,6 +58,27 @@ struct SettingsView: View {
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
         }
+    }
+}
+
+/// "Schermata di blocco" (slice 5.3a): previous / next or ±10 s beside the play button.
+private struct LockScreenSection: View {
+    let player: PlayerModel
+    @AppStorage(LockScreenButtons.key) private var buttons: LockScreenButtons = .tracks
+
+    var body: some View {
+        Section {
+            Picker("Pulsanti", selection: $buttons) {
+                Text("Brani").tag(LockScreenButtons.tracks)
+                Text("±10 secondi").tag(LockScreenButtons.seconds)
+            }
+            .accessibilityIdentifier("lockscreen.buttons")
+        } header: {
+            Text("Schermata di blocco")
+        } footer: {
+            Text("I pulsanti accanto a Play, anche nel Centro di Controllo.")
+        }
+        .onChange(of: buttons) { player.applyLockScreenButtons() }
     }
 }
 

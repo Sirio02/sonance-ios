@@ -37,6 +37,7 @@ struct VinylScreen: View {
     @AppStorage("player.tools") private var showTools = false
     @State private var showTuning = false
     @State private var showQueue = false
+    @State private var showSleep = false
     /// The disc's horizontal slide on a track swipe (read by `ScratchDiscSlot` only).
     @State private var slide = DiscSlide()
 
@@ -82,7 +83,7 @@ struct VinylScreen: View {
             }
             PlayerProgress(player: player, active: isActive)
                 .padding(.top, 8)
-            PlayerTransport(player: player) { showQueue = true }
+            PlayerTransport(player: player, onSleep: { showSleep = true }, onQueue: { showQueue = true })
                 .padding(.top, 8)
                 .padding(.bottom, 12)
             if showTools { status }
@@ -93,6 +94,7 @@ struct VinylScreen: View {
         .overlay { flash }
         .sheet(isPresented: $showTuning) { tuning }
         .sheet(isPresented: $showQueue) { QueueSheet(player: player) }
+        .sheet(isPresented: $showSleep) { SleepTimerSheet(player: player) }
         // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
         // in the shell, after the open transition completed (never during the flight).
         .onChange(of: isActive, initial: true) { _, active in
@@ -186,6 +188,8 @@ struct VinylScreen: View {
     private var menu: some View {
         Menu {
             Button("Coda", systemImage: "list.bullet") { showQueue = true }
+            Button("Timer di spegnimento", systemImage: "moon") { showSleep = true }
+            PlayerRatingMenu(player: player)
             Section("Strumenti di misura") {
                 Toggle("HUD", isOn: $showHUD)
                 Toggle("Righe di stato", isOn: $showTools)

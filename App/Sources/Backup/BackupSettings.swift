@@ -2,7 +2,8 @@ import Foundation
 import SonanceCore
 
 /// The user preferences a backup carries (ADR 0033 #1): the theme and the Aura pressing, the pressing choice of the
-/// disc, and the recognition switches. A whitelist: no diagnostics, no signing data, no sentinels, no window state.
+/// disc, the lock-screen buttons and the recognition switches. A whitelist: no diagnostics, no signing data, no
+/// sentinels, no window state.
 /// Per-device state (`backup.last`, `backup.includeAudio`) is deliberately not in it.
 enum BackupSettings {
     // The keys are written out here (not read from `ThemeStore` and `DiscModel`, which are main-actor types) and kept
@@ -11,12 +12,14 @@ enum BackupSettings {
     static let themePressingKey: String = "theme.pressing"
     /// `DiscModel.modeKey` (slice 5.1). The old `vinyl.pressing` of earlier backups is not whitelisted: ignored.
     static let discPressingKey: String = "disc.pressingMode"
+    /// `LockScreenButtons.key` (slice 5.3a).
+    static let lockScreenButtonsKey: String = "lockscreen.buttons"
 
     static let boolKeys: Set<String> = [
         RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,
         RecognitionSettings.coverArtKey,
     ]
-    static let stringKeys: Set<String> = [themeKey, discPressingKey]
+    static let stringKeys: Set<String> = [themeKey, discPressingKey, lockScreenButtonsKey]
     static let numberListKeys: Set<String> = [themePressingKey]
 
     /// The values set now. A preference never set is left out, so the restored app keeps its own default for it.

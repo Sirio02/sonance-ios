@@ -17,19 +17,13 @@ struct PlayerTitleBand: View {
     var body: some View {
         Group {
             if let row: TrackRow = player.nowPlaying {
-                VStack(spacing: 2) {
-                    Text(row.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(row.artist ?? String(localized: "Artista sconosciuto"))
-                        .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.7))
-                        .lineLimit(1)
+                HStack(spacing: 4) {
+                    Color.clear.frame(width: 44, height: 44)  // keeps the title centred against the heart
+                        .accessibilityHidden(true)
+                    titles(row)
+                    LikeButton(trackID: row.id)
                 }
-                .padding(.horizontal, 20)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("player.title")
+                .padding(.horizontal, 12)
             } else if player.hasQueue {
                 ProgressView()
                     .tint(.white)
@@ -65,6 +59,47 @@ struct PlayerTitleBand: View {
                 onTrackSwipe(swipe)
             }
         )
+    }
+
+    private func titles(_ row: TrackRow) -> some View {
+        VStack(spacing: 2) {
+            Text(row.title)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(row.artist ?? String(localized: "Artista sconosciuto"))
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.7))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("player.title")
+    }
+}
+
+/// The heart beside the title: filled when the track is liked.
+private struct LikeButton: View {
+    let trackID: Int64
+    /// Taps only: a track change must not tick.
+    @State private var taps: Int = 0
+
+    var body: some View {
+        let liked: Bool = TrackRatings.shared.isLiked(trackID)
+        Button {
+            taps &+= 1
+            TrackRatings.shared.toggleLike(trackID)
+        } label: {
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .font(.system(size: 20, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: taps)
+        .accessibilityLabel(Text("Mi piace"))
+        .accessibilityValue(liked ? Text("attivo") : Text("spento"))
+        .accessibilityIdentifier("player.like")
     }
 }
 
@@ -163,10 +198,11 @@ struct PlayerProgress: View {
     }
 }
 
-/// Transport (SPEC 7.3): −10 s · previous · play/pause · next · +10 s, then shuffle · repeat · queue. Every target
-/// is at least 44 pt; the active modes are marked by a filled pill and by their VoiceOver value.
+/// Transport (SPEC 7.3): −10 s · previous · play/pause · next · +10 s, then shuffle · repeat · sleep timer · queue. Every
+/// target is at least 44 pt; the active modes are marked by a filled pill and by their VoiceOver value.
 struct PlayerTransport: View {
     let player: PlayerModel
+    let onSleep: @MainActor () -> Void
     let onQueue: @MainActor () -> Void
 
     var body: some View {
@@ -186,7 +222,7 @@ struct PlayerTransport: View {
                     player.skip(by: 10)
                 }
             }
-            HStack(spacing: 32) {
+            HStack(spacing: 24) {
                 modeButton(
                     "shuffle", label: "Shuffle", on: player.queue.isShuffled,
                     value: player.queue.isShuffled ? String(localized: "attivo") : String(localized: "spento"), id: "player.shuffle"
@@ -198,6 +234,14 @@ struct PlayerTransport: View {
                     on: player.queue.repeatMode != .off, value: repeatValue, id: "player.repeat"
                 ) {
                     player.cycleRepeat()
+                }
+                modeButton(
+                    player.sleep.isActive ? "moon.fill" : "moon", label: "Timer di spegnimento",
+                    on: player.sleep.isActive,
+                    value: player.sleep.isActive ? String(localized: "attivo") : String(localized: "spento"),
+                    id: "player.sleep"
+                ) {
+                    onSleep()
                 }
                 modeButton("list.bullet", label: "Coda", on: false, value: nil, id: "player.queue") {
                     onQueue()

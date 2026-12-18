@@ -93,20 +93,14 @@ struct MiniVinylOverlay: View {
 
             if menu.shown && collapsed && !hidden, let placement = menu.placement {
                 MiniVinylQuickActions(
-                    menu: menu, placement: placement, reduceMotion: reduceMotion,
+                    menu: menu, player: shell.player, placement: placement, reduceMotion: reduceMotion,
                     onAction: { (action: MiniVinylQuickAction) in perform(action) },
                     onDismiss: { setQuickActions(false) })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
-        .sensoryFeedback(.impact(weight: .medium), trigger: menu.shownCount)
-        // A tick on each new button under the sliding finger, none when it leaves to empty space.
-        .sensoryFeedback(.selection, trigger: menu.highlighted) {
-            (_: MiniVinylQuickAction?, newValue: MiniVinylQuickAction?) -> Bool in
-            newValue != nil
-        }
-        .sheet(isPresented: $menu.showQueue) { QueueSheet(player: shell.player) }
+        .modifier(MiniQuickMenuEffects(menu: menu, player: shell.player))
         .onChange(of: collapsed) { _, isCollapsed in
             if !isCollapsed { setQuickActions(false) }
         }
@@ -173,8 +167,10 @@ struct MiniVinylOverlay: View {
         setQuickActions(false)
         switch action {
         case .previous: shell.player.previous()
-        case .next: shell.player.next()
+        case .like: menu.toggleLike(player: shell.player)
         case .queue: menu.showQueue = true
+        case .sleep: menu.showSleepTimer = true
+        case .next: shell.player.next()
         }
     }
 
@@ -226,10 +222,13 @@ struct MiniVinylOverlay: View {
         DiscPoint(x: Double(size.width), y: Double(size.height))
     }
 
-    /// The button under a global point while the actions are up.
+    /// The button under a global point while the actions are up; a disabled "Mi piace" (empty queue) is no button.
     private func actionUnderFinger(_ location: CGPoint) -> MiniVinylQuickAction? {
         guard menu.shown, let placement = menu.placement else { return nil }
-        return placement.action(at: DiscPoint(x: Double(location.x), y: Double(location.y)))
+        let action: MiniVinylQuickAction? = placement.action(
+            at: DiscPoint(x: Double(location.x), y: Double(location.y)))
+        if action == .like && shell.player.nowPlaying == nil { return nil }
+        return action
     }
 
     private func pressChanged(_ value: DragGesture.Value) {
@@ -337,8 +336,39 @@ final class MiniQuickMenu {
     var placement: MiniVinylQuickActionPlacement?
     /// The queue sheet, from the quick action or the VoiceOver action "Coda".
     var showQueue = false
+    /// The sleep timer sheet, from the quick action or the VoiceOver action "Timer di spegnimento".
+    var showSleepTimer = false
+    /// Incremented by each "Mi piace" toggle (haptic trigger: the menu closes, the toggle must be felt).
+    var likeToggles = 0
 
     init() {}
+
+    /// Likes or unlikes the current track; nothing with an empty queue.
+    func toggleLike(player: PlayerModel) {
+        guard let trackID: Int64 = player.nowPlaying?.id else { return }
+        TrackRatings.shared.toggleLike(trackID)
+        likeToggles &+= 1
+    }
+}
+
+/// The haptics and the sheets of the quick actions, outside the overlay's own chain: the menu's counters and flags
+/// are read here, not in the body that the drag offset re-evaluates.
+private struct MiniQuickMenuEffects: ViewModifier {
+    @Bindable var menu: MiniQuickMenu
+    let player: PlayerModel
+
+    func body(content: Content) -> some View {
+        content
+            .sensoryFeedback(.impact(weight: .medium), trigger: menu.shownCount)
+            // A tick on each new button under the sliding finger, none when it leaves to empty space.
+            .sensoryFeedback(.selection, trigger: menu.highlighted) {
+                (_: MiniVinylQuickAction?, newValue: MiniVinylQuickAction?) -> Bool in
+                newValue != nil
+            }
+            .sensoryFeedback(.success, trigger: menu.likeToggles)
+            .sheet(isPresented: $menu.showQueue) { QueueSheet(player: player) }
+            .sheet(isPresented: $menu.showSleepTimer) { SleepTimerSheet(player: player) }
+    }
 }
 
 /// Progress ring + hit area + the one VoiceOver element of the mini-player. Built in steps (ring, the element,
@@ -370,18 +400,31 @@ private struct MiniVinylTarget: View {
         return Text("Mini-player: \(row.title)")
     }
 
+    /// "Mi piace", or "Togli Mi piace" when the current track is liked. Read here, not in the overlay's body: this
+    /// view is skipped while the disc is dragged.
+    private var likeLabel: Text {
+        guard let trackID: Int64 = shell.player.nowPlaying?.id else { return Text("Mi piace") }
+        return TrackRatings.shared.isLiked(trackID) ? Text("Togli Mi piace") : Text("Mi piace")
+    }
+
     private var actions: some View {
+        playbackActions
+            .accessibilityAction(named: likeLabel) { menu.toggleLike(player: shell.player) }
+            .accessibilityAction(named: Text("Coda")) { menu.showQueue = true }
+            .accessibilityAction(named: Text("Timer di spegnimento")) { menu.showSleepTimer = true }
+            .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
+            .accessibilityAction(named: Text("Sposta in alto a destra")) { shell.moveMini(to: .topTrailing) }
+            .accessibilityAction(named: Text("Sposta in basso a sinistra")) { shell.moveMini(to: .bottomLeading) }
+            .accessibilityAction(named: Text("Sposta in basso a destra")) { shell.moveMini(to: .bottomTrailing) }
+    }
+
+    private var playbackActions: some View {
         described
             .accessibilityAction { shell.openPlayer() }
             .accessibilityAction(named: Text("Apri player")) { shell.openPlayer() }
             .accessibilityAction(named: Text("Play o pausa")) { shell.togglePlayback() }
             .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
             .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
-            .accessibilityAction(named: Text("Coda")) { menu.showQueue = true }
-            .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
-            .accessibilityAction(named: Text("Sposta in alto a destra")) { shell.moveMini(to: .topTrailing) }
-            .accessibilityAction(named: Text("Sposta in basso a sinistra")) { shell.moveMini(to: .bottomLeading) }
-            .accessibilityAction(named: Text("Sposta in basso a destra")) { shell.moveMini(to: .bottomTrailing) }
     }
 
     private var described: some View {
@@ -414,19 +457,19 @@ private struct MiniVinylTarget: View {
     }
 }
 
-/// The quick actions of a long press on the mini-vinyl (slice 5.2): three round buttons on a short arc around the
+/// The quick actions of a long press on the mini-vinyl (slice 5.2; five since 5.3a): round buttons on an arc around the
 /// disc (`MiniVinylQuickActionPlacement`, opening toward the middle of the screen), over a transparent layer that
 /// dismisses them on a tap anywhere else. Each button pops from its own center (Reduce Motion: a fade). Slice 5.2b:
 /// they show with the finger still down; the button under the sliding finger (`MiniQuickMenu.highlighted`, hit test
 /// in `MiniVinylQuickActionPlacement.action(at:)`) is lit, and the press performs it on release. VoiceOver:
-/// three buttons plus the escape gesture; the same actions are on the mini-player element itself.
+/// the buttons plus the escape gesture; the same actions are on the mini-player element itself.
 private struct MiniVinylQuickActions: View {
     let menu: MiniQuickMenu
+    let player: PlayerModel
     let placement: MiniVinylQuickActionPlacement
     let reduceMotion: Bool
     let onAction: @MainActor (MiniVinylQuickAction) -> Void
     let onDismiss: @MainActor () -> Void
-    @Environment(\.theme) private var theme
 
     static let buttonSide: CGFloat = 48
 
@@ -439,7 +482,8 @@ private struct MiniVinylQuickActions: View {
                 .accessibilityHidden(true)
             ForEach(MiniVinylQuickAction.allCases, id: \.self) { (action: MiniVinylQuickAction) in
                 let point: DiscPoint = placement.point(for: action)
-                button(action)
+                MiniQuickActionButton(
+                    action: action, menu: menu, player: player, reduceMotion: reduceMotion, onAction: onAction)
                     .position(x: CGFloat(point.x), y: CGFloat(point.y))
                     .transition(appear)
             }
@@ -447,44 +491,79 @@ private struct MiniVinylQuickActions: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { onDismiss() }
     }
+}
 
-    /// A button; under the sliding finger it fills with the accent and grows a little (Reduce Motion: no growth).
-    private func button(_ action: MiniVinylQuickAction) -> some View {
+/// One quick action. Under the sliding finger it fills with the accent and grows a little (Reduce Motion: no growth).
+/// The like and the sleep timer state are read only here: the button exists only while the menu is up.
+private struct MiniQuickActionButton: View {
+    let action: MiniVinylQuickAction
+    let menu: MiniQuickMenu
+    let player: PlayerModel
+    let reduceMotion: Bool
+    let onAction: @MainActor (MiniVinylQuickAction) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let on: Bool = isOn
+        let enabled: Bool = action != .like || player.nowPlaying != nil
+        Button {
+            onAction(action)
+        } label: {
+            face(on: on, enabled: enabled)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label(on: on))
+        .accessibilityIdentifier("miniVinyl.quick.\(action.rawValue)")
+    }
+
+    /// The current track is liked, or the sleep timer is running.
+    private var isOn: Bool {
+        switch action {
+        case .like:
+            guard let trackID: Int64 = player.nowPlaying?.id else { return false }
+            return TrackRatings.shared.isLiked(trackID)
+        case .sleep:
+            return player.sleep.isActive
+        case .previous, .queue, .next:
+            return false
+        }
+    }
+
+    private func face(on: Bool, enabled: Bool) -> some View {
         let lit: Bool = menu.highlighted == action
         let fill: Color = lit ? theme.accent : theme.surface
         let ink: Color = lit ? theme.onAccent : theme.textPrimary
         let grow: CGFloat = lit && !reduceMotion ? 1.15 : 1
-        return Button {
-            onAction(action)
-        } label: {
-            Image(systemName: Self.symbol(action))
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ink)
-                .frame(width: Self.buttonSide, height: Self.buttonSide)
-                .background(Circle().fill(fill))
-                .overlay(Circle().stroke(theme.textPrimary.opacity(0.12), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
-                .contentShape(Circle())
-                .scaleEffect(grow)
-                .animation(.easeOut(duration: MotionToken.quick), value: lit)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Self.label(action))
-        .accessibilityIdentifier("miniVinyl.quick.\(action.rawValue)")
+        let side: CGFloat = MiniVinylQuickActions.buttonSide
+        return Image(systemName: symbol(on: on))
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(ink.opacity(enabled ? 1 : 0.35))
+            .frame(width: side, height: side)
+            .background(Circle().fill(fill))
+            .overlay(Circle().stroke(theme.textPrimary.opacity(0.12), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
+            .contentShape(Circle())
+            .scaleEffect(grow)
+            .animation(.easeOut(duration: MotionToken.quick), value: lit)
     }
 
-    private static func symbol(_ action: MiniVinylQuickAction) -> String {
+    private func symbol(on: Bool) -> String {
         switch action {
         case .previous: "backward.fill"
+        case .like: on ? "heart.fill" : "heart"
         case .queue: "list.bullet"
+        case .sleep: on ? "moon.fill" : "moon"
         case .next: "forward.fill"
         }
     }
 
-    private static func label(_ action: MiniVinylQuickAction) -> Text {
+    private func label(on: Bool) -> Text {
         switch action {
         case .previous: Text("Brano precedente")
+        case .like: on ? Text("Togli Mi piace") : Text("Mi piace")
         case .queue: Text("Coda")
+        case .sleep: on ? Text("Timer di spegnimento attivo") : Text("Timer di spegnimento")
         case .next: Text("Brano successivo")
         }
     }

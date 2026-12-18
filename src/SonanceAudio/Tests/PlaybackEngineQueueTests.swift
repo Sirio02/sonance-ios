@@ -136,6 +136,59 @@ final class PlaybackEngineQueueTests: XCTestCase {
         XCTAssertEqual(engine.decodeFailures, 0)
     }
 
+    /// The sleep timer's "Fine del brano" (slice 5.3a): the track ends whole, nothing of the next one is heard.
+    func testNoUpcomingTrackEndsTheCurrentOneWholeThenSilence() throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "a", frames: 40_000, seed: 21)
+        let b = try makeTrack(directory, "b", frames: 30_000, seed: 22)
+
+        let engine = try makeEngine()
+        let log = TrackEventLog(engine)
+        try engine.load([a.url, b.url], playing: true)
+        try engine.start()
+        let aID = engine.tracks[0].id
+        _ = try engine.renderOffline(frameCount: 10_000)
+        let added = try engine.setUpcoming(after: aID, urls: [], loopCurrent: false)
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertEqual(engine.tracks.map(\.id), [aID])
+
+        let output = try engine.renderOffline(frameCount: 30_000 + 5_000)
+        for channel in 0..<2 {
+            assertBitExact(output[channel][0..<30_000], a.pcm[channel][10_000...], "channel \(channel): all of A")
+            XCTAssertTrue(output[channel][30_000...].allSatisfy { $0 == 0 }, "channel \(channel): then silence")
+        }
+        XCTAssertEqual(log.changes, [])
+        XCTAssertEqual(log.ends, 1)
+        XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
+    /// The sleep timer's fade is the main mixer's volume: back at 1 the output is bit-exact again.
+    func testOutputVolumeScalesTheSignalAndOneIsTransparent() throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "a", frames: 60_000, seed: 23)
+        let engine = try makeEngine()
+        XCTAssertEqual(engine.outputVolume, 1)
+        try engine.load([a.url], playing: true)
+        try engine.start()
+        _ = try engine.renderOffline(frameCount: 4_096)
+
+        engine.outputVolume = 0.25
+        _ = try engine.renderOffline(frameCount: 8_192)  // the mixer may ramp
+        let quiet = try engine.renderOffline(frameCount: 4_096)
+        for i in 0..<4_096 {
+            XCTAssertEqual(quiet[0][i], 0.25 * a.pcm[0][12_288 + i], accuracy: 1e-5)
+        }
+        engine.outputVolume = .nan
+        XCTAssertEqual(engine.outputVolume, 1)
+        _ = try engine.renderOffline(frameCount: 8_192)
+        let full = try engine.renderOffline(frameCount: 4_096)
+        assertBitExact(full[0][...], a.pcm[0][24_576..<28_672], "volume 1 is transparent")
+
+        engine.outputVolume = 0
+        try engine.play()
+        XCTAssertEqual(engine.outputVolume, 1, "play never stays silent")
+    }
+
     func testSetUpcomingWithAStaleTrackThrowsAndChangesNothing() throws {
         let directory = try FixtureDirectory()
         let a = try makeTrack(directory, "a", frames: 20_000, seed: 6)

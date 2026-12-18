@@ -39,6 +39,12 @@ final class PlayerModel {
 
     /// Live Activity, soak, widget probes (spike, still useful for Diagnostics).
     let probes: PlaybackProbes = PlaybackProbes()
+    /// Sleep timer (slice 5.3a, ADR 0039).
+    let sleep: SleepTimerModel = SleepTimerModel()
+    /// Lock-screen image of the current track.
+    @ObservationIgnored let artwork: NowPlayingArtwork = NowPlayingArtwork()
+    /// Refreshes the lock-screen time once the platter is back at speed after a scratch.
+    @ObservationIgnored private var handTask: Task<Void, Never>?
 
     @ObservationIgnored private(set) var engine: PlaybackEngine?
     /// Called once, when the engine is created (the vinyl lab attaches it to the disc).
@@ -87,6 +93,10 @@ final class PlayerModel {
 
     init() {
         observeSession()
+        sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
+        sleep.onExpire = { [weak self] in self?.sleepExpired() }
+        sleep.onTrackEndModeChange = { [weak self] in self?.refreshUpcoming() }
+        artwork.onReady = { [weak self] in self?.updateNowPlaying() }
         restoreQueue()
     }
 
@@ -133,6 +143,7 @@ final class PlayerModel {
     /// A tap on a track: the whole list becomes the queue, playing from `index`.
     func play(_ list: [TrackRow], startAt index: Int) {
         guard list.indices.contains(index) else { return }
+        sleep.userActed()
         for row: TrackRow in list { remember(row) }
         queue.replace(with: list.map(Self.queueTrack), startAt: index)
         DiagLog.log("queue: list count=\(list.count) start=\(index)")
@@ -140,14 +151,18 @@ final class PlayerModel {
         startCurrent(at: 0, play: true)
     }
 
-    /// "Casuale" of an album or artist page: the list shuffled, from a random track.
+    /// "Casuale" of an album or artist page: the list shuffled, from a random track (a disliked one only when there is
+    /// no other); disliked tracks tend to come late.
     func playShuffled(_ list: [TrackRow]) {
         guard !list.isEmpty else { return }
+        sleep.userActed()
         for row: TrackRow in list { remember(row) }
+        let disliked: Set<Int64> = TrackRatings.shared.disliked
+        let starts: [Int] = list.indices.filter { (i: Int) -> Bool in !disliked.contains(list[i].id) }
+        let start: Int = starts.randomElement() ?? Int.random(in: list.indices)
         var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
         queue.replace(
-            with: list.map(Self.queueTrack), startAt: Int.random(in: list.indices), shuffle: true,
-            using: &generator)
+            with: list.map(Self.queueTrack), startAt: start, shuffle: true, disliked: disliked, using: &generator)
         DiagLog.log("queue: shuffled list count=\(list.count)")
         queueChanged()
         startCurrent(at: 0, play: true)
@@ -168,9 +183,13 @@ final class PlayerModel {
         let tracks: [QueueTrack] = entries.map { (entry: (id: Int64, artistKey: String?)) -> QueueTrack in
             QueueTrack(trackID: entry.id, artistKey: entry.artistKey)
         }
+        sleep.userActed()
+        let disliked: Set<Int64> = TrackRatings.shared.disliked
+        let start: Int = tracks.firstIndex { (track: QueueTrack) -> Bool in !disliked.contains(track.trackID) } ?? 0
         var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
-        // The store's order is already random; the queue's shuffle spreads the artists and keeps "shuffle off".
-        queue.replace(with: tracks, startAt: 0, shuffle: true, using: &generator)
+        // The store's order is already random; the queue's shuffle spreads the artists, puts the disliked tracks
+        // late and keeps "shuffle off".
+        queue.replace(with: tracks, startAt: start, shuffle: true, disliked: disliked, using: &generator)
         DiagLog.log("queue: library shuffle count=\(tracks.count)")
         queueChanged()
         startCurrent(at: 0, play: true)
@@ -204,6 +223,12 @@ final class PlayerModel {
     func toggle() { isPlaying ? pause() : play() }
 
     func play() {
+        sleep.userActed()
+        resume()
+    }
+
+    /// Starts the sound: the user's play, or the player going on by itself after a window load.
+    private func resume() {
         guard hasQueue else { return }
         guard let engine, engineHasCurrentEntry else {
             startCurrent(at: pendingPosition, play: true)
@@ -212,6 +237,7 @@ final class PlayerModel {
         do {
             try engine.play()  // the engine sets the session to .playback and activates it
             isPlaying = true
+            if sleep.isActive { engine.outputVolume = Float(sleep.gain) }
         } catch {
             isPlaying = false
             DiagLog.log("engine: play FAILED (\((error as NSError).code))")
@@ -223,6 +249,7 @@ final class PlayerModel {
 
     /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
     func pause() {
+        sleep.userActed(keepGain: true)  // the brake stays as quiet as the fade; the engine then restores the volume
         engine?.pause()
         isPlaying = false
         DiagLog.log("player: pause")
@@ -233,6 +260,7 @@ final class PlayerModel {
     /// The next entry; `false` when there is none (nothing changes).
     @discardableResult
     func next() -> Bool {
+        sleep.userActed()
         guard queue.next() else { return false }
         moveToCurrent()
         return true
@@ -242,6 +270,7 @@ final class PlayerModel {
     /// `true` only when the entry changed (not for a restart).
     @discardableResult
     func previous() -> Bool {
+        sleep.userActed()
         if currentTime > Self.restartThreshold || !queue.previous() {
             seek(to: 0)
             return false
@@ -251,6 +280,7 @@ final class PlayerModel {
     }
 
     func seek(to seconds: Double) {
+        sleep.userActed()
         guard let engine, engineHasCurrentEntry else {
             pendingPosition = max(0, min(seconds, currentDuration))
             stateChanged()
@@ -268,7 +298,39 @@ final class PlayerModel {
     /// A tap on a queue row.
     func jump(toEntry entryID: UInt64) {
         guard queue.jump(toEntry: entryID) else { return }
+        sleep.userActed()
         moveToCurrent()
+    }
+
+    /// The hand left the disc: the scratch moved the playhead, so the lock screen's time is wrong until it is sent
+    /// again. Sent when the platter is back at the motor's speed (3 s at most: a long flick).
+    func handLifted() {
+        sleep.userActed()
+        handTask?.cancel()
+        handTask = Task { [weak self] in
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled else { return }
+                guard let state = self.engine?.platterState.platter else { return }
+                if abs(state.rate - state.motorRate) < 0.02 { break }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.updateNowPlaying()
+            self.saveSoon()
+        }
+    }
+
+    /// The sleep timer's time is over, the fade is at silence: stop without the motor brake.
+    private func sleepExpired() {
+        guard isPlaying, let engine else {
+            engine?.outputVolume = 1
+            return
+        }
+        engine.pauseAtOnce()
+        isPlaying = false
+        DiagLog.log("player: stopped by the sleep timer")
+        stateChanged()
+        saveSoon()
     }
 
     // MARK: Modes and editing
@@ -283,7 +345,7 @@ final class PlayerModel {
     /// Shuffle on (also: reshuffle) or off.
     func setShuffle(_ on: Bool) {
         if !on && !queue.isShuffled { return }
-        queue.setShuffle(on)
+        queue.setShuffle(on, disliked: TrackRatings.shared.disliked)
         DiagLog.log("queue: shuffle \(on ? "on" : "off")")
         queueChanged()
         refreshUpcoming()
@@ -390,12 +452,14 @@ final class PlayerModel {
         guard let current: QueueEntry = queue.current, let engine = createdEngine() else { return }
         var entries: [QueueEntry] = []
         var urls: [URL] = []
-        for entry: QueueEntry in queue.window(count: Self.windowSize) {
+        // Sleep timer at the end of the track: the engine knows only this one.
+        let stops: Bool = sleep.stopsAtTrackEnd
+        for entry: QueueEntry in queue.window(count: stops ? 1 : Self.windowSize) {
             guard let url: URL = fileURL(for: entry) else { continue }
             entries.append(entry)
             urls.append(url)
         }
-        let loops: Bool = queue.loopsCurrent
+        let loops: Bool = queue.loopsCurrent && !stops
         do {
             try engine.load(urls, startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
         } catch {
@@ -418,7 +482,7 @@ final class PlayerModel {
         pendingPosition = 0
         updateNowPlayingRow()
         DiagLog.log("player: window count=\(entries.count) current=\(current.entryID == entries.first?.entryID)")
-        if play { self.play() } else { stateChanged() }
+        if play { resume() } else { stateChanged() }
     }
 
     /// The engine crossed into another track by itself: the queue follows and the window grows.
@@ -444,6 +508,16 @@ final class PlayerModel {
     /// entry, paused.
     private func engineReachedQueueEnd() {
         guard loadingTicket == nil else { return }
+        if sleep.stopsAtTrackEnd {
+            // The track ended whole: paused at the start of the next entry (repeat one: of the same one).
+            sleep.trackEnded()
+            isPlaying = false
+            engine?.pause()
+            if !queue.advanceAtTrackEnd() { queue.jump(to: 0) }
+            queueChanged()
+            startCurrent(at: 0, play: false)
+            return
+        }
         if queue.advanceAtTrackEnd() {
             DiagLog.log("player: engine window ended, queue continues")
             queueChanged()
@@ -459,13 +533,15 @@ final class PlayerModel {
         startCurrent(at: 0, play: false)
     }
 
-    /// Replaces the engine's tracks after the current one with the queue's next entries (no jump).
+    /// Replaces the engine's tracks after the current one with the queue's next entries (no jump); with none when the
+    /// sleep timer waits for the end of the track.
     private func refreshUpcoming() {
         guard engine != nil, engineHasCurrentEntry, let currentTrackID: UInt64 = engineTrackID else { return }
         upcomingTicket &+= 1
         let ticket: Int = upcomingTicket
-        let upcoming: [QueueEntry] = Array(queue.window(count: Self.windowSize).dropFirst())
-        let loops: Bool = queue.loopsCurrent
+        let stops: Bool = sleep.stopsAtTrackEnd
+        let upcoming: [QueueEntry] = stops ? [] : Array(queue.window(count: Self.windowSize).dropFirst())
+        let loops: Bool = queue.loopsCurrent && !stops
         Task { [weak self] in
             guard let self else { return }
             let readable: Bool = await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
@@ -488,7 +564,7 @@ final class PlayerModel {
             // one more than that: replacing them would drop the decoded track the user is scratching over and race
             // the platter crossing forward again. With the library unreadable this also keeps a window that still
             // matches the queue, instead of cutting it to the known part.
-            if !loops, !engine.repeatAll,
+            if !stops, !loops, !engine.repeatAll,
                 let at: Int = engine.tracks.firstIndex(where: { (t: PlaybackEngine.Track) -> Bool in t.id == currentTrackID }) {
                 let following: [UInt64?] = engine.tracks[(at + 1)...].map { (t: PlaybackEngine.Track) -> UInt64? in
                     self.engineEntries[t.id]
@@ -530,6 +606,7 @@ final class PlayerModel {
         engineTrackID = nil
         loadingTicket = nil
         pendingPosition = 0
+        sleep.cancel()
         updateNowPlayingRow()
         stateChanged()
     }

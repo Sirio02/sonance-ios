@@ -676,6 +676,7 @@ public final class PlaybackEngine {
     public func play() throws {
         pauseTask?.cancel()
         pauseTask = nil
+        outputVolume = 1  // a fade of the app (sleep timer) never outlives the stop it led to
         #if os(iOS)
         if configuration.managesAudioSession && !configuration.manualRendering {
             let session = AVAudioSession.sharedInstance()
@@ -722,6 +723,33 @@ public final class PlaybackEngine {
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled, !self.isPlaying else { return }
             if !self.configuration.manualRendering { self.graph.engine.pause() }
+            self.outputVolume = 1  // paused during the sleep timer's fade
+        }
+    }
+
+    /// Stops at once: no audible motor brake, the 20 ms gate fade, then the engine pauses and the output volume goes
+    /// back to 1. Headphones unplugged (SPEC 7.5) and the sleep timer, whose fade already reached silence.
+    public func pauseAtOnce() {
+        controller.setMotor(on: false)
+        isPlaying = false
+        startWhenReady = false
+        pauseTask?.cancel()
+        graph.controls.setGate(open: false, snap: .none)
+        pauseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            if !self.configuration.manualRendering { self.graph.engine.pause() }
+            self.outputVolume = 1
+        }
+    }
+
+    /// Volume after the kernel and the EQ (the main mixer's), 0...1, for a slow fade from the main actor. At 1, its
+    /// value at rest, the signal is untouched. `play()` and a completed pause set it back to 1.
+    public var outputVolume: Float {
+        get { graph.engine.mainMixerNode.outputVolume }
+        set {
+            let volume: Float = newValue.isFinite ? min(max(newValue, 0), 1) : 1
+            if graph.engine.mainMixerNode.outputVolume != volume { graph.engine.mainMixerNode.outputVolume = volume }
         }
     }
 
@@ -1019,16 +1047,7 @@ public final class PlaybackEngine {
         // Headphones unplugged: stop at once (SPEC 7.5). Not `pause()`: its audible motor brake
         // would play on the speaker. Motor off, the 20 ms gate fade, then the engine pauses.
         if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue && isPlaying {
-            controller.setMotor(on: false)
-            isPlaying = false
-            startWhenReady = false
-            pauseTask?.cancel()
-            graph.controls.setGate(open: false, snap: .none)
-            pauseTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(60))
-                guard let self, !Task.isCancelled, !self.isPlaying else { return }
-                if !self.configuration.manualRendering { self.graph.engine.pause() }
-            }
+            pauseAtOnce()
             onStateChange?()
         }
     }

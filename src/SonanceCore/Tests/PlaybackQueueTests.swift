@@ -254,6 +254,38 @@ final class PlaybackQueueTests: XCTestCase {
         XCTAssertEqual(spread.map { (e: QueueEntry) -> String? in e.artistKey }, ["b", "a", "b", "a", "c", "a"])
     }
 
+    func testDislikedTracksComeLaterInTheShuffleAndNoneIsLost() {
+        let disliked: Set<Int64> = Set((2...11).map { (id: Int) -> Int64 in Int64(id) })
+        var dislikedSum: Int = 0
+        var otherSum: Int = 0
+        for seed: UInt64 in 1...200 {
+            var generator: SeededGenerator = SeededGenerator(state: seed)
+            var q: PlaybackQueue = queue(1...41)
+            q.setShuffle(true, disliked: disliked, using: &generator)
+            let ids: [Int64] = trackIDs(q)
+            XCTAssertEqual(ids.first, 1)
+            XCTAssertEqual(ids.sorted(), Array(1...41))
+            for (place, id) in ids.enumerated().dropFirst() {
+                if disliked.contains(id) { dislikedSum += place } else { otherSum += place }
+            }
+        }
+        // 10 disliked and 30 other tracks share the places 1...40 (mean 20.5 without weights).
+        let dislikedMean: Double = Double(dislikedSum) / Double(200 * 10)
+        let otherMean: Double = Double(otherSum) / Double(200 * 30)
+        XCTAssertGreaterThan(dislikedMean, 28)
+        XCTAssertLessThan(otherMean, 19)
+    }
+
+    func testDislikesOutsideTheQueueDoNotChangeTheShuffle() {
+        var first: SeededGenerator = SeededGenerator(state: 5)
+        var second: SeededGenerator = SeededGenerator(state: 5)
+        var plain: PlaybackQueue = queue(1...30)
+        var other: PlaybackQueue = queue(1...30)
+        plain.setShuffle(true, using: &first)
+        other.setShuffle(true, disliked: [900, 901], using: &second)
+        XCTAssertEqual(trackIDs(plain), trackIDs(other))
+    }
+
     func testShuffleOfASingleArtistDoesNotLoop() {
         var generator: SeededGenerator = SeededGenerator(state: 1)
         var q: PlaybackQueue = PlaybackQueue()

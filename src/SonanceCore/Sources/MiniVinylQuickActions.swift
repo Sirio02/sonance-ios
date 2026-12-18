@@ -1,5 +1,5 @@
-// Quick actions of the mini-vinyl (slice 5.2, SPEC 7.6: long press -> previous, next, queue; "Mi piace" and the
-// sleep timer join in 5.3): a short arc of round buttons around the disc, opening toward the middle of the area,
+// Quick actions of the mini-vinyl (slice 5.2, SPEC 7.6: long press -> previous, "Mi piace", queue, sleep timer,
+// next; five since slice 5.3a): an arc of round buttons around the disc, opening toward the middle of the area,
 // so it never leaves the screen whatever the anchor or the parking edge. Slice 5.2b: the buttons' hit test and the
 // press state machine (hold, then slide onto an action with the finger still down). Pure, no Foundation: points,
 // y down.
@@ -17,37 +17,46 @@ import ucrt
 /// One quick action, in reading order along the arc.
 public enum MiniVinylQuickAction: String, CaseIterable, Sendable {
     case previous
+    case like
     case queue
+    case sleep
     case next
 }
 
 /// Centers of the quick-action buttons around a disc.
 public struct MiniVinylQuickActionPlacement: Sendable, Equatable {
-    public var previous: DiscPoint
-    public var queue: DiscPoint
-    public var next: DiscPoint
+    /// One center per action, in `MiniVinylQuickAction.allCases` (reading) order.
+    private let points: [DiscPoint]
 
-    public init(previous: DiscPoint, queue: DiscPoint, next: DiscPoint) {
-        self.previous = previous
-        self.queue = queue
-        self.next = next
+    /// The placement with each action where `point` puts it.
+    public init(point: (MiniVinylQuickAction) -> DiscPoint) {
+        points = MiniVinylQuickAction.allCases.map { (action: MiniVinylQuickAction) -> DiscPoint in point(action) }
+    }
+
+    /// `points` along the arc, one per action, already in reading order.
+    private init(readingOrder points: [DiscPoint]) {
+        self.points = points
     }
 
     public func point(for action: MiniVinylQuickAction) -> DiscPoint {
-        switch action {
-        case .previous: previous
-        case .queue: queue
-        case .next: next
-        }
+        points[MiniVinylQuickAction.allCases.firstIndex(of: action) ?? 0]
     }
 
-    /// The arc: three buttons `buttonDiameter + spacing` apart (center to center) on a circle around the disc,
-    /// at least `discDiameter / 2 + gap + buttonDiameter / 2` from its center, the middle one (queue) toward the
-    /// middle of `area`. When the arc would leave `area` (inset by a button radius: a parked or cornered disc)
-    /// it turns away from the edge in 2 degree steps (up to 90), then the circle grows in 8 pt steps (up to 48);
-    /// only if nothing fits are the buttons clamped into the area. The end that comes first in reading order
-    /// (left, or top when the arc is vertical) is "previous". A disc at the middle of the area opens upward.
-    /// Non-finite input gives the middle of the area for every button.
+    /// The circle grows in steps of this many points, up to `maxGrowth`. The worst real case needs 88 (an S disc
+    /// parked at the very top or bottom of the edge: a radius of 158).
+    private static let growthStep: Double = 4
+    private static let maxGrowth: Double = 120
+    /// The arc reads top to bottom only when it is clearly taller than wide. A corner arc is nearly square: without
+    /// this the reading direction would flip between disc sizes and phones.
+    private static let verticalBias: Double = 1.15
+
+    /// The arc: one button per action, `buttonDiameter + spacing` apart (center to center) on a circle around the
+    /// disc, at least `discDiameter / 2 + gap + buttonDiameter / 2` from its center, the middle one (queue) toward
+    /// the middle of `area`. The smallest circle that fits wins: at each radius the arc first turns away from the
+    /// edges of `area` (inset by a button radius: a parked or cornered disc) in 2 degree steps (up to 90), then the
+    /// circle grows; it never wraps more than half a turn. Only if nothing fits are the buttons clamped into the
+    /// area. The end that comes first in reading order (left, or top when the arc is vertical) is "previous". A disc
+    /// at the middle of the area opens upward. Non-finite input gives the middle of the area for every button.
     public static func arc(
         center: DiscPoint, discDiameter: Double, area: LayoutRect, buttonDiameter: Double = 48,
         gap: Double = 10, spacing: Double = 10
@@ -55,7 +64,7 @@ public struct MiniVinylQuickActionPlacement: Sendable, Equatable {
         let middle = DiscPoint(x: area.midX, y: area.midY)
         guard center.x.isFinite, center.y.isFinite, discDiameter.isFinite, buttonDiameter.isFinite,
               gap.isFinite, spacing.isFinite
-        else { return MiniVinylQuickActionPlacement(previous: middle, queue: middle, next: middle) }
+        else { return MiniVinylQuickActionPlacement { _ in middle } }
         let button = max(0, buttonDiameter)
         let inset = button / 2
         let baseRadius = max(0, discDiameter) / 2 + max(0, gap) + inset
@@ -65,40 +74,53 @@ public struct MiniVinylQuickActionPlacement: Sendable, Equatable {
             dx = 0
             dy = -1
         }
-        let base = atan2(dy, dx)
-        let chord = button + max(0, spacing)
-        let degree = Double.pi / 180
-        for growth in 0...6 {
-            let radius = baseRadius + Double(growth) * 8
-            let step = radius > 0 ? 2 * asin(min(1, chord / (2 * radius))) : 0
+        let base: Double = atan2(dy, dx)
+        let chord: Double = button + max(0, spacing)
+        let widestStep: Double = Double.pi / Double(max(1, MiniVinylQuickAction.allCases.count - 1))
+        let turnStep: Double = 2 * Double.pi / 180
+        for growth in 0...Int(maxGrowth / growthStep) {
+            let radius: Double = baseRadius + Double(growth) * growthStep
+            let step: Double = angleStep(chord: chord, radius: radius)
+            guard step <= widestStep + 1e-9 else { continue }
             for turn in 0...45 {
-                for sign in (turn == 0 ? [1.0] : [1.0, -1.0]) {
-                    let angle = base + sign * Double(turn) * 2 * degree
-                    let points = [angle - step, angle, angle + step].map {
-                        point(center: center, radius: radius, angle: $0)
-                    }
+                let signs: [Double] = turn == 0 ? [1] : [1, -1]
+                for sign in signs {
+                    let angle: Double = base + sign * Double(turn) * turnStep
+                    let points: [DiscPoint] = arcPoints(center: center, radius: radius, middle: angle, step: step)
                     if points.allSatisfy({ inside($0, area: area, inset: inset) }) {
-                        return ordered(first: points[0], queue: points[1], last: points[2])
+                        return ordered(points)
                     }
                 }
             }
         }
-        let fallback = [base - 2 * asin(min(1, chord / (2 * max(baseRadius, 1)))), base,
-                        base + 2 * asin(min(1, chord / (2 * max(baseRadius, 1))))].map {
-            clamp(point(center: center, radius: baseRadius, angle: $0), area: area, inset: inset)
-        }
-        return ordered(first: fallback[0], queue: fallback[1], last: fallback[2])
+        let step: Double = min(angleStep(chord: chord, radius: baseRadius), widestStep)
+        let fallback: [DiscPoint] = arcPoints(center: center, radius: baseRadius, middle: base, step: step)
+        return ordered(fallback.map { clamp($0, area: area, inset: inset) })
     }
 
-    private static func ordered(first: DiscPoint, queue: DiscPoint, last: DiscPoint) -> MiniVinylQuickActionPlacement {
-        let firstLeads: Bool
-        if abs(first.x - last.x) >= abs(first.y - last.y) {
-            firstLeads = first.x <= last.x
-        } else {
-            firstLeads = first.y <= last.y
+    /// Angle between neighbouring buttons `chord` apart on a circle of `radius`.
+    private static func angleStep(chord: Double, radius: Double) -> Double {
+        guard radius > 0 else { return Double.pi }
+        return 2 * asin(min(1, chord / (2 * radius)))
+    }
+
+    /// One point per action, `step` apart, the middle one at angle `middle`.
+    private static func arcPoints(center: DiscPoint, radius: Double, middle: Double, step: Double) -> [DiscPoint] {
+        let count: Int = MiniVinylQuickAction.allCases.count
+        let half: Double = Double(count - 1) / 2
+        return (0..<count).map { (index: Int) -> DiscPoint in
+            point(center: center, radius: radius, angle: middle + (Double(index) - half) * step)
         }
-        return MiniVinylQuickActionPlacement(
-            previous: firstLeads ? first : last, queue: queue, next: firstLeads ? last : first)
+    }
+
+    /// `points` follow the arc; the result starts from the end that reads first.
+    private static func ordered(_ points: [DiscPoint]) -> MiniVinylQuickActionPlacement {
+        guard let first = points.first, let last = points.last else {
+            return MiniVinylQuickActionPlacement(readingOrder: points)
+        }
+        let vertical: Bool = abs(first.y - last.y) > verticalBias * abs(first.x - last.x)
+        let firstLeads: Bool = vertical ? first.y <= last.y : first.x <= last.x
+        return MiniVinylQuickActionPlacement(readingOrder: firstLeads ? points : Array(points.reversed()))
     }
 
     private static func inside(_ point: DiscPoint, area: LayoutRect, inset: Double) -> Bool {

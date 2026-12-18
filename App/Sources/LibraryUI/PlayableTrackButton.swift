@@ -3,8 +3,9 @@ import SwiftUI
 
 /// A track that plays its list from itself when tapped: the tap-to-play row of Home, Libreria, search, album and
 /// artist pages and the "Appena aggiunti" strip. `rows` is read at tap time (the list may have changed since the
-/// row was built): the whole list becomes the queue (ADR 0036). A long press offers "Riproduci dopo" and "Aggiungi
-/// in coda" (also VoiceOver actions). VoiceOver reads one button with `LibraryText.spoken(row)`.
+/// row was built): the whole list becomes the queue (ADR 0036). A long press offers "Riproduci dopo", "Aggiungi in
+/// coda", "Mi piace" and "Non mi piace" (also VoiceOver actions). VoiceOver reads one button with
+/// `LibraryText.spoken(row)`.
 ///
 /// In a list (`inList`) the row also gets the theme background and separator tint.
 struct PlayableTrackButton<Content: View>: View {
@@ -53,6 +54,7 @@ struct PlayableTrackButton<Content: View>: View {
             Button("Aggiungi in coda", systemImage: "text.line.last.and.arrowtriangle.forward") {
                 PlayerModel.shared.addToQueue([row])
             }
+            RatingMenuItems(trackID: row.id)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LibraryText.spoken(row))
@@ -60,5 +62,6 @@ struct PlayableTrackButton<Content: View>: View {
         .accessibilityIdentifier(identifier)
         .accessibilityAction(named: Text("Riproduci dopo")) { PlayerModel.shared.playNext([row]) }
         .accessibilityAction(named: Text("Aggiungi in coda")) { PlayerModel.shared.addToQueue([row]) }
+        .modifier(RatingAccessibility(trackID: row.id))
     }
 }

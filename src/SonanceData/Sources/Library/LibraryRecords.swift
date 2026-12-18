@@ -9,6 +9,14 @@ public enum ArtistRole: String, Sendable, Equatable {
     case featured
 }
 
+/// The user's opinion of a track ("Mi piace" / "Non mi piace"). The raw value is what the database column holds.
+/// Ratings are not part of `TrackRecord`: the app keeps them as ID sets (`LibraryStore.ratings()`).
+public enum TrackRating: Int, Sendable, Equatable {
+    case disliked = -1
+    case none = 0
+    case liked = 1
+}
+
 /// One credit on input: the artist's display name and role. The position is the index in the array.
 public struct ArtistCredit: Sendable, Equatable {
     public var name: String

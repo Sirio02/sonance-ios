@@ -130,6 +130,12 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   (`QueueStorage`). `PlayerModel+System` = Now Playing, remote commands, session notifications. UI:
   `PlayerTitleBand`, `PlayerProgress` (scrub), `PlayerTransport` (`PlayerControls.swift`) and `QueueSheet`, placed
   by `VinylScreen` around the disc.
+- Ratings, lock screen, sleep timer (slice 5.3a, ADR 0039): `Library/TrackRatings.swift` holds the liked / disliked ID
+  sets (store: `LibraryStore+Ratings`, migration 6), read by small views (`LibraryUI/RatingViews.swift`) and by the
+  shuffle (`PlaybackQueue.setShuffle(_:disliked:)`, weight 0.25). `Player/NowPlayingArtwork.swift` makes the lock-screen
+  image off main; `LockScreenButtons` chooses tracks or ±10 s. `SleepTimer` (Core, pure) + `Player/SleepTimerModel`
+  (clock, waiting) + `SleepTimerSheet`: the fade is `PlaybackEngine.outputVolume` (main mixer), the stop
+  `pauseAtOnce()`; "Fine del brano" gives the engine no following track.
 - Backup and restore (ADR 0033): `App/Sources/Backup/`. `BackupEngine` exports into a picked folder
   `Sonance backup <date>/` (`LibraryStore.snapshot(to:)` = `VACUUM INTO` in `Staging/`, then `library.sqlite`,
   `Covers/`, optional `Audio/`, whitelisted `settings.json`, `manifest.json` last; pure types `BackupManifest`,

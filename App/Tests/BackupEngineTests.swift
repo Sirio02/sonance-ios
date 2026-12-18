@@ -332,6 +332,7 @@ final class BackupEngineTests: XCTestCase {
         XCTAssertEqual(BackupSettings.themeKey, ThemeStore.key)
         XCTAssertEqual(BackupSettings.themePressingKey, ThemeStore.pressingKey)
         XCTAssertEqual(BackupSettings.discPressingKey, DiscModel.modeKey)
+        XCTAssertEqual(BackupSettings.lockScreenButtonsKey, LockScreenButtons.key)
         XCTAssertFalse(BackupSettings.stringKeys.contains(BackupCoordinator.lastBackupKey))
     }
 }

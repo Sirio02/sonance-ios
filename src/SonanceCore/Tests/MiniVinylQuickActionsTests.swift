@@ -6,79 +6,162 @@ final class MiniVinylQuickActionsTests: XCTestCase {
     private let area = LayoutRect(x: 0, y: 155, width: 393, height: 545)
     private let button: Double = 48
 
+    /// Areas to cover: the one above, then the real safe rects (148 pt reserved at the top, 80 pt above the tab bar)
+    /// of a 393 x 852 and of a 375 x 667 pt screen.
+    private let areas: [LayoutRect] = [
+        LayoutRect(x: 0, y: 155, width: 393, height: 545),
+        LayoutRect(x: 0, y: 207, width: 393, height: 482),
+        LayoutRect(x: 0, y: 168, width: 375, height: 370),
+    ]
+
+    private struct Resting {
+        let area: LayoutRect
+        let center: DiscPoint
+        /// Diameter the overlay passes: the disc and its ring (+ 8).
+        let diameter: Double
+    }
+
     private func distance(_ a: DiscPoint, _ b: DiscPoint) -> Double {
         ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot()
     }
 
-    private func centers() -> [(DiscPoint, Double)] {
-        var result: [(DiscPoint, Double)] = []
-        for size in MiniVinylSize.allCases {
-            let layout = MiniVinylLayout(safeRect: area, diameter: size.diameter, margin: 12)
-            for anchor in MiniVinylAnchor.allCases {
-                result.append((layout.position(of: anchor), size.diameter))
-            }
-            for edge in MiniVinylEdge.allCases {
-                for y in [0.0, 0.5, 1.0] {
-                    result.append((layout.parkedPosition(edge: edge, normalizedY: y), size.diameter))
+    /// Every anchor, and both parking edges at 21 heights, for every size and area.
+    private func restingDiscs() -> [Resting] {
+        var result: [Resting] = []
+        for area in areas {
+            for size in MiniVinylSize.allCases {
+                let layout = MiniVinylLayout(safeRect: area, diameter: size.diameter, margin: 12)
+                var centers: [DiscPoint] = MiniVinylAnchor.allCases.map { layout.position(of: $0) }
+                for edge in MiniVinylEdge.allCases {
+                    for step in 0...20 {
+                        centers.append(layout.parkedPosition(edge: edge, normalizedY: Double(step) / 20))
+                    }
+                }
+                for center in centers {
+                    result.append(Resting(area: area, center: center, diameter: size.diameter + 8))
                 }
             }
         }
         return result
     }
 
+    private func arc(_ disc: Resting) -> MiniVinylQuickActionPlacement {
+        MiniVinylQuickActionPlacement.arc(
+            center: disc.center, discDiameter: disc.diameter, area: disc.area, buttonDiameter: button)
+    }
+
+    private func points(_ placement: MiniVinylQuickActionPlacement) -> [DiscPoint] {
+        MiniVinylQuickAction.allCases.map { placement.point(for: $0) }
+    }
+
+    func testActionsInReadingOrder() {
+        XCTAssertEqual(MiniVinylQuickAction.allCases, [.previous, .like, .queue, .sleep, .next])
+    }
+
     func testButtonsStayInsideTheAreaClearOfTheDiscAndOfEachOther() {
-        for (center, diameter) in centers() {
-            let arc = MiniVinylQuickActionPlacement.arc(
-                center: center, discDiameter: diameter, area: area, buttonDiameter: button)
-            let points = MiniVinylQuickAction.allCases.map { arc.point(for: $0) }
-            for point in points {
-                XCTAssertGreaterThanOrEqual(point.x, area.minX + button / 2 - 1e-9, "\(center)")
-                XCTAssertLessThanOrEqual(point.x, area.maxX - button / 2 + 1e-9, "\(center)")
-                XCTAssertGreaterThanOrEqual(point.y, area.minY + button / 2 - 1e-9, "\(center)")
-                XCTAssertLessThanOrEqual(point.y, area.maxY - button / 2 + 1e-9, "\(center)")
-                XCTAssertGreaterThanOrEqual(distance(point, center), diameter / 2 + button / 2, "\(center)")
+        for disc in restingDiscs() {
+            let area: LayoutRect = disc.area
+            let centers: [DiscPoint] = points(arc(disc))
+            for point in centers {
+                XCTAssertGreaterThanOrEqual(point.x, area.minX + button / 2 - 1e-6, "\(disc)")
+                XCTAssertLessThanOrEqual(point.x, area.maxX - button / 2 + 1e-6, "\(disc)")
+                XCTAssertGreaterThanOrEqual(point.y, area.minY + button / 2 - 1e-6, "\(disc)")
+                XCTAssertLessThanOrEqual(point.y, area.maxY - button / 2 + 1e-6, "\(disc)")
+                let clear: Double = disc.diameter / 2 + 10 + button / 2
+                XCTAssertGreaterThanOrEqual(distance(point, disc.center), clear - 1e-6, "\(disc)")
             }
-            for i in 0..<points.count {
-                for j in (i + 1)..<points.count {
-                    XCTAssertGreaterThanOrEqual(distance(points[i], points[j]), button, "\(center)")
+            for i in 0..<centers.count {
+                for j in (i + 1)..<centers.count {
+                    XCTAssertGreaterThanOrEqual(distance(centers[i], centers[j]), button + 10 - 1e-6, "\(disc)")
                 }
             }
         }
     }
 
+    /// On one circle and evenly spaced in reading order: the clamping fallback was not used.
+    func testButtonsAreEvenlySpacedOnOneCircleAroundTheDisc() {
+        for disc in restingDiscs() {
+            let centers: [DiscPoint] = points(arc(disc))
+            let radius: Double = distance(centers[0], disc.center)
+            XCTAssertLessThanOrEqual(radius, 160, "\(disc)")
+            for point in centers {
+                XCTAssertEqual(distance(point, disc.center), radius, accuracy: 1e-6, "\(disc)")
+            }
+            for i in 1..<centers.count {
+                XCTAssertEqual(distance(centers[i - 1], centers[i]), button + 10, accuracy: 1e-6, "\(disc)")
+            }
+        }
+    }
+
+    func testMidEdgeDiscKeepsACompactArc() {
+        for area in areas {
+            for size in MiniVinylSize.allCases {
+                let layout = MiniVinylLayout(safeRect: area, diameter: size.diameter, margin: 12)
+                let center: DiscPoint = layout.position(of: .middleTrailing)
+                let disc = Resting(area: area, center: center, diameter: size.diameter + 8)
+                let placement: MiniVinylQuickActionPlacement = arc(disc)
+                XCTAssertLessThanOrEqual(distance(placement.point(for: .queue), center), 82 + 1e-6, "\(disc)")
+            }
+        }
+    }
+
     func testPreviousComesFirstInReadingOrder() {
-        // Bottom-trailing disc: the arc opens up-left; previous is the left / upper end.
-        let layout = MiniVinylLayout(safeRect: area, diameter: 72, margin: 12)
-        let corner = MiniVinylQuickActionPlacement.arc(
-            center: layout.position(of: .bottomTrailing), discDiameter: 72, area: area)
-        XCTAssertLessThan(corner.previous.x, corner.next.x)
-        // Parked on the trailing edge, mid-height: a vertical arc, previous on top.
-        let parked = MiniVinylQuickActionPlacement.arc(
-            center: layout.parkedPosition(edge: .trailing, normalizedY: 0.5), discDiameter: 72, area: area)
-        XCTAssertLessThan(parked.previous.y, parked.next.y)
-        XCTAssertLessThan(parked.queue.x, layout.parkedPosition(edge: .trailing, normalizedY: 0.5).x)
+        for area in areas {
+            for size in MiniVinylSize.allCases {
+                let layout = MiniVinylLayout(safeRect: area, diameter: size.diameter, margin: 12)
+                // A corner arc is nearly square: previous is the left end, whatever the size and the screen.
+                for anchor in [MiniVinylAnchor.topLeading, .topTrailing, .bottomLeading, .bottomTrailing] {
+                    let disc = Resting(area: area, center: layout.position(of: anchor), diameter: size.diameter + 8)
+                    let corner: MiniVinylQuickActionPlacement = arc(disc)
+                    XCTAssertLessThan(corner.point(for: .previous).x, corner.point(for: .next).x, "\(disc)")
+                }
+                // Parked on the trailing edge: a vertical arc, previous on top, queue toward the middle.
+                for y in [0.0, 0.5, 1.0] {
+                    let center: DiscPoint = layout.parkedPosition(edge: .trailing, normalizedY: y)
+                    let disc = Resting(area: area, center: center, diameter: size.diameter + 8)
+                    let parked: MiniVinylQuickActionPlacement = arc(disc)
+                    XCTAssertLessThan(parked.point(for: .previous).y, parked.point(for: .next).y, "\(disc)")
+                    XCTAssertLessThan(parked.point(for: .queue).x, center.x, "\(disc)")
+                }
+            }
+        }
     }
 
     func testDiscAtTheMiddleOpensUpward() {
         let center = DiscPoint(x: area.midX, y: area.midY)
         let arc = MiniVinylQuickActionPlacement.arc(center: center, discDiameter: 72, area: area)
-        XCTAssertEqual(arc.queue.x, center.x, accuracy: 1e-9)
-        XCTAssertLessThan(arc.queue.y, center.y)
-        XCTAssertLessThan(arc.previous.x, arc.next.x)
+        XCTAssertEqual(arc.point(for: .queue).x, center.x, accuracy: 1e-9)
+        XCTAssertLessThan(arc.point(for: .queue).y, center.y)
+        XCTAssertLessThan(arc.point(for: .previous).x, arc.point(for: .next).x)
     }
 
     func testNonFiniteInputGivesTheMiddle() {
         let arc = MiniVinylQuickActionPlacement.arc(
             center: DiscPoint(x: .nan, y: 0), discDiameter: 72, area: area)
-        XCTAssertEqual(arc.queue, DiscPoint(x: area.midX, y: area.midY))
-        XCTAssertEqual(arc.previous, arc.next)
+        for point in points(arc) {
+            XCTAssertEqual(point, DiscPoint(x: area.midX, y: area.midY))
+        }
+    }
+
+    /// Nothing fits: the buttons are clamped, still inside.
+    func testAnAreaTooSmallClampsTheButtons() {
+        let small = LayoutRect(x: 0, y: 0, width: 120, height: 100)
+        let arc = MiniVinylQuickActionPlacement.arc(
+            center: DiscPoint(x: 60, y: 50), discDiameter: 80, area: small)
+        for point in points(arc) {
+            XCTAssertTrue(point.x >= 24 && point.x <= 96, "\(point)")
+            XCTAssertTrue(point.y >= 24 && point.y <= 76, "\(point)")
+        }
     }
 
     // MARK: Hit test
 
-    /// Three buttons in a row, 58 pt apart (button 48 + spacing 10), as the arc spaces them.
-    private let row = MiniVinylQuickActionPlacement(
-        previous: DiscPoint(x: 100, y: 300), queue: DiscPoint(x: 158, y: 300), next: DiscPoint(x: 216, y: 300))
+    /// Five buttons in a row, 58 pt apart (button 48 + spacing 10), as the arc spaces them: x = 100, 158, 216, 274,
+    /// 332.
+    private let row = MiniVinylQuickActionPlacement { (action: MiniVinylQuickAction) -> DiscPoint in
+        let index: Int = MiniVinylQuickAction.allCases.firstIndex(of: action) ?? 0
+        return DiscPoint(x: 100 + 58 * Double(index), y: 300)
+    }
 
     func testHitAtTheCenterOfEachButton() {
         for action in MiniVinylQuickAction.allCases {
@@ -87,35 +170,39 @@ final class MiniVinylQuickActionsTests: XCTestCase {
     }
 
     func testHitAtTheEdgeOfTheRadius() {
-        XCTAssertEqual(row.action(at: DiscPoint(x: 158, y: 300 - 32), hitRadius: 32), .queue)
-        XCTAssertNil(row.action(at: DiscPoint(x: 158, y: 300 - 32.5), hitRadius: 32))
-        XCTAssertEqual(row.action(at: DiscPoint(x: 216 + 31, y: 300)), .next)
+        XCTAssertEqual(row.action(at: DiscPoint(x: 216, y: 300 - 32), hitRadius: 32), .queue)
+        XCTAssertNil(row.action(at: DiscPoint(x: 216, y: 300 - 32.5), hitRadius: 32))
+        XCTAssertEqual(row.action(at: DiscPoint(x: 332 + 31, y: 300)), .next)
     }
 
     func testBetweenTwoButtonsTheNearestWins() {
-        XCTAssertEqual(row.action(at: DiscPoint(x: 130, y: 300)), .queue)
-        XCTAssertEqual(row.action(at: DiscPoint(x: 128, y: 300)), .previous)
-        // The exact middle: the first in reading order.
-        XCTAssertEqual(row.action(at: DiscPoint(x: 129, y: 300)), .previous)
-        // Between them but off the row, outside both radii.
-        XCTAssertNil(row.action(at: DiscPoint(x: 129, y: 300 + 20)))
+        let actions: [MiniVinylQuickAction] = MiniVinylQuickAction.allCases
+        for i in 1..<actions.count {
+            let between: Double = 100 + 58 * Double(i) - 29
+            XCTAssertEqual(row.action(at: DiscPoint(x: between + 1, y: 300)), actions[i])
+            XCTAssertEqual(row.action(at: DiscPoint(x: between - 1, y: 300)), actions[i - 1])
+            // The exact middle: the first in reading order.
+            XCTAssertEqual(row.action(at: DiscPoint(x: between, y: 300)), actions[i - 1])
+            // Between them but off the row, outside both radii.
+            XCTAssertNil(row.action(at: DiscPoint(x: between, y: 300 + 20)))
+        }
     }
 
     func testFarAwayAndInvalidInputHitNothing() {
         XCTAssertNil(row.action(at: DiscPoint(x: 0, y: 0)))
-        XCTAssertNil(row.action(at: DiscPoint(x: 158, y: 400)))
+        XCTAssertNil(row.action(at: DiscPoint(x: 216, y: 400)))
         XCTAssertNil(row.action(at: DiscPoint(x: .nan, y: 300)))
-        XCTAssertNil(row.action(at: DiscPoint(x: 158, y: 300), hitRadius: 0))
+        XCTAssertNil(row.action(at: DiscPoint(x: 216, y: 300), hitRadius: 0))
     }
 
     func testTheRealArcButtonsAreHitAndTheDiscIsNot() {
-        let layout = MiniVinylLayout(safeRect: area, diameter: 72, margin: 12)
-        let center = layout.position(of: .bottomTrailing)
-        let arc = MiniVinylQuickActionPlacement.arc(center: center, discDiameter: 80, area: area)
-        for action in MiniVinylQuickAction.allCases {
-            XCTAssertEqual(arc.action(at: arc.point(for: action)), action)
+        for disc in restingDiscs() {
+            let placement: MiniVinylQuickActionPlacement = arc(disc)
+            for action in MiniVinylQuickAction.allCases {
+                XCTAssertEqual(placement.action(at: placement.point(for: action)), action, "\(disc)")
+            }
+            XCTAssertNil(placement.action(at: disc.center), "\(disc)")
         }
-        XCTAssertNil(arc.action(at: center))
     }
 
     // MARK: Press state machine

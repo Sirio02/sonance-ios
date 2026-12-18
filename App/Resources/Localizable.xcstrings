@@ -3050,6 +3050,166 @@
           }
         }
       }
+    },
+    "Mi piace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like"
+          }
+        }
+      }
+    },
+    "Togli Mi piace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Like"
+          }
+        }
+      }
+    },
+    "Non mi piace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dislike"
+          }
+        }
+      }
+    },
+    "Togli Non mi piace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Dislike"
+          }
+        }
+      }
+    },
+    "Timer di spegnimento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep timer"
+          }
+        }
+      }
+    },
+    "Timer di spegnimento attivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep timer on"
+          }
+        }
+      }
+    },
+    "Pulsanti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons"
+          }
+        }
+      }
+    },
+    "±10 secondi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "±10 seconds"
+          }
+        }
+      }
+    },
+    "Schermata di blocco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Screen"
+          }
+        }
+      }
+    },
+    "I pulsanti accanto a Play, anche nel Centro di Controllo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The buttons next to Play, also in Control Center."
+          }
+        }
+      }
+    },
+    "Disattiva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off"
+          }
+        }
+      }
+    },
+    "%lld minuti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld minutes"
+          }
+        }
+      }
+    },
+    "Fine del brano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End of track"
+          }
+        }
+      }
+    },
+    "Negli ultimi 10 secondi il volume scende piano, poi la musica si ferma.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the last 10 seconds the volume slowly falls, then the music stops."
+          }
+        }
+      }
+    },
+    "La musica si ferma alla fine del brano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The music stops at the end of the track."
+          }
+        }
+      }
+    },
+    "Si ferma tra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops in"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

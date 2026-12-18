@@ -9,6 +9,7 @@ import SwiftUI
 struct ClassicMiniBar: View {
     let shell: ShellModel
     @Environment(\.theme) private var theme
+    @State private var showSleep = false
 
     private static let coverSide: CGFloat = 44
 
@@ -34,6 +35,9 @@ struct ClassicMiniBar: View {
             .accessibilityAction(named: Text("Play o pausa")) { shell.togglePlayback() }
             .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
             .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
+            .accessibilityAction(named: Text("Timer di spegnimento")) { showSleep = true }
+            .modifier(RatingAccessibility(trackID: row?.id, allowsDislike: false))
+            .sheet(isPresented: $showSleep) { SleepTimerSheet(player: shell.player) }
             .onDisappear { shell.setClassicBarArtwork(nil) }
     }
 

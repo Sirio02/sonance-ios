@@ -46,7 +46,8 @@ Status: Accepted (2026-12-16, slice 5.2; amended 2026-12-17, slice 5.2b, after t
    the menu open for taps; release elsewhere after moving closes it. One `DragGesture(minimumDistance: 0)` feeds the
    pure `MiniVinylPress` machine, which also tells tap / double tap (0.3 s) and a move (> 4 pt before the hold), so
    no recognizer waits for another to fail; hit test `action(at:hitRadius:)` (32 pt). Reduce Motion fades the
-   arc; "Coda" opens the queue sheet from the overlay. «Mi piace» and sleep join in 5.3.
+   arc; "Coda" opens the queue sheet from the overlay. Five buttons since slice 5.3a, with «Mi piace» and the sleep
+   timer (ADR 0039 #7).
 7. **Swipe track change** (SPEC 7.3) only in the title band of the player (the player has no separate cover band):
    pure `TrackSwipeClassifier` (≥ 60 pt, or ≥ 32 pt with ≥ 600 pt/s; horizontal > 1.5 × vertical), refused while a
    hand is on the disc and for 0.35 s after it lifts (SPEC 19 #1). The disc slides out, takes the new pressing off

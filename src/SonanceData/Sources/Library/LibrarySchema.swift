@@ -14,6 +14,7 @@ public enum LibrarySchema {
             version: 3, name: "recognition: cache, candidates, aliases, track/album columns", sql: LibrarySchema.migration3),
         Migration(version: 4, name: "browsing: track.artist_key and its index", sql: LibrarySchema.migration4),
         Migration(version: 5, name: "enrichment: track.isrc, track.enriched_at", sql: LibrarySchema.migration5),
+        Migration(version: 6, name: "ratings: track.rating, track.rated_at", sql: LibrarySchema.migration6),
     ]
 
     // Conventions for every table below:
@@ -252,5 +253,21 @@ public enum LibrarySchema {
     static let migration5: String = """
         ALTER TABLE track ADD COLUMN isrc TEXT;
         ALTER TABLE track ADD COLUMN enriched_at INTEGER;
+        """
+
+    // Migration 6 (slice 5.3a): track ratings ("Mi piace" / "Non mi piace").
+    // - `track.rating` is 1 (liked), -1 (disliked) or 0 (no opinion, the default of every existing row). ADD COLUMN
+    //   with NOT NULL needs a non-NULL default, and a CHECK on an added column is tested against the existing rows
+    //   (the default 0 passes); both work on a STRICT table.
+    // - `track.rated_at` (ms) is the time of the last rating change, clearing included; NULL = never rated.
+    // - The partial index holds only rated rows (most tracks are never rated), so `ratings()` reads a few index
+    //   entries and is covered by the index. The reading query must repeat `rating <> 0` for the planner to use it.
+    // - The rating is a column of the track row and nothing else rewrites it: writes that change a track update the
+    //   row in place, so a rating survives metadata edits, recognition and album merges. Deleting the track deletes
+    //   the rating with it.
+    static let migration6: String = """
+        ALTER TABLE track ADD COLUMN rating INTEGER NOT NULL DEFAULT 0 CHECK (rating IN (-1, 0, 1));
+        ALTER TABLE track ADD COLUMN rated_at INTEGER;
+        CREATE INDEX track_rated ON track(rating, id) WHERE rating <> 0;
         """
 }

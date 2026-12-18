@@ -21,7 +21,8 @@ Status: Accepted (2026-12-14, slice 5.0; plan approved by the user). Replaces th
 2. **Shuffle:** Fisher–Yates on every entry but the current one (which comes first), then an artist spread: at each
    place the first remaining entry whose artist differs from the one before, except that the artist with more
    entries left than all the others together is placed at once. A clump-free order is always found when one exists;
-   tracks without an artist never clash. The weight of disliked tracks waits for "mi piace" (slice 5.3).
+   tracks without an artist never clash. Disliked tracks weigh 0.25 since slice 5.3a
+   (ADR 0039 #2).
 3. **Engine window:** the engine gets the current entry and the next two (`PlayerModel.windowSize` = 3); repeat
    all wraps the window, repeat one (or repeat all of one entry) loops the single track in the engine. When the
    platter crosses into the next track by itself the engine calls `onTrackChange` on the main actor; the player
@@ -59,4 +60,4 @@ Status: Accepted (2026-12-14, slice 5.0; plan approved by the user). Replaces th
 - Previous within 3 s of the start goes back an entry; later it restarts the track.
 - Known limits: scratching back across a crossing reaches only what the engine keeps of the previous track; the
   window extension races a very short track (under ~1 s): the engine refuses a stale extension and the next
-  crossing extends again. Lock-screen artwork, "mi piace" and the remaining remote commands come with slice 5.3.
+  crossing extends again. Lock-screen artwork, "mi piace" and ±10 s commands: ADR 0039.
