@@ -41,6 +41,8 @@ final class PlayerModel {
     let probes: PlaybackProbes = PlaybackProbes()
     /// Sleep timer (slice 5.3a, ADR 0039).
     let sleep: SleepTimerModel = SleepTimerModel()
+    /// "Fine del brano": the entry whose end stops the music. Nil = the current one, taken at the next engine window.
+    @ObservationIgnored private var sleepEntryID: UInt64?
     /// Lock-screen image of the current track.
     @ObservationIgnored let artwork: NowPlayingArtwork = NowPlayingArtwork()
     /// Refreshes the lock-screen time once the platter is back at speed after a scratch.
@@ -95,7 +97,10 @@ final class PlayerModel {
         observeSession()
         sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
         sleep.onExpire = { [weak self] in self?.sleepExpired() }
-        sleep.onTrackEndModeChange = { [weak self] in self?.refreshUpcoming() }
+        sleep.onTrackEndModeChange = { [weak self] in
+            self?.sleepEntryID = nil
+            self?.refreshUpcoming()
+        }
         artwork.onReady = { [weak self] in self?.updateNowPlaying() }
         restoreQueue()
     }
@@ -305,7 +310,6 @@ final class PlayerModel {
     /// The hand left the disc: the scratch moved the playhead, so the lock screen's time is wrong until it is sent
     /// again. Sent when the platter is back at the motor's speed (3 s at most: a long flick).
     func handLifted() {
-        sleep.userActed()
         handTask?.cancel()
         handTask = Task { [weak self] in
             for _ in 0..<30 {
@@ -320,13 +324,11 @@ final class PlayerModel {
         }
     }
 
-    /// The sleep timer's time is over, the fade is at silence: stop without the motor brake.
+    /// The sleep timer's time is over, the fade is at silence: stop without the motor brake. Also when nothing plays:
+    /// a call may have silenced the deck, and it must not start again when the call ends.
     private func sleepExpired() {
-        guard isPlaying, let engine else {
-            engine?.outputVolume = 1
-            return
-        }
-        engine.pauseAtOnce()
+        engine?.pauseAtOnce()
+        guard isPlaying else { return }
         isPlaying = false
         DiagLog.log("player: stopped by the sleep timer")
         stateChanged()
@@ -393,6 +395,7 @@ final class PlayerModel {
             return
         }
         generation &+= 1
+        sleepEntryID = nil
         loadingTicket = nil  // a skip inside the window supersedes a reload in flight
         engine.skip(to: index)
         engineTrackID = engine.tracks[index].id
@@ -406,6 +409,7 @@ final class PlayerModel {
     private func startCurrent(at position: Double, play: Bool) {
         generation &+= 1
         let ticket: Int = generation
+        sleepEntryID = nil
         loadingTicket = ticket
         pendingPosition = max(position, 0)
         updateNowPlayingRow()
@@ -452,14 +456,12 @@ final class PlayerModel {
         guard let current: QueueEntry = queue.current, let engine = createdEngine() else { return }
         var entries: [QueueEntry] = []
         var urls: [URL] = []
-        // Sleep timer at the end of the track: the engine knows only this one.
-        let stops: Bool = sleep.stopsAtTrackEnd
-        for entry: QueueEntry in queue.window(count: stops ? 1 : Self.windowSize) {
+        for entry: QueueEntry in engineWindow() {
             guard let url: URL = fileURL(for: entry) else { continue }
             entries.append(entry)
             urls.append(url)
         }
-        let loops: Bool = queue.loopsCurrent && !stops
+        let loops: Bool = queue.loopsCurrent && !sleep.stopsAtTrackEnd
         do {
             try engine.load(urls, startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
         } catch {
@@ -533,14 +535,26 @@ final class PlayerModel {
         startCurrent(at: 0, play: false)
     }
 
-    /// Replaces the engine's tracks after the current one with the queue's next entries (no jump); with none when the
-    /// sleep timer waits for the end of the track.
+    /// The entries the engine should hold: the current one and the next ones. With the sleep timer at "Fine del brano"
+    /// nothing after the entry it was set for; that entry stays in the window while a scratch takes the platter back
+    /// into the previous track. An entry no longer ahead (a queue edit) is replaced by the current one.
+    private func engineWindow() -> [QueueEntry] {
+        let window: [QueueEntry] = queue.window(count: Self.windowSize)
+        guard sleep.stopsAtTrackEnd else { return window }
+        if let last: Int = window.firstIndex(where: { (entry: QueueEntry) -> Bool in entry.entryID == sleepEntryID }) {
+            return Array(window[...last])
+        }
+        sleepEntryID = queue.current?.entryID
+        return Array(window.prefix(1))
+    }
+
+    /// Replaces the engine's tracks after the current one with the queue's next entries (no jump).
     private func refreshUpcoming() {
         guard engine != nil, engineHasCurrentEntry, let currentTrackID: UInt64 = engineTrackID else { return }
         upcomingTicket &+= 1
         let ticket: Int = upcomingTicket
         let stops: Bool = sleep.stopsAtTrackEnd
-        let upcoming: [QueueEntry] = stops ? [] : Array(queue.window(count: Self.windowSize).dropFirst())
+        let upcoming: [QueueEntry] = Array(engineWindow().dropFirst())
         let loops: Bool = queue.loopsCurrent && !stops
         Task { [weak self] in
             guard let self else { return }
@@ -648,6 +662,8 @@ final class PlayerModel {
     /// The engine changed state by itself (interruption, route change, configuration change).
     func engineStateChanged() {
         isPlaying = engine?.isPlaying ?? false
+        // It may have started by itself (a call ended), which puts the volume back to 1 in the middle of a fade.
+        if isPlaying, sleep.isActive { engine?.outputVolume = Float(sleep.gain) }
         stateChanged()
     }
 

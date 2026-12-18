@@ -61,6 +61,8 @@ final class DiscModel {
     @ObservationIgnored private var gestureOwners: Set<ObjectIdentifier> = []
     /// Host time the last scratch gesture ended (`nil` = none yet): the track swipe waits a moment after it.
     @ObservationIgnored private(set) var lastGestureEndedAt: Double?
+    /// Called when a hand lands on the disc, before its touch is handled: must be cheap (`SonanceApp`: the sleep fade).
+    @ObservationIgnored var onHandLanded: (() -> Void)?
     /// Called when the last hand left the disc (`SonanceApp`: the lock screen's time is sent again).
     @ObservationIgnored var onHandLifted: (() -> Void)?
     /// A track-change slide is running (slice 5.2): a new texture is held back, then shown without the fade while
@@ -215,6 +217,7 @@ final class DiscModel {
     func setGestureActive(_ active: Bool, for owner: AnyObject) {
         let key = ObjectIdentifier(owner)
         if active {
+            if gestureOwners.isEmpty { onHandLanded?() }
             gestureOwners.insert(key)
         } else {
             gestureOwners.remove(key)

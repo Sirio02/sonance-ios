@@ -43,6 +43,28 @@ final class RatingsAndSleepTests: XCTestCase {
         XCTAssertEqual(changes, 2)
     }
 
+    func testFailedWritesGoBackToTheStoredRatingNotToAnUnsavedOne() async {
+        let failing: TrackRatings = TrackRatings(writer: { (_: Int64, _: Int) in throw WriteFailure() })
+        failing.toggleLike(3)
+        failing.toggleDislike(3)
+        await failing.settle()
+        XCTAssertFalse(failing.isLiked(3), "the like was never stored")
+        XCTAssertFalse(failing.isDisliked(3))
+
+        // Like (fails), unlike, like again (both stored): the late failure does not undo the last tap.
+        let attempts: WriteLog = WriteLog()
+        let ratings: TrackRatings = TrackRatings(writer: { (id: Int64, value: Int) in
+            await attempts.add(id, value)
+            let count: Int = await attempts.writes.count
+            if count == 1 { throw WriteFailure() }
+        })
+        ratings.toggleLike(4)
+        ratings.toggleLike(4)
+        ratings.toggleLike(4)
+        await ratings.settle()
+        XCTAssertTrue(ratings.isLiked(4))
+    }
+
     // MARK: Sleep timer
 
     @MainActor

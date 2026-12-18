@@ -4,7 +4,7 @@ import SonanceData
 
 /// «Mi piace» and «Non mi piace» (SPEC 10, ADR 0039): the rated track IDs, read once when the library opens and
 /// kept in memory, so a like redraws the hearts on screen and never reloads a list. Writes go to the store in
-/// order; a failed one puts the old value back. The demo library keeps them in memory only.
+/// order; a failed one puts the stored value back. The demo library keeps them in memory only.
 @MainActor
 @Observable
 final class TrackRatings {
@@ -20,8 +20,10 @@ final class TrackRatings {
     @ObservationIgnored private var writer: Writer?
     /// The last write: the next one waits for it.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
-    /// Tracks rated before the library answered: what was read does not replace them.
-    @ObservationIgnored private var touched: Set<Int64> = []
+    /// Ratings known to be in the library (absent = 0): what a failed write goes back to.
+    @ObservationIgnored private var saved: [Int64: Int] = [:]
+    /// Changes asked for per track this session: tells a newer tap from the one whose write failed.
+    @ObservationIgnored private var changes: [Int64: Int] = [:]
 
     init(writer: Writer? = nil) {
         self.writer = writer
@@ -35,8 +37,10 @@ final class TrackRatings {
         }
         do {
             let stored: [Int64: TrackRating] = try await store.ratings()
-            for (trackID, rating) in stored where !touched.contains(trackID) {
-                set(rating.rawValue, for: trackID)
+            for (trackID, rating) in stored {
+                if saved[trackID] == nil { saved[trackID] = rating.rawValue }
+                // Rated by the user before the library answered: the newer choice stays.
+                if changes[trackID] == nil { set(rating.rawValue, for: trackID) }
             }
             DiagLog.log("ratings: liked \(liked.count) · disliked \(disliked.count)")
         } catch {
@@ -63,9 +67,9 @@ final class TrackRatings {
     }
 
     private func rate(_ trackID: Int64, _ value: Int) {
-        let old: Int = self.value(of: trackID)
-        guard value != old else { return }
-        touched.insert(trackID)
+        guard value != self.value(of: trackID) else { return }
+        let change: Int = changes[trackID, default: 0] + 1
+        changes[trackID] = change
         set(value, for: trackID)
         onChange?(trackID)
         guard LibraryDemo.mode == nil else { return }
@@ -76,11 +80,12 @@ final class TrackRatings {
             do {
                 guard let writer: Writer = self.writer else { throw CocoaError(.fileNoSuchFile) }
                 try await writer(trackID, value)
+                self.saved[trackID] = value
             } catch {
                 DiagLog.log("ratings: write FAILED (\((error as NSError).code))")
-                // Only if the user has not changed it again meanwhile.
-                guard self.value(of: trackID) == value else { return }
-                self.set(old, for: trackID)
+                // Only if the user has not changed it again meanwhile (that change has its own write).
+                guard self.changes[trackID] == change else { return }
+                self.set(self.saved[trackID] ?? 0, for: trackID)
                 self.onChange?(trackID)
             }
         }

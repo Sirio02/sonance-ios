@@ -728,8 +728,10 @@ public final class PlaybackEngine {
     }
 
     /// Stops at once: no audible motor brake, the 20 ms gate fade, then the engine pauses and the output volume goes
-    /// back to 1. Headphones unplugged (SPEC 7.5) and the sleep timer, whose fade already reached silence.
+    /// back to 1. Headphones unplugged (SPEC 7.5) and the sleep timer, whose fade already reached silence. A deck
+    /// silenced by an interruption (a call) does not start again when it ends.
     public func pauseAtOnce() {
+        resumeAfterInterruption = false
         controller.setMotor(on: false)
         isPlaying = false
         startWhenReady = false
