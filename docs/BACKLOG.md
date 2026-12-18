@@ -25,6 +25,10 @@ it ships. Source in brackets.
 - 5.2b QA (nits): pinned section letter under a half-faded row at the top of a scrolled list (90, 91, 100; iOS 26
   scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
   "Brani" and the "A" letter on Home (92). [5.2b QA]
+- 5.4: re-measure the mini drag with >= 30 drags (IPA #47: 3/129 frames over 4 drags; finger 0, one 35.7 ms frame in
+  the snap); one 116.5 ms idle frame ~1 s after parking the disc; launch window 5.7% dropped. [5.2b device]
+- SPEC 7.3 player items with no slice yet: AirPlay button, playback speed, share, go to album / artist, track info.
+  Decide at the Phase 5 gate. [5.3 plan]
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
 

@@ -32,3 +32,21 @@ Home.
 - **Riposo:** finora comprendeva anche lo scorrimento lento delle liste. Nella 5.2b qualunque scorrimento va nella
   finestra «scorrimento»; il riposo resta davvero fermo. Un frame lungo registrato: 122 ms con la Barra classica.
 - La preparazione del player dietro lo splash funziona: la prima apertura (319 ms) costa come le altre.
+
+# Slice 5.2b — prova sull'iPhone (IPA #47, 18-19/12)
+**Superata a mano:** il disco non sposta più niente, il menu «tieni premuto, scorri, stacca» e la Barra classica con
+⏮ ⏯ ⏭ vanno bene.
+
+| Voce | Valore | Obiettivo | Esito |
+|---|---|---|---|
+| Apertura (n 4) | max 317 ms, prima dopo l'avvio 313 ms | ≤ 350 ms | ok |
+| Chiusura (n 4) | max 300 ms | ≤ 350 ms | ok |
+| Trascinamento del mini (n 4, 2,2 s) | 3 frame persi su 129 (2,33%), max 35,7 ms | 0 | **da confermare** (IPA #46: 7,56%) |
+| Scorrimento | 0,91%, max 92 ms | < 1% | ok |
+| Avvio | 5,73%, max 142 ms | — | da seguire |
+| Riposo | 2,09%, max 117 ms | — | da capire |
+| Motore audio | 0 frame affamati, callback max 0,14 ms | 0 | ok |
+
+- **Trascinamento:** nelle due sessioni visibili nel log il dito non perde frame; l'unico perso è nell'aggancio. Quattro
+  spostamenti sono pochi per dire che l'obiettivo è raggiunto: nella prossima prova ne servono almeno 30.
+- **Riposo:** un frame da 117 ms circa un secondo dopo aver parcheggiato il disco. Da cercare nella 5.4.

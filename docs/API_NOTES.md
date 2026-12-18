@@ -445,7 +445,7 @@ Compiled by CI run 49891261270 (Release build green); behaviour to confirm on th
   menu showed only on lift, because the long press waited for the tap gestures to fail).
 - 5.2b: one `DragGesture(minimumDistance: 0, coordinateSpace: .global)` (`Value.time`, `.location`, iOS 13) feeds the
   pure `MiniVinylPress` machine (tap, double tap, move, hold → menu, slide → select); `sensoryFeedback(_:trigger:
-  condition:)` (iOS 17) for the selection tick. Behaviour on the device NOT CONFIRMED (checklist 5.2b).
+  condition:)` (iOS 17) for the selection tick. Confirmed by hand on the device (IPA #47, 12-19).
 - SwiftUI `SensoryFeedback.impact(weight:)` (iOS 17), `accessibilityAction(.escape)` (iOS 13),
   `AnyTransition.scale(scale:)`.
 - UIKit `UIApplication.willResignActiveNotification` / `didBecomeActiveNotification`: inactive time is not paced.

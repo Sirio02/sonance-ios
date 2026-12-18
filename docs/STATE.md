@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-18 (s26) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2b ·
-**Next: device checklist 5.2b on IPA #47 (`docs/checklist-5.2b.md`), then the 5.3 plan.**
+Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2b ·
+**Now: slice 5.3a on `wip/slice-5.3a` (plan approved 12-19); then the 5.3b plan (EQ, crossfade).**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -22,16 +22,14 @@ Updated: 2026-12-18 (s26) · Phase: **5 — Player and mini-vinyl** (plan in `re
 - **Slice 5.2b** (12-17..18, IPA **#47**, ADR 0038 amended): moving the disc moves nothing (one fixed list end
   space by size, no top margin, fixed A–Z strip; the per-landing environment change, likely the drag drops, is
   gone); quick actions by press-slide-release (pure `MiniVinylPress`, hit test); Barra classica ⏮ ⏯ ⏭; one log
-  line per drag session (finger / snap); "scorrimento" = any scrolling. Review (2) and QA fixed. Not yet on device.
+  line per drag session (finger / snap); "scorrimento" = any scrolling. **Device 12-19: passed**;
+  drag 3/129 dropped over only 4 drags (target 0 not proven, BACKLOG 5.4).
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s26 only: ask again.
-2. Device: install IPA **#47** (Sideloadly, `docs/SIDELOAD_WINDOWS.md`), "Reset misure shell", walk
-   `docs/checklist-5.2b.md`; add the results to `reports/slice-5.2-prova.md`. Not confirmed until then: the arc
-   with the finger down, selection ticks, tap after the 0.3 s window, double tap, drag 0 dropped frames (per-session
-   log lines), the slide's one-frame jump, the queue sheet from the overlay (`docs/API_NOTES.md` 5.2).
-3. Then the **5.3 plan** (`reports/phase-4.md`: lock screen, «Mi piace», sleep timer, crossfade, EQ; the quick
-   actions gain «Mi piace» and sleep), approved by the user before coding.
+1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s27 only: ask again.
+2. Finish slice 5.3a (plan summary: ADR 0039; steps ratings DB, likes, shuffle weight, lock screen, sleep timer, five
+   quick actions, `slice-close`), then its device checklist `docs/checklist-5.3a.md` with >= 30 mini drags.
+3. Then the **5.3b plan** (EQ screen + limiter, crossfade on the render path), approved by the user before coding.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -46,6 +44,9 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-19: 5.2b passed. 5.3 split: **5.3a** lock screen, «Mi piace» + «Non mi piace», sleep timer, 5 quick actions (plan
+  approved); **5.3b** EQ + crossfade (own plan after 5.3a on the device). s27: push/CI/IPA/`main` without asking for this
+  session only; `/usage` not given.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved. s26: push/CI/`main`
   without asking for this session only; `/usage` skipped.
@@ -77,4 +78,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s26 (12-14..18, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s26 skipped; ends not noted.
+- s23-s27 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s26-s27 not given; ends not noted.
