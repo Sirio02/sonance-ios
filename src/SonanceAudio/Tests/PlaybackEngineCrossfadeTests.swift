@@ -517,8 +517,15 @@ final class PlaybackEngineCrossfadeTests: XCTestCase {
         var worst = 0.0
         for (n, sample) in output.enumerated() {
             let t: Double = 1.5 + Double(n) / Self.rate
-            let expected: Double = t < 4
-                ? mix(Self.levelA, Self.levelB, (t - 2) / 2) : mix(Self.levelB, Self.levelC, (t - 4) / 2)
+            // Three fades back to back: the last 0.5 s are already in the one from C into the next B.
+            let expected: Double
+            if t < 4 {
+                expected = mix(Self.levelA, Self.levelB, (t - 2) / 2)
+            } else if t < 6 {
+                expected = mix(Self.levelB, Self.levelC, (t - 4) / 2)
+            } else {
+                expected = mix(Self.levelC, Self.levelB, (t - 6) / 2)
+            }
             worst = max(worst, abs(Double(sample) - expected))
         }
         XCTAssertLessThan(worst, 1e-6)
