@@ -117,8 +117,10 @@ struct BackupView: View {
                 .accessibilityIdentifier("backup.export")
             } header: {
                 Text("Backup")
+                    .secondaryText()
             } footer: {
                 Text("Con l'audio il backup occupa quanto la libreria: scegli una condivisione del PC o un disco con abbastanza spazio.")
+                    .secondaryText()
             }
             Section {
                 Button("Ripristina da backup…", systemImage: "arrow.counterclockwise") {
@@ -130,8 +132,10 @@ struct BackupView: View {
                 .accessibilityIdentifier("backup.restore")
             } header: {
                 Text("Ripristino")
+                    .secondaryText()
             } footer: {
                 Text("Sostituisce la libreria attuale. Serve spazio libero quanto il backup.")
+                    .secondaryText()
             }
         }
         .miniVinylClearance()
@@ -309,7 +313,7 @@ private struct BackupProgressCard: View {
             }
             Text("Tieni Sonance aperta fino alla fine")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .secondaryText()
             Button("Annulla", role: .cancel, action: onCancel)
                 .frame(minHeight: 44, alignment: .leading)
                 .accessibilityIdentifier("backup.cancel")

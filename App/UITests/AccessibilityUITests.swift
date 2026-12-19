@@ -3,8 +3,8 @@ import XCTest
 /// Xcode's accessibility audit on the main screens (SPEC 19 #12, slice 5.4): missing descriptions, traits, target size
 /// and contrast, one audit each: all of them in one call do not finish in time on the CI Simulator (run 50546833539).
 /// Every finding, and every audit that did not finish, goes into a text attachment exported with the screenshots. A
-/// missing description, or a description audit that did not finish, fails the test (VoiceOver would have nothing to
-/// say); the rest is judged by eye, because the audit also flags text over the disc and system controls.
+/// control without a description, or a description audit that did not finish, fails the test (VoiceOver would have
+/// nothing to say); the rest is judged by eye, because the audit also flags text over the disc and system controls.
 @MainActor
 final class AccessibilityUITests: XCTestCase {
     private var findings: [String] = []
@@ -43,7 +43,11 @@ final class AccessibilityUITests: XCTestCase {
                 let element: String = describe(issue.element, path: audit.type != .contrast)
                 let line: String = "\(screen) · \(audit.name) · \(issue.compactDescription) · \(element)"
                 findings.append(line)
-                if audit.type == .sufficientElementDescription { undescribed.append(line) }
+                // Layout shapes the app hides from VoiceOver on purpose (gaps, the handle) are flagged too: type "other",
+                // reported only. A button, an image or a text without a description is a defect.
+                if audit.type == .sufficientElementDescription, issue.element?.elementType != .other {
+                    undescribed.append(line)
+                }
             }
         }
     }

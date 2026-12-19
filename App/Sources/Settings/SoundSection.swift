@@ -61,8 +61,10 @@ struct SoundSection: View {
             .accessibilityIdentifier("sound.equalizer")
         } header: {
             Text("Suono")
+                .secondaryText()
         } footer: {
             Text("Vale a ogni cambio automatico di brano, anche in un album. Un cambio a mano non sfuma.")
+                .secondaryText()
         }
         .onChange(of: crossfade) { onCrossfadeChange() }
     }

@@ -14,7 +14,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Firma") {
+                Section {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         SigningRow(countdown: diagnostics.countdown(now: context.date))
                     }
@@ -23,9 +23,11 @@ struct SettingsView: View {
                     }
                     Text(diagnostics.reminderStatus)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .secondaryText()
+                } header: {
+                    Text("Firma").secondaryText()
                 }
-                Section("Aspetto") {
+                Section {
                     Picker("Tema", selection: Bindable(themeStore).name) {
                         ForEach(ThemeName.allCases, id: \.self) { theme in
                             Text(theme.title).tag(theme)
@@ -33,7 +35,9 @@ struct SettingsView: View {
                     }
                     Text("Aura prende il colore dalla copertina del disco.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .secondaryText()
+                } header: {
+                    Text("Aspetto").secondaryText()
                 }
                 TurntableSection(discModel: discModel)
                 MiniPlayerSection(shell: shell)
@@ -41,11 +45,13 @@ struct SettingsView: View {
                 LockScreenSection(player: player)
                 MetadataSection()
                 BackupSettingsSection()
-                Section("Informazioni") {
+                Section {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
                     Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive")
                         .font(.footnote)
                         .foregroundStyle(themeStore.colors.textSecondary)
+                } header: {
+                    Text("Informazioni").secondaryText()
                 }
                 Section {
                     NavigationLink("Avanzate") {
@@ -76,8 +82,10 @@ private struct LockScreenSection: View {
             .accessibilityIdentifier("lockscreen.buttons")
         } header: {
             Text("Schermata di blocco")
+                .secondaryText()
         } footer: {
             Text("I pulsanti accanto a Play, anche nel Centro di Controllo.")
+                .secondaryText()
         }
         .onChange(of: buttons) { player.applyLockScreenButtons() }
     }
@@ -156,8 +164,10 @@ private struct TurntableSection: View {
             }
         } header: {
             Text("Giradischi")
+                .secondaryText()
         } footer: {
             Text("Dalla copertina: il disco prende il colore dell'album; senza colore usabile, nero classico.")
+                .secondaryText()
         }
     }
 
@@ -243,8 +253,10 @@ private struct MiniPlayerSection: View {
             .accessibilityIdentifier("mini.size")
         } header: {
             Text("Mini-player")
+                .secondaryText()
         } footer: {
             Text("La barra classica è consigliata con VoiceOver o Controllo interruttori.")
+                .secondaryText()
         }
     }
 }
@@ -272,8 +284,10 @@ private struct MetadataSection: View {
                 .accessibilityIdentifier("metadata.coverart")
         } header: {
             Text("Metadati online")
+                .secondaryText()
         } footer: {
             Text("Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi.")
+                .secondaryText()
         }
         .onChange(of: online) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
         .onChange(of: musicBrainz) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }
@@ -295,7 +309,7 @@ private struct SigningRow: View {
             if let expiration = countdown.expiration {
                 Text("Scade \(expiration.formatted(date: .abbreviated, time: .shortened)).")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
             }
             if countdown.level == .soon || countdown.level == .urgent || countdown.level == .expired {
                 Text("Collega l'iPhone al PC e reinstalla con Sideloadly (guida: docs/SIDELOAD_WINDOWS.md).")

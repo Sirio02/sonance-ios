@@ -175,6 +175,7 @@ struct VinylScreen: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())  // without it only the chevron (17x10 pt) took the touch
             }
             .accessibilityLabel(Text("Riduci"))
             .accessibilityIdentifier("player.reduce")
@@ -205,6 +206,7 @@ struct VinylScreen: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 22, weight: .regular))
                 .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(Text("Altro"))
         .accessibilityIdentifier("player.menu")

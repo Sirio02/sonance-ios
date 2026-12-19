@@ -153,3 +153,14 @@ struct ThemeRoot: ViewModifier {
             .preferredColorScheme(colors.colorScheme)
     }
 }
+
+private struct SecondaryTextStyle: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View { content.foregroundStyle(theme.textSecondary) }
+}
+
+extension View {
+    /// Secondary text on a themed page. The system's `.secondary` is ~3.3:1 on the Crema background (slice 5.4).
+    func secondaryText() -> some View { modifier(SecondaryTextStyle()) }
+}

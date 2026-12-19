@@ -4,13 +4,8 @@ Items found in QA or review and deliberately deferred. Read it when planning the
 it ships. Source in brackets.
 
 ## Phase 5 (player, queue, polish)
-- In-app self-test (confirmed by the user 12-19: first item of 5.4, full run at the Phase 5 gate): one tap
-  runs presets, fades of 3 and 12 s, seeks, track changes, simulated scratches and library scrolling, then writes one
-  report with pass / fail against SPEC 12/19 (starved, late callbacks, dropped frames, memory). Reading it over the cable
-  from Windows needs an Installation Request: decide later. Listening and touch stay with the user. [5.3b]
+- Reading the self-test report over the cable from Windows needs an Installation Request: decide at the gate. [5.3b]
 - 179 ms stall at first play; 128 MB while playing (measured in Phase 3). [phase-3]
-- Dark-theme bordered button text on its pill ~3.6:1 and "Usa questa" on tint ~3.9:1 (need 4.5:1): one token
-  change for the class. [4.2, 4.3 QA]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
 - "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first
@@ -30,7 +25,7 @@ it ships. Source in brackets.
   scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
   "Brani" and the "A" letter on Home (92). [5.2b QA]
 - Device numbers of IPA #49 to settle in 5.4: mini drag 2/1395 (both in the snap; 75/2889 before), touch to audio 32.1 ms
-  (p95 16.5 + output 15.6; SPEC 19 #1: 30), vinyl session 1.78% dropped with a 433 ms frame (measure scratching alone),
+  (p95 16.5 + output 15.6; 60 Hz limits 17 / 32, ADR 0017 #4), vinyl session 1.78% dropped with a 433 ms frame (measure scratching alone),
   idle frames up to 118 ms, launch window 6.8%, memory 160 MB while playing. [5.3b device]
 - Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import) has no slice yet. Decide at
   the Phase 5 gate. [5.3b plan]
@@ -48,6 +43,9 @@ it ships. Source in brackets.
 - UI smoke run 50536093669: the app aborted twice (one per shard, first minutes) in `AURemoteIO::Cleanup` /
   `_ReportRPCTimeout` while the engine was created: Simulator audio server; the same app code passed in the next run.
   If it comes back, create the engine off the first tap. [5.3b CI]
+- Test race, not the app: `PlaybackEngineStarvationTests.testAFailingNeighbourDoesNotReleaseAJumpEarly` removes a file
+  "before the decoder reads it"; on a fast runner the decoder sometimes wins (CI 50552869168). Make the order certain
+  (e.g. a file that opens and cannot be decoded). [5.4 CI]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
