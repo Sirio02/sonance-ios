@@ -67,7 +67,7 @@ final class SelfTestTests: XCTestCase {
 
     func testTracksAreSpreadAndLongEnough() {
         func row(_ id: Int64, seconds: Int) -> TrackRow {
-            TrackRow(id: id, title: "t", artist: "a", durationMs: seconds * 1_000)
+            TrackRow(id: id, title: "t", artist: "a", durationMs: seconds * 1_000, sortKey: "t")
         }
         let short: [TrackRow] = (1...5).map { (id: Int64) -> TrackRow in row(id, seconds: 20) }
         XCTAssertTrue(SelfTestModel.pickTracks(short).isEmpty)
