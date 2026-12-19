@@ -24,8 +24,8 @@
 - **Dissolvenza:** con due brani insieme il motore non ha mancato un frame, e il callback resta al 7% del buffer.
 - **Cuffie con «±10 secondi»:** il doppio clic cambia brano lo stesso. All'utente va bene così: resta (ADR 0039).
 - **Schermata di blocco:** iOS mostra una stella e non un cuore. Il comando è quello del «Mi piace» e l'icona la
-  sceglie iOS. Non detto dalla prova: se toccandola il brano riceve davvero il «Mi piace» nell'app.
+  sceglie iOS. Confermato dall'utente: toccandola il brano riceve il «Mi piace» nell'app. La stella va bene così.
 - **Uscita precedente:** «finita durante l'audio in background», sessione avviata alle 22:42:32. La checklist chiedeva di
-  chiudere l'app dal multitasking; da confermare con l'utente. MetricKit: 0 diagnostici.
+  chiudere l'app dal multitasking; l'utente conferma di averla chiusa a mano. MetricKit: 0 diagnostici.
 - **Sessione del vinile:** la finestra conta tutta la sessione, non solo lo scratch, quindi non dice se il criterio è
   rispettato. Va misurata a parte nell'autotest della 5.4, come la latenza.

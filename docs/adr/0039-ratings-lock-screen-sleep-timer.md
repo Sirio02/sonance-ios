@@ -39,6 +39,6 @@ Status: Accepted (2026-12-19, slice 5.3a; plan approved by the user on 12-19). A
 ## Consequences
 - The render path does not change; at volume 1 the output stays bit-exact (manual-rendering test).
 - The «Preferiti» list waits for the automatic playlists (Phase 7).
-- Device test 12-19 (iOS 26.2.1): the lock screen shows a star, taken to be `likeCommand` (the icon is the system's); a
-  headphone double press still changes track with «±10 secondi», which the user wants. NOT CONFIRMED: that tapping the
-  star rates the track, and the triple press.
+- Device test 12-19 (iOS 26.2.1): the lock screen shows `likeCommand` as a star (the icon is the system's) and tapping it
+  likes the track: fine for the user. A headphone double press still changes track with «±10 secondi», which the user
+  wants. NOT CONFIRMED: the triple press.
