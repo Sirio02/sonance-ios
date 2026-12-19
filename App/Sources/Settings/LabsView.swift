@@ -20,10 +20,6 @@ struct LabsView: View {
                     player.isPlaying ? "Pausa (freno)" : "Riproduci (avvio)",
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill"
                 ) { player.toggle() }
-                Toggle(
-                    "EQ bass boost",
-                    isOn: Binding(get: { player.probes.bassBoost }, set: { player.probes.setBassBoost($0) })
-                )
                 Button("Avvia soak 10 minuti", systemImage: "timer") { player.probes.startSoak() }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(player.probes.soakSummary)

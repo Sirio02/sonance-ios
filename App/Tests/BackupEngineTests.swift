@@ -333,7 +333,29 @@ final class BackupEngineTests: XCTestCase {
         XCTAssertEqual(BackupSettings.themePressingKey, ThemeStore.pressingKey)
         XCTAssertEqual(BackupSettings.discPressingKey, DiscModel.modeKey)
         XCTAssertEqual(BackupSettings.lockScreenButtonsKey, LockScreenButtons.key)
+        XCTAssertEqual(BackupSettings.equalizerEnabledKey, EqualizerModel.enabledKey)
+        XCTAssertEqual(BackupSettings.equalizerPresetKey, EqualizerModel.presetKey)
+        XCTAssertEqual(BackupSettings.equalizerCustomKey, EqualizerModel.customKey)
+        XCTAssertEqual(BackupSettings.equalizerPreampKey, EqualizerModel.preampKey)
+        XCTAssertEqual(BackupSettings.crossfadeKey, SoundSection.crossfadeKey)
         XCTAssertFalse(BackupSettings.stringKeys.contains(BackupCoordinator.lastBackupKey))
+    }
+
+    func testSoundSettingsSurviveABackup() throws {
+        let source: UserDefaults = try XCTUnwrap(UserDefaults(suiteName: "sonance-backup-tests-\(UUID().uuidString)"))
+        let gains: [Double] = [6, 0, 0, 0, 0, 0, 0, 0, 0, -3.5]
+        source.set(true, forKey: BackupSettings.equalizerEnabledKey)
+        source.set("custom", forKey: BackupSettings.equalizerPresetKey)
+        source.set(gains, forKey: BackupSettings.equalizerCustomKey)
+        source.set(4.0, forKey: BackupSettings.crossfadeKey)
+        let json: [UInt8] = try XCTUnwrap(BackupSettings.currentJSON(source))
+        let document: BackupSettingsDocument = try XCTUnwrap(BackupSettingsDocument.parse(json))
+        let target: UserDefaults = try XCTUnwrap(UserDefaults(suiteName: "sonance-backup-tests-\(UUID().uuidString)"))
+        BackupSettings.apply(document, to: target)
+        XCTAssertEqual(target.object(forKey: BackupSettings.equalizerEnabledKey) as? Bool, true)
+        XCTAssertEqual(target.string(forKey: BackupSettings.equalizerPresetKey), "custom")
+        XCTAssertEqual(target.array(forKey: BackupSettings.equalizerCustomKey) as? [Double], gains)
+        XCTAssertEqual(target.object(forKey: BackupSettings.crossfadeKey) as? Double, 4)
     }
 }
 

@@ -38,6 +38,7 @@ struct VinylScreen: View {
     @State private var showTuning = false
     @State private var showQueue = false
     @State private var showSleep = false
+    @State private var showEqualizer = false
     /// The disc's horizontal slide on a track swipe (read by `ScratchDiscSlot` only).
     @State private var slide = DiscSlide()
 
@@ -95,6 +96,7 @@ struct VinylScreen: View {
         .sheet(isPresented: $showTuning) { tuning }
         .sheet(isPresented: $showQueue) { QueueSheet(player: player) }
         .sheet(isPresented: $showSleep) { SleepTimerSheet(player: player) }
+        .sheet(isPresented: $showEqualizer) { EqualizerView(equalizer: player.equalizer, inSheet: true) }
         // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
         // in the shell, after the open transition completed (never during the flight).
         .onChange(of: isActive, initial: true) { _, active in
@@ -189,6 +191,7 @@ struct VinylScreen: View {
         Menu {
             Button("Coda", systemImage: "list.bullet") { showQueue = true }
             Button("Timer di spegnimento", systemImage: "moon") { showSleep = true }
+            Button("Equalizzatore", systemImage: "slider.vertical.3") { showEqualizer = true }
             PlayerRatingMenu(player: player)
             Section("Strumenti di misura") {
                 Toggle("HUD", isOn: $showHUD)

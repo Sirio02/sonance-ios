@@ -639,4 +639,76 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 0.5)
         keep("117-schermata-di-blocco", app)
     }
+
+    // MARK: Slice 5.3b: the equalizer and the Suono section
+
+    /// An equalizer switched on with the "Vinile caldo" preset (launch arguments land in `UserDefaults`).
+    private let equalizerOn: [String: String] = ["sound.eq.enabled": "YES", "sound.eq.preset": "warmVinyl"]
+
+    /// Impostazioni scrolled until the "Suono" section's equalizer row is hittable.
+    private func showSound(_ app: XCUIApplication) -> XCUIElement {
+        showSettings(app)
+        let row = app.descendants(matching: .any)["sound.equalizer"]
+        var swipes = 0
+        while !(row.exists && row.isHittable) && swipes < 10 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(row.exists, "missing the Equalizzatore row")
+        return row
+    }
+
+    /// Impostazioni → Suono → Equalizzatore, waiting for the screen.
+    private func openEqualizer(_ app: XCUIApplication) {
+        let row = showSound(app)
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["eq.band.0"].waitForExistence(timeout: 10),
+                      "the equalizer did not open")
+        settle(seconds: 0.8)
+    }
+
+    /// The equalizer in the light theme (Crema) and the dark one (Notte), with a preset on.
+    func testEqualizerThemes() {
+        for (name, theme) in [("118-equalizzatore-chiaro", "crema"), ("119-equalizzatore-scuro", "notte")] {
+            let app = launch(equalizerOn.merging(["theme": theme]) { (_: String, new: String) -> String in new })
+            openEqualizer(app)
+            keep(name, app)
+            app.terminate()
+        }
+    }
+
+    /// The largest text size: the sliders scroll sideways.
+    func testEqualizerLargeText() {
+        let app = launch(equalizerOn, contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        openEqualizer(app)
+        keep("120-equalizzatore-testo-grande", app)
+    }
+
+    /// English strings, and the bottom of the screen (preamp, "Restore") once the manual preamp is chosen.
+    func testEqualizerEnglish() {
+        let app = launch(equalizerOn.merging(["theme": "crema"]) { (_: String, new: String) -> String in new },
+                         language: "en")
+        openEqualizer(app)
+        keep("121-equalizzatore-inglese", app)
+        let manual = app.descendants(matching: .any)["eq.preamp"].buttons.element(boundBy: 1)
+        if manual.waitForExistence(timeout: 5) { manual.tap() }
+        let reset = app.descendants(matching: .any)["eq.reset"]
+        var swipes = 0
+        while !(reset.exists && reset.isHittable) && swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+        settle(seconds: 0.5)
+        keep("122-equalizzatore-inglese-preamp", app)
+    }
+
+    /// Impostazioni → Suono: the crossfade at 3 s and the equalizer row showing the preset.
+    func testSoundSection() {
+        let app = launch(equalizerOn.merging(["theme": "crema"]) { (_: String, new: String) -> String in new })
+        _ = showSound(app)
+        let slider = app.sliders["sound.crossfade"]
+        if slider.exists && slider.isHittable { slider.adjust(toNormalizedSliderPosition: 0.25) }
+        settle(seconds: 0.5)
+        keep("123-suono-impostazioni", app)
+    }
 }

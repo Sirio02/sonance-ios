@@ -2,7 +2,7 @@ import Foundation
 import SonanceCore
 
 /// The user preferences a backup carries (ADR 0033 #1): the theme and the Aura pressing, the pressing choice of the
-/// disc, the lock-screen buttons and the recognition switches. A whitelist: no diagnostics, no signing data, no
+/// disc, the lock-screen buttons, the sound settings and the recognition switches. A whitelist: no diagnostics, no signing data, no
 /// sentinels, no window state.
 /// Per-device state (`backup.last`, `backup.includeAudio`) is deliberately not in it.
 enum BackupSettings {
@@ -15,12 +15,24 @@ enum BackupSettings {
     /// `LockScreenButtons.key` (slice 5.3a).
     static let lockScreenButtonsKey: String = "lockscreen.buttons"
 
+    /// `EqualizerModel` (slice 5.3b): on/off, the preset, the custom gains, the manual preamp (empty = automatic).
+    static let equalizerEnabledKey: String = "sound.eq.enabled"
+    static let equalizerPresetKey: String = "sound.eq.preset"
+    static let equalizerCustomKey: String = "sound.eq.custom"
+    static let equalizerPreampKey: String = "sound.eq.preamp"
+    /// `SoundSection`'s crossfade length: one number, carried as a list of one so that the format stays version 1.
+    static let crossfadeKey: String = "sound.crossfadeSeconds"
+
     static let boolKeys: Set<String> = [
         RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,
-        RecognitionSettings.coverArtKey,
+        RecognitionSettings.coverArtKey, equalizerEnabledKey,
     ]
-    static let stringKeys: Set<String> = [themeKey, discPressingKey, lockScreenButtonsKey]
-    static let numberListKeys: Set<String> = [themePressingKey]
+    static let stringKeys: Set<String> = [
+        themeKey, discPressingKey, lockScreenButtonsKey, equalizerPresetKey,
+    ]
+    static let numberListKeys: Set<String> = [themePressingKey, equalizerCustomKey, equalizerPreampKey, crossfadeKey]
+    /// Keys of `numberListKeys` whose preference is a single number.
+    static let singleNumberKeys: Set<String> = [crossfadeKey]
 
     /// The values set now. A preference never set is left out, so the restored app keeps its own default for it.
     static func currentDocument(_ defaults: UserDefaults = .standard) -> BackupSettingsDocument {
@@ -32,7 +44,11 @@ enum BackupSettings {
             if let value: String = defaults.string(forKey: key) { document.strings[key] = value }
         }
         for key: String in numberListKeys {
-            if let value: [Double] = defaults.array(forKey: key) as? [Double] { document.numberLists[key] = value }
+            if singleNumberKeys.contains(key) {
+                if let value: Double = defaults.object(forKey: key) as? Double { document.numberLists[key] = [value] }
+            } else if let value: [Double] = defaults.array(forKey: key) as? [Double] {
+                document.numberLists[key] = value
+            }
         }
         return document.sanitized(allowedBools: boolKeys, allowedStrings: stringKeys, allowedNumberLists: numberListKeys)
     }
@@ -43,7 +59,13 @@ enum BackupSettings {
             allowedBools: boolKeys, allowedStrings: stringKeys, allowedNumberLists: numberListKeys)
         for (key, value) in clean.bools { defaults.set(value, forKey: key) }
         for (key, value) in clean.strings { defaults.set(value, forKey: key) }
-        for (key, value) in clean.numberLists { defaults.set(value, forKey: key) }
+        for (key, value) in clean.numberLists {
+            if !singleNumberKeys.contains(key) {
+                defaults.set(value, forKey: key)
+            } else if value.count == 1 {
+                defaults.set(value[0], forKey: key)
+            }
+        }
     }
 
     /// The JSON of `settings.json` for the preferences now.

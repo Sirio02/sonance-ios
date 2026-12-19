@@ -31,15 +31,12 @@ enum ToneMaker {
 }
 
 /// Spike probes that are still useful (moved out of the S0.1b/S0.2 `SpikePlayer` in slice 5.0): the Live Activity
-/// test, the 10-minute soak, the EQ preset switch of S0.2, the widget / keychain sharing writes and the background
-/// heartbeat log. `PlayerModel` tells them about every playback change; Labs and Diagnostics read them.
+/// test, the 10-minute soak, the widget / keychain sharing writes and the background heartbeat log. `PlayerModel` tells them about every playback change; Labs and Diagnostics read them.
 @MainActor
 @Observable
 final class PlaybackProbes {
     private(set) var backgroundHeartbeats = 0
     private(set) var liveActivityResult = "non provata"
-    /// EQ preset of the S0.2 engine: flat (real bypass) or bass boost.
-    private(set) var bassBoost = false
     /// Start of the S0.2 soak measurement (10 minutes, 0 underruns).
     private(set) var soakStartedAt: Date?
 
@@ -47,12 +44,6 @@ final class PlaybackProbes {
     @ObservationIgnored private var isPlaying = false
     @ObservationIgnored private var activity: Activity<PlaybackActivityAttributes>?
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
-
-    func setBassBoost(_ on: Bool) {
-        bassBoost = on
-        engine?.setEQPreset(on ? .bassBoost : .flat)
-        DiagLog.log("engine: EQ \(on ? "bass boost" : "flat")")
-    }
 
     /// Resets the engine counters and starts the 10-minute soak clock (needs an engine: play something first).
     func startSoak() {
@@ -80,7 +71,7 @@ final class PlaybackProbes {
     /// Engine facts for the Diagnostics report.
     var engineSummary: String {
         guard let engine else { return "motore non avviato" }
-        return "\(Int(engine.sampleRate)) Hz · EQ \(engine.isEQBypassed ? "bypass" : engine.eqPreset.rawValue)"
+        return "\(Int(engine.sampleRate)) Hz · EQ \(engine.isEQBypassed ? "bypass" : "attivo")"
             + " · config change \(engine.configurationChanges) · errori decoder \(engine.decodeFailures)"
             + (engine.lastError.map { " · ultimo errore \($0)" } ?? "")
     }

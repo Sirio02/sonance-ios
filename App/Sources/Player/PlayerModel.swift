@@ -41,6 +41,8 @@ final class PlayerModel {
     let probes: PlaybackProbes = PlaybackProbes()
     /// Sleep timer (slice 5.3a, ADR 0039).
     let sleep: SleepTimerModel = SleepTimerModel()
+    /// Equalizer choice and its persistence (slice 5.3b, ADR 0040): it reaches the engine through `apply`.
+    let equalizer: EqualizerModel = EqualizerModel()
     /// "Fine del brano": the entry whose end stops the music. Nil = the current one, taken at the next engine window.
     @ObservationIgnored private var sleepEntryID: UInt64?
     /// Lock-screen image of the current track.
@@ -69,6 +71,9 @@ final class PlayerModel {
     @ObservationIgnored private var loadingTicket: Int?
     /// Seconds into the current entry before the engine has it (a restored queue).
     @ObservationIgnored private var pendingPosition: Double = 0
+    /// Where in the current track the platter was when the track became the current one by itself: 0 for a gapless
+    /// change, the middle of the fade after a crossfade. "Precedente" counts its 3 s from here (ADR 0040 #10).
+    @ObservationIgnored private var entryPosition: Double = 0
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var observers: [NSObjectProtocol] = []
     @ObservationIgnored var commandsInstalled = false
@@ -102,6 +107,9 @@ final class PlayerModel {
             self?.refreshUpcoming()
         }
         artwork.onReady = { [weak self] in self?.updateNowPlaying() }
+        equalizer.apply = { [weak self] (gains: [Float], preamp: Float) in
+            self?.engine?.setEQ(gains: gains, preamp: preamp)
+        }
         restoreQueue()
     }
 
@@ -271,12 +279,13 @@ final class PlayerModel {
         return true
     }
 
-    /// More than 3 s played (or no previous entry): back to the start of the track; else the previous entry.
+    /// More than 3 s played since the track became the current one (or no previous entry): back to the start of the
+    /// track; else the previous entry.
     /// `true` only when the entry changed (not for a restart).
     @discardableResult
     func previous() -> Bool {
         sleep.userActed()
-        if currentTime > Self.restartThreshold || !queue.previous() {
+        if currentTime - entryPosition > Self.restartThreshold || !queue.previous() {
             seek(to: 0)
             return false
         }
@@ -292,6 +301,7 @@ final class PlayerModel {
             return
         }
         engine.seek(toSeconds: seconds)
+        entryPosition = 0
         stateChanged()
         saveSoon()
     }
@@ -400,6 +410,7 @@ final class PlayerModel {
         engine.skip(to: index)
         engineTrackID = engine.tracks[index].id
         pendingPosition = 0
+        entryPosition = 0
         updateNowPlayingRow()
         stateChanged()
         refreshUpcoming()
@@ -412,6 +423,7 @@ final class PlayerModel {
         sleepEntryID = nil
         loadingTicket = ticket
         pendingPosition = max(position, 0)
+        entryPosition = 0
         updateNowPlayingRow()
         // The position belongs to this entry only (a restored place): any other entry starts at 0.
         let positionEntry: UInt64? = queue.current?.entryID
@@ -497,7 +509,9 @@ final class PlayerModel {
             }
         }
         engineTrackID = track.id
-        DiagLog.log("player: next track (gapless)")
+        // At most half of the longest fade (12 s): a scratch back enters the previous track at its end, not its start.
+        entryPosition = min(engine?.currentTime ?? 0, 6)
+        DiagLog.log("player: next track (automatic) at \(Int((entryPosition * 1_000).rounded())) ms")
         queueChanged()
         updateNowPlayingRow()
         stateChanged()
@@ -635,12 +649,12 @@ final class PlayerModel {
             DiagLog.log("engine: init FAILED (\((error as NSError).code))")
             return nil
         }
-        created.setEQPreset(probes.bassBoost ? .bassBoost : .flat)
         created.onStateChange = { [weak self] in self?.engineStateChanged() }
         created.onTrackChange = { [weak self] (track: PlaybackEngine.Track) in self?.engineChangedTrack(track) }
         created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
         created.onStarved = { [weak self] (event: StarvedEvent) in self?.engineStarved(event) }
         engine = created
+        equalizer.applyNow()
         onEngineCreated?(created)
         return created
     }

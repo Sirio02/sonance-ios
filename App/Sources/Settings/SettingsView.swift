@@ -37,6 +37,7 @@ struct SettingsView: View {
                 }
                 TurntableSection(discModel: discModel)
                 MiniPlayerSection(shell: shell)
+                SoundSection(equalizer: player.equalizer)
                 LockScreenSection(player: player)
                 MetadataSection()
                 BackupSettingsSection()
