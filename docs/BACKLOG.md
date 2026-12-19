@@ -27,6 +27,10 @@ it ships. Source in brackets.
   "Brani" and the "A" letter on Home (92). [5.2b QA]
 - 5.4: re-measure the mini drag with >= 30 drags (IPA #47: 3/129 frames over 4 drags; finger 0, one 35.7 ms frame in
   the snap); one 116.5 ms idle frame ~1 s after parking the disc; launch window 5.7% dropped. [5.2b device]
+- 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb
+  misses it); XXXL player title centred beside the heart, not on the screen (72); sleep sheet has a wide gap under its
+  title (113, 115); the running timer shows no time left outside its sheet (114); queue sheet "Modifica" and "Fine"
+  look alike (71). [5.3a QA]
 - SPEC 7.3 player items with no slice yet: AirPlay button, playback speed, share, go to album / artist, track info.
   Decide at the Phase 5 gate. [5.3 plan]
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard

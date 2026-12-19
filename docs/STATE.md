@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.2b ·
-**Now: slice 5.3a on `wip/slice-5.3a` (plan approved 12-19); then the 5.3b plan (EQ, crossfade).**
+Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3a ·
+**Now: device checklist 5.3a (IPA #48); then the 5.3b plan (EQ, crossfade).**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -12,23 +12,20 @@ Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `re
   commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
   Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
   (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
-- **Slice 5.2** (12-16, IPA **#46**, ADR 0038): product mini-vinyl: pure placement (S/M/L, parking, clearance bands,
-  quick-action arc, track swipe classifier), reserved bands (148 pt top, 80 pt above the tab bar),
-  `.miniVinylClearance()` on every list (margin measured per scroll view), fling translucency, long press
-  (Precedente / Coda / Successivo), Barra classica, swipe track change with a slide, player prewarmed behind the
-  splash, ShellLab windows launch / transition / drag / scroll / idle (first open apart), UI smoke in two shards.
-  `/code-review` (5 findings) and QA fixed. **Device 12-17 (#46):** open p95 319 ms (first 319), drag **7.56%**
-  dropped, top band ugly, menu only on lift (`reports/slice-5.2-prova.md`).
-- **Slice 5.2b** (12-17..18, IPA **#47**, ADR 0038 amended): moving the disc moves nothing (one fixed list end
-  space by size, no top margin, fixed A–Z strip; the per-landing environment change, likely the drag drops, is
-  gone); quick actions by press-slide-release (pure `MiniVinylPress`, hit test); Barra classica ⏮ ⏯ ⏭; one log
-  line per drag session (finger / snap); "scorrimento" = any scrolling. **Device 12-19: passed**;
-  drag 3/129 dropped over only 4 drags (target 0 not proven, BACKLOG 5.4).
+- **Slices 5.2-5.2b** (12-16..18, IPA #46-**#47**, ADR 0038): product mini-vinyl: pure placement (S/M/L, parking),
+  reserved bands, one fixed list end space (`.miniVinylClearance()` on every list: moving the disc moves nothing),
+  press-slide-release quick actions (`MiniVinylPress`), Barra classica ⏮ ⏯ ⏭, swipe track change, player prewarmed
+  behind the splash, ShellLab windows launch / transition / drag / scroll / idle, UI smoke in two shards.
+  **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved; drag 3/129 dropped over only
+  4 drags (target 0 not proven, BACKLOG 5.4).
+- **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): «Mi piace» / «Non mi piace» (migration 6, `TrackRatings`), shuffle
+  weight 0.25, lock-screen cover, time after a scratch, buttons setting (Brani / ±10 s), sleep timer (10 s fade or
+  «Fine del brano»), five quick actions. `/code-review` (4 findings) fixed; QA nits in BACKLOG. Not yet on the device.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s27 only: ask again.
-2. Finish slice 5.3a (plan summary: ADR 0039; steps ratings DB, likes, shuffle weight, lock screen, sleep timer, five
-   quick actions, `slice-close`), then its device checklist `docs/checklist-5.3a.md` with >= 30 mini drags.
+2. Device results of `docs/checklist-5.3a.md` (IPA #48, >= 30 mini drags): write `reports/slice-5.3a-prova.md`, fix
+   what fails; settle the NOT CONFIRMED items of ADR 0039 (system like, headset presses with ±10 s).
 3. Then the **5.3b plan** (EQ screen + limiter, crossfade on the render path), approved by the user before coding.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -36,7 +33,8 @@ Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `re
 root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 import pipeline · 0031
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
-0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl
+0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
+0039 ratings, lock screen, sleep timer, five quick actions
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.

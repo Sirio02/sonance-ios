@@ -451,7 +451,7 @@ Compiled by CI run 49891261270 (Release build green); behaviour to confirm on th
 - UIKit `UIApplication.willResignActiveNotification` / `didBecomeActiveNotification`: inactive time is not paced.
 
 ## Ratings, lock screen, sleep timer (slice 5.3a, ADR 0039; recorded 2026-12-19; target iOS 26.0)
-To be confirmed by the compiler at the slice's CI run; behaviour on the device with checklist 5.3a.
+Compiled by CI run 50412800537 (Release build green); behaviour to confirm on the device (checklist 5.3a).
 - MediaPlayer: `MPRemoteCommandCenter.skipForwardCommand` / `skipBackwardCommand` with `preferredIntervals` (iOS 7.1),
   `likeCommand` (`MPFeedbackCommand.isActive`, `localizedTitle`, iOS 7.1), `MPRemoteCommand.isEnabled`,
   `MPMediaItemArtwork(boundsSize:requestHandler:)` (iOS 10). NOT CONFIRMED: the system shows `likeCommand`; headset
