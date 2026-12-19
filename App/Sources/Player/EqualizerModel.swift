@@ -94,7 +94,7 @@ final class EqualizerModel {
     /// The preamp of the current choice: the manual one, or the automatic one for these gains.
     var preamp: Float {
         if let manual: Float = manualPreamp { return manual }
-        return Self.clampedPreamp(EQPreset.automaticPreamp(for: gains))
+        return EQPreset.automaticPreamp(for: gains)
     }
 
     var isAutomaticPreamp: Bool { manualPreamp == nil }

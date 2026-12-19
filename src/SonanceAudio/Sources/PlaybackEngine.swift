@@ -10,22 +10,37 @@ import SonanceDSP
 public enum EQPreset: String, Sendable, CaseIterable {
     case flat
     case bassBoost
+    case voice
+    case warmVinyl
+    case bright
 
-    /// Gains in dB for the ISO octave bands 31.5 Hz ... 16 kHz.
+    /// Gains in dB (within +-12) for the bands of `bandFrequencies`, lowest first.
     public var gains: [Float] {
         switch self {
+        // Nothing: the EQ leaves the path.
         case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        // Sub and kick up, tapering off by 250 Hz so that voices do not get muddy.
         case .bassBoost: return [6, 5, 3.5, 1.5, 0, 0, 0, 0, 0, 0]
+        // Rumble down, 1-4 kHz (intelligibility) up, the sibilant top slightly back.
+        case .voice: return [-4, -3, -1, 0, 1.5, 3, 3.5, 2.5, 0, -1.5]
+        // A fuller low end and a soft roll-off above 4 kHz, like a worn record on a warm cartridge.
+        case .warmVinyl: return [2, 2.5, 2, 1, 0.5, 0, -0.5, -1.5, -3, -5]
+        // Air and detail from 2 kHz up, a touch less sub so that the top stands out.
+        case .bright: return [-1, -0.5, 0, 0, 0, 0.5, 1.5, 3, 4, 4.5]
         }
     }
 
-    /// Preamp (global gain) in dB: headroom for the boost.
-    public var preamp: Float {
-        switch self {
-        case .flat: return 0
-        case .bassBoost: return -6
-        }
+    /// The preamp in dB that makes room for `gains`: minus the highest point of the whole curve (neighbouring boosts
+    /// add up), rounded down to 0.5 dB, at most -24; 0 without a boost. So the limiter rarely has to work.
+    public static func automaticPreamp(for gains: [Float]) -> Float {
+        let peak: Double = EqualizerTable.curvePeak(gains: gains)
+        guard peak > 0.05 else { return 0 }
+        let steps: Double = ((peak - 0.05) * 2).rounded(.up)
+        return -Float(min(steps / 2, Double(EqualizerTable.maximumGain)))
     }
+
+    /// Centres of the 10 bands in Hz (ISO octaves, 31.5 Hz ... 16 kHz).
+    public static var bandFrequencies: [Double] { EqualizerTable.bandFrequencies }
 }
 
 @MainActor
@@ -745,8 +760,8 @@ public final class PlaybackEngine {
         }
     }
 
-    /// Volume after the kernel and the EQ (the main mixer's), 0...1, for a slow fade from the main actor. At 1, its
-    /// value at rest, the signal is untouched. `play()` and a completed pause set it back to 1.
+    /// Volume after the whole render path, limiter included (the main mixer's), 0...1, for a slow fade from the main
+    /// actor. At 1, its value at rest, the signal is untouched. `play()` and a completed pause set it back to 1.
     public var outputVolume: Float {
         get { graph.engine.mainMixerNode.outputVolume }
         set {
@@ -851,23 +866,23 @@ public final class PlaybackEngine {
 
     // MARK: EQ
 
-    public static var eqBandFrequencies: [Float] { AudioGraph.bandFrequencies }
-
-    /// Gains in dB per band (missing bands are 0) and preamp in dB. All zero = real bypass.
+    /// Gains in dB per band of `EQPreset.bandFrequencies` (missing bands are 0) and preamp in dB, each clamped to
+    /// +-24. All zero = real bypass: the output is bit-identical once the 20 ms fade has ended. Cheap enough for
+    /// every step of a slider drag: it never waits and the last call always wins, also on a stopped engine. The
+    /// setting survives a change of the engine's sample rate. `eqPreset` does not change.
     public func setEQ(gains: [Float], preamp: Float) {
-        for (index, band) in graph.eq.bands.enumerated() {
-            band.gain = index < gains.count ? min(max(gains[index], -24), 24) : 0
-        }
-        graph.eq.globalGain = min(max(preamp, -24), 24)
-        graph.eq.bypass = preamp == 0 && gains.allSatisfy { $0 == 0 }
+        graph.setEqualizer(gains: gains, preamp: preamp)
     }
 
+    /// The preset's gains with the automatic preamp.
     public func setEQPreset(_ preset: EQPreset) {
         eqPreset = preset
-        setEQ(gains: preset.gains, preamp: preset.preamp)
+        setEQ(gains: preset.gains, preamp: EQPreset.automaticPreamp(for: preset.gains))
     }
 
-    public var isEQBypassed: Bool { graph.eq.bypass }
+    /// The current setting does nothing, so the EQ is out of the path (also when every band with a gain is out of
+    /// reach at the engine's sample rate).
+    public var isEQBypassed: Bool { graph.isEqualizerBypassed }
 
     // MARK: Diagnostics
 
@@ -875,13 +890,17 @@ public final class PlaybackEngine {
         let controls = graph.controls
         let starved = graph.mailbox.read().starvedFrames
         if starved < starvedBaseline { starvedBaseline = 0 }  // a new render state started from 0
+        let limiterGain = Double(bitPattern: controls.minimumLimiterGainBits.load(ordering: .relaxed))
+        let reduction: Double = limiterGain > 0 && limiterGain < 1 ? -20 * log10(limiterGain) : 0
         return RenderStatistics(
             callbacks: controls.callbacks.load(ordering: .relaxed),
             maximumCallbackSeconds: Double(controls.maximumTicks.load(ordering: .relaxed)) * graph.secondsPerTick,
             bufferSecondsAtMaximum: Double(controls.framesAtMaximum.load(ordering: .relaxed)) / graph.sampleRate,
             lateCallbacks: controls.lateCallbacks.load(ordering: .relaxed),
             lastBufferFrames: Int(controls.lastFrames.load(ordering: .relaxed)),
-            starvedFrames: starved &- starvedBaseline)
+            starvedFrames: starved &- starvedBaseline,
+            limitedFrames: controls.limitedFrames.load(ordering: .relaxed),
+            maximumReductionDB: reduction)
     }
 
     /// Starts a new measurement (for example the 10-minute soak of S0.2).

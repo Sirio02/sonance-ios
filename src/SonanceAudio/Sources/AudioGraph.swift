@@ -1,5 +1,5 @@
-// The AVAudioEngine graph: one AVAudioSourceNode running the kernel -> 10-band EQ -> main mixer
-// (ADR 0016). Owns the render state memory and stops the engine before freeing it.
+// The AVAudioEngine graph: one AVAudioSourceNode (kernel -> equalizer -> limiter -> gate, all ours) -> main mixer
+// (ADR 0016, 0040). Owns the render state memory and stops the engine before freeing it.
 
 import AVFoundation
 import SonanceCore
@@ -9,10 +9,7 @@ import SonanceDSP
 /// render state through a raw pointer; the shared objects outlive the engine because this object
 /// owns them and stops the engine in `deinit` before releasing anything.
 final class AudioGraph: @unchecked Sendable {
-    static let bandFrequencies: [Float] = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
-
     let engine = AVAudioEngine()
-    let eq = AVAudioUnitEQ(numberOfBands: 10)
     let ring = ScratchCommandRing(minimumCapacity: 512)
     let mailbox = PlatterStateMailbox()
     let controls = EngineControls()
@@ -21,31 +18,43 @@ final class AudioGraph: @unchecked Sendable {
     private(set) var sampleRate: Double
     private var sourceNode: AVAudioSourceNode?
     private var state: UnsafeMutablePointer<RenderState>?
+    /// The latest equalizer tables on their way to the render thread.
+    private let equalizer = EqualizerExchange()
+    /// The setting the app asked for last: kept here because its coefficients depend on the sample rate.
+    private var equalizerGains: [Float] = []
+    private var equalizerPreamp: Float = 0
+    private var equalizerTable: EqualizerTable
 
     init(sampleRate: Double, pool: PCMSlotPool) {
         self.sampleRate = sampleRate
         exchange = FeedExchange(pool: pool)
         secondsPerTick = hostSecondsPerTick()
-        for (index, band) in eq.bands.enumerated() {
-            band.filterType = .parametric
-            band.frequency = Self.bandFrequencies[index]
-            band.bandwidth = 1.0  // octaves
-            band.gain = 0
-            band.bypass = false
-        }
-        eq.globalGain = 0
-        eq.bypass = true  // flat: real bypass (SPEC 8 transparent path)
-        engine.attach(eq)
+        equalizerTable = EqualizerTable(gains: [], preamp: 0, sampleRate: sampleRate)  // flat: real bypass
         build(sampleRate: sampleRate)
     }
 
     deinit {
         engine.stop()
         if let state {
+            state.pointee.releaseMemory()
             state.deinitialize(count: 1)
             state.deallocate()
         }
     }
+
+    /// Applies an equalizer setting: the coefficients are computed here and the render thread fades to them over
+    /// 20 ms. Never waits, at any call rate; the last setting always wins (`EqualizerExchange`).
+    func setEqualizer(gains: [Float], preamp: Float) {
+        equalizerGains = gains
+        equalizerPreamp = preamp
+        let table = EqualizerTable(gains: gains, preamp: preamp, sampleRate: sampleRate)
+        guard table != equalizerTable else { return }  // already applied, or already on its way
+        equalizerTable = table
+        equalizer.publish(table)
+    }
+
+    /// The equalizer leaves the signal alone (once the fade to it has ended).
+    var isEqualizerBypassed: Bool { equalizerTable.isBypass }
 
     /// (Re)creates the source node and its render state at `sampleRate`. The engine must be stopped.
     func build(sampleRate newRate: Double) {
@@ -61,15 +70,21 @@ final class AudioGraph: @unchecked Sendable {
             // main thread may read the old state. Commands still in the ring reach the new state.
             carriedPlatter = old.pointee.kernel.platter.config
             carriedKernel = old.pointee.kernel.config
+            old.pointee.releaseMemory()
             old.deinitialize(count: 1)
             old.deallocate()
             state = nil
         }
         sampleRate = newRate
+        // The new state starts on the current setting, computed for the new rate, with no fade; a table still
+        // waiting was computed for the old rate.
+        equalizerTable = EqualizerTable(gains: equalizerGains, preamp: equalizerPreamp, sampleRate: newRate)
+        equalizer.discardPending()
         let newState = UnsafeMutablePointer<RenderState>.allocate(capacity: 1)
         newState.initialize(to: RenderState(
             sampleRate: newRate, ring: ring, mailbox: mailbox, exchange: exchange, controls: controls,
-            secondsPerTick: secondsPerTick, carrying: carriedPlatter, kernelConfig: carriedKernel))
+            equalizer: equalizer, equalizerTable: equalizerTable, secondsPerTick: secondsPerTick,
+            carrying: carriedPlatter, kernelConfig: carriedKernel))
         state = newState
         let box = RenderStatePointer(pointer: newState)
         // REAL-TIME: the block captures only the pointer box (a trivial value).
@@ -82,9 +97,8 @@ final class AudioGraph: @unchecked Sendable {
             return noErr
         }
         engine.attach(node)
-        engine.disconnectNodeOutput(eq)
-        engine.connect(node, to: eq, format: Self.format(newRate))
-        engine.connect(eq, to: engine.mainMixerNode, format: Self.format(newRate))
+        // Always mixer bus 0, the one the old node left free.
+        engine.connect(node, to: engine.mainMixerNode, fromBus: 0, toBus: 0, format: Self.format(newRate))
         sourceNode = node
     }
 

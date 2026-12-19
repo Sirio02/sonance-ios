@@ -59,7 +59,7 @@ var targets: [Target] = [
 ]
 
 #if !os(Linux) && !os(Windows)
-// AVAudioEngine integration: decoder / PCM feeder, gapless queue, EQ, session (Apple platforms only).
+// AVAudioEngine integration: decoder / PCM feeder, gapless queue, session (Apple platforms only).
 products.append(.library(name: "SonanceAudio", targets: ["SonanceAudio"]))
 targets.append(
     .target(

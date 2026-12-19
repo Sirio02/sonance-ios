@@ -19,10 +19,15 @@ public struct RenderStatistics: Sendable, Equatable {
     public var lastBufferFrames: Int
     /// Frames rendered below full gain because decoded PCM was missing (window misses).
     public var starvedFrames: UInt64
+    /// Frames the limiter played at least 0.1 dB below their own level (ADR 0040).
+    public var limitedFrames: UInt64
+    /// Largest gain reduction of the limiter, dB (positive; 0 = it never worked).
+    public var maximumReductionDB: Double
 
     public init(
         callbacks: UInt64 = 0, maximumCallbackSeconds: Double = 0, bufferSecondsAtMaximum: Double = 0,
-        lateCallbacks: UInt64 = 0, lastBufferFrames: Int = 0, starvedFrames: UInt64 = 0
+        lateCallbacks: UInt64 = 0, lastBufferFrames: Int = 0, starvedFrames: UInt64 = 0,
+        limitedFrames: UInt64 = 0, maximumReductionDB: Double = 0
     ) {
         self.callbacks = callbacks
         self.maximumCallbackSeconds = maximumCallbackSeconds
@@ -30,6 +35,8 @@ public struct RenderStatistics: Sendable, Equatable {
         self.lateCallbacks = lateCallbacks
         self.lastBufferFrames = lastBufferFrames
         self.starvedFrames = starvedFrames
+        self.limitedFrames = limitedFrames
+        self.maximumReductionDB = maximumReductionDB
     }
 }
 
@@ -119,6 +126,11 @@ final class EngineControls: Sendable {
     let lateCallbacks = Atomic<UInt64>(0)
     let lastFrames = Atomic<UInt64>(0)
 
+    // Limiter (ADR 0040).
+    let limitedFrames = Atomic<UInt64>(0)
+    /// Smallest linear gain the limiter applied (`Double` bits; 1 = none). The main thread computes the dB.
+    let minimumLimiterGainBits = Atomic<UInt64>((1.0 as Double).bitPattern)
+
     // S0.3a latency (ADR 0007) and scratch-path cost.
     /// Callback start minus each drained touch-batch timestamp.
     let drainLatency = LatencyHistogram()
@@ -149,6 +161,8 @@ final class EngineControls: Sendable {
         maximumTicks.store(0, ordering: .relaxed)
         framesAtMaximum.store(0, ordering: .relaxed)
         lateCallbacks.store(0, ordering: .relaxed)
+        limitedFrames.store(0, ordering: .relaxed)
+        minimumLimiterGainBits.store((1.0 as Double).bitPattern, ordering: .relaxed)
     }
 
     /// Main thread. Same race tolerance as `resetCounters`.

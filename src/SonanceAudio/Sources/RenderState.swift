@@ -34,6 +34,8 @@ struct RenderState {
     let outputSampleRate: Double
     /// Seconds per `mach_absolute_time` tick, measured once on the main thread.
     let secondsPerTick: Double
+    /// Equalizer and limiter, between the kernel and the gate (ADR 0040).
+    var output: OutputStage
     /// Gate ramp per frame (about 20 ms from closed to open).
     let gateStep: Float
     /// Current gate gain; exactly 1 or 0 at rest, so that the open gate is bit-transparent.
@@ -41,7 +43,8 @@ struct RenderState {
 
     init(
         sampleRate: Double, ring: ScratchCommandRing, mailbox: PlatterStateMailbox, exchange: FeedExchange,
-        controls: EngineControls, secondsPerTick: Double, carrying previous: PlatterConfig? = nil,
+        controls: EngineControls, equalizer: EqualizerExchange, equalizerTable: EqualizerTable,
+        secondsPerTick: Double, carrying previous: PlatterConfig? = nil,
         kernelConfig: ScratchKernelConfig = ScratchKernelConfig()
     ) {
         // A rebuild for a new rate keeps the deck settings (pitch, RPM, slip, motor and release
@@ -61,8 +64,14 @@ struct RenderState {
         reach = VariableRateReader.reach
         outputSampleRate = sampleRate
         self.secondsPerTick = secondsPerTick
+        output = OutputStage(exchange: equalizer, table: equalizerTable, sampleRate: sampleRate)
         gateStep = Float(1 / (0.02 * sampleRate))
         gate = 0
+    }
+
+    /// Main thread: frees what this value allocated. Once, before it is deinitialized, with no callback running.
+    func releaseMemory() {
+        output.destroy()
     }
 
     /// The render callback. `bufferList` is non-interleaved Float32, one buffer per channel.
@@ -93,7 +102,7 @@ struct RenderState {
         }
 
         // 2. Commands from the main thread act on the first frame of this callback.
-        //    The touch-batch markers it consumed are the ADR 0007 latency samples (step 7).
+        //    The touch-batch markers it consumed are the ADR 0007 latency samples (step 8).
         ring._withUnsafeGuaranteedRef { kernel.drain($0) }
         let touchBatches = kernel.drainedTouchBatches.total
         // Scratch window: the record is not plainly coupled to the motor (hand, release, flick).
@@ -152,7 +161,11 @@ struct RenderState {
             done += 1
         }
 
-        // 4. Output gate (anti-click fade on start / stop, SPEC 8). At rest it is exactly 1 (no-op,
+        // 4. Equalizer, then limiter (ADR 0040). EQ flat and no fade running: the samples are not touched.
+        output.process(left: left, right: right, frameCount: frames, crossfadeOn: false)
+        let limiter = output.takeLimiterActivity()
+
+        // 5. Output gate (anti-click fade on start / stop, SPEC 8). At rest it is exactly 1 (no-op,
         //    bit-transparent) or exactly 0.
         if gate != gateTarget {
             var i = 0
@@ -177,7 +190,7 @@ struct RenderState {
 
         if kernel.platter.mode != .coupled { scratchWindow = true }
 
-        // 5. Publish the platter state and release the table.
+        // 6. Publish the platter state and release the table.
         // The snapshot is the state after the last frame of this quantum: it applies to the next
         // frame, which reaches the output one buffer after `hostTime` (the time of this buffer's
         // first frame). ADR 0007 latency measurements depend on this.
@@ -187,7 +200,7 @@ struct RenderState {
         mailbox._withUnsafeGuaranteedRef { $0.publish(snapshot, hostTime: publishTime, starvedFrames: starved) }
         exchange._withUnsafeGuaranteedRef { $0.acknowledged.store(generation, ordering: .releasing) }
 
-        // 6. Diagnostics (S0.2 device criterion).
+        // 7. Diagnostics (S0.2 device criterion).
         let elapsed = mach_absolute_time() &- startTicks
         let late = Double(elapsed) * secondsPerTick > Double(frames) / outputSampleRate
         controls._withUnsafeGuaranteedRef { controls in
@@ -198,9 +211,15 @@ struct RenderState {
                 controls.framesAtMaximum.store(UInt64(frames), ordering: .relaxed)
             }
             if late { _ = controls.lateCallbacks.wrappingAdd(1, ordering: .relaxed) }
+            if limiter.limitedFrames > 0 {
+                _ = controls.limitedFrames.wrappingAdd(UInt64(limiter.limitedFrames), ordering: .relaxed)
+            }
+            if limiter.minimumGain < Double(bitPattern: controls.minimumLimiterGainBits.load(ordering: .relaxed)) {
+                controls.minimumLimiterGainBits.store(limiter.minimumGain.bitPattern, ordering: .relaxed)
+            }
         }
 
-        // 7. S0.3a: one latency sample per delivered touch batch (ADR 0007), i.e. per marker drained
+        // 8. S0.3a: one latency sample per delivered touch batch (ADR 0007), i.e. per marker drained
         //    by this callback, and the scratch-path cost. Up to 8 markers are stored per drain (the
         //    oldest, largest latencies); the rest are counted. `UITouch.timestamp` is seconds of
         //    system uptime, the clock of `mach_absolute_time` (NOT CONFIRMED by Apple text:

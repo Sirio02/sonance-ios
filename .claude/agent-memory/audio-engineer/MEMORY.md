@@ -1,3 +1,4 @@
 - [S0.2 boundary mechanism](project_s02_boundary_mechanism.md) — timeline+rebase+guard frames; merged, verified
 - [5.0b held jumps](project_s50b_held_jumps.md) — starved-frame causes, hold-until-window fix, onStarved; CI suspects
 - [S0.3a latency + tuning](project_s03a_latency_tuning.md) — touchBatch markers = samples, histograms, setHandTuning; CI suspects, dial range
+- [S5.3b EQ + limiter](project_s53b_eq_limiter.md) — one atomic box, weighted limiter ramp, CI suspects, crossfade caveat

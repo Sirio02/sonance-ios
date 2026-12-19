@@ -349,36 +349,120 @@ final class PlaybackEngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(reversals, 4, "the record really went back and forth")
     }
 
-    // MARK: EQ
+    // MARK: EQ and limiter (ADR 0040)
 
-    func testBassBoostEngagesTheEQAndFlatRestoresTheBypass() throws {
+    private func rootMeanSquare(_ samples: ArraySlice<Float>) -> Double {
+        var sum = 0.0
+        for sample in samples { sum += Double(sample) * Double(sample) }
+        return (sum / Double(max(samples.count, 1))).squareRoot()
+    }
+
+    func testPresetsAreWithinRangeAndOnlyFlatIsABypass() throws {
+        let engine = try makeEngine(rate: 48_000)
+        XCTAssertEqual(EQPreset.bandFrequencies.count, 10)
+        for preset in EQPreset.allCases {
+            XCTAssertEqual(preset.gains.count, 10, preset.rawValue)
+            XCTAssertTrue(preset.gains.allSatisfy { (gain: Float) -> Bool in abs(gain) <= 12 }, preset.rawValue)
+            let largest: Float = max(preset.gains.max() ?? 0, 0)
+            let preamp: Float = EQPreset.automaticPreamp(for: preset.gains)
+            XCTAssertLessThanOrEqual(preamp, -largest + 0.1, preset.rawValue)
+            XCTAssertGreaterThanOrEqual(preamp, -largest - 2.5, preset.rawValue)
+            engine.setEQPreset(preset)
+            XCTAssertEqual(engine.eqPreset, preset)
+            XCTAssertEqual(engine.isEQBypassed, preset == .flat, preset.rawValue)
+        }
+        XCTAssertEqual(EQPreset.automaticPreamp(for: [-3, -1, 0]), 0)
+        engine.setEQ(gains: [], preamp: 0)
+        XCTAssertTrue(engine.isEQBypassed)
+        engine.setEQ(gains: [], preamp: -3)
+        XCTAssertFalse(engine.isEQBypassed, "the preamp alone is a setting")
+    }
+
+    func testEQFromBypassToOnToBypass() throws {
         let directory = try FixtureDirectory()
         let url = directory.file("eq.caf")
-        let frames = 48_000
-        try Fixtures.writePCM([Fixtures.tone(frequency: 60, rate: 48_000, count: frames, amplitude: 0.25)],
-                              sampleRate: 48_000, to: url)
-        let reference = try Fixtures.decode(url)[0]
+        let frames = 96_000
+        try Fixtures.writePCM(
+            [
+                Fixtures.noise(count: frames, seed: 70, amplitude: 0.2),
+                Fixtures.noise(count: frames, seed: 71, amplitude: 0.2),
+            ], sampleRate: 48_000, to: url)
+        let reference = try Fixtures.decode(url)
 
         let engine = try makeEngine(rate: 48_000)
         try engine.load([url], playing: true)
+        try engine.start()
+        let before = try engine.renderOffline(frameCount: 24_000)
+        assertBitExact(before[0][...], reference[0][0..<24_000], "left, EQ flat")
+        assertBitExact(before[1][...], reference[1][0..<24_000], "right, EQ flat")
+
         engine.setEQPreset(.bassBoost)
         XCTAssertFalse(engine.isEQBypassed)
-        try engine.start()
-        let boosted = try engine.renderOffline(frameCount: 24_000)[0]
+        let during = try engine.renderOffline(frameCount: 24_000)
+        var changed = 0
+        for k in 2_000..<24_000 where during[0][k].bitPattern != reference[0][24_000 + k].bitPattern { changed += 1 }
+        XCTAssertGreaterThan(changed, 20_000, "the EQ is in the path")
+        XCTAssertTrue(during[1].allSatisfy { (y: Float) -> Bool in y.isFinite && abs(y) < 0.9 })
+
         engine.setEQPreset(.flat)
         XCTAssertTrue(engine.isEQBypassed)
-        XCTAssertEqual(PlaybackEngine.eqBandFrequencies.count, 10)
+        let after = try engine.renderOffline(frameCount: 24_000)
+        let fade = 960  // 20 ms
+        assertBitExact(after[0][fade...], reference[0][(48_000 + fade)..<72_000], "left, flat again")
+        assertBitExact(after[1][fade...], reference[1][(48_000 + fade)..<72_000], "right, flat again")
+        XCTAssertEqual(engine.statistics.limitedFrames, 0)
+        XCTAssertEqual(engine.statistics.maximumReductionDB, 0)
+    }
 
-        // 60 Hz: +5 dB band, -6 dB preamp -> roughly unchanged level but not a copy.
-        var differs = false
-        var peak: Float = 0
-        for i in 4_800..<24_000 {
-            if boosted[i].bitPattern != reference[i].bitPattern { differs = true }
-            peak = max(peak, abs(boosted[i]))
-            XCTAssertTrue(boosted[i].isFinite)
+    /// A setting made at 48 kHz, then a 44.1 kHz track loaded on the stopped engine rebuilds the render state: the
+    /// setting survives and its coefficients follow the rate (stale ones would give 11.2 dB at 8 kHz).
+    func testEQSurvivesARateRebuild() throws {
+        let directory = try FixtureDirectory()
+        let url = directory.file("rebuild.caf")
+        try Fixtures.writePCM(
+            [Fixtures.tone(frequency: 8_000, rate: 44_100, count: 44_100, amplitude: 0.1)],
+            sampleRate: 44_100, to: url)
+        var gains = [Float](repeating: 0, count: 10)
+        gains[8] = 12
+        var levels: [Double] = []
+        for setting in [[], gains] as [[Float]] {
+            let engine = try makeEngine(rate: 48_000) { $0.outputSampleRate = nil }
+            XCTAssertEqual(engine.sampleRate, 48_000)
+            engine.setEQ(gains: setting, preamp: 0)
+            try engine.load([url], playing: true)
+            XCTAssertEqual(engine.sampleRate, 44_100, "the render state was rebuilt")
+            XCTAssertEqual(engine.isEQBypassed, setting.isEmpty)
+            try engine.start()
+            let output = try engine.renderOffline(frameCount: 40_000)[0]
+            levels.append(rootMeanSquare(output[12_000..<36_000]))
         }
-        XCTAssertTrue(differs, "the EQ is in the path")
-        XCTAssertGreaterThan(peak, 0.1)
-        XCTAssertLessThan(peak, 0.6)
+        XCTAssertGreaterThan(levels[0], 0.05)
+        XCTAssertEqual(20 * log10(levels[1] / levels[0]), 12, accuracy: 0.3)
+    }
+
+    func testTheLimiterHoldsMinusOneDecibelAndIsCounted() throws {
+        let directory = try FixtureDirectory()
+        let url = directory.file("hot.caf")
+        try Fixtures.writePCM(
+            [Fixtures.tone(frequency: 1_000, rate: 48_000, count: 48_000, amplitude: 0.99)],
+            sampleRate: 48_000, to: url)
+        let engine = try makeEngine(rate: 48_000)
+        try engine.load([url], playing: true)
+        try engine.start()
+        var gains = [Float](repeating: 0, count: 10)
+        gains[5] = 12
+        engine.setEQ(gains: gains, preamp: 0)
+        let output = try engine.renderOffline(frameCount: 24_000)[0]
+        var peak = 0.0
+        for k in 2_400..<24_000 { peak = max(peak, Double(abs(output[k]))) }  // fully active after 50 ms
+        XCTAssertLessThanOrEqual(peak, pow(10, -1.0 / 20))
+        XCTAssertGreaterThan(peak, 0.85)
+        let statistics = engine.statistics
+        XCTAssertGreaterThan(statistics.limitedFrames, 15_000)
+        // 0.99 x 12 dB against -1 dBFS.
+        XCTAssertEqual(statistics.maximumReductionDB, 12.9, accuracy: 0.5)
+        engine.resetStatistics()
+        XCTAssertEqual(engine.statistics.limitedFrames, 0)
+        XCTAssertEqual(engine.statistics.maximumReductionDB, 0)
     }
 }

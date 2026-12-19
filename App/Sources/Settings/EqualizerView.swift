@@ -259,7 +259,7 @@ struct EqualizerView: View {
                     .accessibilityValue(Text(verbatim: EQFormat.preamp(equalizer.preamp)))
                     .accessibilityIdentifier("eq.preamp.value")
             }
-            Text("Con il livello automatico il volume scende quanto la banda più alzata: il suono non distorce.")
+            Text("Con il livello automatico il volume scende quanto serve perché il suono non distorca.")
                 .font(.footnote)
                 .foregroundStyle(theme.textSecondary)
         }
