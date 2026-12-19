@@ -64,6 +64,9 @@ Questo sostituisce l'idea precedente di interromperla al tocco.
 - Tornando prima dell'inizio di un brano avviato a mano, con la dissolvenza accesa, c'è silenzio (oggi si rientra nel
   brano precedente).
 - Cambiando durata mentre un brano suona, vale subito, tranne se una dissolvenza è già in corso.
+- **Aggiunte approvate il 19/12 (s28):** un salto dentro la zona di dissolvenza lascia quel passaggio gapless; i 3
+  secondi di ⏮ si contano dal cambio di titolo; un push intermedio dopo i punti 2 e 3 solo per compilare (ADR 0040
+  #7-#10).
 
 ## 5. Impostazione e integrazione (io)
 - Impostazioni → «Suono»: cursore «Dissolvenza» 0-12 s («Spenta» a 0) e riga «Equalizzatore».
