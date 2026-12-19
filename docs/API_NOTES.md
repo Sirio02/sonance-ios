@@ -471,3 +471,11 @@ Compiled by CI run 50532253521 (all jobs green); behaviour to confirm on the dev
   `Slider(value:in:step:onEditingChanged:)`.
 - Foundation: `UserDefaults.removePersistentDomain(forName:)` in tests; `FormatStyle` `.number.precision(_:)`.
 - XCTest UI: `XCUIElement.adjust(toNormalizedSliderPosition:)`.
+
+## Self-test (slice 5.4; recorded 2026-12-19; target iOS 26.0)
+To confirm with the first green CI run and on the device (checklist 5.4).
+- XCTest UI: `XCUIApplication.performAccessibilityAudit(for:_:)` (iOS 17), `XCUIAccessibilityAuditIssue`
+  (`element`, `auditType`, `compactDescription`); returning true from the handler ignores the issue.
+- UIKit: `UIView.hitTest(_:with:)` with a nil event to find the list under a point; `UIScrollView.contentOffset` set per
+  frame on SwiftUI's `List` (no `onScrollPhaseChange` expected); `UIApplication.isIdleTimerDisabled`.
+- AVFAudio: `AVAudioSession.outputLatency` added to the first buffer's host time (play to sound).

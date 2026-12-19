@@ -161,6 +161,14 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback
 histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, no personal data), MetricKit
 crash payloads. Measurements for SPEC 12/19 come from here.
+- **Self-test (slice 5.4, `App/Sources/SelfTest/`, Impostazioni → Avanzate → Autotest):** `SelfTestModel` runs the
+  automatic steps (play, EQ, fades, jumps, simulated scratch, transitions, mini drags, scrolling), then two guided ones
+  with a real finger; `SelfTestRules` (`SonanceDiagnostics`, pure) holds every threshold and gives pass / fail / not
+  measured. Result in `Documents/Logs/autotest.txt` and in the report. The user's queue, sound, mini place and shell
+  totals are put aside and restored (`beginSelfTest` / `endSelfTest`, `ShellLab.beginIsolated`); nothing is saved
+  meanwhile. The simulated finger enters at `ScratchGestureInterpreter` (no UIKit delivery, no latency marker).
+- `PlayLatencyMeter` (play to sound, starts of a stopped engine), `BackgroundPlayback` (pure: longest uninterrupted
+  background run), `VinylLab.scratchPacing` (frames with the hand on the disc).
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
