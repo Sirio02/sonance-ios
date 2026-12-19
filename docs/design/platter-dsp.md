@@ -312,7 +312,8 @@ and limiter run inside the source node's block (section 14; until 5.3a the EQ wa
 **Render callback** (`RenderState`, in memory allocated once and reached through a raw pointer; ring, mailbox,
 exchange and controls through `unowned(unsafe)` references, no reference counting): load the published table
 (acquire) -> drain the command ring -> read the gate atomics -> render in passes, crossing boundaries
-(section 11; with the crossfade in play `renderCrossfading`, section 14) -> equalizer -> limiter -> output gate -> publish the mailbox (with the timeline) -> acknowledge the table (release)
+(section 11; with the crossfade in play `renderCrossfading`, section 14) -> equalizer -> limiter -> output gate
+-> publish the mailbox (with the timeline) -> acknowledge the table (release)
 -> Diagnostics. No allocation, lock, Objective-C message, existential or `print`; every spot is commented.
 
 **Output gate.** A 20 ms linear ramp after the kernel, exactly 1 (bit-transparent) or 0 at rest. Needed because a
