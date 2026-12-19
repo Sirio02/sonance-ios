@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3a ·
-**Now: device checklist 5.3a (IPA #48); then the 5.3b plan (EQ, crossfade).**
+**Now: the 5.3b plan (EQ, crossfade), to be approved by the user.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -20,13 +20,13 @@ Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `re
   4 drags (target 0 not proven, BACKLOG 5.4).
 - **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): «Mi piace» / «Non mi piace» (migration 6, `TrackRatings`), shuffle
   weight 0.25, lock-screen cover, time after a scratch, buttons setting (Brani / ±10 s), sleep timer (10 s fade or
-  «Fine del brano»), five quick actions. `/code-review` (4 findings) fixed; QA nits in BACKLOG. Not yet on the device.
+  «Fine del brano»), five quick actions. `/code-review` (4 findings) fixed; QA nits in BACKLOG.
+  **Device 12-19: passed** (`reports/slice-5.3a-prova.md`); drag 75/2889 dropped over 55 drags, mostly in the snap.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s27 only: ask again.
-2. Device results of `docs/checklist-5.3a.md` (IPA #48, >= 30 mini drags): write `reports/slice-5.3a-prova.md`, fix
-   what fails; settle the NOT CONFIRMED items of ADR 0039 (system like, headset presses with ±10 s).
-3. Then the **5.3b plan** (EQ screen + limiter, crossfade on the render path), approved by the user before coding.
+2. **5.3b plan** (EQ + limiter, crossfade on the render path, mini snap frame): approved by the user before coding.
+3. After 5.3b on the device: 5.4 measurements, then the Phase 5 gate.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage

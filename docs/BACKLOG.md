@@ -25,8 +25,10 @@ it ships. Source in brackets.
 - 5.2b QA (nits): pinned section letter under a half-faded row at the top of a scrolled list (90, 91, 100; iOS 26
   scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
   "Brani" and the "A" letter on Home (92). [5.2b QA]
-- 5.4: re-measure the mini drag with >= 30 drags (IPA #47: 3/129 frames over 4 drags; finger 0, one 35.7 ms frame in
-  the snap); one 116.5 ms idle frame ~1 s after parking the disc; launch window 5.7% dropped. [5.2b device]
+- Mini drag (IPA #48): 75/2889 frames over 55 drags; in the 22 logged ones 26 in the snap (20 drags of 22, one 33-38 ms
+  frame) and 6 under the finger. Cause not found yet. Also idle frames up to 146 ms, launch window 9.3%. [5.3a device]
+- Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import) has no slice yet. Decide at
+  the Phase 5 gate. [5.3b plan]
 - 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb
   misses it); XXXL player title centred beside the heart, not on the screen (72); sleep sheet has a wide gap under its
   title (113, 115); the running timer shows no time left outside its sheet (114); queue sheet "Modifica" and "Fine"
