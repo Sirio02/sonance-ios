@@ -29,8 +29,9 @@ it ships. Source in brackets.
 - 5.2b QA (nits): pinned section letter under a half-faded row at the top of a scrolled list (90, 91, 100; iOS 26
   scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
   "Brani" and the "A" letter on Home (92). [5.2b QA]
-- Mini drag (IPA #48): 75/2889 frames over 55 drags; in the 22 logged ones 26 in the snap (20 drags of 22, one 33-38 ms
-  frame) and 6 under the finger. Cause not found yet. Also idle frames up to 146 ms, launch window 9.3%. [5.3a device]
+- Device numbers of IPA #49 to settle in 5.4: mini drag 2/1395 (both in the snap; 75/2889 before), touch to audio 32.1 ms
+  (p95 16.5 + output 15.6; SPEC 19 #1: 30), vinyl session 1.78% dropped with a 433 ms frame (measure scratching alone),
+  idle frames up to 118 ms, launch window 6.8%, memory 160 MB while playing. [5.3b device]
 - Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import) has no slice yet. Decide at
   the Phase 5 gate. [5.3b plan]
 - 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb

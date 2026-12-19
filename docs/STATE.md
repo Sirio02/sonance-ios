@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3b ·
-**Now: device test of slice 5.3b (IPA #49) with `docs/checklist-5.3b.md`.**
+**Now: plan slice 5.4 (in-app self-test first, then SPEC 19 measurements and the phase report).**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -24,13 +24,13 @@ Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `re
   **Device 12-19: passed** (`reports/slice-5.3a-prova.md`); drag 75/2889 dropped over 55 drags, mostly in the snap.
 - **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): our 10-band EQ (five presets, custom curve, automatic preamp) and
   limiter in the render block, Impostazioni → Suono and player ⋯; crossfade 0-12 s tied to the platter, track change in
-  the middle; mini place saved after the snap, log of where the snap drops frames. **Not yet tried on the device.**
+  the middle; mini place saved after the snap, log of where the snap drops frames. **Device 12-19: passed**
+  (`reports/slice-5.3b-prova.md`): 0 starved, 3 fades of 12 s, callback max 0.17 ms, drag 2/1395 dropped.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / IPA / `main`: the grant ended with 5.3b, ask.
-2. Device test of IPA #49 with `docs/checklist-5.3b.md` → `reports/slice-5.3b-prova.md`. Read: starved 0, late
-   callbacks 0, callback max with two voices, fades skipped / abandoned, the «snap dopo il rilascio» log lines.
-3. Then plan 5.4 and the Phase 5 gate (`reports/phase-4.md`, BACKLOG «Phase 5»): the in-app self-test comes first (user).
+2. Write the plan of 5.4 (`reports/phase-4.md`, BACKLOG «Phase 5») and get it approved: the in-app self-test first
+   (user), then SPEC 19 #1-#4, #12, #15 and the phase report. Over target on 12-19: touch latency, vinyl session frames.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -46,8 +46,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-19: 5.2b and 5.3a passed. **5.3b plan approved**: the crossfade applies to every automatic change, albums too;
-  push/CI/IPA/`main` without asking until the end of 5.3b. Execution plan (s28): ADR 0040 #7, #8, #10. The background exit in the #48 report was the user's own.
+- 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
+  user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
 - 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (ADR 0037 #7). Slice 5.2 plan
