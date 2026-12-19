@@ -40,14 +40,25 @@ final class AccessibilityUITests: XCTestCase {
                 if audit.type == .sufficientElementDescription { undescribed.append(line) }
             }
             for issue in issues {
-                let element: String = issue.element.map { (e: XCUIElement) -> String in
-                    e.exists ? "\(e.elementType.rawValue) id=\(e.identifier) label=\(e.label)" : "gone"
-                } ?? "no element"
+                let element: String = describe(issue.element, path: audit.type != .contrast)
                 let line: String = "\(screen) · \(audit.name) · \(issue.compactDescription) · \(element)"
                 findings.append(line)
                 if audit.type == .sufficientElementDescription { undescribed.append(line) }
             }
         }
+    }
+
+    /// The audit also judges what another layer hides (the prerendered tabs and player): "coperto" marks it.
+    private func describe(_ element: XCUIElement?, path: Bool) -> String {
+        guard let element, element.exists else { return "no element" }
+        let f: CGRect = element.frame
+        let place: String = "\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))"
+        var text: String = "\(element.elementType.rawValue) id=\(element.identifier) label=\(element.label) · \(place)"
+        if !element.isHittable { text += " · coperto" }
+        if path, let range = element.debugDescription.range(of: "Path to element:") {
+            text += "\n" + String(element.debugDescription[range.lowerBound...].prefix(2_500))
+        }
+        return text
     }
 
     private func report(_ name: String) {
