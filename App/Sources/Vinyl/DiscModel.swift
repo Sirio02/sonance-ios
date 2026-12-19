@@ -48,6 +48,8 @@ final class DiscModel {
     /// Angle last drawn by the scratch view (radians, clockwise, wrapped). Written per frame:
     /// not observed.
     @ObservationIgnored var drawnAngle: Double = 0
+    /// Keeps the angle going over a track change; shared, so every disc shows the same angle.
+    @ObservationIgnored private var rotation = DiscRotation()
     /// Tilt sheen pose the player's disc last drew (I-08): the disc that flies out of the player
     /// starts from it, so the highlight does not jump at the hand-off. Written per frame: not observed.
     @ObservationIgnored var drawnSheen = SheenPose.rest
@@ -415,17 +417,21 @@ final class DiscModel {
     // MARK: Angle
 
     /// Angle of the audio playhead heard at `time` (host clock, seconds): the published platter
-    /// state extrapolated with its rate, minus the output latency (what reaches the ear).
+    /// state extrapolated with its rate, minus the output latency (what reaches the ear). It goes on over a track
+    /// change, whatever the playheads of the two tracks say (`DiscRotation`).
     func audioAngle(engine: PlaybackEngine?, at time: Double) -> Double? {
         guard let engine else { return nil }
         let state = engine.platterState
         guard state.generation > 0 else { return nil }
-        let sampleRate = engine.currentTrack?.sampleRate ?? engine.sampleRate
+        // The rate of the track the platter is in, which is not `currentTrack` while a jump is waiting.
+        let timeline: UInt64 = state.platter.timeline
+        let heard: PlaybackEngine.Track? = engine.tracks.first { (t: PlaybackEngine.Track) -> Bool in t.id == timeline }
+        let sampleRate: Double = heard?.sampleRate ?? engine.currentTrack?.sampleRate ?? engine.sampleRate
         guard sampleRate > 0 else { return nil }
-        // Clamped: a stopped engine leaves a stale host time; the disc must not run away.
-        let elapsed = min(max(time - state.hostTime - lab.outputLatency(now: time), -0.05), 0.25)
-        let frames = state.platter.playhead + state.platter.rate * elapsed * sampleRate
-        let degrees = PlatterMath.angleDegrees(playheadSeconds: frames / sampleRate, rpm: PlatterMath.rpm33)
+        let sample = DiscRotation.Sample(
+            timeline: timeline, seconds: state.platter.playhead / sampleRate, rate: state.platter.rate,
+            hostTime: state.hostTime)
+        let degrees: Double = rotation.degrees(sample, at: time - lab.outputLatency(now: time))
         return degrees * Double.pi / 180
     }
 

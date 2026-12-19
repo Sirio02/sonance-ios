@@ -44,7 +44,8 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   automatic = the peak of the whole curve), Impostazioni → Suono and the player's ⋯ menu.
 - **Crossfade (slice 5.3b, ADR 0040):** a second voice of the same kernel, read at a position tied to the platter;
   `CrossfadeDeck` (render thread) remembers the armed fade and how the track was entered; the track changes in the
-  middle. `PlaybackEngine.setCrossfade(seconds:)`, stored in `sound.crossfadeSeconds`. Details: `platter-dsp.md` 14.
+  middle. `PlaybackEngine.setCrossfade(seconds:)`, stored in `sound.crossfadeSeconds`. The disc's angle goes on over the
+  change (`DiscRotation`, Core). Details: `platter-dsp.md` 14.
 - Future effects go into `AudioEffectSlot` between kernel and EQ (Phase 5, ADR 0012).
 
 ## Disc and shell (ADR 0017, 0018)

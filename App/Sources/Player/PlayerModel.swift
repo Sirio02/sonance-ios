@@ -72,7 +72,8 @@ final class PlayerModel {
     /// Seconds into the current entry before the engine has it (a restored queue).
     @ObservationIgnored private var pendingPosition: Double = 0
     /// Where in the current track the platter was when the track became the current one by itself: 0 for a gapless
-    /// change, the middle of the fade after a crossfade. "Precedente" counts its 3 s from here (ADR 0040 #10).
+    /// change or with repeat one, the middle of the fade after a crossfade. "Precedente" counts its 3 s from here
+    /// (ADR 0040 #10).
     @ObservationIgnored private var entryPosition: Double = 0
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var observers: [NSObjectProtocol] = []
@@ -349,6 +350,8 @@ final class PlayerModel {
 
     func cycleRepeat() {
         queue.repeatMode = queue.repeatMode.next
+        // A track that loops starts again from 0, and the engine does not report it.
+        if queue.loopsCurrent { entryPosition = 0 }
         DiagLog.log("queue: repeat \(queue.repeatMode.rawValue)")
         queueChanged()
         refreshUpcoming()

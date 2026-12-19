@@ -37,7 +37,10 @@ same day). Implemented in slice 5.3b (details in `docs/design/platter-dsp.md`, s
 9. **The queue changes during a fade** (next track removed, repeat one, «Fine del brano»): the outgoing partner is
    faded out in a few milliseconds and the current track returns to full gain, without a click.
 10. **⏮ counts its 3 s rule (SPEC 7.3) from the track change**, not from position 0: after a 12 s fade the new track
-    appears at 6 s, and «previous» would otherwise never go back an entry.
+    appears at 6 s, and «previous» would otherwise never go back an entry. With repeat one it counts from 0.
+11. **The disc's angle goes on over a track change** (`DiscRotation`). SPEC 7.2 derives it from the playhead, but each
+    track has its own: alone, that would turn the record by an unrelated angle in the middle of the fade, under the
+    finger too. Each stretch of a timeline carries an offset; inside a track the law is unchanged.
 
 ## Consequences
 - The render path grows: codegen check, Linux tests and device Diagnostics are all mandatory for it.

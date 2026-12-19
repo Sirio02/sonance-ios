@@ -12,7 +12,8 @@ riaprila.
 2. **Dissolvenza a 3 secondi.** Impostazioni → Suono → Dissolvenza. Vai a circa 20 secondi dalla fine di un brano e
    ascolta: il successivo entra mentre il primo esce, e titolo e disco cambiano a metà.
 3. **Dissolvenza a 12 secondi.** Come sopra, anche con due brani dello stesso album.
-   - **Scratch durante la dissolvenza:** i due brani si muovono insieme; tornando indietro la dissolvenza si riavvolge.
+   - **Scratch durante la dissolvenza:** i due brani si muovono insieme; tornando indietro la dissolvenza si riavvolge,
+     e il disco sotto il dito non fa scatti quando cambia il titolo.
    - Subito dopo il cambio di titolo tocca ⏮: torna al brano precedente. Dopo qualche secondo: riparte da capo.
    - Salta con la barra agli ultimi 5 secondi: senti la fine vera del brano, senza dissolvenza. È voluto.
    - Tocca ⏭ a mano: il cambio è immediato, senza dissolvenza.
