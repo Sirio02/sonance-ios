@@ -60,8 +60,11 @@ struct ShellRoot: View {
             vinyl.attachEngine(player: player)
         }
         .onChange(of: scenePhase) { _, newPhase in
-            // iOS may kill the app in the background: save the shell measurements first.
-            if newPhase != .active { shell.lab.persistAll() }
+            // iOS may kill the app in the background: save the shell measurements and the mini's place first.
+            if newPhase != .active {
+                shell.lab.persistAll()
+                shell.saveMiniPlace()
+            }
         }
     }
 

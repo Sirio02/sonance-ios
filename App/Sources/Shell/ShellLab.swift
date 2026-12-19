@@ -92,6 +92,12 @@ final class ShellLab {
     @ObservationIgnored private var sessionPacing = FramePacing()
     /// `sessionPacing` when the finger lifted (`dragReleased`): the rest of the session is the snap.
     @ObservationIgnored private var releasedPacing: FramePacing?
+    @ObservationIgnored private var releasedAt: Double = 0
+    @ObservationIgnored private var lastSessionFrame: Double?
+    /// Where the long frames of the running snap fall: "12-47" = from 12 to 47 ms after the release (5.3b: is it the
+    /// release or the landing?). At most `snapGapLimit`.
+    @ObservationIgnored private var snapGaps: [String] = []
+    private static let snapGapLimit: Int = 4
     @ObservationIgnored private var scrolling = false
     /// The app is active (not under Control Center, the app switcher, a call...).
     @ObservationIgnored private var appActive = true
@@ -198,7 +204,12 @@ final class ShellLab {
         stats.frames += 1
         updateLaunch(now: timestamp)
         if activity == .drag && dragRunning {
+            let droppedBefore: Int = sessionPacing.droppedFrames
             sessionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+            if releasedPacing != nil, sessionPacing.droppedFrames > droppedBefore, let last = lastSessionFrame {
+                noteSnapGap(from: last, to: timestamp)
+            }
+            lastSessionFrame = timestamp
         }
         if stats.frames % 600 == 0 { persist() }
         switch activity {
@@ -210,6 +221,13 @@ final class ShellLab {
         case .drag: stats.dragPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .transition: stats.transitionPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
+    }
+
+    private func noteSnapGap(from start: Double, to end: Double) {
+        guard snapGaps.count < Self.snapGapLimit else { return }
+        let first: Int = Int(((start - releasedAt) * 1_000).rounded())
+        let last: Int = Int(((end - releasedAt) * 1_000).rounded())
+        snapGaps.append("\(first)-\(last)")
     }
 
     /// Ends the launch window `launchSettle` after the splash went away (`launchCap` at most).
@@ -317,6 +335,8 @@ final class ShellLab {
         dragStartedAt = time
         sessionPacing.reset()
         releasedPacing = nil
+        lastSessionFrame = nil
+        snapGaps = []
         if !transitionRunning { enter(.drag) }
     }
 
@@ -325,6 +345,7 @@ final class ShellLab {
     func dragReleased() {
         guard dragRunning, releasedPacing == nil else { return }
         releasedPacing = sessionPacing
+        releasedAt = CACurrentMediaTime()
     }
 
     /// End of a drag session (the snap included): ONE log line per session, e.g.
@@ -340,10 +361,12 @@ final class ShellLab {
         let session = sessionPacing
         let finger: FramePacing = releasedPacing ?? session
         let snapDropped: Int = max(0, session.droppedFrames - finger.droppedFrames)
+        let gaps: String = snapGaps.isEmpty ? "" : " · snap dopo il rilascio: \(snapGaps.joined(separator: ", ")) ms"
         DiagLog.log(
             "shell: drag \(Self.number(seconds, digits: 1)) s · frame \(session.frames + session.droppedFrames)"
                 + " · persi \(session.droppedFrames) (dito \(finger.droppedFrames), snap \(snapDropped))"
-                + " · max \(Self.ms(session.longestInterval)) ms (dito \(Self.ms(finger.longestInterval)) ms)")
+                + " · max \(Self.ms(session.longestInterval)) ms (dito \(Self.ms(finger.longestInterval)) ms)"
+                + gaps)
         dragRunning = false
         dragStartedAt = nil
         releasedPacing = nil

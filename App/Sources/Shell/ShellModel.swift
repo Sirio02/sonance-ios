@@ -113,6 +113,9 @@ final class ShellModel {
     @ObservationIgnored private var windowInsets: UIEdgeInsets = .zero
     @ObservationIgnored private var tabBarTop: CGFloat?
     @ObservationIgnored private let haptics: UIImpactFeedbackGenerator
+    /// The mini's place changed since it was last stored (`saveMiniPlace`).
+    @ObservationIgnored private var miniPlaceUnsaved = false
+    @ObservationIgnored private var miniSaveTask: Task<Void, Never>?
     /// A mini drag session (gesture + its snap) is in progress; the generation tells a stale snap
     /// completion. `miniFingerDown`: the gesture itself (finger on the mini).
     @ObservationIgnored private(set) var miniDragActive = false
@@ -606,6 +609,7 @@ final class ShellModel {
     private func endMiniDrag() {
         miniDragActive = false
         lab.endDrag(at: CACurrentMediaTime())
+        scheduleMiniSave()
     }
 
     /// VoiceOver "sposta in un angolo".
@@ -616,6 +620,7 @@ final class ShellModel {
             setMiniParked(nil)
             setMiniNormalized(anchor.normalized)
         }
+        scheduleMiniSave()
     }
 
     /// A tap on the parked disc: back to the nearest anchor on its side (no-op when not parked).
@@ -626,17 +631,37 @@ final class ShellModel {
 
     private func setMiniNormalized(_ point: DiscPoint) {
         miniNormalized = point
-        UserDefaults.standard.set(point.x, forKey: Self.miniXKey)
-        UserDefaults.standard.set(point.y, forKey: Self.miniYKey)
+        miniPlaceUnsaved = true
     }
 
     private func setMiniParked(_ edge: MiniVinylEdge?) {
         guard edge != miniParked else { return }
         miniParked = edge
-        if let edge {
-            UserDefaults.standard.set(edge.rawValue, forKey: Self.miniParkedKey)
+        miniPlaceUnsaved = true
+    }
+
+    /// Stores the place once the disc has been still for a moment: every `UserDefaults` write notifies all its
+    /// observers, so none happens while the disc moves (5.3b). `saveMiniPlace` stores it at once in the background.
+    private func scheduleMiniSave() {
+        miniSaveTask?.cancel()
+        miniSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, !self.miniDragActive else { return }  // a newer snap schedules its own
+            self.saveMiniPlace()
+        }
+    }
+
+    /// Writes the mini's place if it changed since the last write.
+    func saveMiniPlace() {
+        guard miniPlaceUnsaved else { return }
+        miniPlaceUnsaved = false
+        let defaults = UserDefaults.standard
+        defaults.set(miniNormalized.x, forKey: Self.miniXKey)
+        defaults.set(miniNormalized.y, forKey: Self.miniYKey)
+        if let edge = miniParked {
+            defaults.set(edge.rawValue, forKey: Self.miniParkedKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: Self.miniParkedKey)
+            defaults.removeObject(forKey: Self.miniParkedKey)
         }
     }
 
