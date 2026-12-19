@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3a ·
-**Now: the 5.3b plan (EQ, crossfade), to be approved by the user.**
+**Now: slice 5.3b on `wip/slice-5.3b` (local only), plan `reports/slice-5.3b-piano.md`: step 1 of 6 written.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -24,9 +24,11 @@ Updated: 2026-12-19 (s27) · Phase: **5 — Player and mini-vinyl** (plan in `re
   **Device 12-19: passed** (`reports/slice-5.3a-prova.md`); drag 75/2889 dropped over 55 drags, mostly in the snap.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / `main` authorization was s27 only: ask again.
-2. **5.3b plan** (EQ + limiter, crossfade on the render path, mini snap frame): approved by the user before coding.
-3. After 5.3b on the device: 5.4 measurements, then the Phase 5 gate.
+1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / IPA / `main`: granted until the end of 5.3b.
+2. Read `reports/slice-5.3b-piano.md` + ADR 0040. Start steps 2 (`audio-engineer`, `src/` only) and 3
+   (`app-ui-engineer`, `App/` only) in parallel, with the interfaces at the end of the plan. Neither has any code yet.
+3. Then step 4 (crossfade, `audio-engineer`), 5 (integration, main agent), 6 (docs, `slice-close`, IPA #49 expected).
+   Step 1 (`64a9d4f`, mini place saved after the snap, log of where the snap drops frames) was never compiled.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -34,7 +36,7 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer, five quick actions
+0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade (not implemented yet)
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -42,9 +44,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-19: 5.2b passed. 5.3 split: **5.3a** lock screen, «Mi piace» + «Non mi piace», sleep timer, 5 quick actions (plan
-  approved); **5.3b** EQ + crossfade (own plan after 5.3a on the device). s27: push/CI/IPA/`main` without asking for this
-  session only; `/usage` not given.
+- 12-19: 5.2b and 5.3a passed. **5.3b plan approved**: the crossfade applies to every automatic change, albums too;
+  push/CI/IPA/`main` without asking until the end of 5.3b. The background exit in the #48 report was the user's own.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved. s26: push/CI/`main`
   without asking for this session only; `/usage` skipped.
@@ -76,4 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s27 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s26-s27 not given; ends not noted.
+- s23-s27 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6.

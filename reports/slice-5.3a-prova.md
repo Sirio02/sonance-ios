@@ -19,6 +19,8 @@
   nell'aggancio (in 20 spostamenti su 22, quasi sempre uno solo da 33-38 ms) e 6 sotto il dito (in 4 spostamenti). Un
   costo così regolare ha una causa fissa nel codice del rilascio o dell'atterraggio, ancora da individuare.
 - **Uscita precedente:** l'app risulta finita durante l'audio in background (sessione iniziata alle 2:44, IPA #48).
-  Il report non distingue tra crash, memoria e chiusura dal multitasking; MetricKit non ha diagnostici. Da chiedere.
+  Il report non distingue tra crash, memoria e chiusura dal multitasking; MetricKit non ha diagnostici. L'ha chiusa
+  l'utente a mano: nessun problema.
 - **Non detto dalla prova:** se iOS mostra «Mi piace» sulla schermata di blocco e cosa fa il doppio clic delle cuffie
-  con «±10 secondi» (ADR 0039, NON CONFERMATO).
+  con «±10 secondi» (ADR 0039, NON CONFERMATO; il doppio clic non è
+  stato provato). Vanno nella checklist 5.3b.
