@@ -36,6 +36,12 @@ struct RenderState {
     let secondsPerTick: Double
     /// Equalizer and limiter, between the kernel and the gate (ADR 0040).
     var output: OutputStage
+    /// The crossfade: what is armed and how the current track was entered (ADR 0040).
+    var deck: CrossfadeDeck
+    /// `kernel.landings` as the deck knows it.
+    var landingsSeen: UInt64
+    /// The table the last callback ended with (the one it acknowledged).
+    var tableGeneration: UInt64
     /// Gate ramp per frame (about 20 ms from closed to open).
     let gateStep: Float
     /// Current gate gain; exactly 1 or 0 at rest, so that the open gate is bit-transparent.
@@ -65,6 +71,9 @@ struct RenderState {
         outputSampleRate = sampleRate
         self.secondsPerTick = secondsPerTick
         output = OutputStage(exchange: equalizer, table: equalizerTable, sampleRate: sampleRate)
+        deck = CrossfadeDeck()
+        landingsSeen = 0
+        tableGeneration = 0
         gateStep = Float(1 / (0.02 * sampleRate))
         gate = 0
     }
@@ -104,6 +113,7 @@ struct RenderState {
         // 2. Commands from the main thread act on the first frame of this callback.
         //    The touch-batch markers it consumed are the ADR 0007 latency samples (step 8).
         ring._withUnsafeGuaranteedRef { kernel.drain($0) }
+        noteLandings()  // a load sets the position at once
         let touchBatches = kernel.drainedTouchBatches.total
         // Scratch window: the record is not plainly coupled to the motor (hand, release, flick).
         var scratchWindow = touchBatches > 0 || kernel.platter.mode != .coupled
@@ -119,8 +129,18 @@ struct RenderState {
             gate = 0
         }
 
-        // 3. Render, crossing track boundaries at the exact frame (platter-dsp.md section 11).
+        // 3. Render, crossing track boundaries at the exact frame (platter-dsp.md section 11). With the crossfade
+        //    off and no fade behind the current track, this loop is the whole story; otherwise
+        //    `renderCrossfading` does the same with two voices, equalizer and limiter included.
+        let crossfade: Double = exchange._withUnsafeGuaranteedRef { $0.crossfadeSeconds }
+        let fading: Bool = crossfade > 0 || deck.isEngaged
+        var usedGeneration: UInt64 = generation
         var done = 0
+        if fading {
+            usedGeneration = renderCrossfading(
+                left: left, right: right, frames: frames, seconds: crossfade, generation: generation, table: table)
+            done = frames
+        }
         var passes = 0
         while done < frames {
             passes += 1
@@ -138,6 +158,7 @@ struct RenderState {
                 lowerBoundary: bounded ? plan.lowerBoundary : -Double.infinity,
                 upperBoundary: bounded ? plan.upperBoundary : Double.infinity)
             done += rendered
+            noteLandings()
             if done >= frames || passes > 16 { break }
             // A jump into another timeline completed: the next pass picks its window. (Its
             // coordinates must not be compared with this plan's boundaries.)
@@ -147,12 +168,14 @@ struct RenderState {
                 kernel.rebase(
                     origin: Double(plan.entry.frameCount), timeline: plan.next.id,
                     sourceSampleRate: plan.next.sampleRate)
+                deck.crossedGaplessly(forward: true)
             } else if position < plan.lowerBoundary {
                 // p (current) -> previousFrames + p * k, with k = previousRate / currentRate.
                 let k = plan.previous.sampleRate / plan.entry.sampleRate
                 kernel.rebase(
                     origin: -Double(plan.previous.frameCount) / k, timeline: plan.previous.id,
                     sourceSampleRate: plan.previous.sampleRate)
+                deck.crossedGaplessly(forward: false)
             }
         }
         while done < frames {
@@ -162,7 +185,7 @@ struct RenderState {
         }
 
         // 4. Equalizer, then limiter (ADR 0040). EQ flat and no fade running: the samples are not touched.
-        output.process(left: left, right: right, frameCount: frames, crossfadeOn: false)
+        if !fading { output.process(left: left, right: right, frameCount: frames, crossfadeOn: false) }
         let limiter = output.takeLimiterActivity()
 
         // 5. Output gate (anti-click fade on start / stop, SPEC 8). At rest it is exactly 1 (no-op,
@@ -196,9 +219,15 @@ struct RenderState {
         // first frame). ADR 0007 latency measurements depend on this.
         let snapshot = kernel.snapshot
         let starved = kernel.starvedFrames
+        let needed: CrossfadeLink = deck.neededLink
+        let fades: CrossfadeCounts = deck.takeCounts()
+        tableGeneration = usedGeneration
         let publishTime = Double(hostTime) * secondsPerTick + Double(frames) / outputSampleRate
         mailbox._withUnsafeGuaranteedRef { $0.publish(snapshot, hostTime: publishTime, starvedFrames: starved) }
-        exchange._withUnsafeGuaranteedRef { $0.acknowledged.store(generation, ordering: .releasing) }
+        exchange._withUnsafeGuaranteedRef { exchange in
+            exchange.noteFade(needed)
+            exchange.acknowledged.store(usedGeneration, ordering: .releasing)
+        }
 
         // 7. Diagnostics (S0.2 device criterion).
         let elapsed = mach_absolute_time() &- startTicks
@@ -217,6 +246,9 @@ struct RenderState {
             if limiter.minimumGain < Double(bitPattern: controls.minimumLimiterGainBits.load(ordering: .relaxed)) {
                 controls.minimumLimiterGainBits.store(limiter.minimumGain.bitPattern, ordering: .relaxed)
             }
+            if fades.completed > 0 { _ = controls.fadesCompleted.wrappingAdd(fades.completed, ordering: .relaxed) }
+            if fades.skipped > 0 { _ = controls.fadesSkipped.wrappingAdd(fades.skipped, ordering: .relaxed) }
+            if fades.abandoned > 0 { _ = controls.fadesAbandoned.wrappingAdd(fades.abandoned, ordering: .relaxed) }
         }
 
         // 8. S0.3a: one latency sample per delivered touch batch (ADR 0007), i.e. per marker drained

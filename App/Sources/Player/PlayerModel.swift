@@ -655,8 +655,14 @@ final class PlayerModel {
         created.onStarved = { [weak self] (event: StarvedEvent) in self?.engineStarved(event) }
         engine = created
         equalizer.applyNow()
+        applyCrossfade()
         onEngineCreated?(created)
         return created
+    }
+
+    /// Hands the stored crossfade length (Impostazioni → Suono) to the engine: at its creation and at every change.
+    func applyCrossfade() {
+        engine?.setCrossfade(seconds: SoundSection.storedCrossfade())
     }
 
     /// Starved frames (the platter outside the decoded audio) with the engine event before them, for Diagnostics:
@@ -857,6 +863,17 @@ final class PlayerModel {
         }
         queueChanged()
         stateChanged()
+    }
+
+    /// Equalizer, limiter and crossfade for the Diagnostics report.
+    var soundSummary: String {
+        let setting: String = "equalizzatore \(equalizer.summary)"
+            + " · dissolvenza \(Int(SoundSection.storedCrossfade())) s"
+        guard let stats: RenderStatistics = engine?.statistics else { return setting }
+        let reduction: String = String(format: "%.1f", stats.maximumReductionDB)
+        return setting + " · limitatore \(stats.limitedFrames) frame, max \(reduction) dB"
+            + " · dissolvenze \(stats.fadesCompleted), saltate \(stats.fadesSkipped)"
+            + ", interrotte \(stats.fadesAbandoned)"
     }
 
     /// One line for the Diagnostics report: counts and modes only (no titles).

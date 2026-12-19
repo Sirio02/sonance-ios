@@ -1,7 +1,8 @@
 # ADR 0040 — EQ and limiter in our render path; crossfade tied to the platter
 
 Status: Accepted (2026-12-19, plan of slice 5.3b approved by the user; #7-#10 approved with the execution plan the
-same day). **Implementation in progress** (STATE). Amends ADR 0016 (graph) and 0036 (track change) when the code lands.
+same day). Implemented in slice 5.3b (details in `docs/design/platter-dsp.md`, section 14). Amends ADR 0016 (graph) and
+0036 (track change).
 
 ## Context
 - SPEC 8 asks for a 10-band EQ with preamp and presets, an anti-clipping limiter, an equal-power crossfade 0-12 s,

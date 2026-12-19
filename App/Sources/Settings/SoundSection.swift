@@ -5,12 +5,23 @@ import SwiftUI
 struct SoundSection: View {
     static let crossfadeKey: String = "sound.crossfadeSeconds"
 
+    static let maximumCrossfade: Double = 12
+
+    /// The stored length, seconds (0 = off), within range.
+    static func storedCrossfade(_ defaults: UserDefaults = .standard) -> Double {
+        let value: Double = defaults.double(forKey: crossfadeKey)
+        return value.isFinite ? min(max(value, 0), maximumCrossfade).rounded() : 0
+    }
+
     let equalizer: EqualizerModel
+    /// The length changed: the engine must know.
+    let onCrossfadeChange: () -> Void
     @AppStorage(SoundSection.crossfadeKey) private var crossfade: Double = 0
     @Environment(\.theme) private var theme
 
-    init(equalizer: EqualizerModel) {
+    init(equalizer: EqualizerModel, onCrossfadeChange: @escaping () -> Void = {}) {
         self.equalizer = equalizer
+        self.onCrossfadeChange = onCrossfadeChange
     }
 
     private var seconds: Int { Int(min(max(crossfade, 0), 12).rounded()) }
@@ -53,6 +64,7 @@ struct SoundSection: View {
         } footer: {
             Text("Vale a ogni cambio automatico di brano, anche in un album. Un cambio a mano non sfuma.")
         }
+        .onChange(of: crossfade) { onCrossfadeChange() }
     }
 
     private var valueSpoken: Text {

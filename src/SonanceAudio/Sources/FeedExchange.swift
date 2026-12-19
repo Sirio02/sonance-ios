@@ -8,6 +8,9 @@
 // - The feeder may write a slot or the spare table only when `acknowledged == published`: from then
 //   on the render thread uses table `published` (or a newer one), so a slot that this table does not
 //   name, and the spare table, are not being read.
+// - A callback may go on with the table it acknowledged last although a newer one is published (a crossfade whose
+//   other track is not in the newer one): it acknowledges that older table again, so the feeder writes nothing until
+//   the render thread has moved on. It takes a few milliseconds (`RenderState.renderCrossfading`).
 // No locks anywhere; the render side never waits.
 
 import SonanceDSP
@@ -157,7 +160,10 @@ extension FeedTable {
     /// kernel must hand back to cross into the next or previous track. A boundary is armed only when
     /// the neighbour's PCM is already there to land on; otherwise the track end is presented as a
     /// missing edge (the kernel fades to silence and counts starved frames) and nothing is crossed.
-    func plan(timeline: UInt64, position: Double, addressing: SlotAddressing, reach: Int) -> RenderPlan {
+    /// `crossesBack` false: there is nothing before the track (started by hand with the crossfade on, ADR 0040 #6).
+    func plan(
+        timeline: UInt64, position: Double, addressing: SlotAddressing, reach: Int, crossesBack: Bool = true
+    ) -> RenderPlan {
         let none = EntryDescriptor(id: 0, sampleRate: 48_000, frameCount: 0, nextID: 0, previousID: 0)
         guard let current = self.entry(timeline) else {
             return RenderPlan(
@@ -178,7 +184,7 @@ extension FeedTable {
         }
         var previous = none
         var previousReady = false
-        if let candidate = self.entry(current.previousID) {
+        if crossesBack, let candidate = self.entry(current.previousID) {
             previous = candidate
             let landing = Double(candidate.frameCount) + min(0, position) * candidate.sampleRate / current.sampleRate
             previousReady = covers(
@@ -207,6 +213,83 @@ extension FeedTable {
             upperBoundary: nextReady ? Double(n) : Double.infinity,
             entry: current, next: next, previous: previous)
     }
+
+    // MARK: Crossfade (ADR 0040)
+
+    /// The fade from `entry` into its next one for a setting of `seconds`; nil when there is none: setting 0, end of
+    /// the queue, repeat one, tracks too short.
+    func fade(from entry: EntryDescriptor, to next: EntryDescriptor, seconds: Double) -> CrossfadeLink? {
+        // REAL-TIME: pure arithmetic.
+        guard seconds > 0, entry.id != 0, next.id != 0, next.id != entry.id else { return nil }
+        guard let geometry = CrossfadeGeometry(
+            seconds: seconds, outgoingFrames: entry.frameCount, outgoingRate: entry.sampleRate,
+            incomingFrames: next.frameCount, incomingRate: next.sampleRate)
+        else { return nil }
+        return CrossfadeLink(outgoing: entry.id, incoming: next.id, geometry: geometry)
+    }
+
+    /// The window of `entry` that holds every frame from `from` to `to` with `margin` frames around them (a track
+    /// edge needs none).
+    func window(of entry: EntryDescriptor, from: Double, to: Double, margin: Int) -> WindowDescriptor? {
+        // REAL-TIME: bounded by the window count.
+        var i = 0
+        while i < windowCount {
+            let w: WindowDescriptor = windows[i]
+            i += 1
+            if w.entry != entry.id || w.frameCount <= 0 { continue }
+            let lowOK: Bool = w.startFrame <= 0 || Double(w.startFrame + margin) <= from
+            let highOK: Bool = w.endFrame >= entry.frameCount || Double(w.endFrame - margin) >= to
+            if lowOK && highOK { return w }
+        }
+        return nil
+    }
+
+    /// The window of one side of a fade over its whole zone.
+    func zoneWindow(
+        of entry: EntryDescriptor, link: CrossfadeLink, incoming: Bool, margin: Int
+    ) -> WindowDescriptor? {
+        // REAL-TIME: bounded by the window count.
+        if incoming {
+            return window(of: entry, from: 0, to: link.geometry.incomingLength, margin: margin)
+        }
+        return window(
+            of: entry, from: link.geometry.outgoingStart, to: link.geometry.outgoingFrames, margin: margin)
+    }
+
+    /// Whether this table can play `link` with the platter in `timeline` (one of its two tracks): both entries are
+    /// described and still neighbours, and one window of each holds its whole side of the fade.
+    func supports(_ link: CrossfadeLink, timeline: UInt64, margin: Int) -> Bool {
+        // REAL-TIME: bounded by the window and entry counts.
+        guard let outgoing = entry(link.outgoing), let incoming = entry(link.incoming) else { return false }
+        if timeline == link.outgoing {
+            if outgoing.nextID != link.incoming { return false }
+        } else {
+            if timeline != link.incoming || incoming.previousID != link.outgoing { return false }
+        }
+        if Double(outgoing.frameCount) != link.geometry.outgoingFrames { return false }
+        if outgoing.sampleRate != link.geometry.outgoingRate { return false }
+        if incoming.sampleRate != link.geometry.incomingRate { return false }
+        if zoneWindow(of: outgoing, link: link, incoming: false, margin: margin) == nil { return false }
+        if zoneWindow(of: incoming, link: link, incoming: true, margin: margin) == nil { return false }
+        return true
+    }
+
+    /// PCM of the other track of `link` (the incoming one or the outgoing one) over the whole fade, without guard
+    /// frames: next to the track's edge its gain is 0.
+    func voiceWindow(_ link: CrossfadeLink, incoming: Bool, margin: Int, addressing: SlotAddressing) -> PCMWindow {
+        // REAL-TIME: pointer arithmetic only.
+        var result = PCMWindow(
+            channel0: nil, channel1: nil, startFrame: 0, frameCount: 0, trackFrameCount: Int.max)
+        guard let entry = self.entry(incoming ? link.incoming : link.outgoing),
+            let w = zoneWindow(of: entry, link: link, incoming: incoming, margin: margin)
+        else { return result }
+        var channel1: UnsafePointer<Float>?
+        if w.channels > 1 { channel1 = UnsafePointer(addressing.core(slot: w.slot, channel: 1)) }
+        result = PCMWindow(
+            channel0: UnsafePointer(addressing.core(slot: w.slot, channel: 0)), channel1: channel1,
+            startFrame: w.startFrame, frameCount: w.frameCount, trackFrameCount: entry.frameCount)
+        return result
+    }
 }
 
 /// The double-buffered table plus the publication atomics. Owns the slot pool (so the pool lives
@@ -220,6 +303,16 @@ final class FeedExchange: @unchecked Sendable {
     let published = Atomic<UInt64>(0)
     /// Generation of the table the render thread finished a callback with.
     let acknowledged = Atomic<UInt64>(0)
+
+    /// The crossfade setting, seconds (`Double` bits; 0 = off). Written by the main thread, read by the render thread
+    /// and by the feeder. Here, so that it survives a new render state.
+    private let crossfadeBits = Atomic<UInt64>(0)
+    /// The fade whose two windows the feeder must keep (`CrossfadeDeck.neededLink`): entry ids (0 = none) and length.
+    /// Written by every callback before it acknowledges its table. The feeder may read a mix of two callbacks: it
+    /// uses the values only for what to keep, and checks that the two entries are neighbours.
+    private let fadeOutgoing = Atomic<UInt64>(0)
+    private let fadeIncoming = Atomic<UInt64>(0)
+    private let fadeSecondsBits = Atomic<UInt64>(0)
 
     private let windowStorage: UnsafeMutablePointer<WindowDescriptor>
     private let entryStorage: UnsafeMutablePointer<EntryDescriptor>
@@ -250,6 +343,33 @@ final class FeedExchange: @unchecked Sendable {
         entryStorage.deallocate()
         countStorage.deinitialize(count: 4)
         countStorage.deallocate()
+    }
+
+    // MARK: Crossfade
+
+    /// Any thread. The setting in seconds.
+    var crossfadeSeconds: Double {
+        // REAL-TIME: one atomic load.
+        Double(bitPattern: crossfadeBits.load(ordering: .relaxed))
+    }
+
+    /// Main thread.
+    func setCrossfade(seconds: Double) {
+        crossfadeBits.store(seconds.bitPattern, ordering: .relaxed)
+    }
+
+    /// Render thread, before the acknowledgement.
+    func noteFade(_ link: CrossfadeLink) {
+        // REAL-TIME: three atomic stores.
+        fadeOutgoing.store(link.outgoing, ordering: .relaxed)
+        fadeIncoming.store(link.incoming, ordering: .relaxed)
+        fadeSecondsBits.store(link.geometry.seconds.bitPattern, ordering: .relaxed)
+    }
+
+    /// Feeder side: the fade to keep the windows of (`outgoing` 0 = none).
+    var neededFade: (outgoing: UInt64, incoming: UInt64, seconds: Double) {
+        let seconds = Double(bitPattern: fadeSecondsBits.load(ordering: .relaxed))
+        return (fadeOutgoing.load(ordering: .relaxed), fadeIncoming.load(ordering: .relaxed), seconds)
     }
 
     // MARK: Feeder side

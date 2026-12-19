@@ -23,11 +23,19 @@ public struct RenderStatistics: Sendable, Equatable {
     public var limitedFrames: UInt64
     /// Largest gain reduction of the limiter, dB (positive; 0 = it never worked).
     public var maximumReductionDB: Double
+    /// Crossfades the platter left on the far side (ADR 0040).
+    public var fadesCompleted: UInt64
+    /// Track changes that stayed gapless because the decoder was not ready when the fade should have started.
+    public var fadesSkipped: UInt64
+    /// Crossfades whose other track left the queue while they sounded (faded out in a few milliseconds). A seek or a
+    /// skip out of a fade is not counted.
+    public var fadesAbandoned: UInt64
 
     public init(
         callbacks: UInt64 = 0, maximumCallbackSeconds: Double = 0, bufferSecondsAtMaximum: Double = 0,
         lateCallbacks: UInt64 = 0, lastBufferFrames: Int = 0, starvedFrames: UInt64 = 0,
-        limitedFrames: UInt64 = 0, maximumReductionDB: Double = 0
+        limitedFrames: UInt64 = 0, maximumReductionDB: Double = 0,
+        fadesCompleted: UInt64 = 0, fadesSkipped: UInt64 = 0, fadesAbandoned: UInt64 = 0
     ) {
         self.callbacks = callbacks
         self.maximumCallbackSeconds = maximumCallbackSeconds
@@ -37,6 +45,9 @@ public struct RenderStatistics: Sendable, Equatable {
         self.starvedFrames = starvedFrames
         self.limitedFrames = limitedFrames
         self.maximumReductionDB = maximumReductionDB
+        self.fadesCompleted = fadesCompleted
+        self.fadesSkipped = fadesSkipped
+        self.fadesAbandoned = fadesAbandoned
     }
 }
 
@@ -131,6 +142,11 @@ final class EngineControls: Sendable {
     /// Smallest linear gain the limiter applied (`Double` bits; 1 = none). The main thread computes the dB.
     let minimumLimiterGainBits = Atomic<UInt64>((1.0 as Double).bitPattern)
 
+    // Crossfade (ADR 0040).
+    let fadesCompleted = Atomic<UInt64>(0)
+    let fadesSkipped = Atomic<UInt64>(0)
+    let fadesAbandoned = Atomic<UInt64>(0)
+
     // S0.3a latency (ADR 0007) and scratch-path cost.
     /// Callback start minus each drained touch-batch timestamp.
     let drainLatency = LatencyHistogram()
@@ -163,6 +179,9 @@ final class EngineControls: Sendable {
         lateCallbacks.store(0, ordering: .relaxed)
         limitedFrames.store(0, ordering: .relaxed)
         minimumLimiterGainBits.store((1.0 as Double).bitPattern, ordering: .relaxed)
+        fadesCompleted.store(0, ordering: .relaxed)
+        fadesSkipped.store(0, ordering: .relaxed)
+        fadesAbandoned.store(0, ordering: .relaxed)
     }
 
     /// Main thread. Same race tolerance as `resetCounters`.

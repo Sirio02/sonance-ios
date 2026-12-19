@@ -147,9 +147,9 @@ public final class PlaybackEngine {
     /// change, configuration change).
     public var onStateChange: (@MainActor () -> Void)?
     /// Called on the main actor once each time the platter enters another track of `tracks` by itself: a gapless
-    /// crossing, a repeat-all wrap, a scratch back over a track's start into the one before it. Never for the
-    /// target of `load`, `skip(to:)` or `seek(toSeconds:)`, nor for a repeat-one restart (same track id). Background
-    /// feeding: within about 20 ms (longer while the decoder is busy with a window); synchronous feeding: after the
+    /// crossing, the middle of a crossfade, a repeat-all wrap, a scratch back over a track's start into the one
+    /// before it. Never for the target of `load`, `skip(to:)` or `seek(toSeconds:)`, nor for a repeat-one restart
+    /// (same track id). Background feeding: within about 20 ms (longer while the decoder is busy with a window); synchronous feeding: after the
     /// render block in which it happened. The handler may call any method of the engine.
     public var onTrackChange: (@MainActor (Track) -> Void)?
     /// Called on the main actor once when the engine has nothing more the app knows of: the platter is past the
@@ -884,6 +884,25 @@ public final class PlaybackEngine {
     /// reach at the engine's sample rate).
     public var isEQBypassed: Bool { graph.isEqualizerBypassed }
 
+    // MARK: Crossfade (ADR 0040)
+
+    /// Length of the crossfade between tracks, seconds; 0 = off (gapless). See `setCrossfade(seconds:)`.
+    public private(set) var crossfadeSeconds: Double = 0
+
+    /// Sets the crossfade, clamped to 0...12 s (a non-finite value is 0). Every change the platter makes by itself
+    /// fades, except a repeat-one restart and the end of the queue; a fade lasts at most half of either track. Its
+    /// position belongs to the platter: a scratch moves both tracks, going back rewinds it. `onTrackChange` comes in
+    /// the middle, so the new track is reported at about half the length.
+    ///
+    /// Effective at once for the track that is playing, unless the platter is already past the new start (that change
+    /// stays gapless) or a fade is in progress (it keeps its length). Works on a stopped engine and survives a change
+    /// of the engine's sample rate.
+    public func setCrossfade(seconds: Double) {
+        let value: Double = seconds.isFinite ? min(max(seconds, 0), 12) : 0
+        crossfadeSeconds = value
+        graph.exchange.setCrossfade(seconds: value)
+    }
+
     // MARK: Diagnostics
 
     public var statistics: RenderStatistics {
@@ -900,7 +919,10 @@ public final class PlaybackEngine {
             lastBufferFrames: Int(controls.lastFrames.load(ordering: .relaxed)),
             starvedFrames: starved &- starvedBaseline,
             limitedFrames: controls.limitedFrames.load(ordering: .relaxed),
-            maximumReductionDB: reduction)
+            maximumReductionDB: reduction,
+            fadesCompleted: controls.fadesCompleted.load(ordering: .relaxed),
+            fadesSkipped: controls.fadesSkipped.load(ordering: .relaxed),
+            fadesAbandoned: controls.fadesAbandoned.load(ordering: .relaxed))
     }
 
     /// Starts a new measurement (for example the 10-minute soak of S0.2).

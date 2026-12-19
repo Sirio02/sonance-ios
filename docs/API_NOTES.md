@@ -461,3 +461,13 @@ Compiled by CI run 50412800537 (Release build green); behaviour to confirm on th
 - SwiftUI: `accessibilityActions(_:)` (iOS 16), `sensoryFeedback(.success, trigger:)` (iOS 17), `AppStorage` with a
   `RawRepresentable` String enum (iOS 14).
 - SQLite: `ALTER TABLE ... ADD COLUMN` with `NOT NULL DEFAULT` and `CHECK` on a STRICT table (3.37+).
+
+## Equalizer screen, output stage (slice 5.3b, ADR 0040; recorded 2026-12-19; target iOS 26.0)
+Compiled by CI run 50532253521 (all jobs green); behaviour to confirm on the device (checklist 5.3b).
+- AVFAudio: `AVAudioUnitEQ` is no longer used; `AVAudioSourceNode` connects straight to `mainMixerNode`
+  (`connect(_:to:fromBus:toBus:format:)`). Offline test: a source node at 44.1 kHz into a 48 kHz mixer works.
+- SwiftUI: `accessibilityAdjustableAction(_:)` (iOS 13), `gesture(_:including:)` with `GestureMask` (iOS 13),
+  `GestureState` to see a cancelled drag (no `onEnded` then), `DynamicTypeSize.isAccessibilitySize` (iOS 15),
+  `Slider(value:in:step:onEditingChanged:)`.
+- Foundation: `UserDefaults.removePersistentDomain(forName:)` in tests; `FormatStyle` `.number.precision(_:)`.
+- XCTest UI: `XCUIElement.adjust(toNormalizedSliderPosition:)`.

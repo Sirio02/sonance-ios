@@ -2,3 +2,4 @@
 - [5.0b held jumps](project_s50b_held_jumps.md) — starved-frame causes, hold-until-window fix, onStarved; CI suspects
 - [S0.3a latency + tuning](project_s03a_latency_tuning.md) — touchBatch markers = samples, histograms, setHandTuning; CI suspects, dial range
 - [S5.3b EQ + limiter](project_s53b_eq_limiter.md) — one atomic box, weighted limiter ramp, CI suspects, crossfade caveat
+- [S5.3b crossfade](project_s53b_crossfade.md) — held table for a lost partner, eager arming, jumps near the middle, CI suspects

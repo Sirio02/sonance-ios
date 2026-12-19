@@ -33,7 +33,7 @@ enum DiagnosticsReport {
             "  heartbeat in background \(player.probes.backgroundHeartbeats) · interruzioni \(player.interruptions)"
                 + " · cambi route \(player.routeChanges)",
             "Motore: \(player.probes.engineSummary)",
-            "  equalizzatore: \(player.equalizer.summary)",
+            "  suono: \(player.soundSummary)",
             "  \(player.probes.soakSummary)",
             "  \(player.starvedSummary)",
             "BGProcessingTask: \(MaintenanceTask.summary)",

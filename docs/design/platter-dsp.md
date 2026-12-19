@@ -11,7 +11,7 @@ One SwiftPM package, `src/Package.swift` (name `SonanceKit`, tools 6.0, Swift 6 
 | Target | Path | Contents |
 |---|---|---|
 | `SonanceCore` | `src/SonanceCore/Sources` | `PlatterMath`, `PlatterConfig`, `PlatterModel`, `PlatterSnapshot`. No imports at all. |
-| `SonanceDSP` | `src/SonanceDSP/Sources` | `PCMWindow`, `VariableRateReader`, `ScratchKernel`, `ScratchCommand` + `ScratchCommandRing`, `PlatterStateMailbox`, `ScratchController`. Imports `SonanceCore` and `Synchronization` only. |
+| `SonanceDSP` | `src/SonanceDSP/Sources` | `PCMWindow`, `VariableRateReader`, `ScratchKernel`, `CrossfadeGeometry`, `CrossfadeDeck`, `OutputStage` (`Equalizer`, `PeakLimiter`), `ScratchCommand` + `ScratchCommandRing`, `PlatterStateMailbox`, `ScratchController`. Imports `SonanceCore` and `Synchronization` only. |
 | `SonanceAudio` | `src/SonanceAudio/Sources` | Apple only (section 12): `PlaybackEngine`, `AudioGraph`, `RenderState`, `PCMFeeder`, `FeedExchange`, `EngineControls`. Declared in the manifest only when the host is not Linux or Windows. |
 | tests | `src/*/Tests` | XCTest. `SonanceAudioTests` run on macOS CI with manual rendering. |
 
@@ -306,14 +306,13 @@ left to device verification with the user's own files; MP3 without a gapless hea
 
 ## 12. Engine integration (`SonanceAudio`, ADR 0016)
 
-**Graph.** `AVAudioSourceNode` (non-interleaved stereo Float32) -> `AVAudioUnitEQ` (10 parametric bands,
-ISO octaves 31.5 Hz-16 kHz, 1 octave wide, preamp = `globalGain`, `bypass = true` when every gain and the
-preamp are 0) -> main mixer. No player node, no hand-off.
+**Graph.** `AVAudioSourceNode` (non-interleaved stereo Float32) -> main mixer. No player node, no hand-off. Equalizer
+and limiter run inside the source node's block (section 14; until 5.3a the EQ was an `AVAudioUnitEQ` node).
 
 **Render callback** (`RenderState`, in memory allocated once and reached through a raw pointer; ring, mailbox,
 exchange and controls through `unowned(unsafe)` references, no reference counting): load the published table
 (acquire) -> drain the command ring -> read the gate atomics -> render in passes, crossing boundaries
-(section 11) -> output gate -> publish the mailbox (with the timeline) -> acknowledge the table (release)
+(section 11; with the crossfade in play `renderCrossfading`, section 14) -> equalizer -> limiter -> output gate -> publish the mailbox (with the timeline) -> acknowledge the table (release)
 -> Diagnostics. No allocation, lock, Objective-C message, existential or `print`; every spot is commented.
 
 **Output gate.** A 20 ms linear ramp after the kernel, exactly 1 (bit-transparent) or 0 at rest. Needed because a
@@ -350,7 +349,7 @@ after the quantum (the one the snapshot describes) reaches the output. The UI kn
 
 **API.** `PlaybackEngine` (main actor): `load(urls, startIndex, repeatAll, playing)`, `play()` / `pause()`
 through the motor, `seek(toSeconds:)`, `skip(to:)`, `setMotorTimes`, `setEQ(gains:preamp:)` /
-`setEQPreset(.flat / .bassBoost)`, `controller` (`ScratchController`), `platterState` (mailbox read),
+`setEQPreset(_:)`, `setCrossfade(seconds:)`, `controller` (`ScratchController`), `platterState` (mailbox read),
 `currentTrack`, `currentTime`, `statistics`, `resetStatistics()`. `seek` names its track (a timeline jump in the
 same timeline), so a seek racing a gapless crossing lands in the intended track. A rebuild for a new rate copies
 the old render state's platter and kernel configuration (pitch, RPM, slip, motor and release times) into the new
@@ -403,7 +402,7 @@ into the previous track; timeline jump de-click and stop; infinite boundaries = 
 **Least certain** (not compiled before the first CI run): the `AVAudioSourceNode` render-block closure
 signature and its sendability under the iOS 26 / macOS 26 SDK; `unowned(unsafe)` stored properties in a struct
 kept in raw memory; Swift 6 isolation of `PlaybackEngine` (`nonisolated(unsafe)` observers, `deinit`);
-`AVAudioFile.close()` in the fixtures; whether the main mixer and the bypassed EQ are bit-transparent in manual
+`AVAudioFile.close()` in the fixtures; whether the main mixer and the EQ (then an Apple node) are bit-transparent in manual
 rendering (the bit-exact tests will say); whether AAC written by AVAudioFile reports its exact length.
 
 **Device (S0.2 exit criterion, not verifiable in CI):** 0 underruns in 10 minutes (soak readout), CPU of the
@@ -503,3 +502,43 @@ request clamping and `nil`, tuning dials are not touches.
 rendering really passes no valid host time (the macOS test asserts `presentCount == 0`); the real `present` on the
 iPhone 15 with a 5 ms buffer; whether a buffer change while the session is active takes effect without a
 route or configuration change; `UnsafeMutablePointer<Atomic<UInt64>>` codegen on arm64 (Linux CI compiles it).
+
+## 14. Equalizer, limiter and crossfade (slice 5.3b, ADR 0040)
+
+**Equalizer.** Ten peaking biquads (ISO octaves, 1 octave wide) and a preamp. `EqualizerTable` computes the
+coefficients on the main thread; `EqualizerExchange` hands them over through one atomic (two slots, the last value
+wins, nobody waits). A change fades between the two filters over 20 ms. Flat: the samples are not touched.
+
+**Limiter.** Ceiling -1 dBFS, stereo-linked, instant attack, 150 ms release, no lookahead. It has two reasons to work,
+the EQ and the crossfade, and comes in and out over 50 ms: the render loop announces a fade that much earlier.
+
+**Crossfade.** `CrossfadeGeometry` is pure arithmetic: for a fade of F seconds at the end of A into B, the progress is
+the platter's position in the zone, the gains are `sqrt(1 - s)` and `sqrt(s)` with `s` the smoothstep of the progress.
+F is a whole number of frames of A, at most half of either track. The platter's timeline is A up to the middle and B
+from there on (`rebase` with the start of the zone as origin). The kernel's second `render` reads both tracks, each
+with its own availability gain, under the shared jump fade.
+
+`CrossfadeDeck` is the memory: phase (idle, outgoing, incoming, releasing), the armed pair, how the current track was
+entered (by hand, gapless, faded) and the same for the track before it. Rules that are easy to break:
+- A fade arms only when a pass starts outside the zone and ends inside it, with one window of each track over the whole
+  zone; otherwise the change is gapless (`fadesSkipped` if the platter was playing in).
+- Landing from a jump or a load is always "by hand": one voice, and nothing behind frame 0 while the setting is on.
+- While a jump fades out, the platter never crosses the middle: the target is written in the old timeline.
+- The middle has 0.001 frames of slack seen from B, or a resting platter could change timeline for ever.
+
+**A partner that leaves the queue.** The callback goes on with the table it acknowledged last, and acknowledges that one
+again, until the partner's 3 ms release ends; then it takes the new table. The feeder writes nothing meanwhile, so no
+slot is read that the table in use does not name.
+
+**Decoder.** With a fade of F seconds it looks F further ahead, wants one window from before the zone to the end of A
+and a head of B of F + 1 s, and never drops the two windows of `FeedExchange.neededFade` until the platter is 1 s past
+the fade. After that A's tail is kept for 10 s + F at low priority. At most a third of a window lies behind the
+playhead (it matters above 48 kHz).
+
+**Setting 0 and no fade behind the track:** the single-voice loop of section 12 runs as before.
+
+**Limits.** A scratch that comes back into the zone after A's tail was dropped plays B alone. With slip mode, a ghost
+that returns past the middle of A stays in A and the change is gapless. A held jump during a fade can wait for a free
+slot (3 in all) up to the 1 s limit.
+
+**Tests.** Linux: `EqualizerTests`, `PeakLimiterTests`, `CrossfadeTests`. macOS: `PlaybackEngineCrossfadeTests`.

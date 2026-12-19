@@ -642,8 +642,11 @@ final class StatesUITests: XCTestCase {
 
     // MARK: Slice 5.3b: the equalizer and the Suono section
 
-    /// An equalizer switched on with the "Vinile caldo" preset (launch arguments land in `UserDefaults`).
-    private let equalizerOn: [String: String] = ["sound.eq.enabled": "YES", "sound.eq.preset": "warmVinyl"]
+    /// An equalizer switched on with the "Vinile caldo" preset and the automatic preamp ("()" = an empty list),
+    /// whatever another test stored (launch arguments win over `UserDefaults`).
+    private let equalizerOn: [String: String] = [
+        "sound.eq.enabled": "YES", "sound.eq.preset": "warmVinyl", "sound.eq.preamp": "()",
+    ]
 
     /// Impostazioni scrolled until the "Suono" section's equalizer row is hittable.
     private func showSound(_ app: XCUIApplication) -> XCUIElement {
@@ -695,7 +698,10 @@ final class StatesUITests: XCTestCase {
         let reset = app.descendants(matching: .any)["eq.reset"]
         var swipes = 0
         while !(reset.exists && reset.isHittable) && swipes < 4 {
-            app.swipeUp()
+            // From the margin: a swipe from the middle of the screen could start on a thumb.
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.3))
+            from.press(forDuration: 0.05, thenDragTo: to)
             swipes += 1
         }
         settle(seconds: 0.5)

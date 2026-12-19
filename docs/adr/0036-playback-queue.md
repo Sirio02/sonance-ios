@@ -1,6 +1,8 @@
 # ADR 0036 — Playback queue and the engine window
 
 Status: Accepted (2026-12-14, slice 5.0; plan approved by the user). Replaces the slice 4.4 play bridge (ADR 0032 #6).
+**Amended by ADR 0040 (slice 5.3b):** with the crossfade on, an automatic change reaches the app in the middle of the fade
+(the new track is already F/2 seconds in), and «Precedente» counts its 3 s from that moment.
 
 ## Context
 - SPEC 8 asks for a pure, testable `PlaybackQueue`: fair shuffle without repeats (artist anti-clump option,

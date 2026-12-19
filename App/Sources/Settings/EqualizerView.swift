@@ -149,23 +149,61 @@ struct EqualizerView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("eq.switch")
             Divider().overlay(theme.separator)
-            HStack {
-                Text("Preset")
-                    .foregroundStyle(theme.textPrimary)
-                Spacer()
-                Picker("Preset", selection: choiceBinding) {
-                    ForEach(EqualizerModel.allChoices, id: \.self) { (item: EqualizerModel.Choice) in
-                        Text(EQFormat.name(item)).tag(item)
-                    }
-                }
+            if dynamicTypeSize.isAccessibilitySize { largePresetRow } else { presetRow }
+        }
+        .cardContainer()
+    }
+
+    private var presetRow: some View {
+        HStack {
+            Text("Preset")
+                .foregroundStyle(theme.textPrimary)
+            Spacer()
+            presetPicker
                 .pickerStyle(.menu)
                 .tint(theme.accent)
                 .disabled(!equalizer.isEnabled)
                 .accessibilityIdentifier("eq.preset")
-            }
-            .frame(minHeight: 44)
         }
-        .cardContainer()
+        .frame(minHeight: 44)
+    }
+
+    /// Accessibility sizes: the name on its own line, shrunk to fit (the system's menu label broke out of the card).
+    private var largePresetRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Preset")
+                .foregroundStyle(theme.textPrimary)
+                .accessibilityHidden(true)
+            Menu {
+                presetPicker
+            } label: {
+                HStack(spacing: 8) {
+                    Text(EQFormat.name(equalizer.choice))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(theme.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .disabled(!equalizer.isEnabled)
+            .accessibilityLabel(Text("Preset"))
+            .accessibilityValue(Text(EQFormat.name(equalizer.choice)))
+            .accessibilityIdentifier("eq.preset")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var presetPicker: some View {
+        Picker("Preset", selection: choiceBinding) {
+            ForEach(EqualizerModel.allChoices, id: \.self) { (item: EqualizerModel.Choice) in
+                Text(EQFormat.name(item)).tag(item)
+            }
+        }
     }
 
     // MARK: Bands
@@ -280,8 +318,9 @@ private struct BandWidth: ViewModifier {
     }
 }
 
-/// One vertical band slider. Dragging moves the value relative to where it was when the finger went down (a tap
-/// changes nothing, so touching a slider to scroll never jumps it). For VoiceOver the whole column is one adjustable
+/// One vertical band slider. Only its thumb takes the finger (an area taller than the drawn circle): the rest of the
+/// column scrolls the page, which would otherwise move a band by mistake. The value moves relative to where it was
+/// when the finger went down, so a tap changes nothing. For VoiceOver the whole column is one adjustable
 /// element, one decibel per swipe.
 private struct EQBandSlider: View {
     let index: Int
@@ -302,6 +341,7 @@ private struct EQBandSlider: View {
     private static let range: Float = 24
     /// Widest touch area: in the sideways-scrolling layout the gaps between the columns stay free to scroll.
     private static let touchWidth: CGFloat = 56
+    private static let touchHeight: CGFloat = 64
 
     private var travel: CGFloat { Self.trackHeight - Self.thumbSize }
 
@@ -364,12 +404,14 @@ private struct EQBandSlider: View {
                 .fill(theme.accent)
                 .overlay(Circle().strokeBorder(theme.background, lineWidth: 2))
                 .frame(width: Self.thumbSize, height: Self.thumbSize)
-                .offset(y: center - Self.thumbSize / 2)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.touchHeight)
+                .contentShape(Rectangle())
+                .gesture(drag, including: enabled ? GestureMask.all : GestureMask.subviews)
+                .offset(y: center - Self.touchHeight / 2)
         }
-        .frame(height: Self.trackHeight)
+        .frame(height: Self.trackHeight, alignment: .top)
         .frame(maxWidth: Self.touchWidth)
-        .contentShape(Rectangle())
-        .gesture(drag, including: enabled ? GestureMask.all : GestureMask.subviews)
         .onChange(of: dragging) { (_: Bool, isDown: Bool) in
             guard !isDown, dragStart != nil else { return }
             dragStart = nil
@@ -378,7 +420,8 @@ private struct EQBandSlider: View {
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 0)
+        // Global: the thumb moves under the finger, and a local translation would move with it.
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($dragging) { (_: DragGesture.Value, down: inout Bool, _: inout Transaction) in down = true }
             .onChanged { (gesture: DragGesture.Value) in
                 if dragStart == nil { dragStart = value }

@@ -16,6 +16,12 @@
 // same locked section that publishes, so a table planned before the target arrived still keeps a published
 // window that holds it.
 //
+// Crossfade (ADR 0040). With a fade of F seconds at the end of the current track, the window that reaches that end and
+// the next track's head (F and a second) must both be there when the platter gets to the start of the fade: they are
+// asked for F seconds earlier. The render thread names the fade it needs (`FeedExchange.neededFade`): while the
+// platter is in it, or just past it, its two windows are never dropped. A track removed from the queue is dropped at
+// once, also during a fade: the render thread then lets it fade out with the table it still has.
+//
 // Threading: in `.background` mode every method runs on a private serial queue (a timer polls
 // every 20 ms); in `.synchronous` mode (tests, manual rendering) the caller calls `service()`
 // before every render block, which makes offline rendering deterministic. The background timer also
@@ -356,11 +362,17 @@ final class PCMFeeder: @unchecked Sendable {
         return max(min(wanted, exchange.pool.capacity), 1)
     }
 
+    /// How much of a window lies behind the playhead when it is placed, frames: never more than a third of it, or a
+    /// slot too short for the settings (high sample rates) would leave too little ahead.
+    private func behindFrames(_ i: Int) -> Double {
+        min(settings.behindSeconds * entries[i].sampleRate, Double(windowLength(i)) / 3)
+    }
+
     /// The window to decode around `frame`.
     private func spec(around frame: Double, entry i: Int) -> Spec {
         let n = entries[i].frameCount
         let length = min(windowLength(i), n)
-        var start = Int(frame - settings.behindSeconds * entries[i].sampleRate)
+        var start = Int(frame - behindFrames(i))
         start = min(max(start, 0), max(n - length, 0))
         return Spec(entryIndex: i, start: start, end: min(start + length, n))
     }
@@ -373,6 +385,40 @@ final class PCMFeeder: @unchecked Sendable {
         var start = Int(frame - short.behind)
         start = min(max(start, 0), max(n - length, 0))
         return Spec(entryIndex: i, start: start, end: min(start + length, n))
+    }
+
+    // MARK: Crossfade (ADR 0040)
+
+    /// The fade from entry `i` into entry `j` for the current setting, as the render thread computes it.
+    private func fadeGeometry(from i: Int, to j: Int, seconds: Double) -> CrossfadeGeometry? {
+        guard i != j, seconds > 0 else { return nil }
+        return CrossfadeGeometry(
+            seconds: seconds, outgoingFrames: entries[i].frameCount, outgoingRate: entries[i].sampleRate,
+            incomingFrames: entries[j].frameCount, incomingRate: entries[j].sampleRate)
+    }
+
+    /// Frames of entry `j` its head window must hold for a fade of `geometry` into it: the fade and a second, as far
+    /// as a window and the track allow.
+    private func headFrames(_ j: Int, _ geometry: CrossfadeGeometry) -> Int {
+        let wanted = Int(geometry.incomingLength + entries[j].sampleRate)
+        return min(wanted, min(windowLength(j), entries[j].frameCount))
+    }
+
+    /// The published window of entry `i` that holds frames `from ... to` with some margin, the one with current
+    /// guards first.
+    private func zoneWindow(
+        _ published: [WindowDescriptor], entry i: Int, from: Double, to: Double
+    ) -> WindowDescriptor? {
+        let id: UInt64 = entries[i].id
+        let n: Int = entries[i].frameCount
+        let margin = 2_048  // more than the render thread asks for
+        let candidates: [WindowDescriptor] = published.filter { (w: WindowDescriptor) -> Bool in
+            guard w.entry == id, w.frameCount > 0 else { return false }
+            let lowOK: Bool = w.startFrame <= 0 || Double(w.startFrame + margin) <= from
+            let highOK: Bool = w.endFrame >= n || Double(w.endFrame - margin) >= to
+            return lowOK && highOK
+        }
+        return candidates.first(where: { guardsCurrent($0) }) ?? candidates.first
     }
 
     private func descriptor(_ i: Int) -> EntryDescriptor {
@@ -427,6 +473,8 @@ final class PCMFeeder: @unchecked Sendable {
         let state = mailbox.read()
         let platter = state.platter
         let published = exchange.publishedWindows()
+        let crossfade: Double = exchange.crossfadeSeconds
+        let fade: (outgoing: UInt64, incoming: UInt64, seconds: Double) = exchange.neededFade
 
         // The kernel may still be in the previous queue for a few milliseconds after a load.
         if index(of: platter.timeline) != nil { legacyEntries = [] }
@@ -495,9 +543,30 @@ final class PCMFeeder: @unchecked Sendable {
             }
         }
 
+        // 1b. The two windows of a fade the platter is in, or left less than a second ago: never dropped.
+        if fade.outgoing != 0, let oi = index(of: fade.outgoing), let ii = index(of: fade.incoming),
+            nextIndex(oi) == ii {
+            let outgoing = entries[oi]
+            let incoming = entries[ii]
+            let incomingEnd: Double = fade.seconds * incoming.sampleRate
+            let inOutgoing: Bool = platter.timeline == outgoing.id
+            let inIncoming: Bool = platter.timeline == incoming.id
+                && platter.playhead < incomingEnd + incoming.sampleRate
+            if inOutgoing || inIncoming {
+                let end = Double(outgoing.frameCount)
+                let start: Double = end - fade.seconds * outgoing.sampleRate
+                let tail: WindowDescriptor? = zoneWindow(published, entry: oi, from: start, to: end)
+                let head: WindowDescriptor? = zoneWindow(published, entry: ii, from: 0, to: incomingEnd)
+                if let tail, !plannedKeep(tail) { needs.append(.keep(tail, protected: true)) }
+                if let head, !plannedKeep(head) { needs.append(.keep(head, protected: true)) }
+            }
+        }
+
         // 2. Each target: a comfortable window, and the next track's head when it reaches the end. The app's
         //    target asks only for the ready margins and decodes a short window (decoded first, so its jump is
-        //    released soon); once the platter is there, the playhead target asks for the comfortable window.
+        //    released soon); once the platter is there, the playhead target asks for the comfortable window. With a
+        //    crossfade, comfortable means the length of the fade more ahead, and near the fade one window that holds
+        //    it whole and a head of the next track at least as long.
         var targetSpec: Spec?
         for target in targets {
             let i = target.entry
@@ -509,37 +578,63 @@ final class PCMFeeder: @unchecked Sendable {
                 behind = margins.behind
                 ahead = margins.ahead
             }
+            let n = entry.frameCount
+            // First frame the window must hold if it has to reach the end of the track.
+            var zoneFrom: Double?
+            var headNeeded = 0
+            if !target.jump, let ni = nextIndex(i), let geometry = fadeGeometry(from: i, to: ni, seconds: crossfade) {
+                headNeeded = headFrames(ni, geometry)
+                let length: Int = windowLength(i)
+                let horizon: Double = target.frame + ahead
+                let from: Double = max(min(target.frame, geometry.outgoingStart) - behind, 0)
+                if horizon >= geometry.outgoingStart && Double(max(n - length, 0)) <= from { zoneFrom = from }
+                let reachable: Double = Double(length) - behindFrames(i)
+                ahead = min(ahead + geometry.outgoingLength, max(ahead, 0.8 * reachable))
+            }
             var reachesEnd = false
-            if let w = published.first(where: {
-                $0.entry == entry.id
-                    && holds($0, frame: target.frame, behind: behind, ahead: ahead, trackFrames: entry.frameCount)
-                    && guardsCurrent($0)
+            if let w = published.first(where: { (w: WindowDescriptor) -> Bool in
+                guard w.entry == entry.id, guardsCurrent(w) else { return false }
+                if let zoneFrom, w.endFrame < n || Double(w.startFrame) > zoneFrom { return false }
+                return holds(w, frame: target.frame, behind: behind, ahead: ahead, trackFrames: n)
             }) {
                 if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 reachesEnd = w.endFrame >= entry.frameCount
             } else {
-                let s = target.jump ? shortSpec(around: target.frame, entry: i) : spec(around: target.frame, entry: i)
+                var s = target.jump ? shortSpec(around: target.frame, entry: i) : spec(around: target.frame, entry: i)
+                if zoneFrom != nil { s = Spec(entryIndex: i, start: max(n - windowLength(i), 0), end: n) }
                 if target.jump { targetSpec = s }
                 if !plannedDecode(s) { needs.append(.decode(s)) }
                 reachesEnd = s.end >= entry.frameCount
             }
             if reachesEnd, let ni = nextIndex(i) {
                 let next = entries[ni]
-                if let w = published.first(where: { $0.entry == next.id && $0.startFrame == 0 && guardsCurrent($0) }) {
+                let heads: [WindowDescriptor] = published.filter {
+                    $0.entry == next.id && $0.startFrame == 0 && guardsCurrent($0)
+                }
+                let long: WindowDescriptor? = heads.first(where: { $0.endFrame >= headNeeded })
+                // A head too short for the fade (decoded for a jump) stays until the long one is there.
+                if let w = long ?? heads.first {
                     if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
-                } else {
+                }
+                if long == nil {
                     let s = target.jump ? shortSpec(around: 0, entry: ni) : spec(around: 0, entry: ni)
                     if !plannedDecode(s) { needs.append(.decode(s)) }
                 }
             }
         }
 
-        // 3. Shortly after a crossing, keep the previous track's tail (lowest priority).
-        if let ci = currentIndex, let pi = previousIndex(ci),
-           platter.playhead < settings.keepPreviousSeconds * entries[ci].sampleRate {
+        // 3. Shortly after a crossing, keep the previous track's tail (lowest priority). After a crossfade the track
+        //    begins at the start of the fade, so the fade's length comes on top, and the tail is kept whatever its own
+        //    start was decoded against (step 7 strips a stale guard).
+        if let ci = currentIndex, let pi = previousIndex(ci) {
             let previous = entries[pi]
-            for w in published where w.entry == previous.id && w.endFrame >= previous.frameCount && !plannedKeep(w) {
-                if guardsCurrent(w) { needs.append(.keep(w, protected: false)) }
+            let faded: Bool = fade.outgoing == previous.id && fade.incoming == entries[ci].id
+            let keepSeconds: Double = settings.keepPreviousSeconds + (faded ? fade.seconds : 0)
+            if platter.playhead < keepSeconds * entries[ci].sampleRate {
+                for w in published
+                where w.entry == previous.id && w.endFrame >= previous.frameCount && !plannedKeep(w) {
+                    if faded || guardsCurrent(w) { needs.append(.keep(w, protected: false)) }
+                }
             }
         }
 
@@ -627,6 +722,11 @@ final class PCMFeeder: @unchecked Sendable {
         //    without that guard: the render thread never reads another track's frames across a boundary.
         //    (A no-op for every window of a queue that was not spliced.)
         windows = windows.map { withCurrentGuards($0) }
+
+        // 7b. The platter went into a track this round does not know (it crossed into one the queue has just lost while
+        //     this round decoded): not this table. The next round plans from where the platter is.
+        let now: UInt64 = mailbox.read().platter.timeline
+        if now != platter.timeline && !windows.contains(where: { $0.entry == now }) { return false }
 
         // 8. Publish under the lock, against the app's target as it is now: it may have arrived (or changed) while
         //    this round decoded, and the engine may already have sent a jump that a published window holds. Such a

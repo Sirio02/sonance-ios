@@ -2,6 +2,8 @@
 
 Status: Accepted (Phase 1, S0.2, 2026-12-02). Device criterion met 2026-12-03: 0 starved frames in 19:54 on iPhone 15,
 max callback 0.40 ms (`reports/spike-0.md`, S0.2).
+**Amended by ADR 0040 (slice 5.3b):** the `AVAudioUnitEQ` node is gone. EQ and limiter run in our render block after the
+kernel, and the crossfade is a second voice of the same kernel on the same platter, not a second deck.
 
 ## Context
 The S0.2 local half (ADR 0008) compiles and passes 50 tests on Linux (ADR 0015). The CI half wires the kernel

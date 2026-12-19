@@ -37,7 +37,7 @@ struct SettingsView: View {
                 }
                 TurntableSection(discModel: discModel)
                 MiniPlayerSection(shell: shell)
-                SoundSection(equalizer: player.equalizer)
+                SoundSection(equalizer: player.equalizer, onCrossfadeChange: { player.applyCrossfade() })
                 LockScreenSection(player: player)
                 MetadataSection()
                 BackupSettingsSection()

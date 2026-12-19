@@ -18,7 +18,7 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
 | `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); disc pressing source (`PressingResolver`, `PressingMode`, `PressingTint`, ADR 0037); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
-| `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, command ring, state mailbox, latency histograms | Core |
+| `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, crossfade geometry and deck, output stage (10-band equalizer, peak limiter; ADR 0040), command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
 | `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
@@ -33,11 +33,18 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 UI thread                     render thread (AVAudioSourceNode)                 decoder thread
 ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRateReader ◀── FeedExchange ◀── PCMFeeder
         ▲                         │                                                (AVAudioFile → PCM slots)
-        └──── PlatterStateMailbox ◀┘ → 10-band EQ (bypassed when flat) → main mixer → output
+        └──── PlatterStateMailbox ◀┘ → OutputStage (EQ → limiter) → gate → main mixer → output
 ```
 - The kernel is **always** in the path: at rate 1 it copies samples bit-exactly (true bypass, SPEC 4.1 #8).
 - The render block touches only `RenderState` (preallocated, no locks, no allocation); C2 checks the generated
   code on every push (ADR 0023). Clock master = frames rendered by the kernel. Gapless = one timeline.
+- **Equalizer and limiter (slice 5.3b, ADR 0040):** both ours, in the render block; out of the path (bit-identical)
+  when the EQ is flat and no fade runs. `EqualizerExchange` carries coefficients computed on the main thread (the last
+  one wins, 20 ms fade). `PlaybackEngine.setEQ`; the app side is `EqualizerModel` (presets, custom curve, preamp:
+  automatic = the peak of the whole curve), Impostazioni → Suono and the player's ⋯ menu.
+- **Crossfade (slice 5.3b, ADR 0040):** a second voice of the same kernel, read at a position tied to the platter;
+  `CrossfadeDeck` (render thread) remembers the armed fade and how the track was entered; the track changes in the
+  middle. `PlaybackEngine.setCrossfade(seconds:)`, stored in `sound.crossfadeSeconds`. Details: `platter-dsp.md` 14.
 - Future effects go into `AudioEffectSlot` between kernel and EQ (Phase 5, ADR 0012).
 
 ## Disc and shell (ADR 0017, 0018)
