@@ -349,6 +349,8 @@ struct AdvancedView: View {
                 Text("Frame, memoria, buffer audio e callback in sovrimpressione. Spento non misura nulla.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                NavigationLink("Autotest") { SelfTestView(shell: shell) }
+                    .accessibilityIdentifier("selftest.link")
                 NavigationLink("Corpus reale (SPEC 19 #5)") { RealCorpusView() }
                     .accessibilityIdentifier("corpus.link")
                 Button("Aggiorna report", systemImage: "arrow.clockwise") { refresh() }

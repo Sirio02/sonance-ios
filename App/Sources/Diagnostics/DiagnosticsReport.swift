@@ -36,6 +36,8 @@ enum DiagnosticsReport {
             "  suono: \(player.soundSummary)",
             "  \(player.probes.soakSummary)",
             "  \(player.starvedSummary)",
+            "  \(player.playLatency.summary)",
+            "  \(player.probes.backgroundPlayback.summary)",
             "BGProcessingTask: \(MaintenanceTask.summary)",
             "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),
@@ -49,6 +51,7 @@ enum DiagnosticsReport {
         lines += RealCorpusStore.shared.reportLines  // counts only, never names
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }
+        if let result = SelfTestModel.lastResult { lines += ["", result] }  // counts and times only
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]
         return lines.joined(separator: "\n")
     }

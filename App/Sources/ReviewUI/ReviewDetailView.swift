@@ -161,6 +161,7 @@ struct ReviewDetailView: View {
                 save()
             } label: {
                 Text("Salva")
+                    .foregroundStyle(canSave ? theme.onAccent : theme.textSecondary)  // white on the accent is under AA
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)

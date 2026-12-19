@@ -42,6 +42,8 @@ final class ScratchTouchView: UIView {
     private var linkPaused = false
     private var interpreter = ScratchGestureInterpreter()
     private var activeTouch: UITouch?
+    /// A simulated finger (self-test) is on the disc: real touches are ignored meanwhile.
+    private var simulatedTouch = false
     /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
     /// stayed on since).
     private var gestureLive = false
@@ -106,6 +108,7 @@ final class ScratchTouchView: UIView {
         fingerBase = nil
         releaseOffset = 0
         if !value {
+            lab.simulatedTouchTarget = self
             lastFrameTime = 0
             let now = CACurrentMediaTime()
             updateAngle(engine: lab.engine, at: now, now: now)
@@ -115,6 +118,7 @@ final class ScratchTouchView: UIView {
     func setLinkPaused(_ value: Bool) {
         guard value != linkPaused else { return }
         linkPaused = value
+        lab.frameSequenceBroken()
         if value {
             lab.engine?.controller.flush()
             // The sensors stop with the link: the next open starts at rest, like the disc flying in.
@@ -216,11 +220,18 @@ final class ScratchTouchView: UIView {
         guard interpreter.isActive else { return }
         execute(interpreter.touchCancelled(timestamp: CACurrentMediaTime()))
         activeTouch = nil
+        simulatedTouch = false
         gestureFinished()
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        lab.recordFrame(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
+        if UIApplication.shared.applicationState == .active {
+            lab.recordFrame(
+                timestamp: link.timestamp, targetTimestamp: link.targetTimestamp,
+                scratching: interpreter.isActive || releaseOffset != 0)
+        } else {
+            lab.frameSequenceBroken()  // Control Center, the app switcher, a call
+        }
         let now = CACurrentMediaTime()
         let engine = lab.engine
         abandonGestureIfEngineStopped(engine)
@@ -275,7 +286,7 @@ final class ScratchTouchView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !suspended, activeTouch == nil, let touch = touches.first else { return }
+        guard !suspended, activeTouch == nil, !simulatedTouch, let touch = touches.first else { return }
         let handlerTime = CACurrentMediaTime()
         activeTouch = touch
         // `touchDown` below always makes the interpreter active: no texture render until it ends.
@@ -403,5 +414,56 @@ final class ScratchTouchView: UIView {
         let timestamp = max(lastSentTimestamp, interpreter.tracker.lastTimestamp)
         engine.controller.end(angularVelocity: 0, timestamp: timestamp)
         DiagLog.log("vinyl: motor stopped mid-gesture, hand released")
+    }
+}
+
+/// The self-test's finger (slice 5.4): the same path as a real touch from the interpreter on. UIKit's delivery is not
+/// part of it, so it leaves no latency marker and no touch statistics (only a real finger measures those).
+@MainActor
+protocol SimulatedTouchTarget: AnyObject {
+    /// Puts the finger down at `angle` (radians, clockwise) on the grooves; false if the disc takes no touches now.
+    func simulatedTouchDown(angle: Double, timestamp: Double) -> Bool
+    func simulatedTouchMoved(_ batch: [(angle: Double, timestamp: Double)])
+    func simulatedTouchUp(angle: Double, timestamp: Double)
+    func simulatedTouchCancelled()
+}
+
+extension ScratchTouchView: SimulatedTouchTarget {
+    func simulatedTouchDown(angle: Double, timestamp: Double) -> Bool {
+        guard !suspended, activeTouch == nil, !simulatedTouch, interpreter.tracker.radius > 0 else { return false }
+        simulatedTouch = true
+        model.setGestureActive(true, for: self)
+        gestureLive = false
+        interpreter.classifier.strategy = lab.dials.tapStrategy
+        interpreter.predictionEnabled = false
+        execute(interpreter.touchDown(simulatedSample(angle: angle, timestamp: timestamp)))
+        return true
+    }
+
+    func simulatedTouchMoved(_ batch: [(angle: Double, timestamp: Double)]) {
+        guard simulatedTouch else { return }
+        let samples: [TouchSample] = batch.map { (point: (angle: Double, timestamp: Double)) -> TouchSample in
+            simulatedSample(angle: point.angle, timestamp: point.timestamp)
+        }
+        execute(interpreter.touchMoved(samples, predicted: nil))
+    }
+
+    func simulatedTouchUp(angle: Double, timestamp: Double) {
+        guard simulatedTouch else { return }
+        execute(interpreter.touchUp(simulatedSample(angle: angle, timestamp: timestamp)))
+        simulatedTouch = false
+        gestureFinished()
+    }
+
+    func simulatedTouchCancelled() {
+        guard simulatedTouch else { return }
+        cancelActiveGesture()
+    }
+
+    /// A point at 70% of the radius.
+    private func simulatedSample(angle: Double, timestamp: Double) -> TouchSample {
+        let center: DiscPoint = interpreter.tracker.center
+        let radius: Double = interpreter.tracker.radius * 0.7
+        return TouchSample(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle), timestamp: timestamp)
     }
 }

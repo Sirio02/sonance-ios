@@ -46,6 +46,8 @@ struct ShellRoot: View {
                 hud
                     .zIndex(3)
             }
+            SelfTestOverlay(shell: shell)
+                .zIndex(3.5)
             // Cold launch only, over everything; the shell above is built and loads underneath at once.
             SplashHost()
                 .zIndex(4)
@@ -59,7 +61,13 @@ struct ShellRoot: View {
             // Engine for the mini-vinyl's angle only (no IO buffer change, ADR 0017 §6).
             vinyl.attachEngine(player: player)
         }
+        .onChange(of: shell.requestedTab) { _, requested in
+            guard let requested else { return }
+            tab = requested
+            shell.requestedTab = nil
+        }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background { shell.selfTest.cancel() }
             // iOS may kill the app in the background: save the shell measurements and the mini's place first.
             if newPhase != .active {
                 shell.lab.persistAll()

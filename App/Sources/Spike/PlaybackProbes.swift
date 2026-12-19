@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import Observation
 import SonanceAudio
+import SonanceDiagnostics
 import UIKit
 import WidgetKit
 
@@ -39,6 +40,9 @@ final class PlaybackProbes {
     private(set) var liveActivityResult = "non provata"
     /// Start of the S0.2 soak measurement (10 minutes, 0 underruns).
     private(set) var soakStartedAt: Date?
+    /// Longest uninterrupted playback in the background (SPEC 19 #3), kept between launches.
+    @ObservationIgnored private(set) var backgroundPlayback: BackgroundPlayback = PlaybackProbes.storedBackgroundPlayback()
+    private static let backgroundPlaybackKey = "diag.backgroundPlayback"
 
     @ObservationIgnored private weak var engine: PlaybackEngine?
     @ObservationIgnored private var isPlaying = false
@@ -74,6 +78,23 @@ final class PlaybackProbes {
         return "\(Int(engine.sampleRate)) Hz · EQ \(engine.isEQBypassed ? "bypass" : "attivo")"
             + " · config change \(engine.configurationChanges) · errori decoder \(engine.decodeFailures)"
             + (engine.lastError.map { " · ultimo errore \($0)" } ?? "")
+    }
+
+    // MARK: Playback in the background (SPEC 19 #3)
+
+    private static func storedBackgroundPlayback() -> BackgroundPlayback {
+        guard let data: Data = UserDefaults.standard.data(forKey: backgroundPlaybackKey) else {
+            return BackgroundPlayback()
+        }
+        return (try? JSONDecoder().decode(BackgroundPlayback.self, from: data)) ?? BackgroundPlayback()
+    }
+
+    /// Every play, pause, heartbeat and change between foreground and background.
+    func noteBackgroundPlayback(inBackground: Bool) {
+        let changed: Bool = backgroundPlayback.update(
+            playing: isPlaying, inBackground: inBackground, starved: engine?.statistics.starvedFrames ?? 0, now: .now)
+        guard changed, let data: Data = try? JSONEncoder().encode(backgroundPlayback) else { return }
+        UserDefaults.standard.set(data, forKey: Self.backgroundPlaybackKey)
     }
 
     // MARK: Live Activity
@@ -120,6 +141,7 @@ final class PlaybackProbes {
     func playbackChanged(playing: Bool, engine newEngine: PlaybackEngine?) {
         isPlaying = playing
         if let newEngine { engine = newEngine }
+        noteBackgroundPlayback(inBackground: UIApplication.shared.applicationState == .background)
         if let defaults = SpikeShared.groupDefaults {
             defaults.set(playing, forKey: SpikeShared.isPlayingKey)
             if playing { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }
@@ -144,6 +166,7 @@ final class PlaybackProbes {
                     guard let self, !Task.isCancelled else { return }
                     let inBackground = UIApplication.shared.applicationState == .background
                     if inBackground { self.backgroundHeartbeats += 1 }
+                    self.noteBackgroundPlayback(inBackground: inBackground)
                     let position = Int(self.engine?.currentTime ?? 0)
                     DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
                     // C3: the soak result lives in memory only; log it so a relaunch cannot lose it.

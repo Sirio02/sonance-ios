@@ -83,6 +83,9 @@ final class ShellLab {
     private static let legacyWindowKey = "shell.lab.uikitWindow"
 
     @ObservationIgnored private var stats = Stats()
+    /// The user's measurements, put aside while the self-test measures (slice 5.4): simulated drags and transitions
+    /// never enter them, and nothing is stored meanwhile.
+    @ObservationIgnored private var stashed: Stats?
     @ObservationIgnored private(set) var activity: Activity = .launch
     @ObservationIgnored private var transitionRunning = false
     @ObservationIgnored private var movingFrameMarked = false
@@ -187,6 +190,7 @@ final class ShellLab {
     }
 
     private func persist() {
+        guard stashed == nil else { return }
         UserDefaults.standard.set(stats.record.encoded(), forKey: Self.storageKey)
     }
 
@@ -194,6 +198,29 @@ final class ShellLab {
     func persistAll() {
         persist()
     }
+
+    // MARK: Self-test
+
+    /// Starts measuring from zero; `endIsolated` gives the result and the user's measurements back.
+    func beginIsolated() {
+        guard stashed == nil else { return }
+        persist()
+        stashed = stats
+        stats = Stats()
+        breakAllSequences()
+    }
+
+    @discardableResult
+    func endIsolated() -> ShellMeasurementRecord {
+        let record: ShellMeasurementRecord = stats.record
+        if let kept: Stats = stashed { stats = kept }
+        stashed = nil
+        breakAllSequences()
+        return record
+    }
+
+    /// Drag sessions since `beginIsolated` (or of this launch).
+    var currentDragSessions: Int { stats.dragSessions }
 
     // MARK: Recording
 
@@ -213,9 +240,11 @@ final class ShellLab {
         }
         if stats.frames % 600 == 0 { persist() }
         switch activity {
-        case .launch: stats.launchPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        case .launch:
+            noteLongInterval(timestamp: timestamp, window: "avvio")
+            stats.launchPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .idle:
-            noteIdleInterval(timestamp: timestamp)
+            noteLongInterval(timestamp: timestamp, window: "riposo")
             stats.idlePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .scroll: stats.scrollPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         case .drag: stats.dragPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
@@ -247,8 +276,8 @@ final class ShellLab {
         enter(settledActivity())
     }
 
-    /// Logs a long idle interval with its context (the idle drops of IPA #45 were not explained).
-    private func noteIdleInterval(timestamp: Double) {
+    /// Logs a long interval at rest or during the launch with its context (the drops of IPA #45-#49 were not explained).
+    private func noteLongInterval(timestamp: Double, window: String) {
         defer { lastIdleFrame = timestamp }
         guard let previous = lastIdleFrame, idleHitchesLogged < Self.idleHitchLogLimit else { return }
         let interval = timestamp - previous
@@ -256,7 +285,7 @@ final class ShellLab {
         idleHitchesLogged += 1
         let sinceLaunch: Double = timestamp - (firstFrameAt ?? timestamp)
         DiagLog.log(
-            "shell: riposo, frame lungo \(Self.ms(interval)) ms a \(Self.number(sinceLaunch, digits: 1)) s"
+            "shell: \(window), frame lungo \(Self.ms(interval)) ms a \(Self.number(sinceLaunch, digits: 1)) s"
                 + " dall'avvio · \(idleContext())")
     }
 
@@ -268,7 +297,9 @@ final class ShellLab {
         activity = newActivity
         // The time spent in the other windows is not a frame interval of this one.
         switch newActivity {
-        case .launch: stats.launchPacing.breakSequence()
+        case .launch:
+            stats.launchPacing.breakSequence()
+            lastIdleFrame = nil
         case .idle:
             stats.idlePacing.breakSequence()
             lastIdleFrame = nil
@@ -376,6 +407,7 @@ final class ShellLab {
 
     func reset() {
         stats = Stats()
+        stashed = nil
         sessionPacing.reset()
         releasedPacing = nil
         let defaults = UserDefaults.standard

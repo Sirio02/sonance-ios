@@ -19,16 +19,19 @@ private struct CardContainerStyle: ViewModifier {
     }
 }
 
-/// The bordered button of a card (accent tint, at least 44 pt high). Callers add the identifier, label and
+/// The bordered button of a card (accent tint, at least 44 pt high). The text is the theme's primary text: the accent
+/// on its own tinted pill is ~3.6-3.9:1, under AA (slice 5.4). Callers add the identifier, label and
 /// disabled state they need.
 struct CardButton: View {
     let title: LocalizedStringKey
     let action: () -> Void
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             Text(title)
+                .foregroundStyle(theme.textPrimary.opacity(isEnabled ? 1 : 0.4))
                 .frame(minHeight: 44)
                 .padding(.horizontal, 8)
         }

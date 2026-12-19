@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import QuartzCore
 import SonanceAudio
 import SonanceCore
 import SonanceData
@@ -75,6 +76,11 @@ final class PlayerModel {
     /// change or with repeat one, the middle of the fade after a crossfade. "Precedente" counts its 3 s from here
     /// (ADR 0040 #10).
     @ObservationIgnored private var entryPosition: Double = 0
+    /// Play to sound (SPEC 12: 100 ms), for every play that starts a stopped engine.
+    @ObservationIgnored let playLatency: PlayLatencyMeter = PlayLatencyMeter()
+    /// The user's queue while the self-test plays its own (slice 5.4). Nothing is stored meanwhile: an app killed in
+    /// the middle comes back with the queue saved before the test.
+    @ObservationIgnored private var selfTestSnapshot: QueueSnapshot?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var observers: [NSObjectProtocol] = []
     @ObservationIgnored var commandsInstalled = false
@@ -244,12 +250,15 @@ final class PlayerModel {
     /// Starts the sound: the user's play, or the player going on by itself after a window load.
     private func resume() {
         guard hasQueue else { return }
+        measurePlay()
         guard let engine, engineHasCurrentEntry else {
             startCurrent(at: pendingPosition, play: true)
             return
         }
         do {
+            let started: Double = CACurrentMediaTime()
             try engine.play()  // the engine sets the session to .playback and activates it
+            logSlow("avvio", since: started)
             isPlaying = true
             if sleep.isActive { engine.outputVolume = Float(sleep.gain) }
         } catch {
@@ -427,6 +436,7 @@ final class PlayerModel {
         loadingTicket = ticket
         pendingPosition = max(position, 0)
         entryPosition = 0
+        if play { measurePlay() }
         updateNowPlayingRow()
         // The position belongs to this entry only (a restored place): any other entry starts at 0.
         let positionEntry: UInt64? = queue.current?.entryID
@@ -478,7 +488,9 @@ final class PlayerModel {
         }
         let loops: Bool = queue.loopsCurrent && !sleep.stopsAtTrackEnd
         do {
+            let began: Double = CACurrentMediaTime()
             try engine.load(urls, startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
+            logSlow("apertura dei file", since: began)
         } catch {
             DiagLog.log("engine: load FAILED (\((error as NSError).code)) count=\(urls.count)")
             // One file of the window could not be opened: the current one alone.
@@ -646,8 +658,10 @@ final class PlayerModel {
     private func createdEngine() -> PlaybackEngine? {
         if let engine { return engine }
         let created: PlaybackEngine
+        let began: Double = CACurrentMediaTime()
         do {
             created = try PlaybackEngine()
+            logSlow("creazione del motore", since: began)
         } catch {
             DiagLog.log("engine: init FAILED (\((error as NSError).code))")
             return nil
@@ -661,6 +675,58 @@ final class PlayerModel {
         applyCrossfade()
         onEngineCreated?(created)
         return created
+    }
+
+    // MARK: Play to sound
+
+    /// Starts measuring play to sound if the engine is stopped (a running one answers within a buffer).
+    private func measurePlay() {
+        guard !(engine?.isEngineRunning ?? false) else { return }
+        playLatency.begin(cold: engine == nil) { [weak self] in self?.engine }
+    }
+
+    /// Main-thread steps of a play that take a frame or more (the ~179 ms stall of the first play, SPEC 12).
+    private func logSlow(_ step: String, since start: Double) {
+        let milliseconds: Double = (CACurrentMediaTime() - start) * 1_000
+        guard milliseconds >= 16 else { return }
+        DiagLog.log("player: \(step) \(Int(milliseconds.rounded())) ms sul main")
+    }
+
+    // MARK: Self-test (slice 5.4)
+
+    var isSelfTesting: Bool { selfTestSnapshot != nil }
+
+    /// Puts the user's queue aside: from now on the self-test plays.
+    func beginSelfTest() {
+        guard selfTestSnapshot == nil else { return }
+        saveNow()
+        selfTestSnapshot = queue.snapshot(position: currentTime)
+    }
+
+    /// The user's queue, position and sound settings again, paused.
+    func endSelfTest() {
+        guard let snapshot: QueueSnapshot = selfTestSnapshot else { return }
+        engine?.pauseAtOnce()
+        isPlaying = false
+        equalizer.applyNow()
+        applyCrossfade()
+        if let restored: PlaybackQueue = PlaybackQueue(snapshot: snapshot), !restored.isEmpty {
+            queue = restored
+            startCurrent(at: snapshot.position, play: false)
+        } else {
+            queue = PlaybackQueue()
+            stopEngine()
+        }
+        selfTestSnapshot = nil
+        queueChanged()
+        stateChanged()
+    }
+
+    /// The self-test's own queue: in order, repeating, whatever the user's shuffle and repeat are.
+    func playForSelfTest(_ list: [TrackRow]) {
+        guard isSelfTesting else { return }
+        queue.repeatMode = .all
+        play(list, startAt: 0)
     }
 
     /// Hands the stored crossfade length (Impostazioni → Suono) to the engine: at its creation and at every change.
@@ -738,7 +804,7 @@ final class PlayerModel {
     /// so the disc changes colour once and it is never computed again.
     private func computeMissingPalette(for row: TrackRow) {
         guard row.palette == nil, let file: String = row.coverFile, let albumID: Int64 = row.albumID,
-            LibraryDemo.mode == nil, !paletteAttempted.contains(albumID)
+            LibraryDemo.mode == nil, selfTestSnapshot == nil, !paletteAttempted.contains(albumID)
         else { return }
         paletteAttempted.insert(albumID)
         Task { [weak self] in
@@ -828,7 +894,7 @@ final class PlayerModel {
     func saveNow() {
         saveTask?.cancel()
         saveTask = nil
-        guard LibraryDemo.mode == nil else { return }
+        guard LibraryDemo.mode == nil, selfTestSnapshot == nil else { return }
         QueueStorage.save(queue.snapshot(position: currentTime))
     }
 
@@ -897,6 +963,7 @@ final class PlayerModel {
 
     func scenePhaseChanged(toBackground: Bool) {
         DiagLog.log("scene: \(toBackground ? "background" : "foreground") playing=\(isPlaying)")
+        probes.noteBackgroundPlayback(inBackground: toBackground)
         if toBackground {
             saveNow()
             MaintenanceTask.submitIfNeeded()

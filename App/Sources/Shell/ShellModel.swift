@@ -97,6 +97,13 @@ final class ShellModel {
     /// The "Barra classica" artwork square (global), reported by the bar: the flight starts and ends there.
     private(set) var classicBarArtwork: CGRect?
 
+    /// A tab the shell must show (slice 5.4, the self-test): `ShellRoot` selects it and clears the request.
+    var requestedTab: ShellTab?
+    /// The in-app self-test (Impostazioni -> Avanzate), slice 5.4.
+    let selfTest: SelfTestModel = SelfTestModel()
+    /// The mini's place before the self-test moved it; nothing is stored meanwhile.
+    @ObservationIgnored private var selfTestPlace: (normalized: DiscPoint, parked: MiniVinylEdge?)?
+
     /// The software keyboard is on screen (search field): the collapsed mini-vinyl hides meanwhile.
     private(set) var keyboardVisible = false
 
@@ -185,6 +192,9 @@ final class ShellModel {
         if keyboardVisible { parts.append("tastiera") }
         if miniParked != nil { parts.append("parcheggiato") }
         if usesClassicBar { parts.append("barra classica") }
+        if player.isPlaying { parts.append("in riproduzione") }
+        if ImportCoordinator.shared.progress.isRunning { parts.append("import") }
+        if case .running = RecognitionCoordinator.shared.activity { parts.append("riconoscimento") }
         return parts.joined(separator: " · ")
     }
 
@@ -653,7 +663,7 @@ final class ShellModel {
 
     /// Writes the mini's place if it changed since the last write.
     func saveMiniPlace() {
-        guard miniPlaceUnsaved else { return }
+        guard miniPlaceUnsaved, selfTestPlace == nil else { return }
         miniPlaceUnsaved = false
         let defaults = UserDefaults.standard
         defaults.set(miniNormalized.x, forKey: Self.miniXKey)
@@ -663,6 +673,34 @@ final class ShellModel {
         } else {
             defaults.removeObject(forKey: Self.miniParkedKey)
         }
+    }
+
+    // MARK: Self-test (slice 5.4)
+
+    /// From now on the mini's moves are the self-test's: its place is put back by `endSelfTest`.
+    func beginSelfTest() {
+        saveMiniPlace()
+        selfTestPlace = (normalized: miniNormalized, parked: miniParked)
+    }
+
+    func endSelfTest() {
+        guard let place = selfTestPlace else { return }
+        abortMiniDrag()
+        withoutAnimation {
+            miniParked = place.parked
+            miniNormalized = place.normalized
+        }
+        miniSaveTask?.cancel()
+        miniPlaceUnsaved = false
+        selfTestPlace = nil
+    }
+
+    /// The disc under a simulated finger: the same view update as a drag offset, without UIKit's touch delivery.
+    /// Between `miniDragBegan` and `settleMini`.
+    func simulateMiniDrag(to center: CGPoint) {
+        guard miniDragActive else { return }
+        let point: DiscPoint = miniLayout.clampForDrag(position: DiscPoint(x: Double(center.x), y: Double(center.y)))
+        withoutAnimation { miniGrabCenter = point.cgPoint }
     }
 
     // MARK: Settings and content

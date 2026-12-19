@@ -49,6 +49,20 @@ final class VinylLab {
     /// Frame pacing of the 60 s test window only (reset when a test starts, frozen when it ends).
     @ObservationIgnored private(set) var testPacing = FramePacing()
     @ObservationIgnored private var testPacingActive = false
+    /// Session frames with the hand on the disc or the disc settling after it (slice 5.4: the whole session does not
+    /// tell whether scratching drops frames, SPEC 12).
+    @ObservationIgnored private(set) var scratchPacing = FramePacing()
+    /// The self-test drives the disc: its frames go to `simulatedPacing` and its grabs are not counted.
+    @ObservationIgnored var isSimulating = false {
+        didSet {
+            guard isSimulating != oldValue else { return }
+            frameSequenceBroken()
+            if isSimulating { simulatedPacing.reset() }
+        }
+    }
+    @ObservationIgnored private(set) var simulatedPacing = FramePacing()
+    /// The player's disc, for the self-test's simulated scratch (the last one shown).
+    @ObservationIgnored weak var simulatedTouchTarget: (any SimulatedTouchTarget)?
     /// Times the hand engaged (begin), and those not sent because the motor was off.
     @ObservationIgnored private(set) var grabs = 0
     @ObservationIgnored private(set) var grabsNotSent = 0
@@ -138,6 +152,7 @@ final class VinylLab {
     }
 
     func handGrabbed(sent: Bool) {
+        guard !isSimulating else { return }
         grabs += 1
         if !sent { grabsNotSent += 1 }
         if isTestRunning { testCounts.grabs += 1 }
@@ -226,12 +241,35 @@ final class VinylLab {
             + " · main max \(String(format: "%.2f", counters.applyMaxMilliseconds)) ms"
     }
 
-    /// Display-link frame (main thread): session pacing always, test pacing during the 60 s test.
-    func recordFrame(timestamp: Double, targetTimestamp: Double) {
+    /// Display-link frame (main thread): session pacing always, scratch pacing while `scratching`, test pacing during
+    /// the 60 s test.
+    func recordFrame(timestamp: Double, targetTimestamp: Double, scratching: Bool) {
+        if isSimulating {
+            if scratching {
+                simulatedPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+            } else {
+                simulatedPacing.breakSequence()
+            }
+            return
+        }
+        if scratching {
+            scratchPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        } else {
+            scratchPacing.breakSequence()
+        }
         framePacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         if testPacingActive {
             testPacing.record(timestamp: timestamp, targetTimestamp: targetTimestamp)
         }
+    }
+
+    /// The display link stopped for a while (player collapsed, app not active): the time without frames is no dropped
+    /// frame. Until slice 5.4 a pause under 0.5 s was counted as one long interval.
+    func frameSequenceBroken() {
+        framePacing.breakSequence()
+        testPacing.breakSequence()
+        scratchPacing.breakSequence()
+        simulatedPacing.breakSequence()
     }
 
     // MARK: 60 s test
@@ -265,6 +303,15 @@ final class VinylLab {
         }
     }
 
+    /// Ends a running test early without a result (the self-test was cancelled).
+    func cancelTest() {
+        guard testStartedAt != nil else { return }
+        testTask?.cancel()
+        testStartedAt = nil
+        testPacingActive = false
+        DiagLog.log("vinyl: test 60 s cancelled")
+    }
+
     private func finishTest() {
         guard testStartedAt != nil else { return }
         testStartedAt = nil
@@ -296,6 +343,7 @@ final class VinylLab {
         engine?.resetLatencyStatistics()
         touchStatistics.reset()
         framePacing.reset()
+        scratchPacing.reset()
         grabs = 0
         grabsNotSent = 0
     }
@@ -354,6 +402,9 @@ final class VinylLab {
         lines.append(
             "FPS \(fps) · sessione persi \(Self.pacingText(framePacing))"
                 + " · frame max ultimi 240 \(recent) ms")
+        if scratchPacing.frames > 0 {
+            lines.append("FPS con la mano sul disco persi \(Self.pacingText(scratchPacing))")
+        }
         if testPacingActive {
             lines.append("TEST frame persi nel test (in corso) \(Self.pacingText(testPacing))")
         } else if testPacing.frames > 0 {
