@@ -16,12 +16,10 @@ Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `re
   reserved bands, one fixed list end space (`.miniVinylClearance()` on every list: moving the disc moves nothing),
   press-slide-release quick actions (`MiniVinylPress`), Barra classica ⏮ ⏯ ⏭, swipe track change, player prewarmed
   behind the splash, ShellLab windows launch / transition / drag / scroll / idle, UI smoke in two shards.
-  **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved; drag 3/129 dropped over only
-  4 drags (target 0 not proven, BACKLOG 5.4).
+  **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved.
 - **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): «Mi piace» / «Non mi piace» (migration 6, `TrackRatings`), shuffle
   weight 0.25, lock-screen cover, time after a scratch, buttons setting (Brani / ±10 s), sleep timer (10 s fade or
-  «Fine del brano»), five quick actions. `/code-review` (4 findings) fixed; QA nits in BACKLOG.
-  **Device 12-19: passed** (`reports/slice-5.3a-prova.md`); drag 75/2889 dropped over 55 drags, mostly in the snap.
+  «Fine del brano»), five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
 - **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): our 10-band EQ (five presets, custom curve, automatic preamp) and
   limiter in the render block, Impostazioni → Suono and player ⋯; crossfade 0-12 s tied to the platter, track change in
   the middle; mini place saved after the snap, log of where the snap drops frames. **Device 12-19: passed**
@@ -29,8 +27,10 @@ Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `re
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / IPA / `main`: the grant ended with 5.3b, ask.
-2. Write the plan of 5.4 (`reports/phase-4.md`, BACKLOG «Phase 5») and get it approved: the in-app self-test first
-   (user), then SPEC 19 #1-#4, #12, #15 and the phase report. Over target on 12-19: touch latency, vinyl session frames.
+2. Plan 5.4 and get it approved (nothing written yet). Read BACKLOG «Phase 5», `reports/phase-4.md`, the last table of
+   `reports/slice-5.3b-prova.md`, `DiagnosticsReport.swift`, `ShellLab.swift`, `VinylLab.swift`. Order: (a) in-app
+   self-test (user: first), import and recognition left out or on fake data only, cable reading decided later;
+   (b) what is over target on 12-19: touch to audio 32.1 ms, vinyl session 1.78%; (c) SPEC 19 #1-#4, #12, #15, report.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -77,4 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s28 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4.
+- s23-s28 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4 (end 34/6).
