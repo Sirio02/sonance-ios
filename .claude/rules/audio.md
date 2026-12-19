@@ -12,6 +12,10 @@ These run on the audio thread:
 - `RenderState.render`, and everything it reaches: `ScratchKernel`, `VariableRateReader`, `PCMWindow`, the
   `PlatterModel`/`PlatterMath` step, `ScratchCommandRing.pop`, `PlatterStateMailbox.publish`, the consumer side
   of `FeedExchange`, and `LatencyHistogram` recording.
+- Equalizer and limiter (ADR 0040): `OutputStage`, `Equalizer`, `PeakLimiter`, and the consumer side of
+  `EqualizerExchange`. `EqualizerTable` (coefficients) is main-thread only.
+- Crossfade (ADR 0040): `RenderState.renderCrossfading`, `CrossfadeDeck`, `CrossfadeGeometry`, and the kernel's
+  `render` with a `CrossfadeVoice`.
 
 Every function on that path starts with a `// REAL-TIME:` comment. Add one when you add or reach a new function.
 
@@ -37,6 +41,7 @@ Every function on that path starts with a `// REAL-TIME:` comment. Add one when 
 | UI → render | `ScratchCommandRing` (SPSC) |
 | render → UI | `PlatterStateMailbox`, single writer, sequence-checked |
 | decoder ↔ render | `FeedExchange` `published` / `acknowledged` slots |
+| UI → render (EQ) | `EqualizerExchange`, one atomic, the last value wins |
 
 - Atomics come only from `Synchronization` (`Atomic`), with explicit orderings.
 - The non-audio side may allocate, but it never waits for the audio thread.
