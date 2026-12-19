@@ -13,13 +13,16 @@ struct PlayerTitleBand: View {
     let lab: VinylLab
     let discModel: DiscModel
     let onTrackSwipe: @MainActor (TrackSwipe) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
             if let row: TrackRow = player.nowPlaying {
                 HStack(spacing: 4) {
-                    Color.clear.frame(width: 44, height: 44)  // keeps the title centred against the heart
-                        .accessibilityHidden(true)
+                    if !typeSize.isAccessibilitySize {  // the largest texts need the width more than the centre
+                        Color.clear.frame(width: 44, height: 44)  // keeps the title centred against the heart
+                            .accessibilityHidden(true)
+                    }
                     titles(row)
                     LikeButton(trackID: row.id)
                 }
@@ -71,6 +74,7 @@ struct PlayerTitleBand: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.white.opacity(0.7))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

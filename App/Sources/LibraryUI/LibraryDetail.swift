@@ -142,6 +142,7 @@ private struct AlbumTrackButton: View {
                     }
                 }
                 Spacer(minLength: 4)
+                LikedMark(trackID: row.id)
                 if row.needsReview {
                     Image(systemName: "questionmark.circle")
                         .font(.caption)

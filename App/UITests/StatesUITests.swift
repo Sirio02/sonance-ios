@@ -591,15 +591,8 @@ final class StatesUITests: XCTestCase {
     /// "Mi piace" and the sleep timer (slice 5.3a): the sheet, the heart and the moon switched on in the player, the
     /// sheet with the time left, then a liked row.
     func testLikeAndSleepTimer() {
-        let app = launch(["library.demo": "1", "library.section": "tracks"])
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
-        app.buttons["tab.library"].tap()
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
-        rows.firstMatch.tap()
-        openPlayer(app)
-        let like = app.buttons["player.like"]
-        XCTAssertTrue(like.waitForExistence(timeout: 10), "missing the heart")
-        like.tap()
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        playAlbum(app, id: 1)
         app.buttons["player.sleep"].tap()
         let fifteen = app.buttons["sleep.minutes.15"]
         XCTAssertTrue(fifteen.waitForExistence(timeout: 10), "the sleep timer sheet did not open")
@@ -607,6 +600,11 @@ final class StatesUITests: XCTestCase {
         keep("113-timer-di-spegnimento", app)
         fifteen.tap()
         settle(seconds: 1.0)
+        // Just before its screenshot: the demo tracks last a few seconds.
+        let like = app.buttons["player.like"]
+        XCTAssertTrue(like.waitForExistence(timeout: 10), "missing the heart")
+        like.tap()
+        settle(seconds: 0.3)
         keep("114-player-mi-piace-e-timer", app)
         app.buttons["player.sleep"].tap()
         XCTAssertTrue(app.buttons["sleep.cancel"].waitForExistence(timeout: 10), "the timer is not running")
