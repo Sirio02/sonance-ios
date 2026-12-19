@@ -41,6 +41,9 @@ it ships. Source in brackets.
   Decide at the Phase 5 gate. [5.3 plan]
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
+- 5.3b QA (nits): the preamp note describes the automatic mode also when Manuale is chosen (122); faint slider tracks on
+  the light theme (118); spare space under the Dissolvenza slider (123); negative dB with a hyphen, not a minus sign.
+  [5.3b QA]
 - UI smoke run 50536093669: the app aborted twice (one per shard, first minutes) in `AURemoteIO::Cleanup` /
   `_ReportRPCTimeout` while the engine was created: Simulator audio server; the same app code passed in the next run.
   If it comes back, create the engine off the first tap. [5.3b CI]
