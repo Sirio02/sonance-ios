@@ -123,6 +123,7 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testDiscFromCover
               -only-testing:SonanceUITests/StatesUITests/testImport
               -only-testing:SonanceUITests/SelfTestUITests
+              -only-testing:SonanceUITests/AccessibilityUITests
           - shard: rest
             tests: >-
               -only-testing:SonanceUITests
@@ -132,6 +133,7 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testDiscFromCover
               -skip-testing:SonanceUITests/StatesUITests/testImport
               -skip-testing:SonanceUITests/SelfTestUITests
+              -skip-testing:SonanceUITests/AccessibilityUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

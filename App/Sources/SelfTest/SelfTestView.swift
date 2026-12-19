@@ -122,7 +122,7 @@ struct SelfTestOverlay: View {
         .tint(.white)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 14))
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selftest.banner")

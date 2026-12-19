@@ -1,9 +1,10 @@
 import XCTest
 
-/// Xcode's accessibility audit on the main screens (SPEC 19 #12, slice 5.4): contrast, target size, missing
-/// descriptions, clipped text, Dynamic Type. Every finding goes into a text attachment exported with the
-/// screenshots; a missing description fails the test (VoiceOver would have nothing to say), the rest is judged by
-/// eye because the audit also flags text over the disc, decorative elements and system controls.
+/// Xcode's accessibility audit on the main screens (SPEC 19 #12, slice 5.4): missing descriptions, traits, target size
+/// and contrast, one audit each: all of them in one call do not finish in time on the CI Simulator (run 50546833539).
+/// Every finding, and every audit that did not finish, goes into a text attachment exported with the screenshots. A
+/// missing description, or a description audit that did not finish, fails the test (VoiceOver would have nothing to
+/// say); the rest is judged by eye, because the audit also flags text over the disc and system controls.
 @MainActor
 final class AccessibilityUITests: XCTestCase {
     private var findings: [String] = []
@@ -20,15 +21,32 @@ final class AccessibilityUITests: XCTestCase {
         return app
     }
 
-    private func audit(_ screen: String, _ app: XCUIApplication) throws {
-        try app.performAccessibilityAudit(for: .all) { (issue: XCUIAccessibilityAuditIssue) -> Bool in
-            let element: String = issue.element.map { (e: XCUIElement) -> String in
-                e.exists ? "\(e.elementType.rawValue) id=\(e.identifier) label=\(e.label)" : "gone"
-            } ?? "no element"
-            let line: String = "\(screen) · \(issue.compactDescription) · \(element)"
-            self.findings.append(line)
-            if issue.auditType == .sufficientElementDescription { self.undescribed.append(line) }
-            return true  // collected, judged below
+    private func audit(_ screen: String, _ app: XCUIApplication) {
+        let audits: [(name: String, type: XCUIAccessibilityAuditType)] = [
+            ("descrizioni", .sufficientElementDescription), ("ruoli", .trait), ("bersagli", .hitRegion),
+            ("contrasto", .contrast),
+        ]
+        for audit in audits {
+            // Elements are looked up after the audit: each lookup is a new snapshot and eats the audit's time.
+            var issues: [XCUIAccessibilityAuditIssue] = []
+            do {
+                try app.performAccessibilityAudit(for: audit.type) { (issue: XCUIAccessibilityAuditIssue) -> Bool in
+                    issues.append(issue)
+                    return true  // collected, judged below
+                }
+            } catch {
+                let line: String = "\(screen) · \(audit.name) · NON COMPLETATO: \(error.localizedDescription)"
+                findings.append(line)
+                if audit.type == .sufficientElementDescription { undescribed.append(line) }
+            }
+            for issue in issues {
+                let element: String = issue.element.map { (e: XCUIElement) -> String in
+                    e.exists ? "\(e.elementType.rawValue) id=\(e.identifier) label=\(e.label)" : "gone"
+                } ?? "no element"
+                let line: String = "\(screen) · \(audit.name) · \(issue.compactDescription) · \(element)"
+                findings.append(line)
+                if audit.type == .sufficientElementDescription { undescribed.append(line) }
+            }
         }
     }
 
@@ -41,33 +59,33 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(undescribed.isEmpty, undescribed.joined(separator: " | "))
     }
 
-    private func auditScreens(theme: String) throws {
+    private func auditScreens(theme: String) {
         let app = launch(theme: theme)
         let shuffle = app.descendants(matching: .any)["home.shuffle"]
         XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
-        try audit("home", app)
+        audit("home", app)
         shuffle.tap()
         app.buttons["tab.library"].tap()
-        try audit("libreria", app)
+        audit("libreria", app)
         app.buttons["tab.settings"].tap()
-        try audit("impostazioni", app)
+        audit("impostazioni", app)
         let mini = app.descendants(matching: .any)["miniVinyl"]
         XCTAssertTrue(mini.waitForExistence(timeout: 10), "missing mini-vinyl")
         mini.tap()
         XCTAssertTrue(app.descendants(matching: .any)["playerDisc"].waitForExistence(timeout: 10), "no player")
-        try audit("player", app)
+        audit("player", app)
         app.descendants(matching: .any)["player.queue"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["queue.current"].waitForExistence(timeout: 10), "no queue")
-        try audit("coda", app)
+        audit("coda", app)
     }
 
-    func testAuditDarkTheme() throws {
-        try auditScreens(theme: "notte")
+    func testAuditDarkTheme() {
+        auditScreens(theme: "notte")
         report("130-accessibilita-notte")
     }
 
-    func testAuditLightTheme() throws {
-        try auditScreens(theme: "crema")
+    func testAuditLightTheme() {
+        auditScreens(theme: "crema")
         report("131-accessibilita-crema")
     }
 }
