@@ -611,10 +611,18 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 0.8)
         keep("115-timer-attivo", app)
         app.buttons["sleep.cancel"].tap()
-        settle(seconds: 0.8)
-        app.buttons["player.reduce"].tap()
+        // A touch during the sheet's dismissal is swallowed: wait until it is gone, then "Riduci" must work at once.
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: app.buttons["sleep.cancel"])
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "the sheet did not close")
         settle(seconds: 1.0)
+        app.buttons["player.reduce"].tap()
+        let shown = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isHittable == true"), object: app.buttons["tab.home"])
+        let reduced = XCTWaiter.wait(for: [shown], timeout: 10)
+        settle(seconds: 0.5)
         keep("116-riga-che-piace", app)
+        XCTAssertEqual(reduced, .completed, "the player did not reduce after the sheet")
     }
 
     /// Impostazioni → Schermata di blocco.
