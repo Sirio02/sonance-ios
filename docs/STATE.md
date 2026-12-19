@@ -30,7 +30,7 @@ Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `re
 1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / IPA / `main`: the grant ended with 5.3b, ask.
 2. Device test of IPA #49 with `docs/checklist-5.3b.md` → `reports/slice-5.3b-prova.md`. Read: starved 0, late
    callbacks 0, callback max with two voices, fades skipped / abandoned, the «snap dopo il rilascio» log lines.
-3. Then plan 5.4 (polish) and the Phase 5 gate from `reports/phase-4.md` and BACKLOG «Phase 5».
+3. Then plan 5.4 and the Phase 5 gate (`reports/phase-4.md`, BACKLOG «Phase 5»): the in-app self-test comes first (user).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
