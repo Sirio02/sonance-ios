@@ -4,6 +4,10 @@ Items found in QA or review and deliberately deferred. Read it when planning the
 it ships. Source in brackets.
 
 ## Phase 5 (player, queue, polish)
+- In-app self-test (idea approved by the user 12-19; proposed: first item of 5.4, full run at the Phase 5 gate): one tap
+  runs presets, fades of 3 and 12 s, seeks, track changes, simulated scratches and library scrolling, then writes one
+  report with pass / fail against SPEC 12/19 (starved, late callbacks, dropped frames, memory). Reading it over the cable
+  from Windows needs an Installation Request: decide later. Listening and touch stay with the user. [5.3b]
 - 179 ms stall at first play; 128 MB while playing (measured in Phase 3). [phase-3]
 - Dark-theme bordered button text on its pill ~3.6:1 and "Usa questa" on tint ~3.9:1 (need 4.5:1): one token
   change for the class. [4.2, 4.3 QA]
