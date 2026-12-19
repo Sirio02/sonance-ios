@@ -156,6 +156,26 @@ final class BackgroundPlaybackTests: XCTestCase {
         XCTAssertEqual(next.longest, 60)
     }
 
+    /// A long night with starved frames must not hide the clean hour that comes after the fix.
+    func testACleanHourBeatsALongerRunWithStarvedFrames() {
+        var meter = BackgroundPlayback()
+        meter.update(playing: true, inBackground: true, starved: 0, now: start)
+        meter.update(playing: false, inBackground: true, starved: 5, now: start.addingTimeInterval(10_800))
+        XCTAssertFalse(meter.meetsTarget)
+        let second: Date = start.addingTimeInterval(20_000)
+        meter.update(playing: true, inBackground: true, starved: 5, now: second)
+        let early: Date = second.addingTimeInterval(3_000)
+        XCTAssertFalse(meter.update(playing: true, inBackground: true, starved: 5, now: early))
+        let late: Date = second.addingTimeInterval(4_200)
+        XCTAssertTrue(meter.update(playing: true, inBackground: true, starved: 5, now: late))
+        XCTAssertEqual(meter.longest, 4_200)
+        XCTAssertTrue(meter.summary.contains("70 min (60 min ok)"), meter.summary)
+        // Frames starved later in the same run do not take the proven hour back.
+        let end: Date = second.addingTimeInterval(20_000)
+        XCTAssertFalse(meter.update(playing: false, inBackground: true, starved: 9, now: end))
+        XCTAssertTrue(meter.meetsTarget)
+    }
+
     func testStarvedFramesSpoilTheTarget() {
         var meter = BackgroundPlayback()
         meter.update(playing: true, inBackground: true, starved: 0, now: start)

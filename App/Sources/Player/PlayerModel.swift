@@ -28,7 +28,13 @@ final class PlayerModel {
     static let restartThreshold: Double = 3
 
     /// The motor is on (or switching on).
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet {
+            guard oldValue, !isPlaying else { return }
+            playLatency.cancel()
+            if !selfTestAllowsPause { onSelfTestStopped?() }
+        }
+    }
     private(set) var queue: PlaybackQueue = PlaybackQueue()
     /// The current entry's row; nil with an empty queue, or while it is being read from the store.
     private(set) var nowPlaying: TrackRow?
@@ -262,6 +268,7 @@ final class PlayerModel {
             isPlaying = true
             if sleep.isActive { engine.outputVolume = Float(sleep.gain) }
         } catch {
+            playLatency.cancel()
             isPlaying = false
             DiagLog.log("engine: play FAILED (\((error as NSError).code))")
         }
@@ -272,9 +279,12 @@ final class PlayerModel {
 
     /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
     func pause() {
+        playLatency.cancel()  // also when the sound has not started yet
         sleep.userActed(keepGain: true)  // the brake stays as quiet as the fade; the engine then restores the volume
         engine?.pause()
+        selfTestAllowsPause = selfTestOwnsPause
         isPlaying = false
+        selfTestAllowsPause = false
         DiagLog.log("player: pause")
         stateChanged()
         saveSoon()
@@ -459,6 +469,7 @@ final class PlayerModel {
                 // The library could not be read (not open yet, or a read error): unknown is not "gone". The queue
                 // stays where it is.
                 DiagLog.log("queue: library not readable, nothing skipped")
+                playLatency.cancel()
                 engine?.pause()
                 engineTrackID = nil
                 isPlaying = false
@@ -498,6 +509,7 @@ final class PlayerModel {
                 && (try? engine.load([urls[0]], startIndex: 0, startSeconds: start, repeatAll: loops)) != nil
             guard alone else {
                 // Nothing changed in the engine: the old window must not keep sounding behind a "paused" player.
+                playLatency.cancel()
                 engine.pause()
                 engineTrackID = nil
                 isPlaying = false
@@ -643,6 +655,7 @@ final class PlayerModel {
 
     private func stopEngine() {
         generation &+= 1
+        playLatency.cancel()
         engine?.pause()
         isPlaying = false
         engineEntries = [:]
@@ -696,16 +709,27 @@ final class PlayerModel {
 
     var isSelfTesting: Bool { selfTestSnapshot != nil }
 
+    /// The music stopped during the self-test and the test did not ask for it: a call, Siri, the headphones unplugged,
+    /// the sleep timer, a file that fails. What follows would be measured in silence.
+    @ObservationIgnored var onSelfTestStopped: (() -> Void)?
+    /// The running step pauses by itself, or the user has the controls (guided part): `pause()` is no accident.
+    @ObservationIgnored var selfTestOwnsPause = false
+    @ObservationIgnored private var selfTestAllowsPause = false
+
     /// Puts the user's queue aside: from now on the self-test plays.
     func beginSelfTest() {
         guard selfTestSnapshot == nil else { return }
         saveNow()
         selfTestSnapshot = queue.snapshot(position: currentTime)
+        engine?.pauseAtOnce()
+        isPlaying = false
     }
 
     /// The user's queue, position and sound settings again, paused.
     func endSelfTest() {
         guard let snapshot: QueueSnapshot = selfTestSnapshot else { return }
+        onSelfTestStopped = nil
+        selfTestOwnsPause = false
         engine?.pauseAtOnce()
         isPlaying = false
         equalizer.applyNow()

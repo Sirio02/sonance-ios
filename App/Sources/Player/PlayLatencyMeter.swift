@@ -17,6 +17,8 @@ final class PlayLatencyMeter {
 
     private(set) var samples: [Sample] = []
     private var task: Task<Void, Never>?
+    /// The running measurement: a cancelled task that ends late must not clear the next one.
+    private var ticket: Int = 0
 
     static let capacity: Int = 50
     static let timeout: Double = 4
@@ -28,8 +30,10 @@ final class PlayLatencyMeter {
         guard task == nil else { return }
         let asked: Double = CACurrentMediaTime()
         let baseline: UInt64 = engine()?.statistics.callbacks ?? 0
+        ticket &+= 1
+        let current: Int = ticket
         task = Task { [weak self] in
-            defer { self?.task = nil }
+            defer { self?.ended(current) }
             while CACurrentMediaTime() - asked < Self.timeout {
                 try? await Task.sleep(for: .milliseconds(2))
                 guard let self, !Task.isCancelled else { return }
@@ -50,10 +54,21 @@ final class PlayLatencyMeter {
         }
     }
 
-    /// The self-test judges its own plays only.
-    func resetForSelfTest() {
+    var isMeasuring: Bool { task != nil }
+
+    /// The play it was timing will not sound (paused, stopped, failed): the next play is timed from its own command.
+    func cancel() {
         task?.cancel()
         task = nil
+    }
+
+    private func ended(_ finished: Int) {
+        if finished == ticket { task = nil }
+    }
+
+    /// The self-test judges its own plays only.
+    func resetForSelfTest() {
+        cancel()
         samples = []
     }
 

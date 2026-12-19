@@ -4,7 +4,8 @@ import Foundation
 /// locked). Pure: the app feeds it every change and a heartbeat, so a run that ends with iOS killing the app still
 /// counts up to the last heartbeat.
 public struct BackgroundPlayback: Sendable, Equatable, Codable {
-    /// The longest run, seconds, and when it ended (or was last seen running).
+    /// The best run, seconds, and when it ended (or was last seen running): the longest one, but a run that meets the
+    /// target (`target` seconds, no starved frame) is only replaced by a longer one that meets it too.
     public private(set) var longest: Double = 0
     public private(set) var longestEnd: Date?
     /// Starved frames counted during that run.
@@ -39,19 +40,27 @@ public struct BackgroundPlayback: Sendable, Equatable, Codable {
         }
         let seconds: Double = now.timeIntervalSince(start)
         if !active { startedAt = nil }
-        guard seconds > longest else { return false }
+        // A counter reset during the run: what is left is all that is known.
+        let missed: UInt64 = starved >= starvedAtStart ? starved - starvedAtStart : starved
+        let meets: Bool = Self.meetsTarget(seconds, starved: missed)
+        guard meets == meetsTarget ? seconds > longest : meets else { return false }
         longest = seconds
         longestEnd = now
-        // A counter reset during the run: what is left is all that is known.
-        longestStarved = starved >= starvedAtStart ? starved - starvedAtStart : starved
+        longestStarved = missed
         return true
+    }
+
+    public var meetsTarget: Bool { Self.meetsTarget(longest, starved: longestStarved) }
+
+    private static func meetsTarget(_ seconds: Double, starved: UInt64) -> Bool {
+        seconds >= target && starved == 0
     }
 
     /// One report line.
     public var summary: String {
         guard longest > 0 else { return "audio continuo in background: mai misurato" }
         let minutes: Int = Int(longest / 60)
-        let verdict: String = longest >= Self.target && longestStarved == 0 ? "60 min ok" : "sotto i 60 min"
+        let verdict: String = meetsTarget ? "60 min ok" : "sotto i 60 min"
         let outcome: String = longest >= Self.target && longestStarved > 0 ? "con frame affamati" : verdict
         return "audio continuo in background: \(minutes) min (\(outcome)) · frame affamati \(longestStarved)"
     }

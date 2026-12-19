@@ -110,10 +110,11 @@ final class SelfTestModel {
     }
 
     /// "Annulla", or the app went to the background: what was measured so far is kept.
-    func cancel() {
+    func cancel(because reason: String? = nil) {
         guard isRunning, !cancelled else { return }
         cancelled = true
-        message = "Autotest interrotto: le voci mancanti risultano «non misurato»."
+        message = "Autotest interrotto\(reason.map { " (\($0))" } ?? ""): le voci mancanti risultano «non misurato»."
+        DiagLog.log("selftest: cancelled\(reason.map { " (\($0))" } ?? "")")
         driver.stop()
         answer(false)
         task?.cancel()
@@ -141,6 +142,9 @@ final class SelfTestModel {
         let player: PlayerModel = shell.player
         UIApplication.shared.isIdleTimerDisabled = true
         player.beginSelfTest()
+        player.onSelfTestStopped = { [weak self] in
+            self?.cancel(because: "la musica si è fermata: una chiamata, Siri, le cuffie staccate o il timer")
+        }
         shell.beginSelfTest()
         shell.lab.beginIsolated()
         await automaticPart(shell: shell, tracks: tracks)
@@ -167,7 +171,7 @@ final class SelfTestModel {
             noteMemory()
         }
         noteAudio(player)
-        let record: ShellMeasurementRecord = shell.lab.endIsolated()
+        let record: ShellMeasurementRecord = shell.lab.takeIsolated()
         for sample: TransitionSample in record.samples {
             if sample.kind == .open {
                 measures.opens.append(sample.totalDuration)
@@ -192,12 +196,14 @@ final class SelfTestModel {
         shell.lab.setScrolling(false)
         shell.player.endSelfTest()
         shell.endSelfTest()
+        // Back to the page the test was started from. The user's measurements come back last: the aborted drag and
+        // this close are the test's own.
+        if shell.phase == .expanded { shell.closePlayer() }
+        for _ in 0..<40 where shell.phase == .collapsing { await Self.pauseEvenIfCancelled(0.05) }
         shell.lab.endIsolated()
         blocksTouches = false
         checks = SelfTestRules.checks(measures)
         save()
-        // Back to the page the test was started from.
-        if shell.phase == .expanded { shell.closePlayer() }
         shell.requestedTab = .settings
         UIApplication.shared.isIdleTimerDisabled = false
         state = .idle
@@ -270,12 +276,10 @@ final class SelfTestModel {
     // MARK: Sound
 
     private func playStep(_ player: PlayerModel, tracks: [TrackRow]) async {
+        player.selfTestOwnsPause = true
+        defer { player.selfTestOwnsPause = false }
         let cold: Bool = player.engine == nil
-        if !cold {
-            // The first play must start a stopped engine too.
-            player.engine?.pauseAtOnce()
-            await wait(0.5)
-        }
+        if !cold { await wait(0.5) }  // `beginSelfTest` paused: the first play must start a stopped engine too
         player.engine?.resetStatistics()
         player.playLatency.resetForSelfTest()
         player.playForSelfTest(tracks)
@@ -488,6 +492,7 @@ final class SelfTestModel {
 
     private func guidedPart(shell: ShellModel) async {
         blocksTouches = false
+        shell.player.selfTestOwnsPause = true  // a tap on the disc is the user's
         await fingerScratch(shell)
         guard !cancelled else { return }
         await fingerDrags(shell)
@@ -519,7 +524,7 @@ final class SelfTestModel {
         guard !shell.usesClassicBar else { return }
         await closePlayer(shell)
         shell.requestedTab = .home
-        shell.lab.beginIsolated()
+        shell.lab.takeIsolated()
         dragCount = 0
         stepEnded = false
         state = .guided(.drags)
@@ -530,7 +535,7 @@ final class SelfTestModel {
         })
         // The last disc may still be landing.
         _ = await wait(upTo: 2, until: { !shell.miniDragActive })
-        let record: ShellMeasurementRecord = shell.lab.endIsolated()
+        let record: ShellMeasurementRecord = shell.lab.takeIsolated()
         measures.fingerDrags = record.dragSessions
         measures.fingerDragFrames = Self.frames(record.dragPacing)
     }

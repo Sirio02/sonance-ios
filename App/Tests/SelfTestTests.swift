@@ -61,8 +61,28 @@ final class SelfTestTests: XCTestCase {
         lab.dragReleased()
         lab.endDrag(at: 11)
         XCTAssertEqual(lab.currentDragSessions, 1)
-        XCTAssertEqual(lab.endIsolated().dragSessions, 1)
+        XCTAssertEqual(lab.takeIsolated().dragSessions, 1)
+        XCTAssertEqual(lab.currentDragSessions, 0)
+        // A drag aborted at the end of the test is still the test's.
+        lab.beginDrag(at: 12)
+        lab.endDrag(at: 13)
+        lab.endIsolated()
         XCTAssertEqual(lab.currentDragSessions, sessions)
+    }
+
+    /// Pause before the sound, then play again: the second play has its own measurement, and the late end of the
+    /// first one does not clear it.
+    func testACancelledPlayMeasurementLeavesTheNextOneAlone() async throws {
+        let meter = PlayLatencyMeter()
+        meter.begin(cold: true) { nil }
+        XCTAssertTrue(meter.isMeasuring)
+        meter.cancel()
+        XCTAssertFalse(meter.isMeasuring)
+        meter.begin(cold: false) { nil }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(meter.isMeasuring)
+        meter.cancel()
+        XCTAssertTrue(meter.samples.isEmpty)
     }
 
     func testTracksAreSpreadAndLongEnough() {

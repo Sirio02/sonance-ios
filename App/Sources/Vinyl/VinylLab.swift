@@ -47,7 +47,7 @@ final class VinylLab {
     /// Session frame pacing (reset only by "Reset misure").
     @ObservationIgnored private(set) var framePacing = FramePacing()
     /// Frame pacing of the 60 s test window only (reset when a test starts, frozen when it ends).
-    @ObservationIgnored private(set) var testPacing = FramePacing()
+    @ObservationIgnored private(set) var testPacing = FramePacing(maximumGap: .infinity)
     @ObservationIgnored private var testPacingActive = false
     /// Session frames with the hand on the disc or the disc settling after it (slice 5.4: the whole session does not
     /// tell whether scratching drops frames, SPEC 12).
@@ -60,7 +60,7 @@ final class VinylLab {
             if isSimulating { simulatedPacing.reset() }
         }
     }
-    @ObservationIgnored private(set) var simulatedPacing = FramePacing()
+    @ObservationIgnored private(set) var simulatedPacing = FramePacing(maximumGap: .infinity)
     /// The player's disc, for the self-test's simulated scratch (the last one shown).
     @ObservationIgnored weak var simulatedTouchTarget: (any SimulatedTouchTarget)?
     /// Times the hand engaged (begin), and those not sent because the motor was off.

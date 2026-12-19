@@ -140,7 +140,8 @@ public struct TouchStatistics: Sendable, Equatable {
 /// session or a whole test window); `framesPerSecond` and `maximumInterval` only the latest 240
 /// intervals.
 public struct FramePacing: Sendable, Equatable {
-    public var maximumGap: Double = 0.5
+    /// `.infinity` where every pause of the link breaks the sequence: there a longer interval is a freeze.
+    public var maximumGap: Double
     public private(set) var frames = 0
     public private(set) var droppedFrames = 0
     /// Longest counted interval since the last reset (not rolling).
@@ -148,7 +149,9 @@ public struct FramePacing: Sendable, Equatable {
     private var intervals = RollingWindow(capacity: 240)
     private var lastTimestamp: Double?
 
-    public init() {}
+    public init(maximumGap: Double = 0.5) {
+        self.maximumGap = maximumGap
+    }
 
     /// `CADisplayLink.timestamp` and `targetTimestamp`. The expected interval is
     /// `targetTimestamp - timestamp` (the frame the link is actually paced at), not `duration`

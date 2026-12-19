@@ -125,6 +125,17 @@ final class TouchStatisticsTests: XCTestCase {
         XCTAssertEqual(paced.framesPerSecond ?? 0, 60, accuracy: 1e-6)
     }
 
+    /// The self-test's windows: a freeze over half a second must show, also after a reset.
+    func testAFreezeCountsWithNoMaximumGap() {
+        var pacing = FramePacing(maximumGap: .infinity)
+        pacing.reset()
+        let frame = 1.0 / 60
+        pacing.record(timestamp: 10, targetTimestamp: 10 + frame)
+        pacing.record(timestamp: 10.8, targetTimestamp: 10.8 + frame)
+        XCTAssertEqual(pacing.droppedFrames, 47)
+        XCTAssertEqual(pacing.longestInterval ?? 0, 0.8, accuracy: 1e-9)
+    }
+
     func testBreakSequenceDoesNotCountTheGapAsDroppedFrames() {
         var pacing = FramePacing()
         let frame = 1.0 / 60

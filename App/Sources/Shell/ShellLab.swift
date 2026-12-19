@@ -61,6 +61,16 @@ final class ShellLab {
 
         init() {}
 
+        /// The self-test's windows: every pause of the link breaks the sequences, so a long interval is a freeze and
+        /// counts, however long.
+        static func isolated() -> Stats {
+            var stats = Stats()
+            stats.dragPacing.maximumGap = .infinity
+            stats.transitionPacing.maximumGap = .infinity
+            stats.scrollPacing.maximumGap = .infinity
+            return stats
+        }
+
         /// Carried + live, ready to save.
         var record: ShellMeasurementRecord {
             ShellMeasurementRecord(
@@ -201,25 +211,34 @@ final class ShellLab {
 
     // MARK: Self-test
 
-    /// Starts measuring from zero; `endIsolated` gives the result and the user's measurements back.
+    /// Starts measuring from zero; `takeIsolated` gives the results, `endIsolated` the user's
+    /// measurements back.
     func beginIsolated() {
         guard stashed == nil else { return }
         persist()
         stashed = stats
-        stats = Stats()
+        stats = .isolated()
         breakAllSequences()
     }
 
+    /// What was measured since `beginIsolated` (or the last call); the next part starts from zero, still isolated.
     @discardableResult
-    func endIsolated() -> ShellMeasurementRecord {
+    func takeIsolated() -> ShellMeasurementRecord {
         let record: ShellMeasurementRecord = stats.record
-        if let kept: Stats = stashed { stats = kept }
-        stashed = nil
+        guard stashed != nil else { return record }
+        stats = .isolated()
         breakAllSequences()
         return record
     }
 
-    /// Drag sessions since `beginIsolated` (or of this launch).
+    func endIsolated() {
+        guard let kept: Stats = stashed else { return }
+        stats = kept
+        stashed = nil
+        breakAllSequences()
+    }
+
+    /// Drag sessions since `beginIsolated` or `takeIsolated` (or of this launch).
     var currentDragSessions: Int { stats.dragSessions }
 
     // MARK: Recording

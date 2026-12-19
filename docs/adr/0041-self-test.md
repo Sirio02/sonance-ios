@@ -11,7 +11,8 @@ implementation choices). Implemented in 5.4; device run pending.
 ## Decision
 1. **A self-test in the app** (Impostazioni → Avanzate → Autotest): an automatic part, then two steps with a real finger
    (60 s of scratching, 30 mini-vinyl drags), one shareable result: pass / fail / **not measured**. A step that did not
-   run, or a small sample, is never a pass.
+   run, or a small sample, is never a pass; if something else stops the music (a call, the headphones unplugged) the test
+   ends there. In its windows every freeze counts, also over the 0.5 s that the normal counters take for a pause.
 2. **The verdicts are pure** (`SelfTestRules`, tested on Linux). Import and recognition are left out; the library is only
    read.
 3. **The user's data is put aside, not changed:** queue, position, sound settings, mini place and shell totals come back,
