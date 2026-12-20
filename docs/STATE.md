@@ -29,8 +29,10 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`. Push / CI / IPA / `main` without asking: allowed until the end of 5.6, then ask again.
-2. Slice 5.6: scratch a paused record (ADR 0026 #4), background audio counters in the log, self-test labels. Close it with
-   `slice-close`, then the device test and the gate.
+2. Slice 5.6 code is done and pushed (`wip/slice-5.6`, review fixed, checklist walked, docs and
+   `docs/checklist-5.6.md` written). Read full CI **50690123009** (`conclusion`); UI flakes: rerun `--failed`. The
+   self-test row is a text attachment `selftest-scratch-in-pausa` (last: 1.72 s of 1.72, SUPERATO). Then
+   `slice-close` from step 5: QA of both shards' screenshots, IPA (#54) to Downloads, STATE Done entry, `main`.
 3. Phase 6 (plan in `reports/phase-5.md`, approved). Known flaky: `testLikeAndSleepTimer`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
