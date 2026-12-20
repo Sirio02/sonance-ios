@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.4a ·
-**Now: the user runs `docs/checklist-5.4.md` on IPA #50; its results open 5.4b on `wip/slice-5.4`.**
+**Now: 5.4b on `wip/slice-5.4`: first play 340 ms (target 100), waiting for the step times in the phone's log.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -20,13 +20,13 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
 - **Slice 5.4a** (12-19..20, IPA **#50**, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
   Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest background run,
-  accessibility audit in CI, 44 pt buttons, themed secondary text. CI 50621031256 green. **Device: not yet tested.**
+  accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
+  (`reports/slice-5.4-prova.md`): 0 starved, 0 frames lost scratching, touch to audio 31.9 ms; first play fails.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage` and for the results of `docs/checklist-5.4.md` (self-test text, report, log, the user's answers).
-   Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4 (5.4b included).
-2. 5.4b: `reports/slice-5.4-prova.md`; fix only what is over target (first play ~179 ms, e.g. the engine created
-   before the first tap; total latency over 32 ms: smaller IO buffer). Second IPA only if something changed.
+1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4 (5.4b included).
+2. First play: the log lines "sul main" (engine creation, file opening, start) say which step costs; fix, IPA #51. The
+   user then repeats the self-test and one hour with the screen locked, no call (best run so far 38 min).
 3. Flaky tests: `testAFailingNeighbourDoesNotReleaseAJumpEarly` (BACKLOG: make the order certain), `testLikeAndSleepTimer`.
 4. `reports/phase-5.md` (SPEC 19 #1-#4, #12, #15), then the Phase 5 gate with the open choices in `docs/BACKLOG.md`.
 
