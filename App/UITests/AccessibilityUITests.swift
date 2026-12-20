@@ -29,12 +29,22 @@ final class AccessibilityUITests: XCTestCase {
         for audit in audits {
             // Elements are looked up after the audit: each lookup is a new snapshot and eats the audit's time.
             var issues: [XCUIAccessibilityAuditIssue] = []
-            do {
-                try app.performAccessibilityAudit(for: audit.type) { (issue: XCUIAccessibilityAuditIssue) -> Bool in
-                    issues.append(issue)
-                    return true  // collected, judged below
+            // One more try after a time-out only (the CI Simulator, 5.6 runs): what an audit finds is never retried.
+            var failure: Error?
+            for _ in 0..<2 {
+                issues = []
+                do {
+                    try app.performAccessibilityAudit(for: audit.type) { (issue: XCUIAccessibilityAuditIssue) -> Bool in
+                        issues.append(issue)
+                        return true  // collected, judged below
+                    }
+                    failure = nil
+                    break
+                } catch {
+                    failure = error
                 }
-            } catch {
+            }
+            if let error = failure {
                 let line: String = "\(screen) · \(audit.name) · NON COMPLETATO: \(error.localizedDescription)"
                 findings.append(line)
                 if audit.type == .sufficientElementDescription { undescribed.append(line) }
@@ -88,6 +98,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(mini.waitForExistence(timeout: 10), "missing mini-vinyl")
         mini.tap()
         XCTAssertTrue(app.descendants(matching: .any)["playerDisc"].waitForExistence(timeout: 10), "no player")
+        Thread.sleep(forTimeInterval: 1)  // the open and the disc's start are over: the audit's snapshot stays still
         audit("player", app)
         app.descendants(matching: .any)["player.queue"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["queue.current"].waitForExistence(timeout: 10), "no queue")
