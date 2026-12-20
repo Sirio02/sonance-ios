@@ -473,7 +473,8 @@ Compiled by CI run 50532253521 (all jobs green); behaviour to confirm on the dev
 - XCTest UI: `XCUIElement.adjust(toNormalizedSliderPosition:)`.
 
 ## Self-test (slice 5.4; recorded 2026-12-19; target iOS 26.0)
-To confirm with the first green CI run and on the device (checklist 5.4).
+Compiled and run by CI (50621031256: audit, self-test to its result). On the device (checklist 5.4): the scroll by
+`contentOffset`, the idle timer and `outputLatency`.
 - XCTest UI: `XCUIApplication.performAccessibilityAudit(for:_:)` (iOS 17), `XCUIAccessibilityAuditIssue`
   (`element`, `auditType`, `compactDescription`); returning true from the handler ignores the issue.
 - UIKit: `UIView.hitTest(_:with:)` with a nil event to find the list under a point; `UIScrollView.contentOffset` set per

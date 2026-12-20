@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-20 (s29) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3b ·
-**Now: close slice 5.4a on `wip/slice-5.4` (pushed; CI run 50556356174 still running), then IPA #50.**
+Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.4a ·
+**Now: the user runs `docs/checklist-5.4.md` on IPA #50; its results open 5.4b on `wip/slice-5.4`.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -18,18 +18,17 @@ Updated: 2026-12-20 (s29) · Phase: **5 — Player and mini-vinyl** (plan in `re
   timer, five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
 - **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): EQ and limiter in the render block, crossfade 0-12 s tied to the platter.
   **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
-- **Slice 5.4a, code written, NOT closed** (12-19..20, no IPA yet, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app
-  self-test (Avanzate → Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest
-  background run, accessibility audit in CI, «Riduci» on the whole 44 pt, themed secondary text. Review done, 5 fixed.
+- **Slice 5.4a** (12-19..20, IPA **#50**, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
+  Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest background run,
+  accessibility audit in CI, 44 pt buttons, themed secondary text. CI 50621031256 green. **Device: not yet tested.**
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4.
-2. `gh run view 50556356174`: package, app unit and Release jobs green; the two UI shards were running. Expected: the
-   accessibility tests pass now (only layout shapes lack a description). Known flaky: `testLikeAndSleepTimer`, and
-   `testAFailingNeighbourDoesNotReleaseAJumpEarly` (BACKLOG). Look at shots 117, 124-129 and the texts 130-131.
-3. `slice-close` from step 5: QA, `build-ipa.yml` (IPA #50 → Downloads), docs, `main`; give `docs/checklist-5.4.md`.
-4. With the device results: `reports/slice-5.4-prova.md`; fix only what is over target (first play ~179 ms, e.g. the
-   engine created before the first tap; total latency over 32 ms: smaller IO buffer), then `reports/phase-5.md`.
+1. Ask for `/usage` and for the results of `docs/checklist-5.4.md` (self-test text, report, log, the user's answers).
+   Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4 (5.4b included).
+2. 5.4b: `reports/slice-5.4-prova.md`; fix only what is over target (first play ~179 ms, e.g. the engine created
+   before the first tap; total latency over 32 ms: smaller IO buffer). Second IPA only if something changed.
+3. Flaky tests: `testAFailingNeighbourDoesNotReleaseAJumpEarly` (BACKLOG: make the order certain), `testLikeAndSleepTimer`.
+4. `reports/phase-5.md` (SPEC 19 #1-#4, #12, #15), then the Phase 5 gate with the open choices in `docs/BACKLOG.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -77,4 +76,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s29 (12-14..20, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4 (end 34/6) · s29 37/6.
+- s23-s30 (12-14..20, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4 (end 34/6) · s29 37/6 · s30 0/0.
