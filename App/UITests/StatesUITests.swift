@@ -672,9 +672,15 @@ final class StatesUITests: XCTestCase {
 
     /// The info sheet at the largest text size, in English.
     func testTrackInfoLargeText() {
-        let app = launch(["library.demo": "1", "library.section": "albums"], language: "en",
+        let app = launch(["library.demo": "1", "library.section": "tracks"], language: "en",
                          contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
-        playAlbum(app, id: 1)
+        // Not from an album page: at this size its play button is below the cover, off screen.
+        let shuffle = app.descendants(matching: .any)["home.shuffle"]
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+        shuffle.tap()
+        openPlayer(app)
+        XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 10),
+                      "the player shows no track")
         app.buttons["player.playPause"].tap()
         openTrackMenu(app)
         settle(seconds: 0.8)

@@ -156,6 +156,21 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
+      - name: Failure details
+        if: failure()
+        run: |
+          test -d "$RUNNER_TEMP/ui.xcresult" || exit 0
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/ui.xcresult" \
+            | python3 -c 'import json,sys
+          def walk(n, path):
+              name = n.get("name", "")
+              if n.get("nodeType") == "Failure Message":
+                  print(" / ".join(path[-2:]), "::", name)
+              for c in n.get("children", []):
+                  walk(c, path + [name])
+          for t in json.load(sys.stdin).get("testNodes", []):
+              walk(t, [])'
+
       - name: Export screenshots
         if: always()
         run: |

@@ -14,7 +14,8 @@ Run in order on the slice branch `wip/slice-X.Y`. Push only from step 4 on. Neve
 4. **CI.** `git push origin wip/slice-X.Y`, then `gh workflow run ci.yml --ref wip/slice-X.Y` (the UI smoke runs only
    on dispatch). Wait with `gh run watch <id> --exit-status` in the background, never poll.
    - Cancelled jobs (runner capacity): `gh run rerun <id> --failed`.
-   - Unit/package failures: "Failure details" step in `gh run view <id> --log-failed`.
+   - Unit, package and UI failures: "Failure details" step in `gh run view <id> --log`. "Timed out while launching
+     application via Xcode" = the Simulator, not the app: rerun. Read the run's `conclusion`, not a wait command's exit code.
    - UI smoke failures: `gh run download <id> -p 'ui-smoke-screenshots-*' -D <scratchpad>/ui<id>` (one subfolder per shard, heavy and rest); each `manifest.json`
      maps names to files; the failing test has a "Complete Issue Description" txt and, if the app did not launch,
      a `launch-failed` screenshot. A one-off launch hang with an `.ips` showing `AURemoteIO::Initialize` /
