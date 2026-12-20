@@ -37,8 +37,7 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test ·
-0042 engine warm-up
+0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
