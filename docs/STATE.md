@@ -58,9 +58,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
-- 12-06: Phase 3 gate passed; I-11..I-13 discarded; Phase 4 plan approved; C4 in parallel with 4.0-4.4, no installs
-  until then. Standing OK: the agent fast-forwards `main` at every slice end; skills on a procedure's third repeat.
-- 12-11: C4 closes on the Diagnostics report after the auto-refresh re-sign; deliberate expiry skipped. C4 closed 12-11.
+- 12-06: Phase 3 gate passed. Standing OK: the agent fast-forwards `main` at every slice end; skills on a third repeat.
 - 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.
 
 ## Open questions for the user: GitHub "Keep my email private" on? Era UI name.
