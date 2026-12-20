@@ -30,7 +30,7 @@ it ships. Source in brackets.
   misses it); XXXL player title centred beside the heart, not on the screen (72); sleep sheet has a wide gap under its
   title (113, 115); the running timer shows no time left outside its sheet (114); queue sheet "Modifica" and "Fine"
   look alike (71). [5.3a QA]
-- Playback speed (SPEC 7.3): Phase 7, with the settings (user, 12-20). The other player items are in slice 5.5.
+- Playback speed (SPEC 7.3): Phase 7, with the settings (user, 12-20). The other player items came in slice 5.5.
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
 - 5.3b QA (nits): the preamp note describes the automatic mode also when Manuale is chosen (122); faint slider tracks on
@@ -44,6 +44,9 @@ it ships. Source in brackets.
 - 5.4a QA (nits): "promemoria non programmato" starts in lower case (02; also in English); Avanzate and Autotest keep the
   system page colours, not the theme (measurement pages, 124). The accessibility audit also lists low contrast on
   text hidden under another layer ("coperto" in 130, 131): read only the lines without it. [5.4a QA]
+- 5.5 QA (nits): "Timer di spegnimento" breaks on two lines in the player menu (132); Track info opens at half height also
+  at accessibility sizes, where two rows fit (138); "Numero" could read "Traccia" (133); shot 136 can be taken before the
+  share sheet appears: wait for it in the test. [5.5 QA]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
