@@ -39,8 +39,7 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
-0044 hand on a paused record
+0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer · 0044 paused hand
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -50,14 +49,12 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 ## Decided by the user
 - 12-20: gate 5 proposals all confirmed: 5.6 first; the 5 ms over for a new track accepted, limit unchanged; no tonearm in
   the player; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 seen again in Phase 9; no report over the cable.
-- 12-20: 5.4b passed but the first play (limit 150 ms after one more try); speed and loudness to Phase 7.
-- 12-19: plan of 5.4 approved (self-test, SPEC 19 closure; normalization, AirPlay, speed, share left to the gate).
+- 12-20: first play limit 150 ms (ADR 0043); speed and loudness to Phase 7.
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
-- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7). Slice 5.2 plan
-  approved as written.
+- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7).
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
