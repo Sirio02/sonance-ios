@@ -61,6 +61,7 @@ struct SleepTimerSheet: View {
             .accessibilityIdentifier("sleep.endOfTrack")
         } footer: {
             Text("Negli ultimi 10 secondi il volume scende piano, poi la musica si ferma.")
+                .secondaryText()
         }
         .listRowBackground(theme.surface)
     }

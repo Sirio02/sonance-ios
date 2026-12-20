@@ -61,5 +61,9 @@ final class SelfTestUITests: XCTestCase {
                 NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "nessuna misura"))
             XCTAssertEqual(row.count, 0, "\(title): nothing measured")
         }
+        // Last: the rows above leave the screen, and the checks read what is on it.
+        app.swipeUp()
+        app.swipeUp()
+        keep("129-autotest-risultato-3", app)
     }
 }

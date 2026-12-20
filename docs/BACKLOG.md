@@ -46,6 +46,9 @@ it ships. Source in brackets.
 - Test race, not the app: `PlaybackEngineStarvationTests.testAFailingNeighbourDoesNotReleaseAJumpEarly` removes a file
   "before the decoder reads it"; on a fast runner the decoder sometimes wins (CI 50552869168). Make the order certain
   (e.g. a file that opens and cannot be decoded). [5.4 CI]
+- 5.4a QA (nits): "promemoria non programmato" starts in lower case (02; also in English); Avanzate and Autotest keep the
+  system page colours, not the theme (measurement pages, 124). The accessibility audit also lists low contrast on
+  text hidden under another layer ("coperto" in 130, 131): read only the lines without it. [5.4a QA]
 
 ## After C4 closes
 - `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4

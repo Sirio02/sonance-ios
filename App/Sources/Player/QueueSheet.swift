@@ -21,6 +21,7 @@ struct QueueSheet: View {
                             .accessibilityIdentifier("queue.current")
                     } header: {
                         Text("In riproduzione")
+                            .secondaryText()
                     }
                 }
                 let upcoming: [QueueEntry] = Array(player.queue.upNext.prefix(Self.shownLimit))
@@ -45,10 +46,12 @@ struct QueueSheet: View {
                         }
                     } header: {
                         Text("Prossimi")
+                            .secondaryText()
                     } footer: {
                         let more: Int = player.queue.upNext.count - upcoming.count
                         if more > 0 {
                             Text("e altri \(more) brani")
+                                .secondaryText()
                         }
                     }
                 }
