@@ -497,3 +497,9 @@ device (checklist 5.5): everything about sound and outputs.
   `ByteCountFormatStyle` (`.byteCount(style:)`).
 - `AVAudioSession.setPreferredIOBufferDuration` while music plays, at lock and unlock. NOT CONFIRMED: no click from 2.5 ms to
   the system's buffer; whether a request on an inactive session has any effect on other apps.
+
+## Slice 5.6 (hand on a paused record, ADR 0044)
+- `AVAudioSession.isOtherAudioPlaying: Bool` (iOS 6): true for any other audio, also a mixable (ambient) app. Apple suggests
+  `secondaryAudioShouldBeSilencedHint`, which ignores mixable apps; here the wider one is wanted: our activation is not
+  mixable, so it would silence those too. Source: Apple docs, read 2026-12-20. NOT CONFIRMED: its value on the device just
+  after another app stops.

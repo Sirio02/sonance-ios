@@ -170,6 +170,12 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - The IO buffer belongs to `PlayerModel` (`foregroundIOBuffer`, `IOBufferPolicy`): short in front, the system's in the
   background.
 
+## Hand on a paused record (slice 5.6, ADR 0044)
+- `ScratchTouchView.wakeForHand` → `PlaybackEngine.handDown` (starts the engine, motor off, gate closed) → `handEngaged`
+  (gate open) → `handUp` (rest, gate closed, engine off after 5 s). `takesHand` says whether commands reach the sound;
+  `isPlaying` stays false. `handStopped` ends it at once (background, headphones unplugged).
+- `BackgroundLoad` (SonanceDiagnostics, pure): callbacks per second while playing in the background, in log and report.
+
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback
 histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, no personal data), MetricKit
