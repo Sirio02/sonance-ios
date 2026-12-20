@@ -1,7 +1,7 @@
 # ADR 0043 — Short IO buffer only in the foreground; the first play has its own limit
 
 Status: Accepted (2026-12-20, plan of slice 5.5 approved by the user). Closes ADR 0017 #6; recalibrates SPEC 12 (play to
-sound) for one case. Device run pending.
+sound) for one case. Device run 2026-12-20, below.
 
 ## Context
 - IPA #52, iPhone 15: first play after a launch 121-166 ms (5 launches), play from pause at most 93 ms; target 100.
@@ -23,3 +23,9 @@ sound) for one case. Device run pending.
 - The buffer changes while music plays, at every lock and unlock. Small to large was never tried on the device: the
   checklist asks to listen for clicks, and starved frames are counted.
 - Bluetooth and AirPlay choose their own buffer: the request is a hint.
+
+## Device (IPA #53, 2026-12-20)
+- First play after a launch 73, 104, 104 ms (3 launches; 121-166 before): within the limit, so the hypothesis holds.
+- A new track on an engine stopped for 13 s: 104.9 ms against 100. Same work as a first play; the limit does not move.
+- Lock and unlock, 12 minutes in the background: nothing heard by the user. Starved frames and callbacks per second in the
+  background were NOT measured: the self-test resets those counters.

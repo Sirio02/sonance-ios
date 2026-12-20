@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.5 ·
-**Now: the user tries IPA #53 (`docs/checklist-5.5.md`); then `reports/phase-5.md` and the Phase 5 gate.**
+**Now: Phase 5 gate: the user decides on `reports/phase-5.md`** (proposed first: a short slice 5.6).
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -24,14 +24,14 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   load, session activated only by a play, step times in the log; flaky audio test fixed.
   **Device 12-20: 16/17**, 74 min locked, first play 121-166 ms.
 - **Slice 5.5** (12-20, IPA **#53**, ADR 0043): 2.5 ms IO buffer in the foreground only, first play limit 150 ms; player
-  menu (album, artist, info, share), AirPlay button, library pages by value. CI 50662289900 green. **Device: pending.**
+  menu (album, artist, info, share), AirPlay button, library pages by value. **Device 12-20: passed by hand, 15/17**
+  (`reports/slice-5.5-prova.md`): first play 73-104 ms; a new track on a stopped engine 104.9 ms (limit 100).
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-20 until the end of 5.5.
-2. Device results of IPA #53 -> `reports/slice-5.5-prova.md`. First play over 150 ms = not passed: the user decides at
-   the gate. Listen for clicks at lock and unlock (the buffer changes size there).
-3. `reports/phase-5.md` (SPEC 19 #1-#4, #12, #15), then the Phase 5 gate with the open choices in `docs/BACKLOG.md`.
-   Known flaky: `testLikeAndSleepTimer`.
+1. Ask for `/usage`. The permission to push / CI / IPA / `main` without asking ended with 5.5: ask again.
+2. Gate 5: read the user's answers to "Decisioni per il gate" in `reports/phase-5.md`; record them here and in `docs/IDEAS.md`.
+3. Proposed 5.6, if approved: scratch a paused record (ADR 0026 #4, **never built**), background audio counters in the log,
+   self-test label. Then the gate and Phase 6 (plan in `reports/phase-5.md`). Known flaky: `testLikeAndSleepTimer`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
