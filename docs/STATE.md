@@ -18,10 +18,9 @@ Updated: 2026-12-20 (s29) · Phase: **5 — Player and mini-vinyl** (plan in `re
   timer, five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
 - **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): EQ and limiter in the render block, crossfade 0-12 s tied to the platter.
   **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
-- **Slice 5.4a, code written, NOT closed** (12-19..20, no IPA yet, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
-  Autotest: automatic part, then 60 s of scratching and 30 drags with a real finger), vinyl counter corrected (a paused
-  link is no dropped frame), play to sound, longest background run; accessibility audit in CI, «Riduci» and the player
-  menu now take the whole 44 pt, themed secondary text. Code review done, 5 findings fixed.
+- **Slice 5.4a, code written, NOT closed** (12-19..20, no IPA yet, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app
+  self-test (Avanzate → Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest
+  background run, accessibility audit in CI, «Riduci» on the whole 44 pt, themed secondary text. Review done, 5 fixed.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4.
