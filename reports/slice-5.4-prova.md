@@ -32,7 +32,20 @@ superati. Punto 2 (60 minuti) da completare. Se la coda sia tornata come prima d
   Nelle due prove dell'autotest i persi sono 0.
 - **Senza un obiettivo in SPEC:** avvio 7,93% di frame persi (max 196 ms), riposo 2,13% (max 135 ms).
 
-## Nella 5.4b
-1. Primo play: nel log la creazione del motore costa 113 ms (30 in un secondo avvio, da 203 ms in tutto) e i file 18.
-   Nella IPA #52 il motore si prepara all'apertura dell'app e al tocco si apre un file solo (ADR 0042). **Da misurare.**
-2. Un'ora di fila a schermo bloccato senza chiamate: si può fare sulla IPA #52, il contatore conserva il tratto migliore.
+## 5.4b — IPA #52 (20/12)
+**Autotest: 16 voci superate su 17**, nessuna non misurata. Fuori obiettivo resta il primo play dopo l'avvio.
+
+| Voce | IPA #50 | IPA #52 | Obiettivo |
+|---|---|---|---|
+| **Primo play dopo l'avvio** | 340, 203 ms | **129, 165, 152, 166, 121 ms** | ≤ 100 ms |
+| Play dalla pausa | max 115 ms | max 93 ms (n 3) | ≤ 100 ms |
+| **Audio a schermo bloccato** | 38 minuti | **74 minuti di fila, 0 frame affamati** | ≥ 60 minuti |
+| Tocco → audio, totale | 31,9 ms | 31,9 ms | ≤ 32 ms |
+| Scratch e spostamenti col dito | 0 persi | 0 persi su 3605 e 1186 | < 1% / 0 |
+| Memoria | 141 MB | 169 MB nell'autotest, 135 dopo 74 minuti | ≤ 200 MB |
+
+- **Schermo bloccato:** confermato dall'utente; nessuna interruzione sentita. Cambio brano e «altra app»: superati.
+- **Coda dopo l'autotest:** nel log 20 brani prima e 20 dopo.
+- **Primo play, dal log:** sessione 2-10 ms, attesa dei dati 0-23, avvio del motore 46-66, uscita circa 16; il resto è
+  circa 35-70. Con l'app appena aperta il buffer audio è di 21 ms: accorciarlo è il tentativo della 5.5.
+- **Buffer di 2,5 ms anche a schermo bloccato:** 1.797.587 callback in 74 minuti, circa 400 al secondo. Da correggere (5.5).

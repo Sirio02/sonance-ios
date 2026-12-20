@@ -142,6 +142,8 @@ public enum SelfTestRules {
     public static let transitionLimit: Double = 0.350
     /// SPEC 12: play to sound.
     public static let playLimit: Double = 0.100
+    /// ADR 0043: the first play after a launch also starts the audio hardware (about 60 ms).
+    public static let firstPlayLimit: Double = 0.150
     /// ADR 0017 #4 (60 Hz device): software p95 and total with the output latency.
     public static let softwareLatencyLimit: Double = 0.017
     public static let totalLatencyLimit: Double = 0.032
@@ -161,8 +163,8 @@ public enum SelfTestRules {
         var result: [SelfTestCheck] = []
         result.append(starved(m.audio))
         result.append(callback(m.audio))
-        result.append(play(id: "play.cold", title: "Primo play dopo l'avvio", m.coldPlay.map { [$0] } ?? []))
-        result.append(play(id: "play.warm", title: "Play dalla pausa", m.warmPlays))
+        result.append(play(id: "play.cold", title: "Primo play dopo l'avvio", m.coldPlay.map { [$0] } ?? [], limit: firstPlayLimit))
+        result.append(play(id: "play.warm", title: "Play dalla pausa", m.warmPlays, limit: playLimit))
         result.append(fades(m.fades))
         result.append(transition(id: "open", title: "Apertura del player", m.opens))
         result.append(transition(id: "close", title: "Chiusura del player", m.closes))
@@ -208,12 +210,12 @@ public enum SelfTestRules {
             id: "callback", title: title, value: value, target: "0", verdict: audio.lateCallbacks == 0 ? .pass : .fail)
     }
 
-    private static func play(id: String, title: String, _ samples: [Double]) -> SelfTestCheck {
-        let target: String = "<= \(ms(playLimit, digits: 0)) ms"
+    private static func play(id: String, title: String, _ samples: [Double], limit: Double) -> SelfTestCheck {
+        let target: String = "<= \(ms(limit, digits: 0)) ms"
         guard let worst: Double = samples.max() else { return missing(id: id, title: title, target: target) }
         return SelfTestCheck(
             id: id, title: title, value: "max \(ms(worst)) ms (n \(samples.count))", target: target,
-            verdict: worst <= playLimit ? .pass : .fail)
+            verdict: worst <= limit ? .pass : .fail)
     }
 
     private static func fades(_ fades: SelfTestMeasures.Fades?) -> SelfTestCheck {

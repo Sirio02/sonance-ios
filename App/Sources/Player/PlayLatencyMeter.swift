@@ -3,10 +3,10 @@ import Foundation
 import QuartzCore
 import SonanceAudio
 
-/// Play to sound (SPEC 12: 100 ms; slice 5.4): from the command to the moment the first buffer rendered after it
-/// reaches the output. The engine's published state gives the host time at which the latest buffer ends at the output;
-/// the callbacks counted since the command bring it back to the first one. The motor's start curve and the 20 ms gate
-/// fade are part of the sound, not of the wait. The render thread is not touched.
+/// Play to sound (SPEC 12, ADR 0043: 150 ms the first time after a launch, then 100): from the command to the moment the
+/// first buffer rendered after it reaches the output. The engine's published state gives the host time at which the
+/// latest buffer ends at the output; the callbacks counted since the command bring it back to the first one. The motor's
+/// start curve and the 20 ms gate fade are part of the sound, not of the wait. The render thread is not touched.
 @MainActor
 final class PlayLatencyMeter {
     struct Sample: Sendable, Equatable {
@@ -94,6 +94,7 @@ final class PlayLatencyMeter {
             guard let worst: Double = values.max() else { return "n 0" }
             return "max \(Int((worst * 1_000).rounded())) ms (n \(values.count))"
         }
-        return "play -> suono: primo dopo l'avvio \(text(true)) · dalla pausa \(text(false)) · obiettivo 100 ms"
+        return "play -> suono: primo dopo l'avvio \(text(true)) · dalla pausa \(text(false))"
+            + " · obiettivo 150 e 100 ms"
     }
 }

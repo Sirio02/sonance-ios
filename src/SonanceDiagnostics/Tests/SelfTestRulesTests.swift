@@ -49,6 +49,10 @@ final class SelfTestRulesTests: XCTestCase {
         measures.coldPlay = 0.179
         measures.warmPlays = [0.04, 0.1]
         XCTAssertEqual(try verdict("play.cold", measures), .fail)
+        measures.coldPlay = 0.150  // ADR 0043: its own limit
+        XCTAssertEqual(try verdict("play.cold", measures), .pass)
+        measures.coldPlay = 0.151
+        XCTAssertEqual(try verdict("play.cold", measures), .fail)
         XCTAssertEqual(try verdict("play.warm", measures), .pass)
         measures.warmPlays.append(0.101)
         XCTAssertEqual(try verdict("play.warm", measures), .fail)

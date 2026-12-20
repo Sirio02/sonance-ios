@@ -87,10 +87,10 @@ final class VinylLab {
         DiagLog.log("vinyl: screen open engine=\(engine == nil ? "none" : "ok")")
     }
 
-    /// Shell launch: follows the player's engine so the mini-vinyl can read the audio angle. Applies no dials and no
-    /// IO buffer: `VinylScreen` applies them (`attach` + `apply`) on the rising edge of `hooks.isActive`, i.e. at the
-    /// end of EVERY open transition. The 2.5 ms buffer then STAYS after the player collapses (ADR 0017 §6); an engine
-    /// created later (first play) gets the dials at once if they were applied before. Without an engine the disc
+    /// Shell launch: follows the player's engine so the mini-vinyl can read the audio angle. Applies no
+    /// dials: `VinylScreen` applies them (`attach` + `apply`) on the rising edge of `hooks.isActive`, i.e. at the end of
+    /// EVERY open transition; an engine created later (first play) gets them at once if they were applied before. The IO
+    /// buffer belongs to the player (`foregroundIOBuffer`, ADR 0043). Without an engine the disc
     /// stays still.
     func attachEngine(player: PlayerModel) {
         guard self.player !== player else { return }
@@ -115,7 +115,7 @@ final class VinylLab {
             lead: newDials.handLead, flickThreshold: newDials.flickThreshold,
             flickDeceleration: newDials.flickDeceleration)
         engine.setReleaseTime(newDials.releaseTime)
-        engine.setPreferredIOBufferDuration(newDials.ioBuffer.seconds)
+        player?.foregroundIOBuffer = newDials.ioBuffer.seconds  // the player gives it up in the background (ADR 0043)
         route = nil
         if changed { DiagLog.log("vinyl: dials \(newDials.summary)") }
     }

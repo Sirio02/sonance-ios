@@ -58,7 +58,7 @@ struct ShellRoot: View {
             }
         }
         .onAppear {
-            // Engine for the mini-vinyl's angle only (no IO buffer change, ADR 0017 §6).
+            // Engine for the mini-vinyl's angle only (the IO buffer is the player's, ADR 0043).
             vinyl.attachEngine(player: player)
         }
         .onChange(of: shell.requestedTab) { _, requested in

@@ -25,14 +25,12 @@ it ships. Source in brackets.
   "Brani" and the "A" letter on Home (92). [5.2b QA]
 - Device numbers of IPA #50 without a target, or close to it: launch window 7.9% dropped (max 196 ms), idle 2.1% (max
   135 ms), memory 180 MB after an hour of music (limit 200), touch to audio 31.9 ms (limit 32). [5.4a device]
-- Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import) has no slice yet. Decide at
-  the Phase 5 gate. [5.3b plan]
+- Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import): Phase 7 (user, 12-20).
 - 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb
   misses it); XXXL player title centred beside the heart, not on the screen (72); sleep sheet has a wide gap under its
   title (113, 115); the running timer shows no time left outside its sheet (114); queue sheet "Modifica" and "Fine"
   look alike (71). [5.3a QA]
-- SPEC 7.3 player items with no slice yet: AirPlay button, playback speed, share, go to album / artist, track info.
-  Decide at the Phase 5 gate. [5.3 plan]
+- Playback speed (SPEC 7.3): Phase 7, with the settings (user, 12-20). The other player items are in slice 5.5.
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
 - 5.3b QA (nits): the preamp note describes the automatic mode also when Manuale is chosen (122); faint slider tracks on

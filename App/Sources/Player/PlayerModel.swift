@@ -83,7 +83,15 @@ final class PlayerModel {
     /// change or with repeat one, the middle of the fade after a crossfade. "Precedente" counts its 3 s from here
     /// (ADR 0040 #10).
     @ObservationIgnored private var entryPosition: Double = 0
-    /// Play to sound (SPEC 12: 100 ms), for every play that starts a stopped engine.
+    /// The IO buffer asked for while the app is in front ("Taratura": `VinylLab.apply`), nil = the system's (ADR 0043).
+    @ObservationIgnored var foregroundIOBuffer: Double? = IOBufferChoice.stored.seconds {
+        didSet {
+            if foregroundIOBuffer != oldValue { applyIOBuffer() }
+        }
+    }
+    /// In the background or with the screen locked: the system's IO buffer.
+    @ObservationIgnored private var inBackground = false
+    /// Play to sound (SPEC 12, ADR 0043: 150 ms the first time after a launch, then 100), for every play that starts a stopped engine.
     @ObservationIgnored let playLatency: PlayLatencyMeter = PlayLatencyMeter()
     /// The engine being built at launch (`warmUp`): a load that comes meanwhile waits for it.
     @ObservationIgnored private var warmUpTask: Task<Void, Never>?
@@ -703,9 +711,15 @@ final class PlayerModel {
         created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
         created.onStarved = { [weak self] (event: StarvedEvent) in self?.engineStarved(event) }
         engine = created
+        applyIOBuffer()  // before the first start: the first play does not wait for the system's longer buffer
         equalizer.applyNow()
         applyCrossfade()
         onEngineCreated?(created)
+    }
+
+    private func applyIOBuffer() {
+        engine?.setPreferredIOBufferDuration(
+            IOBufferPolicy.preferredSeconds(foreground: foregroundIOBuffer, inBackground: inBackground))
     }
 
     // MARK: Warm-up (ADR 0042)
@@ -1040,6 +1054,10 @@ final class PlayerModel {
     func scenePhaseChanged(toBackground: Bool) {
         DiagLog.log("scene: \(toBackground ? "background" : "foreground") playing=\(isPlaying)")
         probes.noteBackgroundPlayback(inBackground: toBackground)
+        if inBackground != toBackground {
+            inBackground = toBackground
+            applyIOBuffer()
+        }
         if toBackground {
             saveNow()
             MaintenanceTask.submitIfNeeded()

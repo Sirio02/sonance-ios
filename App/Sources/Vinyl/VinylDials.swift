@@ -1,3 +1,4 @@
+import Foundation
 import SonanceCore
 
 /// Spike S0.3a dials, tuned by ear on the device and persisted with `@AppStorage` ("vinyl.*").
@@ -11,6 +12,11 @@ enum IOBufferChoice: String, CaseIterable, Identifiable, Sendable {
     case system = "system"
 
     var id: String { rawValue }
+
+    /// The choice of "Taratura" (`VinylScreen`), read before the player screen exists.
+    static var stored: IOBufferChoice {
+        UserDefaults.standard.string(forKey: "vinyl.ioBuffer").flatMap(IOBufferChoice.init(rawValue:)) ?? .ms2_5
+    }
 
     /// Preferred IO buffer duration in seconds; `nil` = system default.
     var seconds: Double? {

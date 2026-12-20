@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.4b ·
-**Now: the user runs `docs/checklist-5.4b.md` on IPA #52; then `reports/phase-5.md` and the Phase 5 gate.**
+**Now: slice 5.5 on `wip/slice-5.5` (IO buffer, player menu); then `reports/phase-5.md` and the Phase 5 gate.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -21,13 +21,13 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
   (`reports/slice-5.4-prova.md`): 0 starved, 0 frames lost scratching, touch to audio 31.9 ms; first play fails.
 - **Slice 5.4b** (12-20, IPA **#52**, #51 cancelled, ADR 0042): engine built off main after the launch, one file per
-  load, session activated only by a play, step times in the log; flaky audio test fixed. CI 50640440973 green.
+  load, session activated only by a play, step times in the log; flaky audio test fixed. **Device 12-20: 16/17**, 74 min locked, first play 121-166 ms.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4 (5.4b included).
-2. With the results of `docs/checklist-5.4b.md`: complete `reports/slice-5.4-prova.md`. First play still over 100 ms: the
-   log line "play -> suono" gives session / wait / start; fix or recalibrate by ADR (the user decides).
-3. One hour with the screen locked and no call (best run so far 38 min) closes SPEC 19 #3.
+1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-20 until the end of 5.5.
+2. Slice 5.5 (plan approved 12-20): 2.5 ms IO buffer in the foreground only, also before the first play; first play after
+   a launch <= 150 ms, others <= 100 (ADR 0043); menu: album, artist, info, share; AirPlay button. Then `slice-close`.
+3. Device: `docs/checklist-5.5.md`. First play over 150 ms = not passed: the user decides at the gate.
 4. `reports/phase-5.md` (SPEC 19 #1-#4, #12, #15), then the Phase 5 gate with the open choices in `docs/BACKLOG.md`.
    Known flaky: `testLikeAndSleepTimer`. A wait command's exit code is not the CI outcome: read the conclusion.
 
@@ -45,6 +45,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-20: 5.4b passed but the first play (limit 150 ms after one more try); speed and loudness to Phase 7.
 - 12-19: plan of 5.4 approved (self-test, SPEC 19 closure; normalization, AirPlay, speed, share left to the gate).
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
