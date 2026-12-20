@@ -12,10 +12,8 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
   Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
   (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
-- **Slices 5.2-5.2b** (12-16..18, IPA #46-#47, ADR 0038): product mini-vinyl, quick actions, Barra classica. Device: passed.
-- **Slice 5.3a** (12-19, IPA #48, ADR 0039): likes, shuffle weight, lock screen, sleep timer. Device: passed.
-- **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): EQ and limiter in the render block, crossfade 0-12 s tied to the platter.
-  **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
+- **Slices 5.2-5.3b** (12-16..19, IPA #46-#49, ADR 0038-0040): mini-vinyl, quick actions, Barra classica; likes, lock
+  screen, sleep timer; EQ, limiter, crossfade. Device: passed (`reports/slice-5.3b-prova.md`: 0 starved).
 - **Slice 5.4a** (12-19..20, IPA **#50**, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
   Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest background run,
   accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
@@ -41,7 +39,8 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer · 0044 paused hand
+0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
+0044 paused hand
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
