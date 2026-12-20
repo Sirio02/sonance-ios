@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3b ·
-**Now: plan slice 5.4 (in-app self-test first, then SPEC 19 measurements and the phase report).**
+Updated: 2026-12-20 (s29) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.3b ·
+**Now: close slice 5.4a on `wip/slice-5.4` (pushed; CI run 50556356174 still running), then IPA #50.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -12,25 +12,25 @@ Updated: 2026-12-19 (s28) · Phase: **5 — Player and mini-vinyl** (plan in `re
   commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
   Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
   (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
-- **Slices 5.2-5.2b** (12-16..18, IPA #46-**#47**, ADR 0038): product mini-vinyl: pure placement (S/M/L, parking),
-  reserved bands, one fixed list end space (`.miniVinylClearance()` on every list: moving the disc moves nothing),
-  press-slide-release quick actions (`MiniVinylPress`), Barra classica ⏮ ⏯ ⏭, swipe track change, player prewarmed
-  behind the splash, ShellLab windows launch / transition / drag / scroll / idle, UI smoke in two shards.
-  **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved.
-- **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): «Mi piace» / «Non mi piace» (migration 6, `TrackRatings`), shuffle
-  weight 0.25, lock-screen cover, time after a scratch, buttons setting (Brani / ±10 s), sleep timer (10 s fade or
-  «Fine del brano»), five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
-- **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): our 10-band EQ (five presets, custom curve, automatic preamp) and
-  limiter in the render block, Impostazioni → Suono and player ⋯; crossfade 0-12 s tied to the platter, track change in
-  the middle; mini place saved after the snap, log of where the snap drops frames. **Device 12-19: passed**
-  (`reports/slice-5.3b-prova.md`): 0 starved, 3 fades of 12 s, callback max 0.17 ms, drag 2/1395 dropped.
+- **Slices 5.2-5.2b** (12-16..18, IPA #46-**#47**, ADR 0038): product mini-vinyl, quick actions, Barra classica, swipe
+  track change, ShellLab windows. **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved.
+- **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): likes (migration 6), shuffle weight, lock-screen cover and buttons, sleep
+  timer, five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
+- **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): EQ and limiter in the render block, crossfade 0-12 s tied to the platter.
+  **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
+- **Slice 5.4a, code written, NOT closed** (12-19..20, no IPA yet, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
+  Autotest: automatic part, then 60 s of scratching and 30 drags with a real finger), vinyl counter corrected (a paused
+  link is no dropped frame), play to sound, longest background run; accessibility audit in CI, «Riduci» and the player
+  menu now take the whole 44 pt, themed secondary text. Code review done, 5 findings fixed.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask the user to paste `/usage`; note it in the Fable log. Push / CI / IPA / `main`: the grant ended with 5.3b, ask.
-2. Plan 5.4 and get it approved (nothing written yet). Read BACKLOG «Phase 5», `reports/phase-4.md`, the last table of
-   `reports/slice-5.3b-prova.md`, `DiagnosticsReport.swift`, `ShellLab.swift`, `VinylLab.swift`. Order: (a) in-app
-   self-test (user: first), import and recognition left out or on fake data only, cable reading decided later;
-   (b) what is over target on 12-19: touch to audio 32.1 ms, vinyl session 1.78%; (c) SPEC 19 #1-#4, #12, #15, report.
+1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4.
+2. `gh run view 50556356174`: package, app unit and Release jobs green; the two UI shards were running. Expected: the
+   accessibility tests pass now (only layout shapes lack a description). Known flaky: `testLikeAndSleepTimer`, and
+   `testAFailingNeighbourDoesNotReleaseAJumpEarly` (BACKLOG). Look at shots 117, 124-129 and the texts 130-131.
+3. `slice-close` from step 5: QA, `build-ipa.yml` (IPA #50 → Downloads), docs, `main`; give `docs/checklist-5.4.md`.
+4. With the device results: `reports/slice-5.4-prova.md`; fix only what is over target (first play ~179 ms, e.g. the
+   engine created before the first tap; total latency over 32 ms: smaller IO buffer), then `reports/phase-5.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -38,7 +38,7 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade
+0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -46,6 +46,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-19: plan of 5.4 approved (self-test, SPEC 19 closure; normalization, AirPlay, speed, share left to the gate).
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
@@ -77,4 +78,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 - 11-30..12-13 (s1-s22): Fable only for 0B plan 2% · s4 kernel 5% · s9 Gate 0b 8% · s17 planning (main agent,
   bar not noted). Phase 1 used 2/2; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s15 14/$4 · s16 6/9 · s19 5/17 · s20-21 0/5, 14/17 · s22 0/–.
-- s23-s28 (12-14..19, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4 (end 34/6).
+- s23-s29 (12-14..20, opus, no Fable), session/Fable-week % at start: s23 2/0 · s24 1/6 · s25 1/6 · s28 0/4 (end 34/6) · s29 37/6.
