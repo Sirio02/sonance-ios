@@ -12,13 +12,18 @@ final class PlayerTrackActions {
     var sharedFile: SharedTrackFile?
     var failed: Bool = false
     @ObservationIgnored private var isPreparing: Bool = false
+    /// The read before a page opens: it may wait behind an import.
+    @ObservationIgnored private var openTask: Task<Void, Never>?
 
     func open(
         _ load: @escaping @MainActor () async throws -> LibraryDestination?,
         show: @escaping @MainActor (LibraryDestination) -> Void
     ) {
-        Task {
-            if let destination: LibraryDestination = try? await load() {
+        openTask?.cancel()
+        openTask = Task {
+            let destination: LibraryDestination? = try? await load()
+            guard !Task.isCancelled else { return }
+            if let destination {
                 show(destination)
             } else {
                 failed = true
@@ -26,7 +31,14 @@ final class PlayerTrackActions {
         }
     }
 
+    /// The user went somewhere else meanwhile (closed the player, opened a sheet): the page no longer opens by itself.
+    func cancelOpen() {
+        openTask?.cancel()
+        openTask = nil
+    }
+
     func share(_ row: TrackRow) {
+        cancelOpen()
         guard !isPreparing else { return }
         guard let source: URL = PlayerModel.fileURL(of: row) else {
             failed = true
@@ -66,7 +78,10 @@ struct PlayerTrackMenu: View {
                     }
                     artistItem(row.credits, show: onShowInLibrary)
                 }
-                Button("Info sul brano", systemImage: "info.circle") { actions.info = row }
+                Button("Info sul brano", systemImage: "info.circle") {
+                    actions.cancelOpen()
+                    actions.info = row
+                }
                     .accessibilityIdentifier("player.menu.info")
                 Button("Condividi il file", systemImage: "square.and.arrow.up") { actions.share(row) }
                     .accessibilityIdentifier("player.menu.share")
@@ -158,12 +173,11 @@ struct SharedTrackFile: Identifiable, Sendable {
     }
 }
 
-/// The system's share sheet. The copy goes away when the share ended, or when the sheet was closed without one.
+/// The system's share sheet. The copy goes away when the share ended or was given up. If the sheet goes away first, the copy
+/// stays (AirDrop may still be reading it) until `SharedTrackFile.prepare` cleans up.
 struct ShareSheet: UIViewControllerRepresentable {
     let file: SharedTrackFile
     let onEnd: @MainActor () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(file: file) }
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
@@ -183,13 +197,4 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-
-    static func dismantleUIViewController(_ controller: UIActivityViewController, coordinator: Coordinator) {
-        coordinator.file.delete()
-    }
-
-    final class Coordinator {
-        let file: SharedTrackFile
-        init(file: SharedTrackFile) { self.file = file }
-    }
 }

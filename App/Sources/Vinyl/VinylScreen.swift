@@ -51,6 +51,8 @@ struct VinylScreen: View {
         self.hooks = hooks
     }
 
+    private var showsSheet: Bool { showTuning || showQueue || showSleep || showEqualizer }
+
     /// The player is the active screen (stand-alone: always).
     private var isActive: Bool { hooks?.isActive ?? true }
 
@@ -100,6 +102,9 @@ struct VinylScreen: View {
         .sheet(isPresented: $showSleep) { SleepTimerSheet(player: player) }
         .sheet(isPresented: $showEqualizer) { EqualizerView(equalizer: player.equalizer, inSheet: true) }
         .modifier(PlayerTrackSheets(actions: trackActions))
+        .onChange(of: showsSheet || !isActive) { _, left in
+            if left { trackActions.cancelOpen() }
+        }
         // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
         // in the shell, after the open transition completed (never during the flight).
         .onChange(of: isActive, initial: true) { _, active in

@@ -15,6 +15,8 @@ final class LibraryHost {
     /// Bumped whenever the library content may have changed (import batch, recognition, review edit): the library
     /// screens reload when it changes (ADR 0032 #2).
     private(set) var revision: Int = 0
+    /// Called after every bump: the player reads its tracks again (`SonanceApp`).
+    @ObservationIgnored var onChange: (@MainActor () -> Void)?
     private var started: Bool = false
     /// The pending recount of `summary` (one at a time, a couple of seconds after a change).
     private var recountTask: Task<Void, Never>?
@@ -58,6 +60,7 @@ final class LibraryHost {
     func noteChange() {
         revision &+= 1
         scheduleRecount()
+        onChange?()
     }
 
     /// Keeps the Diagnostics "Libreria" line current: the track count is read again off the main actor, at most once

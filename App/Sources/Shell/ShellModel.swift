@@ -499,6 +499,7 @@ final class ShellModel {
     /// The player's menu: Libreria opens the page under the player, then the player closes on it. The short wait keeps the
     /// page's first layout out of the transition's frames.
     func showInLibrary(_ destination: LibraryDestination) {
+        guard phase == .expanded else { return }  // the user left the player before the page was read
         requestedDestination = destination
         requestedTab = .library
         Task { [weak self] in

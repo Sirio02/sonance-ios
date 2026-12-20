@@ -165,6 +165,8 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `libraryDestinations()` per stack.
 - `TrackInfoSheet`, `SharedTrackFile` (a temporary copy named "Artist - Title", deleted when the share ends),
   `TrackFileText` (SonanceCore, pure). `RoutePickerButton` = the system's output picker in the transport row.
+- `LibraryHost.onChange` → `PlayerModel.libraryChanged`: the rows of the engine window are read again after a recognition or
+  a correction, the rest when their turn comes.
 - The IO buffer belongs to `PlayerModel` (`foregroundIOBuffer`, `IOBufferPolicy`): short in front, the system's in the
   background.
 

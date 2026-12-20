@@ -63,6 +63,10 @@ final class PlayerModel {
     @ObservationIgnored var onEngineCreated: ((PlaybackEngine) -> Void)?
     /// Rows by track ID (seeded by the tapped list, else read from the store).
     @ObservationIgnored private var rows: [Int64: TrackRow] = [:]
+    /// Rows read before the library last changed (a recognition or a correction can give a track another title, album or
+    /// artist): read again once they are in the window, after the sound (`refreshStaleRows`).
+    @ObservationIgnored private var staleRows: Set<Int64> = []
+    @ObservationIgnored private var staleTask: Task<Void, Never>?
     /// Queue entry of each engine track (engine track id -> entry id).
     @ObservationIgnored private var engineEntries: [UInt64: UInt64] = [:]
     /// The engine track the player last put the platter in (load, skip, or the engine's own crossing). Kept here
@@ -856,6 +860,39 @@ final class PlayerModel {
         let row: TrackRow? = queue.current.flatMap { (entry: QueueEntry) -> TrackRow? in rows[entry.trackID] }
         if row != nowPlaying { nowPlaying = row }
         updateDiscTracks()
+        refreshStaleRows()
+    }
+
+    /// The library content may have changed: the rows on show are read again, the others when their turn comes.
+    func libraryChanged() {
+        staleRows.formUnion(rows.keys)
+        refreshStaleRows()
+    }
+
+    /// Never in the way of a play: the old row stays in use until the new one is there. A failed read is tried again at the
+    /// next change of track or library.
+    private func refreshStaleRows() {
+        guard staleTask == nil, !staleRows.isEmpty, LibraryDemo.mode == nil,
+            let store: LibraryStore = LibraryHost.shared.store
+        else { return }
+        let window: [Int64] = queue.window(count: Self.windowSize).map { (entry: QueueEntry) -> Int64 in entry.trackID }
+        let ids: [Int64] = Array(Set(window).intersection(staleRows))
+        guard !ids.isEmpty else { return }
+        staleRows.subtract(ids)  // now: a change during the read marks them again
+        staleTask = Task { [weak self] in
+            let records: [TrackRecord]? = try? await store.tracks(ids: ids)
+            guard let self else { return }
+            self.staleTask = nil
+            guard let records else {
+                self.staleRows.formUnion(ids)
+                return
+            }
+            let before: TrackRow? = self.nowPlaying
+            for record: TrackRecord in records { self.remember(TrackRow(record)) }
+            self.updateNowPlayingRow()
+            self.queueRevision &+= 1
+            if self.nowPlaying != before { self.updateNowPlaying() }
+        }
     }
 
     // MARK: Disc
