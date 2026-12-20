@@ -47,6 +47,25 @@ final class PlaybackEngineTests: XCTestCase {
         XCTAssertEqual(engine.decodeFailures, 0)
     }
 
+    /// The engine built off the main actor (ADR 0042) plays like the other, also when the next track comes later.
+    func testAPreparedEngineIsBitExactWithTheNextTrackAddedAfterTheLoad() async throws {
+        let directory = try FixtureDirectory()
+        let a = directory.file("prepared-a.caf")
+        let b = directory.file("prepared-b.caf")
+        try Fixtures.writePCM([Fixtures.noise(count: 30_011, seed: 41)], sampleRate: 44_100, to: a)
+        try Fixtures.writePCM([Fixtures.noise(count: 20_023, seed: 42)], sampleRate: 44_100, to: b)
+        let engine = try await PlaybackEngine.prepared(configuration: PlaybackEngine.Configuration(
+            outputSampleRate: 44_100, manualRendering: true, maximumFrameCount: 4_096, synchronousFeeding: true,
+            managesAudioSession: false))
+        try engine.load([a], playing: true)
+        try engine.start()
+        try engine.setUpcoming(after: engine.tracks[0].id, urls: [b], loopCurrent: false)
+        let output = try engine.renderOffline(frameCount: 50_034)
+        let expected = try Fixtures.decode(a)[0] + Fixtures.decode(b)[0]
+        assertBitExact(output[0][...], expected[...], "a then b, gapless")
+        XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
     func testMonoIntegerWAVIsBitExactOnBothChannels() throws {
         let directory = try FixtureDirectory()
         let url = directory.file("mono.wav")

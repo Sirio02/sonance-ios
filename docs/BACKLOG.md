@@ -5,7 +5,6 @@ it ships. Source in brackets.
 
 ## Phase 5 (player, queue, polish)
 - Reading the self-test report over the cable from Windows needs an Installation Request: decide at the gate. [5.3b]
-- 179 ms stall at first play; 128 MB while playing (measured in Phase 3). [phase-3]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
 - "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first
@@ -24,9 +23,8 @@ it ships. Source in brackets.
 - 5.2b QA (nits): pinned section letter under a half-faded row at the top of a scrolled list (90, 91, 100; iOS 26
   scroll edge, predates 5.2b); Barra classica buttons ~28 px from the edge at XXXL (100); large gap between
   "Brani" and the "A" letter on Home (92). [5.2b QA]
-- Device numbers of IPA #49 to settle in 5.4: mini drag 2/1395 (both in the snap; 75/2889 before), touch to audio 32.1 ms
-  (p95 16.5 + output 15.6; 60 Hz limits 17 / 32, ADR 0017 #4), vinyl session 1.78% dropped with a 433 ms frame (measure scratching alone),
-  idle frames up to 118 ms, launch window 6.8%, memory 160 MB while playing. [5.3b device]
+- Device numbers of IPA #50 without a target, or close to it: launch window 7.9% dropped (max 196 ms), idle 2.1% (max
+  135 ms), memory 180 MB after an hour of music (limit 200), touch to audio 31.9 ms (limit 32). [5.4a device]
 - Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import) has no slice yet. Decide at
   the Phase 5 gate. [5.3b plan]
 - 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb
@@ -43,9 +41,8 @@ it ships. Source in brackets.
 - UI smoke run 50536093669: the app aborted twice (one per shard, first minutes) in `AURemoteIO::Cleanup` /
   `_ReportRPCTimeout` while the engine was created: Simulator audio server; the same app code passed in the next run.
   If it comes back, create the engine off the first tap. [5.3b CI]
-- Test race, not the app: `PlaybackEngineStarvationTests.testAFailingNeighbourDoesNotReleaseAJumpEarly` removes a file
-  "before the decoder reads it"; on a fast runner the decoder sometimes wins (CI 50552869168). Make the order certain
-  (e.g. a file that opens and cannot be decoded). [5.4 CI]
+- The decoder's 20 ms timer runs also on a paused engine, now from the launch on (ADR 0042): suspend it when nothing is
+  loaded or everything is decoded, if the battery says so. [5.4b]
 - 5.4a QA (nits): "promemoria non programmato" starts in lower case (02; also in English); Avanzate and Autotest keep the
   system page colours, not the theme (measurement pages, 124). The accessibility audit also lists low contrast on
   text hidden under another layer ("coperto" in 130, 131): read only the lines without it. [5.4a QA]

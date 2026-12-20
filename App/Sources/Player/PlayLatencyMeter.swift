@@ -11,11 +11,13 @@ import SonanceAudio
 final class PlayLatencyMeter {
     struct Sample: Sendable, Equatable {
         let seconds: Double
-        /// The engine did not exist yet: the first play after a launch.
+        /// The first sound since the app was launched.
         let cold: Bool
     }
 
     private(set) var samples: [Sample] = []
+    /// Something already sounded in this launch. Not reset by the self-test: there is one first play per launch.
+    private(set) var hasSounded: Bool = false
     private var task: Task<Void, Never>?
     /// The running measurement: a cancelled task that ends late must not clear the next one.
     private var ticket: Int = 0
@@ -26,7 +28,7 @@ final class PlayLatencyMeter {
     init() {}
 
     /// Called by the play command (and again by the steps it goes through: the first call counts).
-    func begin(cold: Bool, engine: @escaping @MainActor () -> PlaybackEngine?) {
+    func begin(engine: @escaping @MainActor () -> PlaybackEngine?) {
         guard task == nil else { return }
         let asked: Double = CACurrentMediaTime()
         let baseline: UInt64 = engine()?.statistics.callbacks ?? 0
@@ -48,7 +50,7 @@ final class PlayLatencyMeter {
                 let buffer: Double = Double(statistics.lastBufferFrames) / max(running.sampleRate, 1)
                 let first: Double = state.hostTime - Double(count) * buffer
                 let seconds: Double = max(first - asked, 0) + AVAudioSession.sharedInstance().outputLatency
-                self.add(Sample(seconds: seconds, cold: cold))
+                self.add(Sample(seconds: seconds, cold: !self.hasSounded), steps: running.startTimings)
                 return
             }
         }
@@ -72,12 +74,17 @@ final class PlayLatencyMeter {
         samples = []
     }
 
-    private func add(_ sample: Sample) {
+    private func add(_ sample: Sample, steps: PlaybackEngine.StartTimings) {
+        hasSounded = true
         samples.append(sample)
         if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
         let kind: String = sample.cold ? "primo dopo l'avvio" : "motore fermo"
-        DiagLog.log("player: play -> suono \(Int((sample.seconds * 1_000).rounded())) ms (\(kind))")
+        DiagLog.log("player: play -> suono \(Int((sample.seconds * 1_000).rounded())) ms (\(kind))"
+            + " · sessione \(Self.milliseconds(steps.session)) · attesa dati \(Self.milliseconds(steps.wait))"
+            + " · avvio \(Self.milliseconds(steps.start))")
     }
+
+    private static func milliseconds(_ seconds: Double) -> Int { Int((seconds * 1_000).rounded()) }
 
     /// One report line.
     var summary: String {

@@ -296,17 +296,21 @@ final class PlaybackEngineStarvationTests: XCTestCase {
     /// round) must not release a jump to a healthy track before that track's window is published.
     func testAFailingNeighbourDoesNotReleaseAJumpEarly() async throws {
         let directory = try FixtureDirectory()
-        let a = try makeTrack(directory, "nb-a", seconds: 3, seed: 98)
+        let a = try makeTrack(directory, "nb-a", seconds: 8, seed: 98)
         let b = try makeTrack(directory, "nb-b", seconds: 3, seed: 99)
         let c = try makeTrack(directory, "nb-c", seconds: 8, seed: 100)
         let engine = try makeEngine()
-        // `load` opens every file; B is removed right after, before the decoder (its first round decodes A
-        // first) reads it. A (3 s, one 4 s window) then wants B's head every round, and B fails every time.
+        // `load` opens every file. The first window (4 s) is all inside A (8 s), so the decoder has no use for B yet:
+        // B is removed for certain before it is read. Near A's end the window wants B's head every round, and B
+        // fails every time.
         try engine.load([a, b, c], playing: true)
+        try await waitUntil { !engine.isWaitingForWindow }
         try FileManager.default.removeItem(at: b)
         try engine.start()
+        engine.seek(toSeconds: 6.2)
+        _ = try engine.renderOffline(frameCount: Self.block)
         try await waitUntil { !engine.isWaitingForWindow }
-        XCTAssertEqual(engine.releasedUnready, 0, "B's failures do not release A's start")
+        XCTAssertEqual(engine.releasedUnready, 0, "B's failures do not release a jump inside A")
         try await renderPaced(engine, seconds: 0.5)
         let cID = engine.tracks[2].id
 

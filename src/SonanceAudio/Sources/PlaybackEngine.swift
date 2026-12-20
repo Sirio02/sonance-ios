@@ -171,6 +171,20 @@ public final class PlaybackEngine {
     /// later, once the window of the latest target is decoded.
     public var isEngineRunning: Bool { graph.engine.isRunning }
 
+    /// Main-actor steps of the latest start of a stopped engine, seconds (Diagnostics, SPEC 12: play to sound).
+    public struct StartTimings: Sendable, Equatable {
+        /// Audio session: category, IO buffer, activation.
+        public var session: Double = 0
+        /// From the end of the session step to the start: the wait for the decoded window (0 when it was there).
+        public var wait: Double = 0
+        /// `AVAudioEngine` prepare and start.
+        public var start: Double = 0
+    }
+
+    public private(set) var startTimings = StartTimings()
+    /// `systemUptime` at which `play()` was ready to start; nil once started.
+    private var startAsked: Double?
+
     /// Longest wait for a target's window before its jump (or start) is released anyway.
     private static let holdTimeout: Double = 1.0
     /// A stopped engine with no start pending stops polling a target whose window has not come by then.
@@ -222,12 +236,50 @@ public final class PlaybackEngine {
     // which is nonisolated and runs after the last reference is gone, so nothing can race with it.
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
-    public init(configuration: Configuration = Configuration()) throws {
-        self.configuration = configuration
+    public convenience init(configuration: Configuration = Configuration()) throws {
+        try self.init(configuration: configuration, graph: Self.makeGraph(configuration, sampleRate: 48_000))
+    }
+
+    /// An engine built ahead of the first play, with nothing loaded: the slow steps (audio session, `AVAudioEngine`,
+    /// its output unit; 30-113 ms for the engine alone, iPhone 15) run off the main actor, before anyone else sees
+    /// the graph. The session is activated only when nobody can notice (`prepareSession`); else the first `play()`
+    /// does it, as always. `likelySampleRate`: a first track at another rate rebuilds the source node in `load`.
+    public static func prepared(
+        configuration: Configuration = Configuration(), likelySampleRate: Double = 44_100
+    ) async throws -> PlaybackEngine {
+        let graph: AudioGraph = await Task.detached(priority: .userInitiated) { () -> AudioGraph in
+            #if os(iOS)
+            if configuration.managesAudioSession && !configuration.manualRendering { Self.prepareSession() }
+            #endif
+            let made: AudioGraph = Self.makeGraph(configuration, sampleRate: likelySampleRate)
+            if !configuration.manualRendering { made.engine.prepare() }
+            return made
+        }.value
+        return try PlaybackEngine(configuration: configuration, graph: graph)
+    }
+
+    private nonisolated static func makeGraph(_ configuration: Configuration, sampleRate: Double) -> AudioGraph {
         let pool = PCMSlotPool(
             slotCount: configuration.slotCount, capacity: configuration.slotCapacityFrames, guardFrames: 16)
-        let rate = configuration.outputSampleRate ?? 48_000
-        graph = AudioGraph(sampleRate: rate, pool: pool)
+        return AudioGraph(sampleRate: configuration.outputSampleRate ?? sampleRate, pool: pool)
+    }
+
+    #if os(iOS)
+    /// The category alone disturbs nobody. Activating it stops another app's music, and can call wireless headphones
+    /// over from another device: only with nothing playing and a wired route or the speaker.
+    private nonisolated static func prepareSession() {
+        let session = AVAudioSession.sharedInstance()
+        guard (try? session.setCategory(.playback, mode: .default)) != nil, !session.isOtherAudioPlaying else { return }
+        let output = AudioOutputKind(port: session.currentRoute.outputs.first?.portType)
+        guard output.latencyGuaranteed else { return }
+        try? session.setActive(true)
+    }
+    #endif
+
+    private init(configuration: Configuration, graph: AudioGraph) throws {
+        self.configuration = configuration
+        self.graph = graph
+        let rate = graph.sampleRate
         controller = ScratchController(ring: graph.ring)
         var settings = PCMFeeder.Settings()
         settings.windowSeconds = configuration.windowSeconds
@@ -692,6 +744,7 @@ public final class PlaybackEngine {
         pauseTask?.cancel()
         pauseTask = nil
         outputVolume = 1  // a fade of the app (sleep timer) never outlives the stop it led to
+        let began: Double = ProcessInfo.processInfo.systemUptime
         #if os(iOS)
         if configuration.managesAudioSession && !configuration.manualRendering {
             let session = AVAudioSession.sharedInstance()
@@ -701,6 +754,11 @@ public final class PlaybackEngine {
         }
         #endif
         let running = graph.engine.isRunning
+        if !running {
+            let now: Double = ProcessInfo.processInfo.systemUptime
+            startTimings = StartTimings(session: now - began)
+            startAsked = now
+        }
         controller.setMotor(on: true)
         // A stopped engine left its gate wherever the last callback was (open, after an
         // interruption or a configuration change): restart from silence and fade in, unless a
@@ -851,8 +909,12 @@ public final class PlaybackEngine {
     /// Starts `AVAudioEngine` now (also required before `renderOffline`), whether or not the latest target's window
     /// is decoded: the app starts through `play()`, which waits for it.
     public func start() throws {
+        let began: Double = ProcessInfo.processInfo.systemUptime
         graph.engine.prepare()
         try graph.engine.start()
+        startTimings.start = ProcessInfo.processInfo.systemUptime - began
+        startTimings.wait = startAsked.map { (asked: Double) -> Double in max(began - asked, 0) } ?? 0
+        startAsked = nil
         record(.start)
         settledLoadPending = false
         // A target asked for while stopped is reached now: judge the events then.

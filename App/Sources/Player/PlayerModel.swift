@@ -13,8 +13,9 @@ import SonanceData
 /// new `load` (a de-clicked jump).
 ///
 /// Tracks are resolved to rows (`TrackRow`: title, artist, file) from a cache seeded by the list that was tapped,
-/// else from the store. A track whose file is missing is left out of the engine window and skipped. Nothing is
-/// created at launch: the engine exists from the first play on (`onEngineCreated` tells `VinylLab`).
+/// else from the store. A track whose file is missing is left out of the engine window and skipped. The engine is
+/// built right after the launch, off the main actor, with the restored entry loaded (`warmUp`, ADR 0042), or at the
+/// first play if that comes before (`onEngineCreated` tells `VinylLab`).
 ///
 /// System glue (Now Playing, remote commands, session notifications) is in `PlayerModel+System.swift`; the spike
 /// probes that are still useful (Live Activity, soak, widget) in `Spike/PlaybackProbes.swift`.
@@ -84,6 +85,7 @@ final class PlayerModel {
     @ObservationIgnored private var entryPosition: Double = 0
     /// Play to sound (SPEC 12: 100 ms), for every play that starts a stopped engine.
     @ObservationIgnored let playLatency: PlayLatencyMeter = PlayLatencyMeter()
+    @ObservationIgnored private var warmedUp = false
     /// The user's queue while the self-test plays its own (slice 5.4). Nothing is stored meanwhile: an app killed in
     /// the middle comes back with the queue saved before the test.
     @ObservationIgnored private var selfTestSnapshot: QueueSnapshot?
@@ -489,41 +491,46 @@ final class PlayerModel {
             queueChanged()
         }
         let start: Double = queue.current?.entryID == positionEntry ? position : 0
-        guard let current: QueueEntry = queue.current, let engine = createdEngine() else { return }
-        var entries: [QueueEntry] = []
-        var urls: [URL] = []
-        for entry: QueueEntry in engineWindow() {
-            guard let url: URL = fileURL(for: entry) else { continue }
-            entries.append(entry)
-            urls.append(url)
-        }
+        // The current file alone: opening a file blocks the main actor and delays the sound. The next ones follow
+        // once this one has its data (`extendWhenReady`).
+        guard let current: QueueEntry = queue.current, let url: URL = fileURL(for: current),
+            let engine = createdEngine()
+        else { return }
         let loops: Bool = queue.loopsCurrent && !sleep.stopsAtTrackEnd
         do {
             let began: Double = CACurrentMediaTime()
-            try engine.load(urls, startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
-            logSlow("apertura dei file", since: began)
+            try engine.load([url], startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
+            logSlow("apertura del file", since: began)
         } catch {
-            DiagLog.log("engine: load FAILED (\((error as NSError).code)) count=\(urls.count)")
-            // One file of the window could not be opened: the current one alone.
-            let alone: Bool = urls.count > 1
-                && (try? engine.load([urls[0]], startIndex: 0, startSeconds: start, repeatAll: loops)) != nil
-            guard alone else {
-                // Nothing changed in the engine: the old window must not keep sounding behind a "paused" player.
-                playLatency.cancel()
-                engine.pause()
-                engineTrackID = nil
-                isPlaying = false
-                stateChanged()
-                return
-            }
-            entries = [entries[0]]
+            DiagLog.log("engine: load FAILED (\((error as NSError).code))")
+            // Nothing changed in the engine: the old window must not keep sounding behind a "paused" player.
+            playLatency.cancel()
+            engine.pause()
+            engineTrackID = nil
+            isPlaying = false
+            stateChanged()
+            return
         }
-        mapEngineTracks(engine.tracks, to: entries)
+        mapEngineTracks(engine.tracks, to: [current])
         engineTrackID = engine.tracks.first?.id
         pendingPosition = 0
         updateNowPlayingRow()
-        DiagLog.log("player: window count=\(entries.count) current=\(current.entryID == entries.first?.entryID)")
+        DiagLog.log("player: loaded play=\(play)")
         if play { resume() } else { stateChanged() }
+        extendWhenReady(ticket: ticket)
+    }
+
+    /// The next entries of the window, once the engine has the data of the current one (and its start is behind).
+    private func extendWhenReady(ticket: Int) {
+        Task { [weak self] in
+            var rounds: Int = 0
+            while let self, ticket == self.generation, self.engine?.isWaitingForWindow ?? false, rounds < 250 {
+                rounds += 1
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            guard let self, ticket == self.generation else { return }
+            self.refreshUpcoming()
+        }
     }
 
     /// The engine crossed into another track by itself: the queue follows and the window grows.
@@ -679,6 +686,11 @@ final class PlayerModel {
             DiagLog.log("engine: init FAILED (\((error as NSError).code))")
             return nil
         }
+        adopt(created)
+        return created
+    }
+
+    private func adopt(_ created: PlaybackEngine) {
         created.onStateChange = { [weak self] in self?.engineStateChanged() }
         created.onTrackChange = { [weak self] (track: PlaybackEngine.Track) in self?.engineChangedTrack(track) }
         created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
@@ -687,7 +699,41 @@ final class PlayerModel {
         equalizer.applyNow()
         applyCrossfade()
         onEngineCreated?(created)
-        return created
+    }
+
+    // MARK: Warm-up (ADR 0042)
+
+    /// Builds the engine off the main actor and loads the restored entry, paused, so the first play only has to start
+    /// it. Once per launch, at the first activation (never for a background launch). A play that comes first builds its
+    /// own engine, and this one is dropped.
+    private func warmUp() {
+        guard !warmedUp, engine == nil, Self.warmUpAllowed else { return }
+        warmedUp = true
+        let began: Double = CACurrentMediaTime()
+        Task { [weak self] in
+            let made: PlaybackEngine
+            do {
+                made = try await PlaybackEngine.prepared()
+            } catch {
+                DiagLog.log("engine: warm-up FAILED (\((error as NSError).code))")
+                return
+            }
+            guard let self, self.engine == nil else { return }
+            self.adopt(made)
+            DiagLog.log("engine: ready in \(Int(((CACurrentMediaTime() - began) * 1_000).rounded())) ms")
+            guard self.hasQueue, self.loadingTicket == nil, !self.isPlaying, !self.isSelfTesting else { return }
+            self.startCurrent(at: self.pendingPosition, play: false)
+        }
+    }
+
+    /// The Simulator's audio server sometimes aborts the app while an engine is created (BACKLOG, run 50536093669):
+    /// there only the test that asks for it warms up.
+    private static var warmUpAllowed: Bool {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.bool(forKey: "audio.warmUp")
+        #else
+        return true
+        #endif
     }
 
     // MARK: Play to sound
@@ -695,7 +741,7 @@ final class PlayerModel {
     /// Starts measuring play to sound if the engine is stopped (a running one answers within a buffer).
     private func measurePlay() {
         guard !(engine?.isEngineRunning ?? false) else { return }
-        playLatency.begin(cold: engine == nil) { [weak self] in self?.engine }
+        playLatency.begin { [weak self] in self?.engine }
     }
 
     /// Main-thread steps of a play that take a frame or more (the ~179 ms stall of the first play, SPEC 12).
@@ -991,6 +1037,8 @@ final class PlayerModel {
         if toBackground {
             saveNow()
             MaintenanceTask.submitIfNeeded()
+        } else {
+            warmUp()
         }
     }
 }

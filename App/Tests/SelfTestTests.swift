@@ -74,11 +74,11 @@ final class SelfTestTests: XCTestCase {
     /// first one does not clear it.
     func testACancelledPlayMeasurementLeavesTheNextOneAlone() async throws {
         let meter = PlayLatencyMeter()
-        meter.begin(cold: true) { nil }
+        meter.begin { nil }
         XCTAssertTrue(meter.isMeasuring)
         meter.cancel()
         XCTAssertFalse(meter.isMeasuring)
-        meter.begin(cold: false) { nil }
+        meter.begin { nil }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(meter.isMeasuring)
         meter.cancel()

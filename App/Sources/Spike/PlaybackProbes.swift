@@ -146,11 +146,14 @@ final class PlaybackProbes {
             defaults.set(playing, forKey: SpikeShared.isPlayingKey)
             if playing { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }
         }
-        if playing {
-            let status = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
-            DiagLog.log("keychain: app write \(SharedKeychain.label(status))")
+        // Off the main actor: calls to other processes, which held back the start of the sound (slice 5.4b).
+        Task.detached(priority: .utility) {
+            if playing {
+                let status = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
+                DiagLog.log("keychain: app write \(SharedKeychain.label(status))")
+            }
+            WidgetCenter.shared.reloadAllTimelines()
         }
-        WidgetCenter.shared.reloadAllTimelines()
         if let activity {
             let content = ActivityContent(state: currentActivityState, staleDate: nil)
             nonisolated(unsafe) let unsafeActivity = activity

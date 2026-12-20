@@ -278,8 +278,7 @@ final class SelfTestModel {
     private func playStep(_ player: PlayerModel, tracks: [TrackRow]) async {
         player.selfTestOwnsPause = true
         defer { player.selfTestOwnsPause = false }
-        let cold: Bool = player.engine == nil
-        if !cold { await wait(0.5) }  // `beginSelfTest` paused: the first play must start a stopped engine too
+        if player.engine != nil { await wait(0.5) }  // `beginSelfTest` paused: the first play must start a stopped engine too
         player.engine?.resetStatistics()
         player.playLatency.resetForSelfTest()
         player.playForSelfTest(tracks)

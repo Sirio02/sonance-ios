@@ -135,7 +135,8 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `PlaybackQueue` (SonanceCore `Playback/`: play order, repeat, shuffle with artist spread, play next, snapshot) and
   the `PlaybackEngine`, which gets a 3-entry window extended at each gapless crossing (`onTrackChange` →
   `setUpcoming`); rows from the tapped list or `LibraryStore.tracks(ids:)`; queue saved as `Library/queue.json`
-  (`QueueStorage`). `PlayerModel+System` = Now Playing, remote commands, session notifications. UI:
+  (`QueueStorage`). The engine is built off the main actor right after the launch and takes the restored entry, paused
+  (`warmUp`, ADR 0042); a load opens the current file first, the next two follow. `PlayerModel+System` = Now Playing, remote commands, session notifications. UI:
   `PlayerTitleBand`, `PlayerProgress` (scrub), `PlayerTransport` (`PlayerControls.swift`) and `QueueSheet`, placed
   by `VinylScreen` around the disc.
 - Ratings, lock screen, sleep timer (slice 5.3a, ADR 0039): `Library/TrackRatings.swift` holds the liked / disliked ID

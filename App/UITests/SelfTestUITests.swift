@@ -16,7 +16,7 @@ final class SelfTestUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += [
             "-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-skipSplash", "YES", "-library.demo", "1",
-            "-library.section", "tracks",
+            "-library.section", "tracks", "-audio.warmUp", "YES",
         ]
         app.launch()
         XCTAssertTrue(app.buttons["tab.settings"].waitForExistence(timeout: 15), "the app did not launch")
