@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.4a ·
-**Now: 5.4b on `wip/slice-5.4`: first play 340 ms (target 100), waiting for the step times in the phone's log.**
+Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.4b ·
+**Now: the user runs `docs/checklist-5.4b.md` on IPA #52; then `reports/phase-5.md` and the Phase 5 gate.**
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -12,23 +12,24 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
   Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
   (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
-- **Slices 5.2-5.2b** (12-16..18, IPA #46-**#47**, ADR 0038): product mini-vinyl, quick actions, Barra classica, swipe
-  track change, ShellLab windows. **Device 12-19: passed** (`reports/slice-5.2-prova.md`): open ≤ 317 ms, 0 starved.
-- **Slice 5.3a** (12-19, IPA **#48**, ADR 0039): likes (migration 6), shuffle weight, lock-screen cover and buttons, sleep
-  timer, five quick actions. **Device 12-19: passed** (`reports/slice-5.3a-prova.md`).
+- **Slices 5.2-5.2b** (12-16..18, IPA #46-#47, ADR 0038): product mini-vinyl, quick actions, Barra classica. Device: passed.
+- **Slice 5.3a** (12-19, IPA #48, ADR 0039): likes, shuffle weight, lock screen, sleep timer. Device: passed.
 - **Slice 5.3b** (12-19, IPA **#49**, ADR 0040): EQ and limiter in the render block, crossfade 0-12 s tied to the platter.
   **Device 12-19: passed** (`reports/slice-5.3b-prova.md`): 0 starved, callback max 0.17 ms, drag 2/1395 dropped.
 - **Slice 5.4a** (12-19..20, IPA **#50**, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
   Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest background run,
   accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
   (`reports/slice-5.4-prova.md`): 0 starved, 0 frames lost scratching, touch to audio 31.9 ms; first play fails.
+- **Slice 5.4b** (12-20, IPA **#52**, #51 cancelled, ADR 0042): engine built off main after the launch, one file per
+  load, session activated only by a play, step times in the log; flaky audio test fixed. CI 50640440973 green.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-19 until the end of 5.4 (5.4b included).
-2. First play: the log lines "sul main" (engine creation, file opening, start) say which step costs; fix, IPA #51. The
-   user then repeats the self-test and one hour with the screen locked, no call (best run so far 38 min).
-3. Flaky tests: `testAFailingNeighbourDoesNotReleaseAJumpEarly` (BACKLOG: make the order certain), `testLikeAndSleepTimer`.
+2. With the results of `docs/checklist-5.4b.md`: complete `reports/slice-5.4-prova.md`. First play still over 100 ms: the
+   log line "play -> suono" gives session / wait / start; fix or recalibrate by ADR (the user decides).
+3. One hour with the screen locked and no call (best run so far 38 min) closes SPEC 19 #3.
 4. `reports/phase-5.md` (SPEC 19 #1-#4, #12, #15), then the Phase 5 gate with the open choices in `docs/BACKLOG.md`.
+   Known flaky: `testLikeAndSleepTimer`. A wait command's exit code is not the CI outcome: read the conclusion.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -36,7 +37,8 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test
+0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test ·
+0042 engine warm-up
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.

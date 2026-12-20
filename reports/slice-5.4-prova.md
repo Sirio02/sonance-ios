@@ -32,6 +32,7 @@ superati. Punto 2 (60 minuti) da completare. Se la coda sia tornata come prima d
   Nelle due prove dell'autotest i persi sono 0.
 - **Senza un obiettivo in SPEC:** avvio 7,93% di frame persi (max 196 ms), riposo 2,13% (max 135 ms).
 
-## Da fare nella 5.4b
-1. Primo play: capire dal log quale passo costa di più, poi portarlo sotto i 100 ms.
-2. Un'ora di fila a schermo bloccato senza chiamate: si può fare sulla prossima IPA, il contatore conserva il tratto migliore.
+## Nella 5.4b
+1. Primo play: nel log la creazione del motore costa 113 ms (30 in un secondo avvio, da 203 ms in tutto) e i file 18.
+   Nella IPA #52 il motore si prepara all'apertura dell'app e al tocco si apre un file solo (ADR 0042). **Da misurare.**
+2. Un'ora di fila a schermo bloccato senza chiamate: si può fare sulla IPA #52, il contatore conserva il tratto migliore.
