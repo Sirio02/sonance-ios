@@ -66,6 +66,12 @@ final class VinylLab {
     /// Times the hand engaged (begin), and those not sent because the motor was off.
     @ObservationIgnored private(set) var grabs = 0
     @ObservationIgnored private(set) var grabsNotSent = 0
+    /// Hands that woke the engine on a paused record (ADR 0044): how many, the latest and the longest wait on the main
+    /// actor (seconds), and the touches the engine refused (another app plays, no decoded audio yet).
+    @ObservationIgnored private(set) var handWakes = 0
+    @ObservationIgnored private(set) var lastHandWake: Double?
+    @ObservationIgnored private(set) var longestHandWake: Double = 0
+    @ObservationIgnored private(set) var handRefusals = 0
     @ObservationIgnored private var route: AudioRouteInfo?
     @ObservationIgnored private var routeReadAt: Double = -10
     @ObservationIgnored private var flashTask: Task<Void, Never>?
@@ -149,6 +155,18 @@ final class VinylLab {
         discTaps += 1
         if isTestRunning { testCounts.taps += 1 }
         togglePlayback()
+    }
+
+    /// `seconds`: how long the engine took to start under the hand; nil = it was refused.
+    func handWoke(seconds: Double?) {
+        guard let seconds else {
+            handRefusals += 1
+            return
+        }
+        player?.playLatency.hardwareStarted()
+        handWakes += 1
+        lastHandWake = seconds
+        longestHandWake = max(longestHandWake, seconds)
     }
 
     func handGrabbed(sent: Bool) {
@@ -419,6 +437,9 @@ final class VinylLab {
                 "SCRATCH cb max \(callback) ms su \(buffer) ms · cb \(stats.scratchCallbacks)"
                     + " · comandi persi \(droppedCommands) · prese \(grabs) (non inviate \(grabsNotSent))")
         }
+        lines.append(
+            "MANO a disco in pausa: risvegli \(handWakes), max \(Self.ms(longestHandWake, digits: 0)) ms"
+                + " · rifiutati \(handRefusals)")
         return lines
     }
 

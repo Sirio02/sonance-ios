@@ -58,6 +58,38 @@ final class SelfTestRulesTests: XCTestCase {
         XCTAssertEqual(try verdict("play.warm", measures), .fail)
     }
 
+    /// The test's first play is either the launch's first or a new track's: the other one says why it is missing.
+    func testAFirstPlayAndANewTrackAreJudgedApart() throws {
+        var measures = SelfTestMeasures()
+        measures.newTrackPlay = 0.1049
+        XCTAssertEqual(try verdict("play.new", measures), .fail)
+        XCTAssertEqual(try verdict("play.cold", measures), .notMeasured)
+        measures.newTrackPlay = nil
+        measures.coldPlay = 0.1049
+        XCTAssertEqual(try verdict("play.cold", measures), .pass)
+        XCTAssertEqual(try verdict("play.new", measures), .notMeasured)
+        let line: String = try XCTUnwrap(SelfTestRules.checks(measures).first { $0.id == "play.new" }).line
+        XCTAssertTrue(line.contains("era il primo play"), line)
+    }
+
+    func testAPausedRecordMustFollowTheHandAndStayPaused() throws {
+        var measures = SelfTestMeasures()
+        var scratch = SelfTestMeasures.PausedScratch(
+            answered: true, wake: 0.02, moved: 1.70, expected: 1.72, stayedPaused: true)
+        measures.pausedScratch = scratch
+        XCTAssertEqual(try verdict("scratch.paused", measures), .pass)
+        scratch.moved = 1.5
+        measures.pausedScratch = scratch
+        XCTAssertEqual(try verdict("scratch.paused", measures), .fail, "left behind")
+        scratch.moved = 1.72
+        scratch.stayedPaused = false
+        measures.pausedScratch = scratch
+        XCTAssertEqual(try verdict("scratch.paused", measures), .fail, "it started to play")
+        measures.pausedScratch = SelfTestMeasures.PausedScratch(
+            answered: false, wake: 0, moved: 0, expected: 0, stayedPaused: true)
+        XCTAssertEqual(try verdict("scratch.paused", measures), .fail, "no answer")
+    }
+
     func testFadesMustAllComplete() throws {
         var measures = SelfTestMeasures()
         measures.fades = SelfTestMeasures.Fades(asked: 2, completed: 2, skipped: 0, abandoned: 0)

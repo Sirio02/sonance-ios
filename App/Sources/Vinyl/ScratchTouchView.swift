@@ -44,9 +44,12 @@ final class ScratchTouchView: UIView {
     private var activeTouch: UITouch?
     /// A simulated finger (self-test) is on the disc: real touches are ignored meanwhile.
     private var simulatedTouch = false
-    /// The current gesture reaches the audio (the motor was on when the hand engaged, and it has
-    /// stayed on since).
+    /// The current gesture reaches the audio (the engine took the hand when it engaged, and has not
+    /// stopped since).
     private var gestureLive = false
+    /// This gesture had to wake the engine (ADR 0044): its touches waited for the hardware, not for the scratch path,
+    /// so they leave no latency marker.
+    private var gestureWokeEngine = false
     /// Newest timestamp sent to the controller in the current gesture (keeps a forced `end` monotonic).
     private var lastSentTimestamp: Double = 0
     /// Layout that arrived during a gesture: moving the tracker's center mid-gesture would read as
@@ -169,6 +172,7 @@ final class ScratchTouchView: UIView {
             interpreter.tracker.center = geometry.center
             interpreter.tracker.radius = geometry.radius
         }
+        lab.engine?.handUp()  // a record that plays goes on; a paused one comes to rest
         // A render requested during the gesture starts now (if no other surface holds one).
         model.setGestureActive(false, for: self)
     }
@@ -297,6 +301,7 @@ final class ScratchTouchView: UIView {
         let sample = Self.sample(touch, in: self)
         lab.touchStatistics.beginGesture()
         lab.touchStatistics.recordBatch(handlerTime: handlerTime, sampleTimestamps: [sample.timestamp])
+        wakeForHand()
         let sent = execute(interpreter.touchDown(sample))
         markTouchBatch(sent: sent, newestRealTimestamp: sample.timestamp)
     }
@@ -349,7 +354,7 @@ final class ScratchTouchView: UIView {
     /// Latency marker (ADR 0007): once per touch handling that sent at least one hand command,
     /// with the timestamp of its newest real touch. Never for display-link or teardown commands.
     private func markTouchBatch(sent: Bool, newestRealTimestamp: Double) {
-        guard sent, let engine = lab.engine else { return }
+        guard sent, !gestureWokeEngine, let engine = lab.engine else { return }
         engine.controller.markTouchBatch(timestamp: newestRealTimestamp)
     }
 
@@ -358,10 +363,25 @@ final class ScratchTouchView: UIView {
         return TouchSample(x: Double(location.x), y: Double(location.y), timestamp: touch.timestamp)
     }
 
-    /// Executes the interpreter's outputs. A gesture reaches the audio only if the motor was on
-    /// when the hand engaged (a paused engine does not render, its ring would fill with stale
+    /// The record is paused: the engine starts now, at the touch, so it is ready when the hand takes hold (a tap
+    /// finds it running too). Refused while another app plays: then the disc does not answer, as before ADR 0044.
+    private func wakeForHand() {
+        gestureWokeEngine = false
+        guard let engine = lab.engine, !engine.isPlaying else { return }
+        let running = engine.isEngineRunning
+        let began = CACurrentMediaTime()
+        let awake = engine.handDown()
+        guard !running else { return }
+        gestureWokeEngine = awake
+        let milliseconds = Int(((CACurrentMediaTime() - began) * 1_000).rounded())
+        DiagLog.log("vinyl: hand on a paused record, engine \(awake ? "awake in \(milliseconds) ms" : "not started")")
+        lab.handWoke(seconds: awake ? CACurrentMediaTime() - began : nil)
+    }
+
+    /// Executes the interpreter's outputs. A gesture reaches the audio only if the engine takes the
+    /// hand when it engages (a stopped engine does not render, its ring would fill with stale
     /// commands); begin / move / end of one gesture are therefore always sent together or not at all.
-    /// If the motor stops mid-gesture the gesture is closed at once (see
+    /// If the engine stops mid-gesture the gesture is closed at once (see
     /// `abandonGestureIfEngineStopped`). Returns whether a hand command reached the controller.
     @discardableResult
     private func execute(_ outputs: [DiscGestureOutput]) -> Bool {
@@ -372,7 +392,7 @@ final class ScratchTouchView: UIView {
         for output in outputs {
             switch output {
             case let .begin(angle, timestamp):
-                gestureLive = engine?.isPlaying ?? false
+                gestureLive = engine?.handEngaged() ?? false
                 lab.handGrabbed(sent: gestureLive)
                 fingerBase = nil
                 if gestureLive, let engine {
@@ -409,7 +429,7 @@ final class ScratchTouchView: UIView {
             gestureLive = false
             return
         }
-        guard !engine.isPlaying else { return }
+        guard !engine.takesHand else { return }
         gestureLive = false
         let timestamp = max(lastSentTimestamp, interpreter.tracker.lastTimestamp)
         engine.controller.end(angularVelocity: 0, timestamp: timestamp)
@@ -436,6 +456,7 @@ extension ScratchTouchView: SimulatedTouchTarget {
         gestureLive = false
         interpreter.classifier.strategy = lab.dials.tapStrategy
         interpreter.predictionEnabled = false
+        wakeForHand()
         execute(interpreter.touchDown(simulatedSample(angle: angle, timestamp: timestamp)))
         return true
     }

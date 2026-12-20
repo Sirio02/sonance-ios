@@ -23,6 +23,7 @@ final class SelfTestModel {
         case fades
         case jumps
         case scratch
+        case pausedScratch
         case transitions
         case miniVinyl
         case scroll
@@ -34,6 +35,7 @@ final class SelfTestModel {
             case .fades: return "Dissolvenze"
             case .jumps: return "Salti e cambi di brano"
             case .scratch: return "Scratch simulato"
+            case .pausedScratch: return "Scratch a disco in pausa"
             case .transitions: return "Apertura e chiusura del player"
             case .miniVinyl: return "Mini-vinile"
             case .scroll: return "Scorrimento della libreria"
@@ -164,6 +166,7 @@ final class SelfTestModel {
             case .fades: await fadesStep(player)
             case .jumps: await jumpsStep(player)
             case .scratch: await scratchStep(shell)
+            case .pausedScratch: await pausedScratchStep(shell)
             case .transitions: await transitionsStep(shell)
             case .miniVinyl: await miniVinylStep(shell)
             case .scroll: await scrollStep(shell)
@@ -295,7 +298,10 @@ final class SelfTestModel {
         }
         let samples: [PlayLatencyMeter.Sample] = player.playLatency.samples
         measures.coldPlay = samples.first { (sample: PlayLatencyMeter.Sample) -> Bool in sample.cold }?.seconds
-        measures.warmPlays = samples.filter { (sample: PlayLatencyMeter.Sample) -> Bool in !sample.cold }
+        // Something had already played in this launch: the first sample is the test's queue loaded on a stopped engine,
+        // not a pause that ends.
+        if measures.coldPlay == nil { measures.newTrackPlay = samples.first?.seconds }
+        measures.warmPlays = samples.dropFirst()
             .map { (sample: PlayLatencyMeter.Sample) -> Double in sample.seconds }
     }
 
@@ -394,6 +400,45 @@ final class SelfTestModel {
         let pacing: FramePacing = shell.vinyl.simulatedPacing
         shell.vinyl.isSimulating = false
         measures.simulatedScratchFrames = Self.frames(PacingTotals(pacing))
+    }
+
+    /// A hand on a paused record (ADR 0044): a slow, steady turn. The record must travel with it and stay paused.
+    private func pausedScratchStep(_ shell: ShellModel) async {
+        let player: PlayerModel = shell.player
+        guard await openPlayer(shell), let engine: PlaybackEngine = player.engine,
+            let disc = shell.vinyl.simulatedTouchTarget
+        else { return }
+        player.selfTestOwnsPause = true
+        defer { player.selfTestOwnsPause = false }
+        player.pause()
+        guard await wait(upTo: 4, until: { !engine.isEngineRunning }) else { return }
+        shell.vinyl.isSimulating = true
+        defer { shell.vinyl.isSimulating = false }
+        let wakes: Int = shell.vinyl.handWakes
+        let before: Double = engine.currentTime
+        let turn: Double = 1.5  // radians per second
+        let seconds: Double = 4
+        var answered: Bool = false
+        guard disc.simulatedTouchDown(angle: 0, timestamp: CACurrentMediaTime()) else { return }
+        await driver.run(seconds: seconds) { (elapsed: Double, now: Double) in
+            if engine.takesHand { answered = true }
+            disc.simulatedTouchMoved([(angle: turn * elapsed, timestamp: now)])
+        }
+        await wait(0.2)  // the finger is still: the record has caught up
+        let moved: Double = engine.currentTime - before
+        let stayedPaused: Bool = !player.isPlaying
+        guard !cancelled else {
+            disc.simulatedTouchCancelled()
+            return
+        }
+        disc.simulatedTouchUp(angle: turn * seconds, timestamp: CACurrentMediaTime())
+        measures.pausedScratch = SelfTestMeasures.PausedScratch(
+            answered: answered && shell.vinyl.handWakes > wakes, wake: shell.vinyl.lastHandWake ?? 0, moved: moved,
+            expected: turn * seconds / (2 * Double.pi) * PlatterMath.secondsPerTurn(rpm: PlatterMath.rpm33),
+            stayedPaused: stayedPaused)
+        await wait(0.5)
+        player.play()
+        await wait(1)
     }
 
     private func transitionsStep(_ shell: ShellModel) async {

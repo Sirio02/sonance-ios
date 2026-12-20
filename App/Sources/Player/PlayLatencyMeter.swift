@@ -68,6 +68,9 @@ final class PlayLatencyMeter {
         if finished == ticket { task = nil }
     }
 
+    /// A hand on a paused record started the audio hardware (ADR 0044): the next play is no longer the launch's first.
+    func hardwareStarted() { hasSounded = true }
+
     /// The self-test judges its own plays only.
     func resetForSelfTest() {
         cancel()
@@ -94,7 +97,7 @@ final class PlayLatencyMeter {
             guard let worst: Double = values.max() else { return "n 0" }
             return "max \(Int((worst * 1_000).rounded())) ms (n \(values.count))"
         }
-        return "play -> suono: primo dopo l'avvio \(text(true)) · dalla pausa \(text(false))"
+        return "play -> suono: primo dopo l'avvio \(text(true)) · poi, a motore fermo \(text(false))"
             + " · obiettivo 150 e 100 ms"
     }
 }

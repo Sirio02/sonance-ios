@@ -34,6 +34,7 @@ su 100, **non superato di 5 ms**. Dettagli in `reports/slice-5.5-prova.md`.
 - **Rischi:** memoria a 176 MB su 200 con soli 112 brani; latenza dello scratch con 0,1 ms di margine.
 
 ## Decisioni per il gate
+**Risposta del 20/12: tutte le proposte confermate**, idee comprese (I-17 sì, I-18 e I-19 no) e piano della Fase 6.
 1. **Chiudere la fase?** Proposta: prima una slice breve, la **5.6**: scratch a disco in pausa, contatori audio in background nel
    log, etichetta corretta nell'autotest. Poi il gate.
 2. **I 5 ms in più del play con brano nuovo:** proposta: accettarli, senza cambiare il limite.

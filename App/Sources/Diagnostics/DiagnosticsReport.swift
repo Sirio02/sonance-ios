@@ -30,7 +30,7 @@ enum DiagnosticsReport {
             "Live Activity: abilitate \(yesNo(player.probes.liveActivitiesEnabled)) · \(player.probes.liveActivityResult)",
             "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying))",
             "  \(player.queueSummary)",  // counts and modes only, no titles
-            "  heartbeat in background \(player.probes.backgroundHeartbeats) · interruzioni \(player.interruptions)"
+            "  heartbeat in background \(player.probes.backgroundHeartbeats) · \(player.probes.backgroundLoad.summary) · interruzioni \(player.interruptions)"
                 + " · cambi route \(player.routeChanges)",
             "Motore: \(player.probes.engineSummary)",
             "  suono: \(player.soundSummary)",

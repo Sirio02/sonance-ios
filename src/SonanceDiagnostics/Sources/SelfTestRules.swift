@@ -114,9 +114,32 @@ public struct SelfTestMeasures: Sendable, Equatable {
         }
     }
 
+    /// A hand on a paused record (ADR 0044).
+    public struct PausedScratch: Sendable, Equatable {
+        /// The engine took the hand.
+        public var answered: Bool
+        /// From the touch to the started engine, seconds.
+        public var wake: Double
+        /// Audio travelled under the hand and what the hand's rotation asked for, seconds.
+        public var moved: Double
+        public var expected: Double
+        /// Nothing started to play by itself.
+        public var stayedPaused: Bool
+
+        public init(answered: Bool, wake: Double, moved: Double, expected: Double, stayedPaused: Bool) {
+            self.answered = answered
+            self.wake = wake
+            self.moved = moved
+            self.expected = expected
+            self.stayedPaused = stayedPaused
+        }
+    }
+
     public var audio: Audio?
-    /// Play to sound, seconds: the first play after the app's launch, and the later ones from a pause.
+    /// Play to sound, seconds: the first play after the app's launch; the test's own first play when something had
+    /// already played in this launch (it loads a new track on a stopped engine); the later ones, from a pause.
     public var coldPlay: Double?
+    public var newTrackPlay: Double?
     public var warmPlays: [Double] = []
     public var fades: Fades?
     /// Open and close durations, seconds.
@@ -124,6 +147,7 @@ public struct SelfTestMeasures: Sendable, Equatable {
     public var closes: [Double] = []
     public var transitionFrames: SelfTestFrames?
     public var simulatedScratchFrames: SelfTestFrames?
+    public var pausedScratch: PausedScratch?
     public var simulatedDrags: Int = 0
     public var simulatedDragFrames: SelfTestFrames?
     public var scrollFrames: SelfTestFrames?
@@ -144,6 +168,8 @@ public enum SelfTestRules {
     public static let playLimit: Double = 0.100
     /// ADR 0043: the first play after a launch also starts the audio hardware (about 60 ms).
     public static let firstPlayLimit: Double = 0.150
+    /// The record must be where the hand took it, within this many seconds of audio.
+    public static let pausedScratchTolerance: Double = 0.15
     /// ADR 0017 #4 (60 Hz device): software p95 and total with the output latency.
     public static let softwareLatencyLimit: Double = 0.017
     public static let totalLatencyLimit: Double = 0.032
@@ -163,7 +189,12 @@ public enum SelfTestRules {
         var result: [SelfTestCheck] = []
         result.append(starved(m.audio))
         result.append(callback(m.audio))
-        result.append(play(id: "play.cold", title: "Primo play dopo l'avvio", m.coldPlay.map { [$0] } ?? [], limit: firstPlayLimit))
+        result.append(play(
+            id: "play.cold", title: "Primo play dopo l'avvio", m.coldPlay.map { [$0] } ?? [], limit: firstPlayLimit,
+            otherwise: m.newTrackPlay == nil ? nil : "qualcosa aveva già suonato"))
+        result.append(play(
+            id: "play.new", title: "Play di un brano nuovo", m.newTrackPlay.map { [$0] } ?? [], limit: playLimit,
+            otherwise: m.coldPlay == nil ? nil : "era il primo play"))
         result.append(play(id: "play.warm", title: "Play dalla pausa", m.warmPlays, limit: playLimit))
         result.append(fades(m.fades))
         result.append(transition(id: "open", title: "Apertura del player", m.opens))
@@ -172,6 +203,7 @@ public enum SelfTestRules {
         result.append(frames(
             id: "scratch.simulated", title: "Frame con scratch simulato", m.simulatedScratchFrames,
             minimum: minimumScratchFrames))
+        result.append(pausedScratch(m.pausedScratch))
         result.append(drags(
             id: "drag.simulated", title: "Mini-vinile, spostamenti simulati", count: m.simulatedDrags,
             m.simulatedDragFrames))
@@ -210,12 +242,35 @@ public enum SelfTestRules {
             id: "callback", title: title, value: value, target: "0", verdict: audio.lateCallbacks == 0 ? .pass : .fail)
     }
 
-    private static func play(id: String, title: String, _ samples: [Double], limit: Double) -> SelfTestCheck {
+    /// `otherwise`: why there is no sample, when that is known.
+    private static func play(
+        id: String, title: String, _ samples: [Double], limit: Double, otherwise: String? = nil
+    ) -> SelfTestCheck {
         let target: String = "<= \(ms(limit, digits: 0)) ms"
-        guard let worst: Double = samples.max() else { return missing(id: id, title: title, target: target) }
+        guard let worst: Double = samples.max() else {
+            return missing(id: id, title: title, target: target, reason: otherwise)
+        }
         return SelfTestCheck(
             id: id, title: title, value: "max \(ms(worst)) ms (n \(samples.count))", target: target,
             verdict: worst <= limit ? .pass : .fail)
+    }
+
+    private static func pausedScratch(_ scratch: SelfTestMeasures.PausedScratch?) -> SelfTestCheck {
+        let id: String = "scratch.paused"
+        let title: String = "Scratch a disco in pausa"
+        let target: String = "segue la mano, resta in pausa"
+        guard let scratch else { return missing(id: id, title: title, target: target) }
+        guard scratch.answered else {
+            return SelfTestCheck(
+                id: id, title: title, value: "il motore non ha risposto alla mano", target: target, verdict: .fail)
+        }
+        let follows: Bool = abs(scratch.moved - scratch.expected) <= pausedScratchTolerance
+        let value: String = "audio mosso \(String(format: "%.2f", scratch.moved)) s su"
+            + " \(String(format: "%.2f", scratch.expected)), risveglio \(ms(scratch.wake, digits: 0)) ms"
+            + (scratch.stayedPaused ? "" : ", la musica è partita da sola")
+        return SelfTestCheck(
+            id: id, title: title, value: value, target: target,
+            verdict: follows && scratch.stayedPaused ? .pass : .fail)
     }
 
     private static func fades(_ fades: SelfTestMeasures.Fades?) -> SelfTestCheck {
@@ -315,8 +370,9 @@ public enum SelfTestRules {
 
     // MARK: Helpers
 
-    private static func missing(id: String, title: String, target: String) -> SelfTestCheck {
-        SelfTestCheck(id: id, title: title, value: "nessuna misura", target: target, verdict: .notMeasured)
+    private static func missing(id: String, title: String, target: String, reason: String? = nil) -> SelfTestCheck {
+        SelfTestCheck(
+            id: id, title: title, value: reason ?? "nessuna misura", target: target, verdict: .notMeasured)
     }
 
     /// Nearest rank.

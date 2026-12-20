@@ -4,13 +4,9 @@ Items found in QA or review and deliberately deferred. Read it when planning the
 it ships. Source in brackets.
 
 ## Phase 5 (player, queue, polish)
-- **Missing, found at the phase report:** scratching a paused record (ADR 0026 #4, ADR 0020 "Phase 5"): the engine is
-  stopped after the brake and `ScratchTouchView` sends nothing. Proposed as slice 5.6. [phase 5 report]
-- Background callbacks per second and starved frames across lock and unlock go to the log (heartbeat): the self-test resets
-  the counters. The self-test calls "dalla pausa" a play that loads a new track on a stopped engine: name it. [5.5 device]
-- SPEC 7 items with no decision yet: tonearm in the player; brake, start and slip controls in Giradischi. [phase 5 report]
+- Brake, start and slip-mode controls in Impostazioni → Giradischi, and I-04 «Solco chiuso»: Phase 7. No tonearm in the
+  player: it would cover the scratch zone. (user, 12-20)
 - Memory in the self-test: 141, 169, 176 MB (IPA #50, #52, #53; limit 200): find out why it grows. [5.5 device]
-- Reading the self-test report over the cable from Windows needs an Installation Request: decide at the gate. [5.3b]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
 - "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first

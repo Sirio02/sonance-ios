@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.5 ·
-**Now: Phase 5 gate: the user decides on `reports/phase-5.md`** (proposed first: a short slice 5.6).
+**Now: slice 5.6** (branch `wip/slice-5.6`, ADR 0044), then the Phase 5 gate (`reports/phase-5.md`).
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -28,10 +28,10 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   (`reports/slice-5.5-prova.md`): first play 73-104 ms; a new track on a stopped engine 104.9 ms (limit 100).
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`. The permission to push / CI / IPA / `main` without asking ended with 5.5: ask again.
-2. Gate 5: read the user's answers to "Decisioni per il gate" in `reports/phase-5.md`; record them here and in `docs/IDEAS.md`.
-3. Proposed 5.6, if approved: scratch a paused record (ADR 0026 #4, **never built**), background audio counters in the log,
-   self-test label. Then the gate and Phase 6 (plan in `reports/phase-5.md`). Known flaky: `testLikeAndSleepTimer`.
+1. Ask for `/usage`. Push / CI / IPA / `main` without asking: allowed until the end of 5.6, then ask again.
+2. Slice 5.6: scratch a paused record (ADR 0026 #4), background audio counters in the log, self-test labels. Close it with
+   `slice-close`, then the device test and the gate.
+3. Phase 6 (plan in `reports/phase-5.md`, approved). Known flaky: `testLikeAndSleepTimer`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -39,7 +39,8 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer
+0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
+0044 hand on a paused record
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -47,6 +48,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-20: gate 5 proposals all confirmed: 5.6 first; the 5 ms over for a new track accepted, limit unchanged; no tonearm in
+  the player; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 seen again in Phase 9; no report over the cable.
 - 12-20: 5.4b passed but the first play (limit 150 ms after one more try); speed and loudness to Phase 7.
 - 12-19: plan of 5.4 approved (self-test, SPEC 19 closure; normalization, AirPlay, speed, share left to the gate).
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the

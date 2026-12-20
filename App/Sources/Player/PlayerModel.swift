@@ -1100,6 +1100,7 @@ final class PlayerModel {
             applyIOBuffer()
         }
         if toBackground {
+            engine?.handStopped()  // nobody touches the disc behind another app
             saveNow()
             MaintenanceTask.submitIfNeeded()
         } else {

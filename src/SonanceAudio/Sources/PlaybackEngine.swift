@@ -68,6 +68,8 @@ public final class PlaybackEngine {
         public var slotCapacityFrames: Int
         /// Configure and activate the shared `AVAudioSession` (.playback) on iOS.
         public var managesAudioSession: Bool
+        /// How long the engine stays awake, silent, after a hand on a paused record (ADR 0044), seconds.
+        public var handLingerSeconds: Double
 
         public init(
             outputSampleRate: Double? = nil,
@@ -81,7 +83,8 @@ public final class PlaybackEngine {
             keepPreviousSeconds: Double = 10,
             slotCount: Int = 3,
             slotCapacityFrames: Int = 2_880_000,
-            managesAudioSession: Bool = true
+            managesAudioSession: Bool = true,
+            handLingerSeconds: Double = 5
         ) {
             self.outputSampleRate = outputSampleRate
             self.manualRendering = manualRendering
@@ -95,6 +98,7 @@ public final class PlaybackEngine {
             self.slotCount = slotCount
             self.slotCapacityFrames = slotCapacityFrames
             self.managesAudioSession = managesAudioSession
+            self.handLingerSeconds = handLingerSeconds
         }
     }
 
@@ -196,6 +200,8 @@ public final class PlaybackEngine {
     private var motorStart: Double = PlatterConfig().startTime
     private var motorBrake: Double = PlatterConfig().brakeTime
     private var pauseTask: Task<Void, Never>?
+    /// The engine is awake for a hand on a paused record (ADR 0044): motor off, not playing.
+    private var handAwake = false
     private var resumeAfterInterruption = false
     private var starvedBaseline: UInt64 = 0
     /// A load while stopped asked for the motor already settled and the gate open at once; the
@@ -780,11 +786,128 @@ public final class PlaybackEngine {
                 try start()
             }
         }
+        handAwake = false
         isPlaying = true
+    }
+
+    // MARK: Hand on a paused record (ADR 0026 #4, ADR 0044)
+
+    /// Hand commands reach the sound: the record plays, or the engine is awake for a hand.
+    public var takesHand: Bool { isPlaying || (handAwake && graph.engine.isRunning) }
+
+    /// A finger touched the disc. While nothing plays, the engine is started with the motor off and the gate closed, so
+    /// that the record can sound under the hand; `isPlaying` does not change. Returns whether hand commands may be
+    /// sent: not while another app plays (a touch never takes the sound away from it, only a play does), nor while the
+    /// record's PCM is not decoded yet. Blocks for the start of the audio hardware (about 10-60 ms). Call `handUp()`
+    /// when the finger leaves.
+    @discardableResult
+    public func handDown() -> Bool {
+        guard !isPlaying else { return true }
+        guard !tracks.isEmpty else { return false }
+        if graph.engine.isRunning {
+            // Braking after a pause, or resting after the last hand: the pending stop is taken over by `handUp()`.
+            pauseTask?.cancel()
+            pauseTask = nil
+            handAwake = true
+            return true
+        }
+        if held != nil {
+            if configuration.synchronousFeeding {
+                settleHoldWhileStopped()
+            } else {
+                graph.exchange.forceAcknowledge()
+                feeder.kick()
+                resolveHold()
+            }
+            guard held == nil else { return false }
+        }
+        let began: Double = ProcessInfo.processInfo.systemUptime
+        #if os(iOS)
+        if configuration.managesAudioSession && !configuration.manualRendering {
+            let session = AVAudioSession.sharedInstance()
+            guard !session.isOtherAudioPlaying else { return false }
+            do {
+                try session.setCategory(.playback, mode: .default)
+                applyPreferredIOBufferDuration()
+                try session.setActive(true)
+            } catch {
+                lastError = "hand \((error as NSError).code)"
+                return false
+            }
+        }
+        #endif
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        startTimings = StartTimings(session: now - began)
+        startAsked = now
+        graph.controls.setGate(open: false, snap: .toTarget)
+        do {
+            try start()
+        } catch {
+            lastError = "hand \((error as NSError).code)"
+            return false
+        }
+        handAwake = true
+        return true
+    }
+
+    /// The hand took hold of the record (not a tap): opens the gate. Returns `takesHand`.
+    @discardableResult
+    public func handEngaged() -> Bool {
+        guard takesHand else { return false }
+        if !isPlaying {
+            outputVolume = 1  // a stop whose last step (volume back to 1) the hand took over
+            graph.controls.setGate(open: true, snap: .none)
+        }
+        return true
+    }
+
+    /// The finger left. The record comes to rest by itself (friction, or the coasting of a flick); then the gate closes
+    /// and, after `handLingerSeconds` without another hand, the engine stops. Does nothing once the record plays.
+    public func handUp() {
+        guard handAwake, !isPlaying else { return }
+        pauseTask?.cancel()
+        pauseTask = Task { @MainActor [weak self] in
+            // 4 s: longer than the longest flick and the motor's longest brake (3 s).
+            for _ in 0..<80 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, !Task.isCancelled, !self.isPlaying else { return }
+                let platter = self.graph.mailbox.read().platter
+                if platter.mode == .coupled && platter.rate == 0 { break }
+            }
+            guard let linger = self?.restAfterHand() else { return }
+            try? await Task.sleep(for: .seconds(linger))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            self.stopAfterHand()
+        }
+    }
+
+    /// Ends a hand on a paused record at once (the app leaves the screen, headphones unplugged). Nothing while playing.
+    public func handStopped() {
+        guard handAwake, !isPlaying else { return }
+        handAwake = false
+        pauseTask?.cancel()
+        graph.controls.setGate(open: false, snap: .none)
+        pauseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            self.stopAfterHand()
+        }
+    }
+
+    private func restAfterHand() -> Double {
+        graph.controls.setGate(open: false, snap: .none)
+        return max(configuration.handLingerSeconds, 0.06)  // at least the gate's fade
+    }
+
+    private func stopAfterHand() {
+        handAwake = false
+        if !configuration.manualRendering { graph.engine.pause() }
+        outputVolume = 1
     }
 
     /// Switches the motor off (brake curve, pitch falls), then closes the gate and pauses the engine.
     public func pause() {
+        handAwake = false
         controller.setMotor(on: false)
         isPlaying = false
         startWhenReady = false
@@ -807,6 +930,7 @@ public final class PlaybackEngine {
     /// silenced by an interruption (a call) does not start again when it ends.
     public func pauseAtOnce() {
         resumeAfterInterruption = false
+        handAwake = false
         controller.setMotor(on: false)
         isPlaying = false
         startWhenReady = false
@@ -1086,6 +1210,11 @@ public final class PlaybackEngine {
     private func handleConfigurationChange() {
         configurationChanges += 1
         guard !configuration.manualRendering else { return }
+        if handAwake && !graph.engine.isRunning {
+            // The next hand starts it again; nothing played.
+            handAwake = false
+            pauseTask?.cancel()
+        }
         if isPlaying && !graph.engine.isRunning {
             graph.exchange.forceAcknowledge()
             // The last callback before the stop may have left the gate open: fade back in.
@@ -1130,6 +1259,7 @@ public final class PlaybackEngine {
             // The system already silenced the engine: settle the deck as paused, gate closed.
             resumeAfterInterruption = isPlaying
             pauseTask?.cancel()
+            handAwake = false
             startWhenReady = false
             controller.setMotor(on: false)
             graph.controls.setGate(open: false, snap: .toTarget)
@@ -1156,6 +1286,8 @@ public final class PlaybackEngine {
         if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue && isPlaying {
             pauseAtOnce()
             onStateChange?()
+        } else if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            handStopped()  // a scratch on a paused record must not jump to the speaker either
         }
     }
     #endif

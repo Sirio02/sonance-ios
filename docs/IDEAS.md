@@ -5,10 +5,10 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 
 | ID | Idea | Perché | Costo | Rischio | Vincoli · accessibilità | Fase | Stato |
 |---|---|---|---|---|---|---|---|
-| I-01 | **Il solco è il brano:** l'inviluppo del brano avvolto a spirale sul disco, la puntina su «adesso» | ogni disco è unico, la rotazione si legge senza polvere finta | M | texture per brano: memoria | ok · decorativa, nessuna info solo visiva | 3→5 | proposta |
-| I-02 | **Fader di taglio:** con una mano sul disco compare una leva sotto l'altro pollice | lo scratch diventa uno strumento | S/M | gesto a due mani su schermo piccolo | ok · facoltativa, nascosta di default | 5 | proposta |
-| I-03 | **Aptica del solco:** colpi della musica sotto il dito mentre scratchi | tattile (SPEC 4.1 #4) | S | batteria, Taptic Engine saturato | ok · rispetta «Vibrazioni» di sistema | 5 | proposta |
-| I-04 | **Solco chiuso:** a fine coda il disco gira nel solco finale con un «tup» sintetico; dati del brano incisi vicino all'etichetta | rituale, fine dolce | S | nessuno rilevante | ok · testo inciso anche in VoiceOver | 5/7 | proposta |
+| I-01 | **Il solco è il brano:** l'inviluppo del brano avvolto a spirale sul disco, la puntina su «adesso» | ogni disco è unico, la rotazione si legge senza polvere finta | M | texture per brano: memoria | ok · decorativa, nessuna info solo visiva | 9 | da rivedere in Fase 9 (12-20) |
+| I-02 | **Fader di taglio:** con una mano sul disco compare una leva sotto l'altro pollice | lo scratch diventa uno strumento | S/M | gesto a due mani su schermo piccolo | ok · facoltativa, nascosta di default | – | scartata (12-20) |
+| I-03 | **Aptica del solco:** colpi della musica sotto il dito mentre scratchi | tattile (SPEC 4.1 #4) | S | batteria, Taptic Engine saturato | ok · rispetta «Vibrazioni» di sistema | – | scartata (12-20) |
+| I-04 | **Solco chiuso:** a fine coda il disco gira nel solco finale con un «tup» sintetico; dati del brano incisi vicino all'etichetta | rituale, fine dolce | S | nessuno rilevante | ok · testo inciso anche in VoiceOver | 7 | approvata (12-20) |
 | I-05 | **Patina:** micro-segni deterministici a ogni ascolto | i dischi amati si vedono | S | estetica «sporca» | ok · disattivabile | 7 | proposta |
 | I-06, I-07 | Due proposte della review del Gate 0b | — | — | — | — | — | scartate (12-05) |
 | I-11, I-12, I-13 | Lato B, Luce della sera, Solchi delle tracce (`reports/phase-3.md`) | — | — | complessità superflua | — | — | scartate (12-06) |
@@ -16,9 +16,9 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 | I-08 | **Luce radente:** il riflesso sui solchi segue l'inclinazione del telefono | il gesto più naturale con un disco vero: inclinarlo sotto la luce | S | sensori di movimento: batteria | ok · Riduci movimento = riflesso fisso | 3 (spec) → 3.3 | **approvata** (12-06, ADR 0024) |
 | I-09 | **Etichetta tipografica:** intorno alla cover al centro, un anello con titolo e artista in curva, come su una stampa vera; stesso sistema per splash, etichetta predefinita e segnaposto artista | unisce brand e disco in un solo oggetto | M | testo curvo da comporre a mano (Core Text) | ok · font OFL · testo decorativo, il titolo leggibile resta altrove | 3.2-3.3 | **approvata** (12-06, ADR 0024) |
 | I-10 | **Disco accessibile:** con VoiceOver il disco è un elemento regolabile: su/giù = ±10 s con un breve scratch udibile; azioni «backspin», «pausa col freno» | il cuore dell'app usabile anche senza vista | S | nessuno rilevante | migliora l'accessibilità del gesto principale | 3 (spec) → 5 | scartata (12-06) |
-| I-17 | **Testo sotto la puntina:** nel karaoke il disco resta visibile e lo scratch porta il testo indietro e avanti | il testo segue già la posizione del disco | S | leggibilità durante lo scratch | ok · con Riduci movimento il testo scorre a scatti | 6 | proposta |
-| I-18 | **Retro di copertina:** un tocco sulla copertina dell'album la gira e mostra la tracklist, brani mancanti compresi | rituale del disco in mano | S | doppione della lista sotto | ok · lista normale sempre presente | 6 | proposta |
-| I-19 | **Da completare:** filtro in Libreria con gli album a cui mancano uno o due brani | aiuta a finire gli album | S | poche voci in una libreria piccola | ok | 6 | proposta |
+| I-17 | **Testo sotto la puntina:** nel karaoke il disco resta visibile e lo scratch porta il testo indietro e avanti | il testo segue già la posizione del disco | S | leggibilità durante lo scratch | ok · con Riduci movimento il testo scorre a scatti | 6 | approvata (12-20) |
+| I-18 | **Retro di copertina:** un tocco sulla copertina dell'album la gira e mostra la tracklist, brani mancanti compresi | rituale del disco in mano | S | doppione della lista sotto | ok · lista normale sempre presente | – | scartata per ora (12-20) |
+| I-19 | **Da completare:** filtro in Libreria con gli album a cui mancano uno o due brani | aiuta a finire gli album | S | poche voci in una libreria piccola | ok | – | scartata per ora (12-20) |
 | Era | **Era «Macchina del tempo»** (idea tua, SPEC 4.4) | — | L | — | punti di estensione in ADR 0012 | dopo 7 | principio deciso, non approvata |
 
 ## Idee forti della Fase 3 (descrizione visiva, ≤ 10 righe ciascuna; I-08 e I-09 approvate, I-10 scartata)

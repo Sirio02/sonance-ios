@@ -42,6 +42,8 @@ final class PlaybackProbes {
     private(set) var soakStartedAt: Date?
     /// Longest uninterrupted playback in the background (SPEC 19 #3), kept between launches.
     @ObservationIgnored private(set) var backgroundPlayback: BackgroundPlayback = PlaybackProbes.storedBackgroundPlayback()
+    /// Render callbacks per second in the background (ADR 0043).
+    @ObservationIgnored private(set) var backgroundLoad: BackgroundLoad = BackgroundLoad()
     private static let backgroundPlaybackKey = "diag.backgroundPlayback"
 
     @ObservationIgnored private weak var engine: PlaybackEngine?
@@ -91,6 +93,9 @@ final class PlaybackProbes {
 
     /// Every play, pause, heartbeat and change between foreground and background.
     func noteBackgroundPlayback(inBackground: Bool) {
+        let measured: Bool = backgroundLoad.update(
+            playing: isPlaying, inBackground: inBackground, callbacks: engine?.statistics.callbacks ?? 0, now: .now)
+        if measured { DiagLog.log("engine: \(backgroundLoad.summary)") }
         let changed: Bool = backgroundPlayback.update(
             playing: isPlaying, inBackground: inBackground, starved: engine?.statistics.starvedFrames ?? 0, now: .now)
         guard changed, let data: Data = try? JSONEncoder().encode(backgroundPlayback) else { return }
@@ -171,7 +176,8 @@ final class PlaybackProbes {
                     if inBackground { self.backgroundHeartbeats += 1 }
                     self.noteBackgroundPlayback(inBackground: inBackground)
                     let position = Int(self.engine?.currentTime ?? 0)
-                    DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground)")
+                    let starved = self.engine?.statistics.starvedFrames ?? 0
+                    DiagLog.log("heartbeat: playing pos=\(position)s background=\(inBackground) starved=\(starved)")
                     // C3: the soak result lives in memory only; log it so a relaunch cannot lose it.
                     // Only during the soak and the minute after it (the "10 min ok" line), not forever.
                     if let start = self.soakStartedAt, Date.now.timeIntervalSince(start) < 11 * 60 {
