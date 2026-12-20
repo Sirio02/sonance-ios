@@ -55,6 +55,10 @@ final class SelfTestUITests: XCTestCase {
         app.swipeUp()
         keep("129-autotest-risultato-2", app)
 
+        // The CI log says what the Simulator measured for the newest step (its rows fall between two screenshots).
+        let paused = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Scratch a disco in pausa")).firstMatch
+        if paused.exists { print("selftest row: \(paused.label)") }
         // Every automatic check must have a value: a step that silently does nothing would hide on the device too.
         for title in ["Dissolvenze", "Frame con scratch simulato", "Scratch a disco in pausa", "Scorrimento della libreria"] {
             let row = app.descendants(matching: .any).matching(

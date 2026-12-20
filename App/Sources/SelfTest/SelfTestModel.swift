@@ -436,6 +436,10 @@ final class SelfTestModel {
             answered: answered && shell.vinyl.handWakes > wakes, wake: shell.vinyl.lastHandWake ?? 0, moved: moved,
             expected: turn * seconds / (2 * Double.pi) * PlatterMath.secondsPerTurn(rpm: PlatterMath.rpm33),
             stayedPaused: stayedPaused)
+        DiagLog.log(
+            "selftest: paused scratch answered=\(answered) wakes=\(shell.vinyl.handWakes - wakes)"
+                + " refused=\(shell.vinyl.handRefusals) moved=\(String(format: "%.3f", moved)) s"
+                + " playing=\(player.isPlaying)")
         await wait(0.5)
         player.play()
         await wait(1)
