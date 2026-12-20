@@ -157,6 +157,9 @@ final class VinylLab {
         togglePlayback()
     }
 
+    /// The paused record may sound under a hand (ADR 0044).
+    var acceptsHand: Bool { player?.acceptsHand ?? false }
+
     /// `seconds`: how long the engine took to start under the hand; nil = it was refused.
     func handWoke(seconds: Double?) {
         guard let seconds else {

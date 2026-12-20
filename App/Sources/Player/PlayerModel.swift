@@ -422,6 +422,10 @@ final class PlayerModel {
 
     // MARK: Engine window
 
+    /// A hand on the paused disc may wake the engine (ADR 0044): the engine holds the queue's current entry and no load
+    /// is in flight. With an empty queue the engine may still hold a removed track: it must not sound.
+    var acceptsHand: Bool { hasQueue && engineHasCurrentEntry && loadingTicket == nil }
+
     /// Whether the engine holds the queue's current entry as its current track.
     private var engineHasCurrentEntry: Bool {
         guard engine != nil, let trackID: UInt64 = engineTrackID, let current: QueueEntry = queue.current else {

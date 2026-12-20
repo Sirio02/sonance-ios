@@ -50,6 +50,9 @@ final class ScratchTouchView: UIView {
     /// This gesture had to wake the engine (ADR 0044): its touches waited for the hardware, not for the scratch path,
     /// so they leave no latency marker.
     private var gestureWokeEngine = false
+    /// The main thread waited this long for the engine at this touch: the display link's hold test does not count it,
+    /// or a quick tap whose lift is still queued would be taken for a hold.
+    private var wakeDelay: Double = 0
     /// Newest timestamp sent to the controller in the current gesture (keeps a forced `end` monotonic).
     private var lastSentTimestamp: Double = 0
     /// Layout that arrived during a gesture: moving the tracker's center mid-gesture would read as
@@ -241,7 +244,7 @@ final class ScratchTouchView: UIView {
         abandonGestureIfEngineStopped(engine)
         engine?.controller.flush()  // retries a deferred `end` if the ring was full
         // A held-still grab engaged here is not a touch batch: no latency marker.
-        execute(interpreter.tick(now: now))
+        execute(interpreter.tick(now: interpreter.isActive ? now - wakeDelay : now))
         updateAngle(engine: engine, at: link.targetTimestamp, now: now)
         let sheenStep = lastSheenTime > 0 ? min(max(now - lastSheenTime, 0), 0.1) : 0
         lastSheenTime = now
@@ -367,11 +370,13 @@ final class ScratchTouchView: UIView {
     /// finds it running too). Refused while another app plays: then the disc does not answer, as before ADR 0044.
     private func wakeForHand() {
         gestureWokeEngine = false
-        guard let engine = lab.engine, !engine.isPlaying else { return }
+        wakeDelay = 0
+        guard let engine = lab.engine, !engine.isPlaying, lab.acceptsHand else { return }
         let running = engine.isEngineRunning
         let began = CACurrentMediaTime()
         let awake = engine.handDown()
         guard !running else { return }
+        wakeDelay = CACurrentMediaTime() - began
         gestureWokeEngine = awake
         let milliseconds = Int(((CACurrentMediaTime() - began) * 1_000).rounded())
         DiagLog.log("vinyl: hand on a paused record, engine \(awake ? "awake in \(milliseconds) ms" : "not started")")

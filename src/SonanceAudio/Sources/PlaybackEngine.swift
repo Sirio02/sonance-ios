@@ -334,6 +334,7 @@ public final class PlaybackEngine {
         tracks = newTracks
         self.repeatAll = repeatAll
 
+        endHandLinger()
         let running = graph.engine.isRunning
         if !running {
             if configuration.outputSampleRate == nil && first.sampleRate != graph.sampleRate {
@@ -720,6 +721,7 @@ public final class PlaybackEngine {
     /// short window, while the platter plays on where it is), so that it never lands where nothing is decoded.
     /// Stopped engine: the command goes to the ring now (the first callback applies it) and `play()` waits instead.
     private func jump(to track: Track, frame: Double, changesTrack: Bool) {
+        endHandLinger()
         let running = graph.engine.isRunning
         prepareFeeding()
         hold(track, frame: frame, sendsJump: running)
@@ -756,9 +758,14 @@ public final class PlaybackEngine {
         #if os(iOS)
         if configuration.managesAudioSession && !configuration.manualRendering {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            applyPreferredIOBufferDuration()  // a hint, best set before activation (QA1631)
-            try session.setActive(true)
+            do {
+                try session.setCategory(.playback, mode: .default)
+                applyPreferredIOBufferDuration()  // a hint, best set before activation (QA1631)
+                try session.setActive(true)
+            } catch {
+                handStopped()  // the hand's linger was cancelled above: nothing else would stop the engine
+                throw error
+            }
         }
         #endif
         let running = graph.engine.isRunning
@@ -839,6 +846,7 @@ public final class PlaybackEngine {
         let now: Double = ProcessInfo.processInfo.systemUptime
         startTimings = StartTimings(session: now - began)
         startAsked = now
+        settleStoppedPlatter()
         graph.controls.setGate(open: false, snap: .toTarget)
         do {
             try start()
@@ -892,6 +900,32 @@ public final class PlaybackEngine {
             guard let self, !Task.isCancelled, !self.isPlaying else { return }
             self.stopAfterHand()
         }
+    }
+
+    /// A stop without the whole brake (headphones unplugged, a call, the sleep timer) leaves the motor turning in the
+    /// platter's state: the hand would bring back its leftover brake, audible and moving the position. The record is
+    /// set again where it stopped, coupled, the motor at rest. Gate closed: no fade needed.
+    private func settleStoppedPlatter() {
+        let state = graph.mailbox.read()
+        guard state.generation > 0, state.generation != loadGeneration else { return }
+        let platter = state.platter
+        guard platter.motorRate != 0 || platter.mode != .coupled || platter.rate != 0 else { return }
+        guard let track = tracks.first(where: { $0.id == platter.timeline }) else { return }
+        controller.load(
+            frame: min(max(platter.playhead, 0), Double(track.frameCount)).rounded(.down), timeline: track.id,
+            sourceSampleRate: track.sampleRate, motorOn: false)
+    }
+
+    /// A load or a jump while the engine only rests after a hand: it stops now, so that the target takes the stopped
+    /// path and the next play waits for its window (a running engine would play the old record until the jump).
+    private func endHandLinger() {
+        guard handAwake, !isPlaying, pauseTask != nil, graph.engine.isRunning else { return }
+        pauseTask?.cancel()
+        pauseTask = nil
+        handAwake = false
+        graph.controls.setGate(open: false, snap: .toTarget)  // already closed by the rest
+        if !configuration.manualRendering { graph.engine.pause() }
+        outputVolume = 1
     }
 
     private func restAfterHand() -> Double {
@@ -1210,10 +1244,16 @@ public final class PlaybackEngine {
     private func handleConfigurationChange() {
         configurationChanges += 1
         guard !configuration.manualRendering else { return }
-        if handAwake && !graph.engine.isRunning {
-            // The next hand starts it again; nothing played.
-            handAwake = false
-            pauseTask?.cancel()
+        if handAwake && !isPlaying && !graph.engine.isRunning {
+            // Waking the engine can change the hardware (the session's activation): start again, the gate as it was.
+            graph.exchange.forceAcknowledge()
+            do {
+                try start()
+            } catch {
+                lastError = "hand restart \((error as NSError).code)"
+                handAwake = false
+                pauseTask?.cancel()
+            }
         }
         if isPlaying && !graph.engine.isRunning {
             graph.exchange.forceAcknowledge()
