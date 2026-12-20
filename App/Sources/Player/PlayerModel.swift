@@ -85,7 +85,8 @@ final class PlayerModel {
     @ObservationIgnored private var entryPosition: Double = 0
     /// Play to sound (SPEC 12: 100 ms), for every play that starts a stopped engine.
     @ObservationIgnored let playLatency: PlayLatencyMeter = PlayLatencyMeter()
-    @ObservationIgnored private var warmedUp = false
+    /// The engine being built at launch (`warmUp`): a load that comes meanwhile waits for it.
+    @ObservationIgnored private var warmUpTask: Task<Void, Never>?
     /// The user's queue while the self-test plays its own (slice 5.4). Nothing is stored meanwhile: an app killed in
     /// the middle comes back with the queue saved before the test.
     @ObservationIgnored private var selfTestSnapshot: QueueSnapshot?
@@ -453,12 +454,17 @@ final class PlayerModel {
         // The position belongs to this entry only (a restored place): any other entry starts at 0.
         let positionEntry: UInt64? = queue.current?.entryID
         Task { [weak self] in
-            await self?.loadWindow(ticket: ticket, position: position, positionEntry: positionEntry, play: play)
+            await self?.loadWindow(ticket: ticket, positionEntry: positionEntry, play: play)
         }
     }
 
-    private func loadWindow(ticket: Int, position: Double, positionEntry: UInt64?, play: Bool) async {
+    private func loadWindow(ticket: Int, positionEntry: UInt64?, play: Bool) async {
         defer { if loadingTicket == ticket { loadingTicket = nil } }
+        // The engine of the launch is almost ready: waiting for it is quicker than building a second one beside it.
+        if engine == nil, let warmUpTask {
+            await warmUpTask.value
+            guard ticket == generation else { return }
+        }
         var skipped: Int = 0
         while let current: QueueEntry = queue.current {
             let window: [QueueEntry] = queue.window(count: Self.windowSize)
@@ -490,7 +496,8 @@ final class PlayerModel {
             DiagLog.log("queue: skipped \(skipped) missing file(s)")
             queueChanged()
         }
-        let start: Double = queue.current?.entryID == positionEntry ? position : 0
+        // `pendingPosition`: the user may have moved within the entry while the rows were read.
+        let start: Double = queue.current?.entryID == positionEntry ? pendingPosition : 0
         // The current file alone: opening a file blocks the main actor and delays the sound. The next ones follow
         // once this one has its data (`extendWhenReady`).
         guard let current: QueueEntry = queue.current, let url: URL = fileURL(for: current),
@@ -704,13 +711,12 @@ final class PlayerModel {
     // MARK: Warm-up (ADR 0042)
 
     /// Builds the engine off the main actor and loads the restored entry, paused, so the first play only has to start
-    /// it. Once per launch, at the first activation (never for a background launch). A play that comes first builds its
-    /// own engine, and this one is dropped.
+    /// it. Once per launch, at the first activation (never for a background launch). A play that comes first waits for it
+    /// in `loadWindow`.
     private func warmUp() {
-        guard !warmedUp, engine == nil, Self.warmUpAllowed else { return }
-        warmedUp = true
+        guard warmUpTask == nil, engine == nil, Self.warmUpAllowed else { return }
         let began: Double = CACurrentMediaTime()
-        Task { [weak self] in
+        warmUpTask = Task { [weak self] in
             let made: PlaybackEngine
             do {
                 made = try await PlaybackEngine.prepared()

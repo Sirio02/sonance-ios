@@ -242,14 +242,16 @@ public final class PlaybackEngine {
 
     /// An engine built ahead of the first play, with nothing loaded: the slow steps (audio session, `AVAudioEngine`,
     /// its output unit; 30-113 ms for the engine alone, iPhone 15) run off the main actor, before anyone else sees
-    /// the graph. The session is activated only when nobody can notice (`prepareSession`); else the first `play()`
-    /// does it, as always. `likelySampleRate`: a first track at another rate rebuilds the source node in `load`.
+    /// the graph. The session only gets its category: activating it stops another app's music or recording and can call
+    /// wireless headphones over from another device, so that stays with `play()`. `likelySampleRate`: a first track at another rate rebuilds the source node in `load`.
     public static func prepared(
         configuration: Configuration = Configuration(), likelySampleRate: Double = 44_100
     ) async throws -> PlaybackEngine {
         let graph: AudioGraph = await Task.detached(priority: .userInitiated) { () -> AudioGraph in
             #if os(iOS)
-            if configuration.managesAudioSession && !configuration.manualRendering { Self.prepareSession() }
+            if configuration.managesAudioSession && !configuration.manualRendering {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            }
             #endif
             let made: AudioGraph = Self.makeGraph(configuration, sampleRate: likelySampleRate)
             if !configuration.manualRendering { made.engine.prepare() }
@@ -263,18 +265,6 @@ public final class PlaybackEngine {
             slotCount: configuration.slotCount, capacity: configuration.slotCapacityFrames, guardFrames: 16)
         return AudioGraph(sampleRate: configuration.outputSampleRate ?? sampleRate, pool: pool)
     }
-
-    #if os(iOS)
-    /// The category alone disturbs nobody. Activating it stops another app's music, and can call wireless headphones
-    /// over from another device: only with nothing playing and a wired route or the speaker.
-    private nonisolated static func prepareSession() {
-        let session = AVAudioSession.sharedInstance()
-        guard (try? session.setCategory(.playback, mode: .default)) != nil, !session.isOtherAudioPlaying else { return }
-        let output = AudioOutputKind(port: session.currentRoute.outputs.first?.portType)
-        guard output.latencyGuaranteed else { return }
-        try? session.setActive(true)
-    }
-    #endif
 
     private init(configuration: Configuration, graph: AudioGraph) throws {
         self.configuration = configuration

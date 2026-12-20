@@ -12,11 +12,11 @@ is created only at the first play"). Device run pending (IPA #51).
 
 ## Decision
 1. **Warm-up** (`PlayerModel.warmUp`) once per launch, at the first activation of the app, never for a background launch:
-   `PlaybackEngine.prepared()` builds the session category, `AVAudioEngine` and its output unit off the main actor; then
-   the restored entry is loaded, paused. A play that comes first builds its own engine, as before.
-2. **The session is activated early only when nobody can notice:** nothing else playing, and the speaker or a wired route.
-   Otherwise another app's music would stop, or wireless headphones could move over from another device, just for opening
-   Sonance. In those cases the first play activates it and may take longer.
+   `PlaybackEngine.prepared()` sets the session category and builds `AVAudioEngine` and its output unit off the main
+   actor; then the restored entry is loaded, paused. A play that comes first waits for that engine.
+2. **The session is never activated before a play.** Activating it early would save time, but it stops another app's
+   music or recording, and can call wireless headphones over from another device, just for opening Sonance. No property of
+   the session tells all these cases apart (review 12-20). The activation time is in the log of every measured play.
 3. **A load opens the current file only;** the next two follow through `setUpcoming` once the current one has its data.
    The window (ADR 0036 #3) is the same a moment later.
 4. The keychain and widget probe runs off the main actor.

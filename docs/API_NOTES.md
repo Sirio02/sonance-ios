@@ -480,6 +480,6 @@ Compiled and run by CI (50621031256: audit, self-test to its result). On the dev
 - UIKit: `UIView.hitTest(_:with:)` with a nil event to find the list under a point; `UIScrollView.contentOffset` set per
   frame on SwiftUI's `List` (no `onScrollPhaseChange` expected); `UIApplication.isIdleTimerDisabled`.
 - AVFAudio: `AVAudioSession.outputLatency` added to the first buffer's host time (play to sound).
-- AVFAudio (slice 5.4b, ADR 0042): `AVAudioSession.isOtherAudioPlaying` (iOS 6) before an early `setActive(true)`;
-  `AVAudioEngine()`, `prepare()` and the session calls off the main thread, before the engine is shared. NOT CONFIRMED
+- AVFAudio (slice 5.4b, ADR 0042): `AVAudioEngine()`, `prepare()` and
+  `AVAudioSession.setCategory` off the main thread, before the engine is shared. NOT CONFIRMED
   on the device: how much of the first play this takes away (checklist 5.4b).
