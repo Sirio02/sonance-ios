@@ -292,6 +292,38 @@ final class PlaybackEngineStarvationTests: XCTestCase {
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
     }
 
+    /// The launch (ADR 0042): a track loaded and paused, never rendered; the user moves along it, then plays. The
+    /// first callback must not fade out of the place loaded first, which has no window any more.
+    func testASeekBeforeTheFirstRenderDoesNotStarve() async throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "launch", seconds: 12, seed: 110)
+        let engine = try makeEngine()
+        try engine.load([a], startSeconds: 1)
+        try await waitUntil { !engine.isWaitingForWindow }
+        engine.seek(toSeconds: 8)
+        try await waitUntil { !engine.isWaitingForWindow }
+        XCTAssertEqual(engine.currentTime, 8, accuracy: 0.001)
+        try engine.play()
+        try await waitUntil { engine.isEngineRunning }
+        try await renderPaced(engine, seconds: 1)
+        XCTAssertGreaterThan(engine.currentTime, 8.1, "the motor is on")
+        XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
+    /// The same with the play asked first, while its start still waits for the window.
+    func testASeekWhileTheFirstStartWaitsStillPlays() async throws {
+        let directory = try FixtureDirectory()
+        let a = try makeTrack(directory, "launch-play", seconds: 12, seed: 111)
+        let engine = try makeEngine()
+        try engine.load([a], startSeconds: 1)
+        try engine.play()
+        engine.seek(toSeconds: 8)
+        try await waitUntil { engine.isEngineRunning && !engine.isWaitingForWindow }
+        try await renderPaced(engine, seconds: 1)
+        XCTAssertGreaterThan(engine.currentTime, 8.1, "the motor is on")
+        XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
     /// Review finding: a neighbour that cannot be decoded (its next-head decode and the guard reads fail every
     /// round) must not release a jump to a healthy track before that track's window is published.
     func testAFailingNeighbourDoesNotReleaseAJumpEarly() async throws {
@@ -307,6 +339,7 @@ final class PlaybackEngineStarvationTests: XCTestCase {
         try await waitUntil { !engine.isWaitingForWindow }
         try FileManager.default.removeItem(at: b)
         try engine.start()
+        try await renderPaced(engine, seconds: 0.1)
         engine.seek(toSeconds: 6.2)
         _ = try engine.renderOffline(frameCount: Self.block)
         try await waitUntil { !engine.isWaitingForWindow }

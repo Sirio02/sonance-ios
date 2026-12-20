@@ -201,6 +201,9 @@ public final class PlaybackEngine {
     /// A load while stopped asked for the motor already settled and the gate open at once; the
     /// next engine start must not turn that into a fade-in.
     private var settledLoadPending = false
+    /// The mailbox generation at the latest load on a stopped engine: while it has not moved, that load was never
+    /// rendered (`jump`).
+    private var loadGeneration: UInt64?
     private var offlineBuffer: AVAudioPCMBuffer?
     /// The track the app knows the platter is in: the target of the last `load` / `skip(to:)`, or the last
     /// reported `onTrackChange`.
@@ -349,6 +352,7 @@ public final class PlaybackEngine {
             if !playing && isPlaying { pause() }
         } else {
             controller.load(frame: startFrame, timeline: first.id, sourceSampleRate: first.sampleRate, motorOn: playing)
+            loadGeneration = graph.mailbox.read().generation
             graph.controls.setGate(open: playing, snap: .toTarget)
             settledLoadPending = playing
             isPlaying = playing
@@ -708,14 +712,22 @@ public final class PlaybackEngine {
     /// The reads answer with the target at once. Running engine: the de-clicked jump is sent as soon as the
     /// published table holds PCM around the target (at once when it already does; otherwise after the decoder's
     /// short window, while the platter plays on where it is), so that it never lands where nothing is decoded.
-    /// Stopped engine: the jump goes to the ring now (the first callback applies it) and `play()` waits instead.
+    /// Stopped engine: the command goes to the ring now (the first callback applies it) and `play()` waits instead.
     private func jump(to track: Track, frame: Double, changesTrack: Bool) {
         let running = graph.engine.isRunning
         prepareFeeding()
         hold(track, frame: frame, sendsJump: running)
         noteAppTarget(track, frame: frame, changesTrack: changesTrack, held: running)
         if !running {
-            controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
+            if loadGeneration == graph.mailbox.read().generation {
+                // Nothing was rendered since the load: loaded again at the new place. A jump would first fade out of
+                // the old one, whose window is no longer kept (the decoder never saw the platter there).
+                controller.load(
+                    frame: frame, timeline: track.id, sourceSampleRate: track.sampleRate, motorOn: settledLoadPending)
+                if isPlaying && !settledLoadPending { controller.setMotor(on: true) }  // `play()` is waiting
+            } else {
+                controller.jump(toFrame: frame, timeline: track.id, sourceSampleRate: track.sampleRate)
+            }
         }
         feeder.serviceIfSynchronous()
         resolveHold()

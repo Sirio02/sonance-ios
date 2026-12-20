@@ -52,16 +52,18 @@ final class PlaybackEngineTests: XCTestCase {
         let directory = try FixtureDirectory()
         let a = directory.file("prepared-a.caf")
         let b = directory.file("prepared-b.caf")
-        try Fixtures.writePCM([Fixtures.noise(count: 30_011, seed: 41)], sampleRate: 44_100, to: a)
-        try Fixtures.writePCM([Fixtures.noise(count: 20_023, seed: 42)], sampleRate: 44_100, to: b)
+        let first: [Float] = Fixtures.noise(count: 30_011, seed: 41)
+        let second: [Float] = Fixtures.noise(count: 20_023, seed: 42)
+        try Fixtures.writePCM([first], sampleRate: 44_100, to: a)
+        try Fixtures.writePCM([second], sampleRate: 44_100, to: b)
         let engine = try await PlaybackEngine.prepared(configuration: PlaybackEngine.Configuration(
             outputSampleRate: 44_100, manualRendering: true, maximumFrameCount: 4_096, synchronousFeeding: true,
             managesAudioSession: false))
         try engine.load([a], playing: true)
         try engine.start()
         try engine.setUpcoming(after: engine.tracks[0].id, urls: [b], loopCurrent: false)
-        let output = try engine.renderOffline(frameCount: 50_034)
-        let expected = try Fixtures.decode(a)[0] + Fixtures.decode(b)[0]
+        let expected: [Float] = first + second  // 32-bit float files hold the samples as they are
+        let output = try engine.renderOffline(frameCount: expected.count)
         assertBitExact(output[0][...], expected[...], "a then b, gapless")
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
     }

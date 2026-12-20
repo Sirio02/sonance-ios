@@ -1,7 +1,7 @@
 # ADR 0042 — The engine is ready before the first play
 
 Status: Accepted (2026-12-20, slice 5.4b; implementation choice inside the plan of 5.4). Amends ADR 0036 #5 ("the engine
-is created only at the first play"). Device run pending (IPA #51).
+is created only at the first play"). Device run pending (IPA #52; #51 was cancelled).
 
 ## Context
 - SPEC 12: play to sound within 100 ms. IPA #50 on the iPhone 15: first play after a launch 340 and 203 ms; a new track
@@ -24,6 +24,9 @@ is created only at the first play"). Device run pending (IPA #51).
    measured play logs its steps: session, wait for the data, start.
 6. In the Simulator the warm-up runs only with `-audio.warmUp YES` (the self-test UI test): its audio server sometimes
    aborts the app while an engine is created (CI run 50536093669).
+
+7. **A move before the first render is a load, not a jump** (`PlaybackEngine.jump`): the de-clicked jump fades out of the
+   old place for 3 ms, and the decoder no longer keeps that window (144 starved frames, found by CI 50636650329).
 
 The render path does not change.
 
