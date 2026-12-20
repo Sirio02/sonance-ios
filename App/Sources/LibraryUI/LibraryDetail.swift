@@ -203,9 +203,7 @@ struct ArtistDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 14) {
                             ForEach(albums) { (album: AlbumTile) in
-                                NavigationLink {
-                                    AlbumDetailView(album: album)
-                                } label: {
+                                NavigationLink(value: LibraryDestination.album(album)) {
                                     StripCard(
                                         file: album.coverFile, palette: album.palette, title: album.title,
                                         subtitle: album.year.map { (year: Int) -> String in String(year) }, size: 120)

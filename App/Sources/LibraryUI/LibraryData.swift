@@ -74,6 +74,27 @@ enum LibraryData {
         return records.map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
     }
 
+    /// One album or artist for its page; nil when the library no longer has it.
+    static func album(id: Int64) async throws -> AlbumTile? {
+        if LibraryDemo.mode != nil {
+            return LibraryDemo.albumTiles().first { (tile: AlbumTile) -> Bool in tile.id == id }
+        }
+        return try await openStore().album(id: id).map { (record: AlbumRecord) -> AlbumTile in AlbumTile(record) }
+    }
+
+    static func artist(id: Int64) async throws -> ArtistRow? {
+        if LibraryDemo.mode != nil {
+            return LibraryDemo.artistRows().first { (row: ArtistRow) -> Bool in row.id == id }
+        }
+        return try await openStore().artist(id: id).map { (record: ArtistRecord) -> ArtistRow in ArtistRow(record) }
+    }
+
+    /// Everything the info sheet shows about a track; nil when the library no longer has it.
+    static func info(of row: TrackRow) async throws -> TrackInfo? {
+        if LibraryDemo.mode != nil { return TrackInfo(demo: row) }
+        return try await openStore().track(id: row.id).map { (record: TrackRecord) -> TrackInfo in TrackInfo(record) }
+    }
+
     /// "Appena aggiunti": the newest tracks.
     static func recent(limit: Int) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return Array(LibraryDemo.rows(sort: .recent).prefix(limit)) }

@@ -483,3 +483,17 @@ Compiled and run by CI (50621031256: audit, self-test to its result). On the dev
 - AVFAudio (slice 5.4b, ADR 0042): `AVAudioEngine()`, `prepare()` and
   `AVAudioSession.setCategory` off the main thread, before the engine is shared. NOT CONFIRMED
   on the device: how much of the first play this takes away (checklist 5.4b).
+
+## Player menu, output button, IO buffer (slice 5.5, ADR 0043; recorded 2026-12-20; target iOS 26.0)
+From the SDK and Apple's documentation as remembered; the signatures are checked by the CI build. On the device (checklist
+5.5): everything about sound and outputs.
+- AVKit: `AVRoutePickerView` (iOS 11): `tintColor`, `activeTintColor`, `prioritizesVideoDevices` (iOS 13). It opens the
+  system's list by itself. NOT CONFIRMED: its own VoiceOver label ("AirPlay") in Italian.
+- UIKit: `UIActivityViewController(activityItems:applicationActivities:)`, `completionWithItemsHandler`
+  (activity type nil and not completed = closed by the user). Hosted in a SwiftUI `.sheet`.
+- SwiftUI: `NavigationStack(path:)`, `navigationDestination(for:destination:)`, `NavigationLink(value:label:)` (iOS 16);
+  `sheet(item:)`; `LabeledContent` (iOS 16).
+- Foundation: `URL.temporaryDirectory` (iOS 16), `FileManager.copyItem(at:to:)` (a clone on APFS),
+  `ByteCountFormatStyle` (`.byteCount(style:)`).
+- `AVAudioSession.setPreferredIOBufferDuration` while music plays, at lock and unlock. NOT CONFIRMED: no click from 2.5 ms to
+  the system's buffer; whether a request on an inactive session has any effect on other apps.

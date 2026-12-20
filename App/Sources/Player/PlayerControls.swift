@@ -202,12 +202,15 @@ struct PlayerProgress: View {
     }
 }
 
-/// Transport (SPEC 7.3): −10 s · previous · play/pause · next · +10 s, then shuffle · repeat · sleep timer · queue. Every
-/// target is at least 44 pt; the active modes are marked by a filled pill and by their VoiceOver value.
+/// Transport (SPEC 7.3): −10 s · previous · play/pause · next · +10 s, then shuffle · repeat · sleep timer · output
+/// (AirPlay, also with an empty queue) · queue. Every target is at least 44 pt; the active modes are marked by a filled
+/// pill and by their VoiceOver value.
 struct PlayerTransport: View {
     let player: PlayerModel
     let onSleep: @MainActor () -> Void
     let onQueue: @MainActor () -> Void
+    /// Marks an active AirPlay output. The player is black in every theme, so always the accent made for a dark page.
+    private static let activeOutput: Color = ThemeColors(Themes.notte).accent
 
     var body: some View {
         VStack(spacing: 12) {
@@ -226,7 +229,8 @@ struct PlayerTransport: View {
                     player.skip(by: 10)
                 }
             }
-            HStack(spacing: 24) {
+            .disabled(!player.hasQueue)
+            HStack(spacing: 14) {
                 modeButton(
                     "shuffle", label: "Shuffle", on: player.queue.isShuffled,
                     value: player.queue.isShuffled ? String(localized: "attivo") : String(localized: "spento"), id: "player.shuffle"
@@ -247,12 +251,14 @@ struct PlayerTransport: View {
                 ) {
                     onSleep()
                 }
+                RoutePickerButton(active: Self.activeOutput)
+                    .frame(width: 52, height: 44)
+                    .background(Color.white.opacity(0.12), in: Capsule())
                 modeButton("list.bullet", label: "Coda", on: false, value: nil, id: "player.queue") {
                     onQueue()
                 }
             }
         }
-        .disabled(!player.hasQueue)
         .foregroundStyle(Color.white)
     }
 
@@ -307,6 +313,7 @@ struct PlayerTransport: View {
                 .background(on ? Color.white : Color.white.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(!player.hasQueue)
         .accessibilityLabel(Text(label))
         .accessibilityValue(value.map { (text: String) -> Text in Text(text) } ?? Text(""))
         .accessibilityIdentifier(id)

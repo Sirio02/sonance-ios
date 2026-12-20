@@ -39,6 +39,8 @@ struct VinylScreen: View {
     @State private var showQueue = false
     @State private var showSleep = false
     @State private var showEqualizer = false
+    /// Info, share and "go to" of the menu (slice 5.5).
+    @State private var trackActions = PlayerTrackActions()
     /// The disc's horizontal slide on a track swipe (read by `ScratchDiscSlot` only).
     @State private var slide = DiscSlide()
 
@@ -97,6 +99,7 @@ struct VinylScreen: View {
         .sheet(isPresented: $showQueue) { QueueSheet(player: player) }
         .sheet(isPresented: $showSleep) { SleepTimerSheet(player: player) }
         .sheet(isPresented: $showEqualizer) { EqualizerView(equalizer: player.equalizer, inSheet: true) }
+        .modifier(PlayerTrackSheets(actions: trackActions))
         // Engine attach + dials (2.5 ms IO buffer) only once the player is the active screen:
         // in the shell, after the open transition completed (never during the flight).
         .onChange(of: isActive, initial: true) { _, active in
@@ -193,6 +196,7 @@ struct VinylScreen: View {
             Button("Coda", systemImage: "list.bullet") { showQueue = true }
             Button("Timer di spegnimento", systemImage: "moon") { showSleep = true }
             Button("Equalizzatore", systemImage: "slider.vertical.3") { showEqualizer = true }
+            PlayerTrackMenu(player: player, actions: trackActions, onShowInLibrary: hooks?.onShowInLibrary)
             PlayerRatingMenu(player: player)
             Section("Strumenti di misura") {
                 Toggle("HUD", isOn: $showHUD)
@@ -400,6 +404,8 @@ final class VinylScreenHooks {
     /// The scratch disc is hidden and suspended (the flying disc stands in for it).
     var scratchDiscHidden = true
     @ObservationIgnored var onReduce: (@MainActor () -> Void)?
+    /// "Vai all'album / all'artista" of the menu (nil: the stand-alone player of the Labs has no library under it).
+    @ObservationIgnored var onShowInLibrary: (@MainActor (LibraryDestination) -> Void)?
     @ObservationIgnored var onDiscSquare: (@MainActor (CGRect) -> Void)?
 
     init() {}

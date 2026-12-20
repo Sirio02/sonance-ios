@@ -205,9 +205,7 @@ struct AlbumsGridView: View {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 20) {
                             ForEach(model.items) { (album: AlbumTile) in
-                                NavigationLink {
-                                    AlbumDetailView(album: album)
-                                } label: {
+                                NavigationLink(value: LibraryDestination.album(album)) {
                                     AlbumTileView(album: album)
                                 }
                                 .buttonStyle(.plain)
@@ -279,9 +277,7 @@ struct ArtistsListView: View {
                 } else {
                     List {
                         ForEach(model.items) { (artist: ArtistRow) in
-                            NavigationLink {
-                                ArtistDetailView(artist: artist)
-                            } label: {
+                            NavigationLink(value: LibraryDestination.artist(artist)) {
                                 ArtistRowView(artist: artist)
                             }
                             .listRowBackground(theme.background)

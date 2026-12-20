@@ -77,6 +77,7 @@ struct SearchScope<Content: View>: View {
                 SearchResultsView(model: model)
             }
         }
+        .libraryDestinations()
         .searchable(text: Binding<String>(get: { model.query }, set: { (value: String) in model.query = value }),
                     prompt: Text("Brani, album, artisti"))
         .textInputAutocapitalization(.never)
@@ -121,9 +122,7 @@ struct SearchResultsView: View {
             if !results.albums.isEmpty {
                 Section {
                     ForEach(results.albums) { (album: AlbumTile) in
-                        NavigationLink {
-                            AlbumDetailView(album: album)
-                        } label: {
+                        NavigationLink(value: LibraryDestination.album(album)) {
                             AlbumRowView(album: album)
                         }
                         .listRowBackground(theme.background)
@@ -137,9 +136,7 @@ struct SearchResultsView: View {
             if !results.artists.isEmpty {
                 Section {
                     ForEach(results.artists) { (artist: ArtistRow) in
-                        NavigationLink {
-                            ArtistDetailView(artist: artist)
-                        } label: {
+                        NavigationLink(value: LibraryDestination.artist(artist)) {
                             ArtistRowView(artist: artist)
                         }
                         .listRowBackground(theme.background)

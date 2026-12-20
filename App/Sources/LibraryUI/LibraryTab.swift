@@ -11,7 +11,10 @@ struct LibraryTab: View {
         var id: String { return rawValue }
     }
 
+    let shell: ShellModel
     @Environment(\.theme) private var theme
+    /// Every push of this stack is a `LibraryDestination`, so the player's menu can replace it.
+    @State private var path: [LibraryDestination] = []
     /// Persisted (`-library.section albums` also selects one in UI tests).
     @AppStorage("library.section") private var sectionRaw: String = Section.tracks.rawValue
     @State private var albums: BrowseModel<AlbumTile> = BrowseModel<AlbumTile>(loader: {
@@ -30,7 +33,7 @@ struct LibraryTab: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             SearchScope {
                 // A plain stack, not `safeAreaInset(edge: .top)`: on iOS 26 the top inset hid the large title
                 // (CI screenshots 59-63, run 48372405575).
@@ -40,6 +43,14 @@ struct LibraryTab: View {
                 }
             }
             .navigationTitle("Libreria")
+        }
+        .onChange(of: shell.requestedDestination) { _, requested in
+            guard let requested else { return }
+            // The player still covers the tab: no push to see.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { path = [requested] }
+            shell.requestedDestination = nil
         }
     }
 

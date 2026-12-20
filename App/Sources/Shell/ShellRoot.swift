@@ -84,7 +84,7 @@ struct ShellRoot: View {
                 HomeTab()
             }
             tabPage(.library) {
-                LibraryTab()
+                LibraryTab(shell: shell)
             }
             tabPage(.discover) {
                 PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")

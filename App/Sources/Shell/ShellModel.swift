@@ -99,6 +99,8 @@ final class ShellModel {
 
     /// A tab the shell must show (slice 5.4, the self-test): `ShellRoot` selects it and clears the request.
     var requestedTab: ShellTab?
+    /// The album or artist page Libreria must show (the player's menu): `LibraryTab` opens it and clears the request.
+    var requestedDestination: LibraryDestination?
     /// The in-app self-test (Impostazioni -> Avanzate), slice 5.4.
     let selfTest: SelfTestModel = SelfTestModel()
     /// The mini's place before the self-test moved it; nothing is stored meanwhile.
@@ -180,6 +182,7 @@ final class ShellModel {
         miniParked = defaults.string(forKey: Self.miniParkedKey).flatMap(MiniVinylEdge.init(rawValue:))
         scrollReporter = MiniVinylScrollReporter { [weak self] activity in self?.setScrollActivity(activity) }
         playerHooks.onReduce = { [weak self] in self?.closePlayer() }
+        playerHooks.onShowInLibrary = { [weak self] in self?.showInLibrary($0) }
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
         observeKeyboard()
@@ -490,6 +493,17 @@ final class ShellModel {
             chromeOpacity = 0
         } completion: { [weak self] in
             MainActor.assumeIsolated { self?.finishClose() }
+        }
+    }
+
+    /// The player's menu: Libreria opens the page under the player, then the player closes on it. The short wait keeps the
+    /// page's first layout out of the transition's frames.
+    func showInLibrary(_ destination: LibraryDestination) {
+        requestedDestination = destination
+        requestedTab = .library
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            self?.closePlayer()
         }
     }
 

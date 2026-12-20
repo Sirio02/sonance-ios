@@ -625,6 +625,84 @@ final class StatesUITests: XCTestCase {
         XCTAssertEqual(reduced, .completed, "the player did not reduce after the sheet")
     }
 
+    /// The track's items of the player's menu (slice 5.5): the menu with the AirPlay button in the row below, the info
+    /// sheet, then Libreria on the track's album and on its artist. The share sheet belongs to the system: only opened.
+    func testPlayerTrackMenu() {
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()  // the demo tracks last a few seconds: the track must not change
+        XCTAssertTrue(app.descendants(matching: .any)["player.airplay"].firstMatch.exists, "missing the AirPlay button")
+        openTrackMenu(app)
+        settle(seconds: 0.8)
+        keep("132-player-menu", app)
+        app.buttons["player.menu.info"].tap()
+        XCTAssertTrue(app.buttons["track.info.done"].waitForExistence(timeout: 10), "the info sheet did not open")
+        app.swipeUp()
+        settle(seconds: 1.0)
+        keep("133-info-brano", app)
+        app.buttons["track.info.done"].tap()
+        waitUntilGone(app.buttons["track.info.done"])
+
+        openTrackMenu(app)
+        app.buttons["player.menu.album"].tap()
+        let album = app.descendants(matching: .any)["album.detail"].firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 10), "the album page did not open")
+        waitUntilHittable(app.buttons["tab.library"])
+        settle()
+        keep("134-vai-all-album", app)
+
+        openPlayer(app)
+        settle(seconds: 1.0)
+        openTrackMenu(app)
+        app.buttons["player.menu.artist"].tap()
+        let artist = app.descendants(matching: .any)["artist.detail"].firstMatch
+        XCTAssertTrue(artist.waitForExistence(timeout: 10), "the artist page did not open")
+        waitUntilHittable(app.buttons["tab.library"])
+        XCTAssertFalse(album.exists, "the artist page replaces the album page")
+        settle()
+        keep("135-vai-all-artista", app)
+
+        openPlayer(app)
+        settle(seconds: 1.0)
+        openTrackMenu(app)
+        app.buttons["player.menu.share"].tap()
+        settle(seconds: 3.0)
+        keep("136-condividi", app)
+    }
+
+    /// The info sheet at the largest text size, in English.
+    func testTrackInfoLargeText() {
+        let app = launch(["library.demo": "1", "library.section": "albums"], language: "en",
+                         contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()
+        openTrackMenu(app)
+        settle(seconds: 0.8)
+        keep("137-player-menu-testo-grande", app)
+        let info = app.buttons["player.menu.info"]
+        if !info.isHittable { app.swipeUp() }
+        info.tap()
+        XCTAssertTrue(app.buttons["track.info.done"].waitForExistence(timeout: 10), "the info sheet did not open")
+        settle(seconds: 1.0)
+        keep("138-info-brano-testo-grande", app)
+    }
+
+    private func openTrackMenu(_ app: XCUIApplication) {
+        app.descendants(matching: .any)["player.menu"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["player.menu.info"].waitForExistence(timeout: 10), "the player's menu did not open")
+    }
+
+    private func waitUntilGone(_ element: XCUIElement) {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "still on screen")
+        settle(seconds: 1.0)  // a touch during the dismissal is swallowed
+    }
+
+    private func waitUntilHittable(_ element: XCUIElement) {
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed, "the player did not close")
+    }
+
     /// Impostazioni → Schermata di blocco.
     func testLockScreenSettings() {
         let app = launch(["theme": "crema", "lockscreen.buttons": "seconds"])

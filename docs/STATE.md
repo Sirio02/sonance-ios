@@ -21,7 +21,8 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
   accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
   (`reports/slice-5.4-prova.md`): 0 starved, 0 frames lost scratching, touch to audio 31.9 ms; first play fails.
 - **Slice 5.4b** (12-20, IPA **#52**, #51 cancelled, ADR 0042): engine built off main after the launch, one file per
-  load, session activated only by a play, step times in the log; flaky audio test fixed. **Device 12-20: 16/17**, 74 min locked, first play 121-166 ms.
+  load, session activated only by a play, step times in the log; flaky audio test fixed.
+  **Device 12-20: 16/17**, 74 min locked, first play 121-166 ms.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`. Push / CI / IPA / `main` without asking: granted 12-20 until the end of 5.5.
@@ -37,7 +38,8 @@ root · 0023 CI gates · 0024-0028 brand + design · 0029 database · 0030 impor
 recognition implementation · 0032 library browsing · 0033 backup/restore · 0034 recognition completeness ·
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
-0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up
+0039 ratings, lock screen, sleep timer, five quick actions · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up ·
+0043 IO buffer, first play 150 ms
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -51,9 +53,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
-- 12-16: 5.1 device test passed; the motto is always the English «Let it spin.» (ADR 0037 #7). Slice 5.2 plan
-  approved as written. Push/CI/`main` without asking is granted per session only (s23-s26): ask again.
-- 12-14..15: 5.0 and 5.1 plans approved (mini-vinyl visible with an empty queue; track change = colour fade).
+- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7). Slice 5.2 plan
+  approved as written.
 - 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).

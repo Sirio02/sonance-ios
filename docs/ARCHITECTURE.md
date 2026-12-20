@@ -158,6 +158,16 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `LibraryStore.recognitionAudit()` (`Diagnostics/RealCorpusAudit.swift`, `Settings/RealCorpusView.swift`); the
   report carries counts only, failing names stay on screen or go out through an explicit share.
 
+## Player menu and IO buffer (slice 5.5, ADR 0043)
+- `Player/PlayerTrackMenu.swift`: the current track's items in the player's menu. "Vai all'album / all'artista" goes
+  `VinylScreenHooks.onShowInLibrary` → `ShellModel.showInLibrary` → `requestedDestination`, which `LibraryTab` turns into
+  its navigation path before the player closes. Library pages are pushed by value (`LibraryDestination`), one
+  `libraryDestinations()` per stack.
+- `TrackInfoSheet`, `SharedTrackFile` (a temporary copy named "Artist - Title", deleted when the share ends),
+  `TrackFileText` (SonanceCore, pure). `RoutePickerButton` = the system's output picker in the transport row.
+- The IO buffer belongs to `PlayerModel` (`foregroundIOBuffer`, `IOBufferPolicy`): short in front, the system's in the
+  background.
+
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback
 histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, no personal data), MetricKit

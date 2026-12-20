@@ -948,7 +948,11 @@ final class PlayerModel {
     /// The audio file of an entry, nil when the row is unknown or its file is gone. Demo rows (no file) play the
     /// synthetic test tone, so UI tests and screenshots have a working queue.
     private func fileURL(for entry: QueueEntry) -> URL? {
-        guard let row: TrackRow = rows[entry.trackID] else { return nil }
+        rows[entry.trackID].flatMap(Self.fileURL(of:))
+    }
+
+    /// The audio file of a row, nil when it is gone.
+    static func fileURL(of row: TrackRow) -> URL? {
         if row.contentHash.isEmpty {
             return LibraryDemo.mode != nil ? try? ToneMaker.toneURL() : nil
         }

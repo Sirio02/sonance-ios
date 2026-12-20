@@ -90,7 +90,8 @@ enum LibraryDemo {
                 id: item.id, title: item.title, artist: artist, albumID: item.album.id, albumTitle: item.album.title,
                 durationMs: 150_000 + Int(item.id) * 7_300, trackNumber: item.number, discNumber: item.disc,
                 coverFile: item.album.coverFile, sortKey: key, needsReview: item.id % 13 == 0,
-                artistKey: SearchKey.make(artist), palette: item.album.palette)
+                artistKey: SearchKey.make(artist), palette: item.album.palette,
+                credits: [TrackCredit(id: item.album.artistID, name: artist)])
         }
         switch sort {
         case .recent: rows.sort { (a: TrackRow, b: TrackRow) -> Bool in a.id > b.id }
