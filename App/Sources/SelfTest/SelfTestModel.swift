@@ -410,8 +410,12 @@ final class SelfTestModel {
         else { return }
         player.selfTestOwnsPause = true
         defer { player.selfTestOwnsPause = false }
+        // Room on both sides: the demo tracks last 8 s, and a turn past the end would read the next track's time.
+        player.seek(to: player.currentDuration * 0.3)
+        guard await wait(0.3) else { return }
         player.pause()
         guard await wait(upTo: 4, until: { !engine.isEngineRunning }) else { return }
+        let track: UInt64? = engine.currentTrack?.id
         shell.vinyl.isSimulating = true
         defer { shell.vinyl.isSimulating = false }
         let wakes: Int = shell.vinyl.handWakes
@@ -426,6 +430,12 @@ final class SelfTestModel {
         }
         await wait(0.2)  // the finger is still: the record has caught up
         let moved: Double = engine.currentTime - before
+        guard engine.currentTrack?.id == track else {
+            DiagLog.log("selftest: paused scratch crossed a track, not measured")
+            disc.simulatedTouchUp(angle: turn * seconds, timestamp: CACurrentMediaTime())
+            player.play()
+            return
+        }
         let stayedPaused: Bool = !player.isPlaying
         guard !cancelled else {
             disc.simulatedTouchCancelled()

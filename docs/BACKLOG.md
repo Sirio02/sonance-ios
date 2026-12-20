@@ -6,6 +6,8 @@ it ships. Source in brackets.
 ## Phase 5 (player, queue, polish)
 - Brake, start and slip-mode controls in Impostazioni → Giradischi, and I-04 «Solco chiuso»: Phase 7. No tonearm in the
   player: it would cover the scratch zone. (user, 12-20)
+- UI smoke flakes seen in 5.6: `testAuditDarkTheme` "no queue" (the queue sheet did not open after the tap; passed in
+  the run before), launch and screenshot timeouts of the Simulator. [5.6 CI]
 - Memory in the self-test: 141, 169, 176 MB (IPA #50, #52, #53; limit 200): find out why it grows. [5.5 device]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
