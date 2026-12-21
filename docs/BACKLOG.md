@@ -3,6 +3,11 @@
 Items found in QA or review and deliberately deferred. Read it when planning the target phase; remove an item when
 it ships. Source in brackets.
 
+## Phase 6 (discover data)
+- CI time: the UI shards took 28 (heavy) and 26 (rest) minutes of test on 12-21; timeout raised from 30 to 40. Add a
+  third shard when one passes ~35. macOS jobs waited 15 min for a runner and were cancelled twice that evening: rerun
+  only the failed jobs. [6.1 CI]
+
 ## Phase 5 (player, queue, polish)
 - Brake, start and slip-mode controls in Impostazioni → Giradischi, and I-04 «Solco chiuso»: Phase 7. No tonearm in the
   player: it would cover the scratch zone. (user, 12-20)

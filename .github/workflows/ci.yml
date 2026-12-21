@@ -110,7 +110,8 @@ jobs:
     name: UI smoke test (Simulator, shard ${{ matrix.shard }})
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    timeout-minutes: 30
+    # 12-21: heavy 28 min, rest 26 min of test. A third shard when one of them passes ~35.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

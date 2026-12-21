@@ -192,7 +192,9 @@ final class StatesUITests: XCTestCase {
         keep("60-album-dettaglio", albums)
         // A track of the album that is not in the library: a tap explains, nothing plays (SPEC 19 #7).
         let missing = albums.buttons["album.missing.1.3"]
-        for _ in 0..<4 where !(missing.exists && missing.isHittable) { albums.swipeUp(velocity: .slow) }
+        // The row can count as hittable while it sits under the tab bar: one swipe always, so the picture shows it.
+        albums.swipeUp(velocity: .slow)
+        for _ in 0..<3 where !(missing.exists && missing.isHittable) { albums.swipeUp(velocity: .slow) }
         XCTAssertTrue(missing.exists, "the missing track is not listed")
         settle(seconds: 0.5)
         keep("139-album-brani-mancanti", albums)
