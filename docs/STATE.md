@@ -23,7 +23,7 @@ Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/ph
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
 2. Close 6.1 with `slice-close`, then 6.2-6.5 (`reports/phase-5.md`). Flaky UI tests: `docs/BACKLOG.md`, Phase 5.
-3. Still owed by the user: the by-ear check of 5.6 (checklist point 1) and whether 32.1 ms is accepted.
+3. Still owed by the user: whether 32.1 ms touch to audio is accepted (5.6 by ear passed 12-21: no click, flick ok).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -70,4 +70,4 @@ Wikimedia numeric limits · free-signing changes · library loss on Team ID chan
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
   tries; amber 70%, red 90%. Session starts (session/Fable %): s14 40/20 · s16 6/9 · s19 5/17 · s21 14/17 · s22 0/–.
-- s23-s31 (12-14..21, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0.
+- s23-s31 (12-14..21, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 (mid-session).
