@@ -1,7 +1,7 @@
 # Slice 5.6 — prova sull'iPhone (IPA #54, 21/12)
 **Autotest: 17 voci superate, 1 non superata, 1 non misurata** su 19. Lo scratch a disco in pausa funziona sul telefono.
 Giudizio a orecchio (`docs/checklist-5.6.md`, punto 1, 21/12): **nessun clic** quando la mano si appoggia; con un colpo secco
-il disco gira e poi si ferma da solo. **Passato.**
+il disco gira e poi si ferma da solo. **Passato.** Tocco → audio 32,1 ms: **accettato** dall'utente (21/12), limite invariato.
 
 | Voce | IPA #53 | IPA #54 | Obiettivo | Esito |
 |---|---|---|---|---|

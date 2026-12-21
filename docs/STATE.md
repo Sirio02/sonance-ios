@@ -24,7 +24,7 @@ Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/ph
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
 2. Close 6.1 with `slice-close`, then 6.2-6.5 (`reports/phase-5.md`). Flaky UI tests: `docs/BACKLOG.md`, Phase 5.
-3. Still owed by the user: whether 32.1 ms touch to audio is accepted (5.6 by ear passed 12-21: no click, flick ok).
+3. On resume: download IPA #55 (run 50924400059) as `Sonance-b55.ipa`, fast-forward `main`, send `docs/checklist-6.1.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -41,7 +41,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6.
+- 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6. 5.6: by ear passed (no click,
+  flick ok); touch to audio 32.1 ms accepted (limit 32 kept).
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
   tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable.
 - 12-20: first play limit 150 ms (ADR 0043); speed and loudness to Phase 7.
