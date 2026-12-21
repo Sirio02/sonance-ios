@@ -171,7 +171,7 @@ extension LibraryStore {
     /// when nothing else uses them, and the full-text row is rewritten.
     ///
     /// Always: `rec_state`, score, source and reason come from `state`, `rec_next_at` is cleared and the stored
-    /// candidates are replaced by `candidates` (at most 20, by rank). Throws `LibraryError.notFound` for an unknown
+    /// candidates are replaced by `candidates` (at most 20, by rank). `confirmation` is kept for `userConfirmed` only. Throws `LibraryError.notFound` for an unknown
     /// track (nothing is written).
     ///
     @discardableResult
@@ -179,10 +179,12 @@ extension LibraryStore {
         trackID: Int64,
         state: RecognitionState,
         match: AppliedMatch?,
-        candidates: [StoredCandidate]
+        candidates: [StoredCandidate],
+        confirmation: RecognitionConfirmation? = nil
     ) throws -> TrackRecord {
         let stored: TrackRecord? = try apply(
-            trackID: trackID, state: state, match: match, candidates: candidates, onlyIfPending: false)
+            trackID: trackID, state: state, match: match, candidates: candidates, confirmation: confirmation,
+            onlyIfPending: false)
         guard let record: TrackRecord = stored else { throw LibraryError.notFound }
         return record
     }
@@ -194,10 +196,12 @@ extension LibraryStore {
         trackID: Int64,
         state: RecognitionState,
         match: AppliedMatch?,
-        candidates: [StoredCandidate]
+        candidates: [StoredCandidate],
+        confirmation: RecognitionConfirmation? = nil
     ) throws -> Bool {
         return try apply(
-            trackID: trackID, state: state, match: match, candidates: candidates, onlyIfPending: true) != nil
+            trackID: trackID, state: state, match: match, candidates: candidates, confirmation: confirmation,
+            onlyIfPending: true) != nil
     }
 
     private func apply(
@@ -205,6 +209,7 @@ extension LibraryStore {
         state: RecognitionState,
         match: AppliedMatch?,
         candidates: [StoredCandidate],
+        confirmation: RecognitionConfirmation?,
         onlyIfPending: Bool
     ) throws -> TrackRecord? {
         let now: Int64 = clock()
@@ -231,11 +236,12 @@ extension LibraryStore {
             _ = try self.run(
                 """
                 UPDATE track SET rec_state = ?, rec_score = ?, rec_source = ?, rec_reason = ?, rec_next_at = NULL,
-                    updated_at = ?
+                    confirmed_by = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 [
                     .text(row.state), .optionalReal(row.score), .optionalText(row.source), .optionalText(row.reason),
+                    .optionalText(state.kind == .userConfirmed ? confirmation?.rawValue : nil),
                     .integer(now), .integer(trackID),
                 ]
             )
@@ -601,6 +607,18 @@ extension LibraryStore {
             case .inbox: counts.inbox += number
             case .userConfirmed: counts.userConfirmed += number
             }
+        }
+        let confirmed: [(String, Int)] = try query(
+            """
+            SELECT confirmed_by, count(*) FROM track
+            WHERE rec_state = 'user_confirmed' AND confirmed_by IS NOT NULL GROUP BY confirmed_by
+            """
+        ) { (row: SQLiteStatement) -> (String, Int) in
+            return (row.columnText(at: 0) ?? "", Int(clamping: row.columnInt64(at: 1)))
+        }
+        for (text, number) in confirmed {
+            guard let kind: RecognitionConfirmation = RecognitionConfirmation(rawValue: text) else { continue }
+            counts.confirmedBy[kind] = number
         }
         return counts
     }

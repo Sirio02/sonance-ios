@@ -25,7 +25,8 @@ extension LibraryStore {
         let row: RecognitionRow = state.row
         let changed: Int = try run(
             """
-            UPDATE track SET rec_state = ?, rec_score = ?, rec_source = ?, rec_reason = ?, updated_at = ?
+            UPDATE track SET rec_state = ?, rec_score = ?, rec_source = ?, rec_reason = ?,
+                confirmed_by = NULL, updated_at = ?
             WHERE id = ?
             """,
             [

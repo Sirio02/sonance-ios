@@ -673,6 +673,66 @@ final class RecognitionStoreTests: XCTestCase {
         XCTAssertEqual(later.pendingWaiting, 0)
     }
 
+    // MARK: - Confirmations (migration 7, ADR 0035 #5b)
+
+    func testHowATrackWasConfirmedIsKeptOnlyWhileItIsConfirmed() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let kinds: [RecognitionConfirmation?] = [.topCandidate, .topCandidate, .typed, nil]
+        var ids: [Int64] = []
+        for (index, kind) in kinds.enumerated() {
+            let track: TrackRecord = try await store.insertTrack(newTrack(index + 1))
+            ids.append(track.id)
+            _ = try await store.applyRecognition(
+                trackID: track.id, state: .userConfirmed, match: nil, candidates: [], confirmation: kind)
+        }
+        let counts: RecognitionCounts = try await store.recognitionCounts(now: 1000)
+        XCTAssertEqual(counts.userConfirmed, 4)
+        XCTAssertEqual(counts.confirmedBy, [.topCandidate: 2, .typed: 1])
+        let audit: [RecognitionAuditEntry] = try await store.recognitionAudit()
+        for (index, kind) in kinds.enumerated() where index < audit.count {
+            XCTAssertEqual(audit[index].confirmation, kind)
+        }
+        // Another state never keeps the record, whatever the caller passes.
+        _ = try await store.applyRecognition(
+            trackID: ids[0], state: .inbox(reason: .noMatch), match: nil, candidates: [], confirmation: .topCandidate)
+        let later: RecognitionCounts = try await store.recognitionCounts(now: 1000)
+        XCTAssertEqual(later.confirmedBy, [.topCandidate: 1, .typed: 1])
+    }
+
+    func testVersionSixDatabaseTellsOldConfirmationsApartFromTheKeptCandidates() async throws {
+        let url: URL = databaseURL("v6.sqlite")
+        do {
+            let old: SQLiteConnection = try SQLiteConnection(path: url.path)
+            try old.configureForLibrary()
+            let onlySix: Migrator = try Migrator(Array(LibrarySchema.migrations.prefix(6)))
+            XCTAssertEqual(try onlySix.migrate(old), MigrationResult(from: 0, to: 6))
+            // 1: first candidate; 2: second candidate; 3: no candidates kept; 4: first candidate without an ID;
+            // 5: not confirmed.
+            try old.execute(
+                """
+                INSERT INTO track (id, content_hash, file_ext, byte_size, title, title_key, rec_state, recording_mbid,
+                                   source_name, added_at, updated_at) VALUES
+                    (1, 'h1', 'm4a', 10, 'One', 'one', 'user_confirmed', 'rec-a', 'one.m4a', 1, 1),
+                    (2, 'h2', 'm4a', 10, 'Two', 'two', 'user_confirmed', 'rec-b', 'two.m4a', 2, 2),
+                    (3, 'h3', 'm4a', 10, 'Three', 'three', 'user_confirmed', NULL, 'three.m4a', 3, 3),
+                    (4, 'h4', 'm4a', 10, 'Four', 'four', 'user_confirmed', NULL, 'four.m4a', 4, 4),
+                    (5, 'h5', 'm4a', 10, 'Five', 'five', 'auto_accepted', 'rec-a', 'five.m4a', 5, 5);
+                INSERT INTO recognition_candidate (track_id, rank, source, title, artist, all_artists, recording_mbid, score)
+                VALUES
+                    (1, 0, 'mb_s', 'One', 'A', 'A', 'rec-a', 0.7), (1, 1, 'mb_s', 'One', 'A', 'A', 'rec-b', 0.6),
+                    (2, 0, 'mb_s', 'Two', 'A', 'A', 'rec-a', 0.7), (2, 1, 'mb_s', 'Two', 'A', 'A', 'rec-b', 0.6),
+                    (4, 0, 'it', 'Four', 'A', 'A', NULL, 0.6),
+                    (5, 0, 'mb_s', 'Five', 'A', 'A', 'rec-a', 0.9);
+                """
+            )
+        }
+        let store: LibraryStore = try LibraryStore(databaseURL: url)
+        let audit: [RecognitionAuditEntry] = try await store.recognitionAudit()
+        XCTAssertEqual(
+            audit.map { (entry: RecognitionAuditEntry) -> RecognitionConfirmation? in entry.confirmation },
+            [.topCandidate, .otherCandidate, nil, .topCandidate, nil])
+    }
+
     // MARK: - Enrichment (ADR 0034)
 
     func testImportStoresISRCAndTheTagReleaseGroupOnTheAlbum() async throws {

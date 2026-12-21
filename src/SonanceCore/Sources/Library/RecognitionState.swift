@@ -31,6 +31,21 @@ public enum RecognitionKind: String, Sendable, Equatable, CaseIterable {
     case userConfirmed = "user_confirmed"
 }
 
+/// How a `userConfirmed` track got its metadata (slice 6.0, ADR 0035 #5b). `rawValue` is the text stored in
+/// `track.confirmed_by`; a track confirmed before that column existed may have none.
+public enum RecognitionConfirmation: String, Sendable, Equatable, CaseIterable {
+    /// One tap on the first candidate of "Da rivedere".
+    case topCandidate = "top"
+    /// One tap on another candidate.
+    case otherCandidate = "other"
+    /// Artist and title typed by the user.
+    case typed
+    /// "Applica alla cartella".
+    case folder
+    /// A remembered choice ("ricorda questa scelta") applied by the recognizer.
+    case alias
+}
+
 /// The database form of a `RecognitionState`: four plain columns.
 public struct RecognitionRow: Sendable, Equatable {
     public var state: String

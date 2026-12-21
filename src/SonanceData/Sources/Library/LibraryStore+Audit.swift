@@ -12,7 +12,7 @@ extension LibraryStore {
     /// The values are the user's real metadata: the caller computes counts and never logs or reports them.
     public func recognitionAudit() throws -> [RecognitionAuditEntry] {
         let sql: String = """
-            SELECT t.source_name, t.rec_state, t.rec_score, t.title, t.version,
+            SELECT t.source_name, t.rec_state, t.rec_score, t.title, t.version, t.confirmed_by,
                    (SELECT a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
                     WHERE ta.track_id = t.id ORDER BY ta.position LIMIT 1)
             FROM track t
@@ -26,11 +26,15 @@ extension LibraryStore {
             let score: Double? = reader.optionalReal()
             let title: String = reader.text()
             let version: String? = reader.optionalText()
+            let confirmed: String? = reader.optionalText()
             let artist: String? = reader.optionalText()
             return RecognitionAuditEntry(
                 baseName: ImportTagText.baseName(ofFileName: fileName),
                 state: RecognitionKind(rawValue: state) ?? RecognitionKind.inbox,
-                score: score, title: title, version: version, primaryArtist: artist)
+                score: score, title: title, version: version, primaryArtist: artist,
+                confirmation: confirmed.flatMap { (text: String) -> RecognitionConfirmation? in
+                    RecognitionConfirmation(rawValue: text)
+                })
         }
     }
 }

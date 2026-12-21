@@ -460,7 +460,9 @@ actor Recognizer {
         }
         do {
             let stored: Bool = try await store.applyRecognitionIfPending(
-                trackID: item.trackID, state: state, match: match, candidates: ranked)
+                trackID: item.trackID, state: state, match: match, candidates: ranked,
+                // The recognizer confirms on the user's behalf only from a remembered choice.
+                confirmation: state == .userConfirmed ? .alias : nil)
             if !stored { return .skipped }
             session[keyPath: count] += 1
             return .changed

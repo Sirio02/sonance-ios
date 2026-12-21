@@ -116,10 +116,30 @@ final class NameParserEvaluationTests: XCTestCase {
         _ score: Double?,
         title: String,
         version: String? = nil,
-        artist: String?
+        artist: String?,
+        confirmation: RecognitionConfirmation? = nil
     ) -> RecognitionAuditEntry {
         return RecognitionAuditEntry(
-            baseName: name, state: state, score: score, title: title, version: version, primaryArtist: artist)
+            baseName: name, state: state, score: score, title: title, version: version, primaryArtist: artist,
+            confirmation: confirmation)
+    }
+
+    func testEndToEndCountsWhatNeededNothingOrOneTapOnTheFirstCandidate() {
+        let name: String = "Alpha Trio - Night Road"
+        func right(_ state: RecognitionKind, _ how: RecognitionConfirmation? = nil) -> RecognitionAuditEntry {
+            return entry(name, state, nil, title: "Night Road", artist: "Alpha Trio", confirmation: how)
+        }
+        let entries: [RecognitionAuditEntry] = [
+            right(.tagged), right(.autoAccepted), right(.toVerify), right(.userConfirmed, .topCandidate),
+            right(.userConfirmed, .otherCandidate), right(.userConfirmed, .typed), right(.userConfirmed, .folder),
+            right(.userConfirmed, .alias), right(.userConfirmed), right(.inbox), right(.pending),
+            entry(name, .userConfirmed, nil, title: "Another", artist: "Alpha Trio", confirmation: .topCandidate),
+            entry("Not In The Corpus", .tagged, nil, title: "X", artist: "Y"),
+        ]
+        let result: RecognitionPrecisionResult = RecognitionPrecision.audit(truth: truth, entries: entries)
+        XCTAssertEqual(result.matchedTracks, 12)
+        XCTAssertEqual(result.endToEndRight, 4)
+        XCTAssertEqual(result.confirmedUnrecorded, 1)
     }
 
     func testPrecisionOfTheAutomaticAccepts() {

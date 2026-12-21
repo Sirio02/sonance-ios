@@ -26,7 +26,11 @@ extension RecognitionCoordinator {
         let match: AppliedMatch = AppliedMatch(candidate, version: track.version)
         let kept: [StoredCandidate] = (try? await store.recognitionCandidates(trackID: trackID)) ?? []
         do {
-            try await store.applyRecognition(trackID: trackID, state: .userConfirmed, match: match, candidates: kept)
+            // Candidates come best first: the first one is the "one tap" of ADR 0035 #5b.
+            let isTop: Bool = kept.first.map { (first: StoredCandidate) -> Bool in first.rank == candidate.rank } ?? true
+            try await store.applyRecognition(
+                trackID: trackID, state: .userConfirmed, match: match, candidates: kept,
+                confirmation: isTop ? .topCandidate : .otherCandidate)
         } catch {
             return false
         }
@@ -57,7 +61,8 @@ extension RecognitionCoordinator {
             title: cleanTitle, version: track.version, artists: [ArtistCredit(name: cleanArtist, role: .primary)],
             albumTitle: cleanAlbum)
         do {
-            try await store.applyRecognition(trackID: trackID, state: .userConfirmed, match: match, candidates: [])
+            try await store.applyRecognition(
+                trackID: trackID, state: .userConfirmed, match: match, candidates: [], confirmation: .typed)
         } catch {
             return false
         }
@@ -106,7 +111,7 @@ extension RecognitionCoordinator {
                 title: title, version: track.version, artists: [ArtistCredit(name: cleanArtist, role: .primary)],
                 albumTitle: cleanAlbum)
             if (try? await store.applyRecognition(
-                trackID: track.id, state: .userConfirmed, match: match, candidates: [])) != nil
+                trackID: track.id, state: .userConfirmed, match: match, candidates: [], confirmation: .folder)) != nil
             {
                 changed += 1
             }

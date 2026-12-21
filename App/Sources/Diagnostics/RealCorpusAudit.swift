@@ -46,6 +46,10 @@ struct RealCorpusReport: Sendable, Equatable {
         for kind: RecognitionKind in RecognitionKind.allCases {
             states.append("\(kind.rawValue)=\(precision.matchedByState[kind] ?? 0)")
         }
+        lines.append(
+            "  da soli o con un tocco sul primo candidato: "
+                + RealCorpusReport.ratio(precision.endToEndRight, precision.matchedTracks)
+                + " · conferme giuste senza storia: \(precision.confirmedUnrecorded)")
         lines.append("  stati degli abbinati: " + states.joined(separator: " "))
         return lines
     }

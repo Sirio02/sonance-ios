@@ -164,8 +164,26 @@ final class RecognitionCoordinator {
             average = " · media " + String(format: "%.1f", seconds) + " s/brano"
         }
         summary = "Riconoscimento: \(counts.autoAccepted) auto · \(counts.toVerify) da verificare · \(counts.inbox) Inbox"
-            + " · \(counts.userConfirmed) confermati · \(counts.pending) in attesa · busy \(session.deferred)"
+            + " · \(counts.userConfirmed) confermati\(RecognitionCoordinator.confirmedDetail(counts)) · \(counts.pending) in attesa · busy \(session.deferred)"
             + " · copertine \(session.covers) · arricchiti \(session.enriched)" + average + off
+    }
+
+    /// " (30 primo candidato, 2 altro, ...)", or "" when nothing was confirmed.
+    static func confirmedDetail(_ counts: RecognitionCounts) -> String {
+        if counts.userConfirmed == 0 { return "" }
+        let named: [(RecognitionConfirmation, String)] = [
+            (.topCandidate, "primo candidato"), (.otherCandidate, "altro candidato"), (.typed, "scritti"),
+            (.folder, "da cartella"), (.alias, "ricordati"),
+        ]
+        var parts: [String] = []
+        var recorded: Int = 0
+        for (kind, label) in named {
+            let number: Int = counts.confirmedBy[kind] ?? 0
+            recorded += number
+            if number > 0 { parts.append("\(number) \(label)") }
+        }
+        if counts.userConfirmed > recorded { parts.append("\(counts.userConfirmed - recorded) non registrati") }
+        return " (" + parts.joined(separator: ", ") + ")"
     }
 
     /// Keeps the published average and the Diagnostics line in step (the line only changes when the shown tenth does).

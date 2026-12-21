@@ -18,6 +18,8 @@ public struct RecognitionAuditEntry: Sendable, Equatable {
     public var version: String?
     /// The first primary artist now stored, nil when the track has none.
     public var primaryArtist: String?
+    /// How a `userConfirmed` track was confirmed, nil otherwise or when it was not recorded.
+    public var confirmation: RecognitionConfirmation?
 
     public init(
         baseName: String,
@@ -25,7 +27,8 @@ public struct RecognitionAuditEntry: Sendable, Equatable {
         score: Double?,
         title: String,
         version: String?,
-        primaryArtist: String?
+        primaryArtist: String?,
+        confirmation: RecognitionConfirmation? = nil
     ) {
         self.baseName = baseName
         self.state = state
@@ -33,6 +36,7 @@ public struct RecognitionAuditEntry: Sendable, Equatable {
         self.title = title
         self.version = version
         self.primaryArtist = primaryArtist
+        self.confirmation = confirmation
     }
 }
 
@@ -54,6 +58,10 @@ public struct RecognitionPrecisionResult: Sendable, Equatable {
     public var autoAccepted: Int = 0
     /// Of those, the ones whose applied title and primary artist equal the expected ones.
     public var autoAcceptedCorrect: Int = 0
+    /// Matched tracks that ended right on their own or with one tap on the first candidate (ADR 0035 #5b).
+    public var endToEndRight: Int = 0
+    /// Matched tracks confirmed by the user, right, but without a record of how: outside `endToEndRight`.
+    public var confirmedUnrecorded: Int = 0
     /// Indices (into the entries given) of the matched auto-accepted tracks that are wrong, ascending.
     public var wrongEntryIndices: [Int] = []
     /// Indices (into the entries given) of the tracks that matched no labelled row, ascending.
@@ -73,6 +81,8 @@ public enum RecognitionPrecision {
     /// - A track matches the row whose name, folded (`NameFold.fold`), equals the track's base name, folded; with
     ///   repeated names in `truth` the first row wins.
     /// - Auto-accepted: `state == .autoAccepted` and `score >= threshold` (use `RecognitionConfig.verifyBand`).
+    /// - End to end (ADR 0035 #5b): a correct track that is tagged, auto-accepted, "da verificare", or confirmed with
+    ///   one tap on the first candidate.
     /// - Correct: the applied title (alone, or with the applied version) equals, folded, the expected title (alone,
     ///   or with the expected version), and the applied primary artist equals, folded, the expected primary artist.
     ///   A labelled row without an artist does not check the artist.
@@ -100,6 +110,17 @@ public enum RecognitionPrecision {
             result.matchedTracks += 1
             matchedRowIndices.insert(rowIndex)
             result.matchedByState[entry.state, default: 0] += 1
+            if isCorrect(entry, expected: truth[rowIndex]) {
+                switch entry.state {
+                case .tagged, .autoAccepted, .toVerify:
+                    result.endToEndRight += 1
+                case .userConfirmed:
+                    if entry.confirmation == .topCandidate { result.endToEndRight += 1 }
+                    if entry.confirmation == nil { result.confirmedUnrecorded += 1 }
+                case .pending, .inbox:
+                    break
+                }
+            }
             guard entry.state == .autoAccepted, let score: Double = entry.score, score.isFinite, score >= threshold else {
                 continue
             }

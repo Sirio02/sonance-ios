@@ -15,6 +15,7 @@ public enum LibrarySchema {
         Migration(version: 4, name: "browsing: track.artist_key and its index", sql: LibrarySchema.migration4),
         Migration(version: 5, name: "enrichment: track.isrc, track.enriched_at", sql: LibrarySchema.migration5),
         Migration(version: 6, name: "ratings: track.rating, track.rated_at", sql: LibrarySchema.migration6),
+        Migration(version: 7, name: "recognition: track.confirmed_by", sql: LibrarySchema.migration7),
     ]
 
     // Conventions for every table below:
@@ -269,5 +270,26 @@ public enum LibrarySchema {
         ALTER TABLE track ADD COLUMN rating INTEGER NOT NULL DEFAULT 0 CHECK (rating IN (-1, 0, 1));
         ALTER TABLE track ADD COLUMN rated_at INTEGER;
         CREATE INDEX track_rated ON track(rating, id) WHERE rating <> 0;
+        """
+
+    // Migration 7 (slice 6.0, ADR 0035 #5b): how the user confirmed a track.
+    // - `track.confirmed_by` is a `RecognitionConfirmation` raw value, NULL unless `rec_state` is 'user_confirmed'
+    //   (and for confirmations made before this migration that cannot be told).
+    // - The backfill reads the candidates kept by a confirmation: the applied recording is the first candidate's or
+    //   another's. A typed, folder or remembered confirmation kept no candidates and stays NULL.
+    static let migration7: String = """
+        ALTER TABLE track ADD COLUMN confirmed_by TEXT;
+        UPDATE track SET confirmed_by = CASE
+            WHEN EXISTS (
+                SELECT 1 FROM recognition_candidate c WHERE c.track_id = track.id AND c.rank = 0
+                  AND (c.recording_mbid = track.recording_mbid
+                       OR (c.recording_mbid IS NULL AND track.recording_mbid IS NULL AND c.title = track.title))
+            ) THEN 'top'
+            WHEN EXISTS (
+                SELECT 1 FROM recognition_candidate c WHERE c.track_id = track.id AND c.rank > 0
+                  AND c.recording_mbid = track.recording_mbid
+            ) THEN 'other'
+        END
+        WHERE rec_state = 'user_confirmed';
         """
 }

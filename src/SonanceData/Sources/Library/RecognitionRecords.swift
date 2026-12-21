@@ -329,6 +329,8 @@ public struct RecognitionCounts: Sendable, Equatable {
     public var toVerify: Int
     public var inbox: Int
     public var userConfirmed: Int
+    /// `userConfirmed` split by how it was confirmed; the confirmations with no record are in no entry.
+    public var confirmedBy: [RecognitionConfirmation: Int]
 
     public init(
         pendingReady: Int = 0,
@@ -337,7 +339,8 @@ public struct RecognitionCounts: Sendable, Equatable {
         autoAccepted: Int = 0,
         toVerify: Int = 0,
         inbox: Int = 0,
-        userConfirmed: Int = 0
+        userConfirmed: Int = 0,
+        confirmedBy: [RecognitionConfirmation: Int] = [:]
     ) {
         self.pendingReady = pendingReady
         self.pendingWaiting = pendingWaiting
@@ -346,6 +349,7 @@ public struct RecognitionCounts: Sendable, Equatable {
         self.toVerify = toVerify
         self.inbox = inbox
         self.userConfirmed = userConfirmed
+        self.confirmedBy = confirmedBy
     }
 
     public var pending: Int { return pendingReady + pendingWaiting }
