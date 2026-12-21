@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-21 (s31) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.6 ·
-**Now: device test of IPA #54** (`docs/checklist-5.6.md`), then Phase 6 (plan in `reports/phase-5.md`, approved).
+Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 5.6 ·
+**Now: close 6.1** (CI, QA, IPA #55, `main`; device checklist `docs/checklist-6.1.md`), then 6.2 artist images.
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -8,30 +8,22 @@ Updated: 2026-12-21 (s31) · Phase: **5 — Player and mini-vinyl** (plan in `re
   Deferred QA/review findings by phase: `docs/BACKLOG.md`.
 - **Phase 4** (12-08..13, IPA #28-#42, ADR 0029-0035): library, import, recognition, browsing, backup; trials in
   `reports/slice-4.5-prova.md` (parser ≈ 79% on real names, real wrong accepts 0-1).
-- **Slices 5.0-5.1** (12-14..16, IPA #43-#45, ADR 0036-0037): playback queue, `PlayerModel` (Now Playing, remote
-  commands), product player and queue sheet; the disc of the track (`PressingResolver`, cover label, 0.4 s fade,
-  Impostazioni → Giradischi, splash). Device: **0 starved frames**, shell open p95 319 ms, pressing apply ≤ 0.21 ms
-  (`reports/slice-5.0-prova.md`, `slice-5.1-prova.md`). Motto «Let it spin.» in every language.
-- **Slices 5.2-5.3b** (12-16..19, IPA #46-#49, ADR 0038-0040): mini-vinyl, quick actions, Barra classica; likes, lock
-  screen, sleep timer; EQ, limiter, crossfade. Device: passed (`reports/slice-5.3b-prova.md`: 0 starved).
-- **Slice 5.4a** (12-19..20, IPA **#50**, ADR 0041, plan `reports/slice-5.4-piano.md`): in-app self-test (Avanzate →
-  Autotest: automatic part, then a real finger), vinyl counter corrected, play to sound, longest background run,
-  accessibility audit in CI, 44 pt buttons, themed secondary text. CI green. **Device 12-20: 16/17**
-  (`reports/slice-5.4-prova.md`): 0 starved, 0 frames lost scratching, touch to audio 31.9 ms; first play fails.
-- **Slice 5.4b** (12-20, IPA **#52**, #51 cancelled, ADR 0042): engine built off main after the launch, one file per
-  load, session activated only by a play, step times in the log; flaky audio test fixed.
-  **Device 12-20: 16/17**, 74 min locked, first play 121-166 ms.
-- **Slice 5.5** (12-20, IPA **#53**, ADR 0043): 2.5 ms IO buffer in the foreground only, first play limit 150 ms; player
-  menu (album, artist, info, share), AirPlay button, library pages by value. **Device 12-20: passed by hand, 15/17**
-  (`reports/slice-5.5-prova.md`): first play 73-104 ms; a new track on a stopped engine 104.9 ms (limit 100).
-- **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches; self-test
-  step, background callback rate in the log. CI 50690123009 green on attempt 3 (Simulator, `docs/BACKLOG.md`).
-  Simulator: 1.72 s of 1.72, wake 8 ms. **Not yet tried on the device.**
+- **Slices 5.0-5.5** (12-14..20, IPA #43-#53, ADR 0036-0043): queue, `PlayerModel`, product player; disc of the
+  track; mini-vinyl, quick actions, Barra classica; likes, lock screen, sleep timer; EQ, limiter, crossfade; in-app
+  self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, 0 lost scratching,
+  first play 73-104 ms (limit 150), a new track on a stopped engine 104.9 ms (limit 100, 5 ms accepted). Reports:
+  `reports/slice-5.0-prova.md` .. `slice-5.5-prova.md`. Motto «Let it spin.» in every language.
+- **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches.
+  **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`): paused scratch 1.72 s, wake 15 ms; touch to audio 32.1 ms
+  (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
+- **Slices 6.0-6.1** (12-21, branch `wip/slice-6.0`, ADR 0045): Deezer not usable (terms), artist images from
+  Wikimedia; how a reviewed track was confirmed (migration 7, ADR 0035 #5b); album page with the missing tracks
+  from MusicBrainz, counter «7/12 in libreria» (migration 8). Review fixed; CI running; IPA #55 next.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`, and again for the OK to push / CI / IPA / `main` without asking: it ended with 5.6.
-2. Read the user's answers to `docs/checklist-5.6.md`, the report and the log; write `reports/slice-5.6-prova.md`.
-3. Phase 6. Known flaky UI tests and their causes: `docs/BACKLOG.md`, Phase 5.
+1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
+2. Close 6.1 with `slice-close`, then 6.2-6.5 (`reports/phase-5.md`). Flaky UI tests: `docs/BACKLOG.md`, Phase 5.
+3. Still owed by the user: the by-ear check of 5.6 (checklist point 1) and whether 32.1 ms is accepted.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -40,7 +32,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
-0044 paused hand
+0044 paused hand · 0045 artist images, album tracklists (no Deezer)
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -48,6 +40,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6.
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
   tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable.
 - 12-20: first play limit 150 ms (ADR 0043); speed and loudness to Phase 7.
@@ -72,7 +65,7 @@ Recognition: exact end-to-end count (estimate ≥ 80%, trials 3-4) and enrichmen
 checked on Picard's source only); wake-up timer only in the foreground ·
 Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
 copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
-Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change · personal data in a public repo.
+Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
