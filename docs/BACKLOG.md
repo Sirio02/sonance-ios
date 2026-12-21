@@ -7,7 +7,12 @@ it ships. Source in brackets.
 - Brake, start and slip-mode controls in Impostazioni → Giradischi, and I-04 «Solco chiuso»: Phase 7. No tonearm in the
   player: it would cover the scratch zone. (user, 12-20)
 - UI smoke flakes seen in 5.6: `testAuditDarkTheme` "no queue" (the queue sheet did not open after the tap; passed in
-  the run before), launch and screenshot timeouts of the Simulator. [5.6 CI]
+  the run before), launch and screenshot timeouts of the Simulator; `testTabBarNavigates` "not selected" (the recording
+  shows Impostazioni open: the Simulator answered the query too late). [5.6 CI]
+- `testLikeAndSleepTimer` "the player did not reduce", cause found: when it fails, the accessibility frame of "Riduci"
+  is the whole top bar (0, 62, 402 x 59; runs 50550036122 and 50690123009), so the test taps its centre, the text
+  "Brano N di M", not the chevron. Not the sheet. To do: find why `handleZone` (VinylScreen) gives the button its frame,
+  since VoiceOver's focus and Voice Control may use it too; then the test needs no change. [5.6 CI]
 - Memory in the self-test: 141, 169, 176 MB (IPA #50, #52, #53; limit 200): find out why it grows. [5.5 device]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
@@ -42,7 +47,8 @@ it ships. Source in brackets.
   [5.3b QA]
 - UI smoke run 50536093669: the app aborted twice (one per shard, first minutes) in `AURemoteIO::Cleanup` /
   `_ReportRPCTimeout` while the engine was created: Simulator audio server; the same app code passed in the next run.
-  If it comes back, create the engine off the first tap. [5.3b CI]
+  If it comes back, create the engine off the first tap. [5.3b CI] It came back once in 5.6 (run 50690123009, second
+  attempt, `testClassicBar`, `createdEngine` after "Riproduci"; that code is not in the 5.6 diff). [5.6 CI]
 - The decoder's 20 ms timer runs also on a paused engine, now from the launch on (ADR 0042): suspend it when nothing is
   loaded or everything is decoded, if the battery says so. [5.4b]
 - 5.4a QA (nits): "promemoria non programmato" starts in lower case (02; also in English); Avanzate and Autotest keep the

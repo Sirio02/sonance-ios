@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.5 ·
-**Now: slice 5.6** (branch `wip/slice-5.6`, ADR 0044), then the Phase 5 gate (`reports/phase-5.md`).
+Updated: 2026-12-21 (s31) · Phase: **5 — Player and mini-vinyl** (plan in `reports/phase-4.md`) · `main` = 5.6 ·
+**Now: device test of IPA #54** (`docs/checklist-5.6.md`), then Phase 6 (plan in `reports/phase-5.md`, approved).
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -24,14 +24,14 @@ Updated: 2026-12-20 (s30) · Phase: **5 — Player and mini-vinyl** (plan in `re
 - **Slice 5.5** (12-20, IPA **#53**, ADR 0043): 2.5 ms IO buffer in the foreground only, first play limit 150 ms; player
   menu (album, artist, info, share), AirPlay button, library pages by value. **Device 12-20: passed by hand, 15/17**
   (`reports/slice-5.5-prova.md`): first play 73-104 ms; a new track on a stopped engine 104.9 ms (limit 100).
+- **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches; self-test
+  step, background callback rate in the log. CI 50690123009 green on attempt 3 (Simulator, `docs/BACKLOG.md`).
+  Simulator: 1.72 s of 1.72, wake 8 ms. **Not yet tried on the device.**
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`. Push / CI / IPA / `main` without asking: allowed until the end of 5.6, then ask again.
-2. Slice 5.6 code is done and pushed (`wip/slice-5.6`, review fixed, checklist walked, docs and
-   `docs/checklist-5.6.md` written). Read full CI **50690123009** (`conclusion`); UI flakes: rerun `--failed`. The
-   self-test row is a text attachment `selftest-scratch-in-pausa` (last: 1.72 s of 1.72, SUPERATO). Then
-   `slice-close` from step 5: QA of both shards' screenshots, IPA (#54) to Downloads, STATE Done entry, `main`.
-3. Phase 6 (plan in `reports/phase-5.md`, approved). Known flaky: `testLikeAndSleepTimer`.
+1. Ask for `/usage`, and again for the OK to push / CI / IPA / `main` without asking: it ended with 5.6.
+2. Read the user's answers to `docs/checklist-5.6.md`, the report and the log; write `reports/slice-5.6-prova.md`.
+3. Phase 6. Known flaky UI tests and their causes: `docs/BACKLOG.md`, Phase 5.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -77,4 +77,4 @@ Deezer ToS (Phase 6) · free-signing changes · library loss on Team ID change �
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
   tries; amber 70%, red 90%. Session starts (session/Fable %): s14 40/20 · s16 6/9 · s19 5/17 · s21 14/17 · s22 0/–.
-- s23-s30 (12-14..20, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0.
+- s23-s31 (12-14..21, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0.
