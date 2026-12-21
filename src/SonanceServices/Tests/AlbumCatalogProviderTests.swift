@@ -93,6 +93,32 @@ final class AlbumCatalogProviderTests: XCTestCase {
         XCTAssertEqual(TestSupport.queryValue("query", in: urls[0]), "releasegroup:(porto) AND artist:(banda uno)")
     }
 
+    func testAmongSelfTitledAlbumsTheOneWithMostOwnedTracksWins() async {
+        let fake: FakeTransport = FakeTransport()
+        func edition(_ id: String, _ titles: [String]) -> String {
+            let tracks: [String] = titles.enumerated().map { (index: Int, title: String) -> String in
+                "{\"position\": \(index + 1), \"title\": \"\(title)\", \"length\": 200000, \"recording\": {}}"
+            }
+            return "{\"releases\": [{\"id\": \"\(id)\", \"media\": [{\"tracks\": [" + tracks.joined(separator: ",")
+                + "]}]}]}"
+        }
+        await fake.stub("/ws/2/release-group?", [.json("""
+            {"release-groups": [
+              {"id": "\(group)", "title": "Banda Uno", "primary-type": "Album", "artist-credit": [{"name": "Banda Uno"}]},
+              {"id": "\(otherGroup)", "title": "Banda Uno", "primary-type": "Album", "artist-credit": [{"name": "Banda Uno"}]}
+            ]}
+            """)])
+        await fake.stub("release-group=\(group)", [.json(edition("first", ["Alba", "Brina"]))])
+        await fake.stub("release-group=\(otherGroup)", [.json(edition("second", ["Corda", "Duna", "Eco"]))])
+        // Same position and length as "Alba" on the first album: chance, not proof.
+        let mine: [OwnedTrack] = [OwnedTrack(id: 1, title: "Corda", durationMs: 201_000, number: 1)]
+        let outcome: AlbumLookupOutcome = await provider(fake).lookup(
+            releaseGroupID: nil, title: "Banda Uno", artist: "Banda Uno", owned: mine, priority: .visible)
+        guard case .found(let id, let edition) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(id, otherGroup)
+        XCTAssertEqual(edition.releaseID, "second")
+    }
+
     func testNothingIsAskedWithoutOwnedTracksOrArtist() async {
         let fake: FakeTransport = FakeTransport()
         let none: AlbumLookupOutcome = await provider(fake).lookup(

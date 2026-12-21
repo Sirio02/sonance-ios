@@ -707,7 +707,7 @@ final class RecognitionStoreTests: XCTestCase {
             let onlySix: Migrator = try Migrator(Array(LibrarySchema.migrations.prefix(6)))
             XCTAssertEqual(try onlySix.migrate(old), MigrationResult(from: 0, to: 6))
             // 1: first candidate; 2: second candidate; 3: no candidates kept; 4: first candidate without an ID;
-            // 5: not confirmed.
+            // 5: not confirmed; 6: two candidates without an ID, the second one applied.
             try old.execute(
                 """
                 INSERT INTO track (id, content_hash, file_ext, byte_size, title, title_key, rec_state, recording_mbid,
@@ -716,12 +716,17 @@ final class RecognitionStoreTests: XCTestCase {
                     (2, 'h2', 'm4a', 10, 'Two', 'two', 'user_confirmed', 'rec-b', 'two.m4a', 2, 2),
                     (3, 'h3', 'm4a', 10, 'Three', 'three', 'user_confirmed', NULL, 'three.m4a', 3, 3),
                     (4, 'h4', 'm4a', 10, 'Four', 'four', 'user_confirmed', NULL, 'four.m4a', 4, 4),
-                    (5, 'h5', 'm4a', 10, 'Five', 'five', 'auto_accepted', 'rec-a', 'five.m4a', 5, 5);
+                    (5, 'h5', 'm4a', 10, 'Five', 'five', 'auto_accepted', 'rec-a', 'five.m4a', 5, 5),
+                    (6, 'h6', 'm4a', 10, 'Six', 'six', 'user_confirmed', NULL, 'six.m4a', 6, 6);
+                INSERT INTO artist (id, name, name_key, created_at) VALUES (1, 'A', 'a', 1), (2, 'B', 'b', 1);
+                INSERT INTO track_artist (track_id, artist_id, role, position) VALUES
+                    (4, 1, 'primary', 0), (6, 2, 'primary', 0);
                 INSERT INTO recognition_candidate (track_id, rank, source, title, artist, all_artists, recording_mbid, score)
                 VALUES
                     (1, 0, 'mb_s', 'One', 'A', 'A', 'rec-a', 0.7), (1, 1, 'mb_s', 'One', 'A', 'A', 'rec-b', 0.6),
                     (2, 0, 'mb_s', 'Two', 'A', 'A', 'rec-a', 0.7), (2, 1, 'mb_s', 'Two', 'A', 'A', 'rec-b', 0.6),
-                    (4, 0, 'it', 'Four', 'A', 'A', NULL, 0.6),
+                    (4, 0, 'it', 'Four', 'A', 'A', NULL, 0.6), (4, 1, 'it', 'Four', 'B', 'B', NULL, 0.5),
+                    (6, 0, 'it', 'Six', 'A', 'A', NULL, 0.6), (6, 1, 'it', 'Six', 'B', 'B', NULL, 0.5),
                     (5, 0, 'mb_s', 'Five', 'A', 'A', 'rec-a', 0.9);
                 """
             )
@@ -730,7 +735,7 @@ final class RecognitionStoreTests: XCTestCase {
         let audit: [RecognitionAuditEntry] = try await store.recognitionAudit()
         XCTAssertEqual(
             audit.map { (entry: RecognitionAuditEntry) -> RecognitionConfirmation? in entry.confirmation },
-            [.topCandidate, .otherCandidate, nil, .topCandidate, nil])
+            [.topCandidate, .otherCandidate, nil, .topCandidate, nil, nil])
     }
 
     // MARK: - Enrichment (ADR 0034)

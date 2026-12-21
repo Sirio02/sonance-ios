@@ -17,13 +17,14 @@ check of ADR 0020.
    `iiurlwidth` (the URL of the thumbnail comes from the answer, never built by hand) -> file kept on the device with
    author, licence and page link, shown in the artist page. No image: the monogram stays.
 3. **Album tracklist (slice 6.1):** one request, the official releases of the release group with their recordings.
-   The app keeps **one edition**: the one that holds most of the tracks the user owns, then the shortest, then the
-   oldest. Video media are left out. No edition holding an owned track: no tracklist (the album may be another one).
-4. An album without a release group is looked up once by title and album artist; the answer counts only when both
-   names are equal after folding and an owned track is in it.
+   The app keeps **one edition**: the one that holds most of the tracks the user owns, then the shortest, then
+   the closest to the numbers in the tags, then the one with fewer discs, then the oldest. Video media are left out. No edition holding an owned track: no tracklist (the album may be another one).
+4. An album without a release group is looked up by title and album artist: up to three groups with both names equal
+   after folding are compared, the one with most owned tracks wins, and at least one must match by title or recording.
+   That group stays with the tracklist and never becomes the album's own (`album.mbid` decides cover and year).
 5. **When:** at the opening of the album page (visible priority), never for the whole library. Kept in the database
    (tables, not the cache: the page works offline and the backup carries it). Read again after 90 days, 7 days after a
-   miss, or when a track that is not in it was added later.
+   miss, or when a track that is not in it was imported, recognized or corrected after the question.
 6. **Missing tracks** are shown in place, disabled, with the reason on a tap; they never enter a queue.
 
 ## Consequences

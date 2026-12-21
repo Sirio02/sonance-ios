@@ -277,27 +277,35 @@ public enum LibrarySchema {
     // - `track.confirmed_by` is a `RecognitionConfirmation` raw value, NULL unless `rec_state` is 'user_confirmed'
     //   (and for confirmations made before this migration that cannot be told).
     // - The backfill reads the candidates kept by a confirmation: the applied recording is the first candidate's or
-    //   another's. A typed, folder or remembered confirmation kept no candidates and stays NULL.
+    //   another's. Candidates without an ID (iTunes) are told apart by title and artist, and only when a single one
+    //   fits; anything doubtful stays NULL. A typed, folder or remembered confirmation kept no candidates and stays NULL.
     static let migration7: String = """
         ALTER TABLE track ADD COLUMN confirmed_by TEXT;
         UPDATE track SET confirmed_by = CASE
             WHEN EXISTS (
                 SELECT 1 FROM recognition_candidate c WHERE c.track_id = track.id AND c.rank = 0
-                  AND (c.recording_mbid = track.recording_mbid
-                       OR (c.recording_mbid IS NULL AND track.recording_mbid IS NULL AND c.title = track.title))
+                  AND c.recording_mbid = track.recording_mbid
             ) THEN 'top'
             WHEN EXISTS (
                 SELECT 1 FROM recognition_candidate c WHERE c.track_id = track.id AND c.rank > 0
                   AND c.recording_mbid = track.recording_mbid
             ) THEN 'other'
+            WHEN track.recording_mbid IS NULL AND (
+                SELECT count(*) = 1 AND min(c.rank) = 0 FROM recognition_candidate c
+                WHERE c.track_id = track.id AND c.recording_mbid IS NULL AND c.title = track.title
+                  AND c.artist = (SELECT a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+                                  WHERE ta.track_id = track.id ORDER BY ta.position LIMIT 1)
+            ) THEN 'top'
         END
         WHERE rec_state = 'user_confirmed';
         """
 
     // Migration 8 (slice 6.1, ADR 0045): the catalog tracklist of an album.
     // - `album_tracklist`: the last answer for an album. `release_mbid` NULL = the catalog had nothing usable (a miss
-    //   is remembered too). `release_group_mbid` is the group asked for: when `album.mbid` is another one the answer
-    //   belongs to an older reading of the album and is ignored.
+    //   is remembered too). `release_group_mbid` is the group the answer is about (NULL: a miss of a search by name).
+    //   When `album.mbid` is set and is another one, the answer belongs to an older reading of the album and is
+    //   ignored. A group found by name stays here and never becomes `album.mbid`, which decides covers and enrichment.
+    // - `fetched_at` is when the question was asked: a track that changed after that was not part of it.
     // - `album_catalog_track`: the tracks of the chosen edition, in order. They are not library tracks: nothing plays
     //   them and no list or search reads them.
     // - Both go away with the album.

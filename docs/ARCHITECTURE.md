@@ -21,7 +21,7 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, crossfade geometry and deck, output stage (10-band equalizer, peak limiter; ADR 0040), command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
-| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
+| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `AlbumCatalogProvider` (album editions, ADR 0045), `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers; extendable track window with `onTrackChange` / `onQueueEnd` (ADR 0036) | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, player and queue (`App/Sources/Player`), library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
@@ -175,6 +175,16 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   (gate open) → `handUp` (rest, gate closed, engine off after 5 s). `takesHand` says whether commands reach the sound;
   `isPlaying` stays false. `handStopped` ends it at once (background, headphones unplugged).
 - `BackgroundLoad` (SonanceDiagnostics, pure): callbacks per second while playing in the background, in log and report.
+
+## Album tracklist and confirmations (slices 6.0-6.1, ADR 0045, 0035)
+- `AlbumDetailView` reads `LibraryData.albumPage`: the owned tracks, the stored edition (`LibraryStore+Tracklist`,
+  migration 8) and `AlbumTracklist.match` (Core, pure) give an `AlbumPage` with the missing tracks in their place.
+  `AlbumPage.tracks` holds the owned ones only: it is all that "Riproduci" and a tap can play.
+- When `AlbumTracklist.needsLookup` says so, the page's own task asks `AlbumCatalog` -> `AlbumCatalogProvider`, through
+  the recognizer's `ProviderQueue` at visible priority. Leaving the page cancels it. Misses are stored; busy, offline
+  and odd answers are not.
+- `track.confirmed_by` (migration 7): how a "Da rivedere" track was confirmed. Counts in the Diagnostics line and in the
+  real-corpus report (end to end, ADR 0035 #5b).
 
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback

@@ -72,10 +72,13 @@ public struct AlbumTracklistMatch: Sendable, Equatable {
     public var ownedIDs: [Int64?]
     /// Owned tracks that are on no catalog track, in input order.
     public var extraIDs: [Int64]
+    /// How many were placed by recording ID or title, not by position alone: what proves the album is this one.
+    public var namedCount: Int
 
-    public init(ownedIDs: [Int64?], extraIDs: [Int64]) {
+    public init(ownedIDs: [Int64?], extraIDs: [Int64], namedCount: Int) {
         self.ownedIDs = ownedIDs
         self.extraIDs = extraIDs
+        self.namedCount = namedCount
     }
 
     /// The "7" of "7/12 in libreria".
@@ -95,7 +98,8 @@ public enum AlbumTracklist {
     /// 2. the same title (folded, guests apart, version included), and lengths within 15 s when both are
     ///    known; among several the one at the same position, then the closest length;
     /// 3. the same title without versions and brackets ("Song" and "Song (Dedicated to…)", or a live file on a live
-    ///    album that does not say "live"), only with both lengths known and within 3 s;
+    ///    album that does not say "live"), only with both lengths known and within 3 s, and never between recordings
+    ///    that differ by nature (an instrumental, an acoustic version, a remix has the original's length);
     /// 4. the same disc and number from the tags, and lengths within 3 s.
     public static func match(owned: [OwnedTrack], catalog: [CatalogTrack]) -> AlbumTracklistMatch {
         var ownedIDs: [Int64?] = Array(repeating: nil, count: catalog.count)
@@ -130,6 +134,8 @@ public enum AlbumTracklist {
             }
         }
 
+        let named: Int = placed.filter { (isPlaced: Bool) -> Bool in isPlaced }.count
+
         for (index, track) in owned.enumerated() where !placed[index] {
             let found: Int? = catalog.indices.first { (slot: Int) -> Bool in
                 guard ownedIDs[slot] == nil, isSamePlace(track, catalog[slot]),
@@ -145,35 +151,45 @@ public enum AlbumTracklist {
 
         let extras: [Int64] = owned.indices.filter { (index: Int) -> Bool in !placed[index] }
             .map { (index: Int) -> Int64 in owned[index].id }
-        return AlbumTracklistMatch(ownedIDs: ownedIDs, extraIDs: extras)
+        return AlbumTracklistMatch(ownedIDs: ownedIDs, extraIDs: extras, namedCount: named)
     }
 
-    /// The edition to show: most owned tracks on it, then the fewest tracks, then the oldest date, then the ID (so
-    /// the choice never depends on the order of the answer). Nil when no edition holds an owned track.
+    /// The edition to show: most owned tracks on it, then the fewest tracks, then the most owned tracks at the disc
+    /// and number of their tags, then the fewest discs (a CD before the same album on two records), then the oldest
+    /// date, then the ID (so the choice never depends on the order of the answer). Nil when no edition holds an owned
+    /// track.
     public static func bestEdition(_ editions: [CatalogEdition], owned: [OwnedTrack]) -> CatalogEdition? {
-        var best: (edition: CatalogEdition, matched: Int)? = nil
+        var byID: [Int64: OwnedTrack] = [:]
+        for track: OwnedTrack in owned { byID[track.id] = track }
+        var best: (edition: CatalogEdition, order: EditionOrder)? = nil
         for edition: CatalogEdition in editions {
-            let matched: Int = match(owned: owned, catalog: edition.tracks).ownedCount
-            if matched == 0 { continue }
-            guard let current = best else {
-                best = (edition, matched)
-                continue
+            let placed: AlbumTracklistMatch = match(owned: owned, catalog: edition.tracks)
+            if placed.ownedCount == 0 { continue }
+            var inPlace: Int = 0
+            for (track, id) in zip(edition.tracks, placed.ownedIDs) {
+                if let id: Int64 = id, let own: OwnedTrack = byID[id], isSamePlace(own, track) { inPlace += 1 }
             }
-            if matched != current.matched {
-                if matched > current.matched { best = (edition, matched) }
-            } else if isPreferred(edition, over: current.edition) {
-                best = (edition, matched)
-            }
+            let order: EditionOrder = EditionOrder(
+                numbers: [
+                    -placed.ownedCount, edition.tracks.count, -inPlace,
+                    Set(edition.tracks.map { (track: CatalogTrack) -> Int in track.disc }).count,
+                ],
+                texts: [nonEmpty(edition.date) ?? "~", edition.releaseID])
+            if let current = best, !order.precedes(current.order) { continue }
+            best = (edition: edition, order: order)
         }
         return best?.edition
     }
 
-    private static func isPreferred(_ a: CatalogEdition, over b: CatalogEdition) -> Bool {
-        if a.tracks.count != b.tracks.count { return a.tracks.count < b.tracks.count }
-        let dateA: String = nonEmpty(a.date) ?? "~"
-        let dateB: String = nonEmpty(b.date) ?? "~"
-        if dateA != dateB { return dateA < dateB }
-        return a.releaseID < b.releaseID
+    /// The preferences of `bestEdition`, most important first; the smaller value wins.
+    private struct EditionOrder {
+        let numbers: [Int]
+        let texts: [String]
+
+        func precedes(_ other: EditionOrder) -> Bool {
+            if numbers != other.numbers { return numbers.lexicographicallyPrecedes(other.numbers) }
+            return texts.lexicographicallyPrecedes(other.texts)
+        }
     }
 
     // MARK: - Refresh rule
@@ -185,13 +201,14 @@ public enum AlbumTracklist {
     /// Whether to ask the catalog again (ADR 0045 #5).
     /// - Parameters:
     ///   - fetchedAt: time of the last answer, nil when there was none.
-    ///   - found: that answer held a tracklist.
-    ///   - newestExtraAddedAt: when the newest owned track outside the tracklist was added; nil when there is none.
-    public static func needsLookup(fetchedAt: Int64?, found: Bool, newestExtraAddedAt: Int64?, now: Int64) -> Bool {
+    ///   - found: that answer holds at least one owned track.
+    ///   - newestExtraChangedAt: when the owned tracks outside the tracklist last changed (imported, recognized, moved to
+    ///     this album, corrected); nil when there is none.
+    public static func needsLookup(fetchedAt: Int64?, found: Bool, newestExtraChangedAt: Int64?, now: Int64) -> Bool {
         guard let fetchedAt: Int64 = fetchedAt else { return true }
         // A clock set back must not freeze the answer for good.
         if fetchedAt > now + dayMs { return true }
-        if let added: Int64 = newestExtraAddedAt, added > fetchedAt { return true }
+        if let changed: Int64 = newestExtraChangedAt, changed >= fetchedAt { return true }
         return now - fetchedAt >= (found ? foundLifetimeMs : missLifetimeMs)
     }
 
@@ -201,28 +218,48 @@ public enum AlbumTracklist {
         return NameFold.fold(GuestBracket.split(title)?.title ?? title)
     }
 
-    /// The title with its version: a "Live" file is "Song (Live)", not the plain "Song".
+    /// The title with its version: a "Live" file is "Song (Live)", not the plain "Song". A title taken from the catalog
+    /// may already say it.
     private static func ownedKey(_ track: OwnedTrack) -> String {
         let title: String = GuestBracket.split(track.title)?.title ?? track.title
-        return NameFold.fold(title + " " + (track.version ?? ""))
+        let version: String = track.version ?? ""
+        let known: Set<String> = Set(NameFold.tokens(title))
+        if known.isSuperset(of: NameFold.tokens(version)) { return NameFold.fold(title) }
+        return NameFold.fold(title + " " + version)
+    }
+
+    /// Words of a version that is another recording even when it is as long as the original, by their meaning. "Live"
+    /// is not here: live albums rarely repeat it in their titles.
+    private static let otherRecordingWords: [String: String] = [
+        "instrumental": "instrumental", "strumentale": "instrumental", "karaoke": "instrumental",
+        "acoustic": "acoustic", "acustica": "acoustic", "remix": "remix", "rmx": "remix", "demo": "demo",
+        "cover": "cover",
+    ]
+
+    private static func otherRecording(_ text: String) -> Set<String> {
+        return Set(NameFold.tokens(text).compactMap { (word: String) -> String? in otherRecordingWords[word] })
     }
 
     private static func plainKey(_ title: String) -> String {
         return NameFold.fold(NameFold.mainTitle(title))
     }
 
-    /// The free slot whose key is `key`: the one at the track's own position, then the closest length. `strict` asks
-    /// for two known lengths within the small tolerance.
+    /// The free slot whose key is `key`: the one at the track's own position, then the closest length (an unknown one
+    /// comes last). `strict` asks for two known lengths within the small tolerance and the same kind of recording.
     private static func sameTitle(
         _ track: OwnedTrack, key: String, catalog: [CatalogTrack], keys: [String], taken: [Int64?], strict: Bool
     ) -> Int? {
         if key.isEmpty { return nil }
+        let kind: Set<String> = strict ? otherRecording(track.title + " " + (track.version ?? "")) : []
         var best: (slot: Int, elsewhere: Int, difference: Int)? = nil
         for slot: Int in catalog.indices where taken[slot] == nil && keys[slot] == key {
             let known: Int? = lengthDifference(track.durationMs, catalog[slot].lengthMs)
-            if strict && known == nil { continue }
-            let difference: Int = known ?? 0
-            if difference > (strict ? closeLengthToleranceMs : sameTitleToleranceMs) { continue }
+            if strict {
+                if known == nil { continue }
+                if kind != otherRecording(catalog[slot].title) { continue }
+            }
+            if let known: Int = known, known > (strict ? closeLengthToleranceMs : sameTitleToleranceMs) { continue }
+            let difference: Int = known ?? Int.max
             let elsewhere: Int = isSamePlace(track, catalog[slot]) ? 0 : 1
             if let current = best, (current.elsewhere, current.difference) <= (elsewhere, difference) { continue }
             best = (slot: slot, elsewhere: elsewhere, difference: difference)

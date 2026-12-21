@@ -72,12 +72,12 @@ enum LibraryData {
         let owned: [OwnedTrack] = records.map { (record: TrackRecord) -> OwnedTrack in OwnedTrack(record) }
         let catalog: [CatalogTrack] = answer?.tracks ?? []
         let match: AlbumTracklistMatch = AlbumTracklist.match(owned: owned, catalog: catalog)
-        // After a miss every owned track is "extra": one added later is a reason to ask again.
+        // After a miss every owned track is "extra": one that joined or changed later is a reason to ask again.
         let extras: Set<Int64> = Set(match.extraIDs)
         let newestExtra: Int64? = records.filter { (record: TrackRecord) -> Bool in extras.contains(record.id) }
-            .map { (record: TrackRecord) -> Int64 in record.addedAt }.max()
+            .map { (record: TrackRecord) -> Int64 in record.updatedAt }.max()
         let stale: Bool = !records.isEmpty && AlbumTracklist.needsLookup(
-            fetchedAt: answer?.fetchedAt, found: answer?.releaseMBID != nil, newestExtraAddedAt: newestExtra,
+            fetchedAt: answer?.fetchedAt, found: match.ownedCount > 0, newestExtraChangedAt: newestExtra,
             now: LibraryClock.nowMilliseconds())
         // A tracklist that no longer holds any owned track (they were corrected or removed) says nothing useful.
         if match.ownedCount == 0 { return AlbumPage(rows: rows, needsLookup: stale) }

@@ -82,7 +82,51 @@ final class AlbumTracklistTests: XCTestCase {
         XCTAssertEqual(AlbumTracklist.match(owned: [own(1, "???")], catalog: [song(1, "...")]).ownedCount, 0)
     }
 
+    func testAVersionAlreadyInTheTitleIsNotCountedTwice() {
+        let catalog: [CatalogTrack] = [song(1, "Lanterna", 200), song(2, "Lanterna (Acoustic)")]
+        XCTAssertEqual(
+            AlbumTracklist.match(owned: [own(1, "Lanterna (Acoustic)", 200, version: "Acoustic")], catalog: catalog).ownedIDs,
+            [nil, 1])
+    }
+
+    func testAnInstrumentalIsNotTheSong() {
+        let song200: [CatalogTrack] = [song(1, "Lanterna", 200)]
+        XCTAssertEqual(
+            AlbumTracklist.match(owned: [own(1, "Lanterna", 200, version: "Strumentale")], catalog: song200).ownedIDs, [nil])
+        XCTAssertEqual(
+            AlbumTracklist.match(owned: [own(1, "Lanterna (Instrumental)", 200)], catalog: song200).ownedIDs, [nil])
+        let translated: [CatalogTrack] = [song(1, "Lanterna (Instrumental)", 200)]
+        XCTAssertEqual(
+            AlbumTracklist.match(owned: [own(1, "Lanterna", 200, version: "Strumentale")], catalog: translated).ownedIDs, [1])
+    }
+
+    func testAnUnknownLengthComesAfterACloseOne() {
+        let catalog: [CatalogTrack] = [song(3, "Interludio", 60), song(9, "Interludio")]
+        XCTAssertEqual(AlbumTracklist.match(owned: [own(1, "Interludio", 61)], catalog: catalog).ownedIDs, [1, nil])
+        XCTAssertEqual(AlbumTracklist.match(owned: [own(1, "Interludio", 95)], catalog: catalog).ownedIDs, [nil, 1])
+    }
+
+    func testOnlyTitlesAndRecordingsCountAsNamed() {
+        let catalog: [CatalogTrack] = [song(1, "Alba", 100), song(2, "Brina", 120)]
+        let match: AlbumTracklistMatch = AlbumTracklist.match(
+            owned: [own(1, "Alba", 100), own(2, "Zefiro", 121, number: 2)], catalog: catalog)
+        XCTAssertEqual(match.ownedCount, 2)
+        XCTAssertEqual(match.namedCount, 1)
+    }
+
     // MARK: - Edition
+
+    func testTheUsersNumbersThenFewerDiscsDecideBeforeTheDate() {
+        let single: CatalogEdition = CatalogEdition(
+            releaseID: "z-cd", date: "2020", tracks: [song(1, "A1", 100), song(2, "B1", 100)])
+        let double: CatalogEdition = CatalogEdition(
+            releaseID: "a-lp", date: "2020", tracks: [song(1, "A1", 100), song(1, "B1", 100, disc: 2)])
+        let tagged: [OwnedTrack] = [own(1, "A1", 100, disc: 1, number: 1), own(2, "B1", 100, disc: 1, number: 2)]
+        XCTAssertEqual(AlbumTracklist.bestEdition([double, single], owned: tagged)?.releaseID, "z-cd")
+        XCTAssertEqual(AlbumTracklist.bestEdition([double, single], owned: [own(1, "A1", 100)])?.releaseID, "z-cd")
+        let onRecords: [OwnedTrack] = [own(2, "B1", 100, disc: 2, number: 1)]
+        XCTAssertEqual(AlbumTracklist.bestEdition([double, single], owned: onRecords)?.releaseID, "a-lp")
+    }
 
     private func edition(_ id: String, _ date: String?, _ titles: [String]) -> CatalogEdition {
         var tracks: [CatalogTrack] = []
@@ -109,14 +153,14 @@ final class AlbumTracklistTests: XCTestCase {
         let day: Int64 = 86_400_000
         let now: Int64 = 1000 * day
         func needs(_ fetched: Int64?, found: Bool = true, extra: Int64? = nil) -> Bool {
-            return AlbumTracklist.needsLookup(fetchedAt: fetched, found: found, newestExtraAddedAt: extra, now: now)
+            return AlbumTracklist.needsLookup(fetchedAt: fetched, found: found, newestExtraChangedAt: extra, now: now)
         }
         XCTAssertTrue(needs(nil))
         XCTAssertFalse(needs(now - 89 * day))
         XCTAssertTrue(needs(now - 90 * day))
         XCTAssertFalse(needs(now - 6 * day, found: false))
         XCTAssertTrue(needs(now - 7 * day, found: false))
-        XCTAssertTrue(needs(now - 2 * day, extra: now - day), "a track outside the tracklist came later")
+        XCTAssertTrue(needs(now - 2 * day, extra: now - day), "a track outside the tracklist changed later")
         XCTAssertFalse(needs(now - 2 * day, extra: now - 3 * day), "it was already there at the last answer")
         XCTAssertTrue(needs(now + 30 * day), "an answer from the future: the clock was wrong")
     }

@@ -15,13 +15,14 @@ public enum AlbumLookupOutcome: Sendable, Equatable {
 }
 
 /// Album tracklists from MusicBrainz, through the one queue. One request for an album whose release group is known
-/// (its official editions with their recordings), at most three when it must be found by title and artist first.
+/// (its official editions with their recordings), at most four when it must be found by title and artist first.
 /// Answers are not put in the response cache: they are large, and the store keeps the chosen edition.
 public struct AlbumCatalogProvider: Sendable {
     static let releaseBase: String = "https://musicbrainz.org/ws/2/release"
     static let groupBase: String = "https://musicbrainz.org/ws/2/release-group"
-    /// Equal title and artist can still be an album and its single: this many are tried, best first.
-    static let maxGroupsTried: Int = 2
+    /// Equal title and artist can still be an album and its single, or several self-titled albums: this many are
+    /// compared, best first.
+    static let maxGroupsTried: Int = 3
 
     private let queue: ProviderQueue
 
@@ -52,11 +53,24 @@ public struct AlbumCatalogProvider: Sendable {
             }
             groups = found
         }
+        // A name is weaker than an ID: the group with the most owned tracks wins, and one of them must be there by its
+        // title or recording (the same position and length happen by chance).
+        var best: (group: String, edition: CatalogEdition, owned: Int)? = nil
         for group: String in groups.prefix(AlbumCatalogProvider.maxGroupsTried) {
-            let outcome: AlbumLookupOutcome = await editions(of: group, owned: owned, priority: priority)
-            if outcome != .notFound { return outcome }
+            switch await editions(of: group, owned: owned, priority: priority) {
+            case .retryLater: return .retryLater
+            case .notFound: continue
+            case .found(_, let edition):
+                let match: AlbumTracklistMatch = AlbumTracklist.match(owned: owned, catalog: edition.tracks)
+                if match.namedCount == 0 { continue }
+                if match.ownedCount > (best?.owned ?? 0) {
+                    best = (group: group, edition: edition, owned: match.ownedCount)
+                }
+            }
+            if best?.owned == owned.count { break }  // every owned track is there: no better group
         }
-        return .notFound
+        guard let chosen = best else { return .notFound }
+        return .found(releaseGroupID: chosen.group, edition: chosen.edition)
     }
 
     private func editions(

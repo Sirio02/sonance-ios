@@ -26,6 +26,7 @@ final class AlbumCatalog {
     /// Looks the album up; true when the stored answer changed and the page should be read again. Cancelled with the
     /// page's task: nothing is written then.
     func refresh(albumID: Int64) async -> Bool {
+        let askedAt: Int64 = LibraryClock.nowMilliseconds()  // before the tracks are read: a later change asks again
         guard isAvailable, let store: LibraryStore = store, let provider: AlbumCatalogProvider = provider,
             let album: AlbumRecord = try? await store.album(id: albumID),
             let records: [TrackRecord] = try? await store.tracks(albumID: albumID)
@@ -39,12 +40,13 @@ final class AlbumCatalog {
             switch outcome {
             case .found(let group, let edition):
                 let stored: Bool = try await store.storeTracklist(
-                    albumID: albumID, releaseGroupMBID: group, edition: edition)
+                    albumID: albumID, releaseGroupMBID: group, edition: edition, askedAt: askedAt)
                 DiagLog.log("album: tracklist tracks=\(edition.tracks.count) owned=\(records.count) stored=\(stored)")
                 return stored
             case .notFound:
                 DiagLog.log("album: no tracklist")
-                return try await store.storeTracklistMiss(albumID: albumID, releaseGroupMBID: album.mbid)
+                return try await store.storeTracklistMiss(
+                    albumID: albumID, releaseGroupMBID: album.mbid, askedAt: askedAt)
             case .retryLater:
                 DiagLog.log("album: tracklist later")
                 return false
