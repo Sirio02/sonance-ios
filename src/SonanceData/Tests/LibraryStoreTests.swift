@@ -75,7 +75,7 @@ final class LibraryStoreTests: XCTestCase {
         try db.execute("INSERT INTO track_search(rowid, title, artists, album) VALUES (1, 'Perch\u{00E9}', '', '')")
         XCTAssertEqual(try scalarInt(db, "SELECT count(*) FROM track_search WHERE track_search MATCH 'perche'"), 1)
         // Planner uses the prefix and keyset indexes (no full sort).
-        XCTAssertEqual(try db.readUserVersion(), 6)
+        XCTAssertEqual(try db.readUserVersion(), LibrarySchema.latestVersion)
     }
 
     func testEnginePlansKeysetPagingOnIndexes() throws {
