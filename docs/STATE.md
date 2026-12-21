@@ -18,7 +18,8 @@ Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/ph
   (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
 - **Slices 6.0-6.1** (12-21, branch `wip/slice-6.0`, ADR 0045): Deezer not usable (terms), artist images from
   Wikimedia; how a reviewed track was confirmed (migration 7, ADR 0035 #5b); album page with the missing tracks
-  from MusicBrainz, counter «7/12 in libreria» (migration 8). Review fixed; CI running; IPA #55 next.
+  from MusicBrainz, counter «7/12 in libreria» (migration 8). Review: 8 findings fixed. CI green in parts (macOS runners
+  short on 12-21): unit 50898988143, UI rest 50904525804, UI heavy 50913440137; later commits touch no app code. IPA #55.
 
 ## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
