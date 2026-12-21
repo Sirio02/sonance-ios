@@ -1,53 +1,80 @@
 import SonanceCore
 import SwiftUI
 
-/// The tracks of one disc (`id` is the disc number).
-struct DiscGroup: Identifiable, Equatable {
-    let id: Int
-    var rows: [TrackRow]
-}
-
-/// Album page: big cover, title, artist, year, "N brani · duration", Riproduci / Casuale, numbered tracks (with a
-/// header per disc when there is more than one).
+/// Album page: big cover, title, artist, year, "7/12 in libreria · duration", Riproduci / Casuale, numbered tracks (with
+/// a header per disc when there is more than one). The album's tracks that are not in the library are listed in
+/// their place, dimmed: they never play, and a tap says why (ADR 0045, SPEC 19 #7).
 struct AlbumDetailView: View {
     let album: AlbumTile
     @Environment(\.theme) private var theme
-    @State private var tracks: [TrackRow] = []
-    @State private var discs: [DiscGroup] = []
+    @State private var page: AlbumPage = AlbumPage(rows: [])
     @State private var loaded: Bool = false
     @State private var failed: Bool = false
+    /// The catalog is being asked for the tracklist.
+    @State private var searching: Bool = false
+    /// The missing track whose explanation is open.
+    @State private var explained: CatalogTrack? = nil
     /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
     @State private var attempt: Int = 0
 
     var body: some View {
         let revision: Int = LibraryHost.shared.revision
-        let severalDiscs: Bool = AlbumOrder.hasSeveralDiscs(
-            tracks.map { (row: TrackRow) -> Int? in row.discNumber })
         List {
             header
-            PlayButtonsRow(rows: tracks, identifier: "album")
+            PlayButtonsRow(rows: page.tracks, identifier: "album")
                 .listRowBackground(theme.background)
             if failed {
                 LibraryErrorView(retry: { attempt += 1 })
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
             }
-            ForEach(discs) { (group: DiscGroup) in
+            ForEach(page.sections) { (section: AlbumSection) in
                 Section {
-                    ForEach(group.rows) { (row: TrackRow) in
-                        AlbumTrackButton(row: row, albumArtist: album.artist, tracks: tracks)
+                    ForEach(section.entries) { (entry: AlbumEntry) in
+                        row(entry)
                     }
                 } header: {
-                    if severalDiscs {
-                        SectionTitle(text: "Disco \(group.id)")
+                    switch section.kind {
+                    case .disc(let number):
+                        if page.showsDiscHeaders { SectionTitle(text: "Disco \(number)") }
+                    case .others:
+                        SectionTitle(text: "Altri brani")
                     }
                 }
+            }
+            if page.counter != nil {
+                Text("Elenco dei brani: MusicBrainz")
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(theme.background)
             }
         }
         .libraryList(identifier: "album.detail")
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(revision).\(attempt)") { await load() }
+        // Its own task: a library change reloads the page without cutting the request short.
+        .task(id: page.needsLookup) { await lookUp() }
+        .alert(
+            Text(verbatim: explained?.title ?? ""),
+            isPresented: Binding(
+                get: { explained != nil }, set: { (shown: Bool) in if !shown { explained = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Questo brano fa parte dell'album, ma non è nella tua libreria. Per ascoltarlo, importa il file dalla Home.")
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ entry: AlbumEntry) -> some View {
+        switch entry {
+        case .owned(let track, let number):
+            AlbumTrackButton(row: track, number: number, albumArtist: album.artist, tracks: page.tracks)
+        case .missing(let track):
+            MissingTrackButton(track: track, albumArtist: album.artist) { explained = track }
+        }
     }
 
     private var header: some View {
@@ -66,45 +93,47 @@ struct AlbumDetailView: View {
                     .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
-            Text(verbatim: summaryText)
+            Text(verbatim: summary(spoken: false))
                 .font(.subheadline)
                 .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
+                .accessibilityLabel(Text(verbatim: summary(spoken: true)))
+            if searching {
+                Text("Cerco l'elenco dei brani…")
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("album.header")
         .listRowSeparator(.hidden)
         .listRowBackground(theme.background)
     }
 
-    /// "1998 · 10 brani · 38 min".
-    private var summaryText: String {
+    /// "1998 · 7/12 in libreria · 38 min", or "1998 · 10 brani · 38 min" without a tracklist. The time is that of the
+    /// tracks in the library.
+    private func summary(spoken: Bool) -> String {
         var parts: [String] = []
         if let year: Int = album.year { parts.append(String(year)) }
-        parts.append(LibraryText.trackCount(loaded ? tracks.count : album.trackCount))
-        let totalMs: Int = tracks.reduce(0) { (sum: Int, row: TrackRow) -> Int in sum + (row.durationMs ?? 0) }
+        if let counter: AlbumPage.Counter = page.counter {
+            parts.append(
+                spoken
+                    ? String(localized: "\(counter.owned) brani su \(counter.total) in libreria")
+                    : String(localized: "\(counter.owned)/\(counter.total) in libreria"))
+        } else {
+            parts.append(LibraryText.trackCount(loaded ? page.tracks.count : album.trackCount))
+        }
+        let totalMs: Int = page.tracks.reduce(0) { (sum: Int, row: TrackRow) -> Int in sum + (row.durationMs ?? 0) }
         if loaded && totalMs > 0 { parts.append(LibraryText.total(ms: totalMs)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: spoken ? ", " : " · ")
     }
 
     private func load() async {
         do {
-            let loadedRows: [TrackRow] = try await LibraryData.tracks(albumID: album.id)
-            let order: [Int] = AlbumOrder.order(
-                discs: loadedRows.map { (row: TrackRow) -> Int? in row.discNumber },
-                numbers: loadedRows.map { (row: TrackRow) -> Int? in row.trackNumber })
-            let sorted: [TrackRow] = order.map { (index: Int) -> TrackRow in loadedRows[index] }
-            var groups: [DiscGroup] = []
-            for row: TrackRow in sorted {
-                let disc: Int = row.discNumber ?? 1
-                if let last: DiscGroup = groups.last, last.id == disc {
-                    groups[groups.count - 1].rows.append(row)
-                } else {
-                    groups.append(DiscGroup(id: disc, rows: [row]))
-                }
-            }
-            tracks = sorted
-            discs = groups
+            let read: AlbumPage = try await LibraryData.albumPage(albumID: album.id)
+            if Task.isCancelled { return }
+            page = read
             failed = false
             loaded = true
         } catch LibraryDataError.notReady {
@@ -113,11 +142,48 @@ struct AlbumDetailView: View {
             if !Task.isCancelled { failed = true }
         }
     }
+
+    private func lookUp() async {
+        guard page.needsLookup, AlbumCatalog.shared.isAvailable else { return }
+        searching = true
+        defer { searching = false }
+        if await AlbumCatalog.shared.refresh(albumID: album.id) { await load() }
+    }
+}
+
+/// The number, title and artist of an album row, owned or missing.
+private struct AlbumRowText: View {
+    let number: Int?
+    let title: String
+    let artist: String?
+    let titleColor: Color
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(number.map { (n: Int) -> String in String(n) } ?? "–")
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(theme.textSecondary)
+            .frame(minWidth: 26, alignment: .trailing)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.body)
+                .foregroundStyle(titleColor)
+                .lineLimit(2)
+            if let artist: String = artist {
+                Text(artist)
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        Spacer(minLength: 4)
+    }
 }
 
 /// A numbered track of an album page; a tap plays the album from it.
 private struct AlbumTrackButton: View {
     let row: TrackRow
+    let number: Int?
     let albumArtist: String?
     let tracks: [TrackRow]
     @Environment(\.theme) private var theme
@@ -125,23 +191,9 @@ private struct AlbumTrackButton: View {
     var body: some View {
         PlayableTrackButton(row: row, identifier: "album.track.\(row.id)", rows: { tracks }) {
             HStack(spacing: 12) {
-                Text(row.trackNumber.map { (n: Int) -> String in String(n) } ?? "–")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(minWidth: 26, alignment: .trailing)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title)
-                        .font(.body)
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(2)
-                    if let artist: String = row.artist, artist != albumArtist {
-                        Text(artist)
-                            .font(.caption)
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
+                AlbumRowText(
+                    number: number, title: row.title, artist: row.artist == albumArtist ? nil : row.artist,
+                    titleColor: theme.textPrimary)
                 LikedMark(trackID: row.id)
                 if row.needsReview {
                     Image(systemName: "questionmark.circle")
@@ -157,6 +209,39 @@ private struct AlbumTrackButton: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+    }
+}
+
+/// A track of the album that is not in the library: quiet, not playable; a tap explains why. The dashed circle says it
+/// without relying on the colour alone.
+private struct MissingTrackButton: View {
+    let track: CatalogTrack
+    let albumArtist: String?
+    let explain: @MainActor () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: explain) {
+            HStack(spacing: 12) {
+                AlbumRowText(
+                    number: track.number, title: track.title, artist: track.artist == albumArtist ? nil : track.artist,
+                    titleColor: theme.textSecondary)
+                Image(systemName: "circle.dashed")
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(theme.background)
+        .listRowSeparatorTint(theme.separator)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: track.title))
+        .accessibilityValue(Text("non in libreria"))
+        .accessibilityHint(Text("Spiega perché non si può ascoltare"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("album.missing.\(track.disc).\(track.number)")
     }
 }
 

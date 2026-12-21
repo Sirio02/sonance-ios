@@ -121,6 +121,20 @@ enum LibraryDemo {
         return rows(sort: .title).filter { (row: TrackRow) -> Bool in row.albumID == albumID }
     }
 
+    /// Album 2 has a tracklist with two tracks the library lacks (3 and 12 of 12); the others have none.
+    static func albumPage(albumID: Int64) -> AlbumPage {
+        let rows: [TrackRow] = tracks(albumID: albumID)
+        if albumID != 2 || rows.isEmpty { return AlbumPage(rows: rows) }
+        var titles: [String] = AlbumPage(rows: rows).tracks.map { (row: TrackRow) -> String in row.title }
+        titles.insert("Orizzonte sul mare", at: 2)
+        titles.append("Risacca")
+        let catalog: [CatalogTrack] = titles.enumerated().map { (index: Int, title: String) -> CatalogTrack in
+            CatalogTrack(disc: 1, number: index + 1, title: title, lengthMs: 185_000 + index * 4_000)
+        }
+        let owned: [OwnedTrack] = rows.map { (row: TrackRow) -> OwnedTrack in OwnedTrack(id: row.id, title: row.title) }
+        return AlbumPage(rows: rows, catalog: catalog, match: AlbumTracklist.match(owned: owned, catalog: catalog))
+    }
+
     static func albums(artistID: Int64) -> [AlbumTile] {
         let ids: Set<Int64> = Set(
             albums.filter { (album: Album) -> Bool in album.artistID == artistID }.map { (album: Album) -> Int64 in album.id })

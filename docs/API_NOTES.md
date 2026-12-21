@@ -17,17 +17,31 @@ call (URL as contact, never an email); one rate limiter per host; retry 429/503 
 - 404 when the group has no art: try the next release group (the probe tries up to 5).
 - Slow: 1.8-2.3 s per call observed. Background only, cache on disk.
 - `images[].front == true` is the cover. `thumbnails` keys vary: `small`/`large` (250/500) always seen,
-  `1200` not always present; fall back to `image` (original) or Deezer.
+  `1200` not always present; fall back to `image` (original).
 
-### Deezer
-- `GET https://api.deezer.com/search?q=artist:"<artist>" track:"<title>"&limit=5`
-- Limit: 50 requests / 5 s (documented); no rate-limit headers observed. Errors come as HTTP 200 with `error`.
-- Fields used: `data[].duration` (s), `album.title`, `album.cover_xl`, `preview` (30 s MP3).
-- ToS for continuous use: re-read before Phase 6 (NOT CONFIRMED here).
+- Editions of an album (12-21, live): `GET /ws/2/release?release-group=<mbid>&inc=recordings+media+artist-credits`
+  `&status=official&fmt=json&limit=100`. `releases[].media[].tracks[]` carries `position`, `title`, `length` (ms),
+  `recording.id`; `media[].format` tells CD / Vinyl / DVD-Video / DVD-Audio. A page stops early on big groups (37 of 71
+  editions, 440 KB, 0.7 s): enough to choose one.
+- Release group by name: `GET /ws/2/release-group?query=releasegroup:"<title>" AND artist:"<artist>"&fmt=json&limit=10`;
+  `release-groups[].score`, `title`, `primary-type`, `secondary-types`, `artist-credit[].name`.
+
+### Deezer: not used (ADR 0045)
+
+### Wikidata and Wikimedia Commons (12-21, live; for slice 6.2)
+- `GET https://musicbrainz.org/ws/2/artist/<mbid>?inc=url-rels&fmt=json`: relation of type `wikidata`. Or without
+  MusicBrainz: `www.wikidata.org/w/api.php?action=query&list=search&srsearch=haswbstatement:P434=<mbid>`.
+- `action=wbgetclaims&entity=<Q>&property=P18`: `claims.P18[0].mainsnak.datavalue.value` is the Commons file name.
+- `commons.wikimedia.org/w/api.php?action=query&titles=File:<name>&prop=imageinfo&iiprop=url|size|mime|extmetadata`
+  `&iiurlwidth=500&iiextmetadatafilter=Artist|LicenseShortName|LicenseUrl|Attribution|AttributionRequired`:
+  `thumburl` (host `thumb.wikimedia.org`), `descriptionurl`, author as HTML. Ask for the width, never build the URL.
+- The SPARQL service answers many artists at once but took 5.6 s for two: not used.
+- A User-Agent with a contact URL is required. Numeric limits: NOT CONFIRMED.
 
 ### LRCLIB
-- `GET https://lrclib.net/api/get?artist_name=&track_name=&album_name=&duration=<s>`, exact match; tolerated
-  a 1 s duration difference. Fallback `GET /api/search?artist_name=&track_name=`.
+- `GET https://lrclib.net/api/get?artist_name=&track_name=&album_name=&duration=<s>`: `track_name` and `artist_name`
+  required, album recommended, duration matched within 2 s; 404 `TrackNotFound`; `instrumental: true` has null lyrics
+  (docs read 12-21). Fallback `GET /api/search?artist_name=&track_name=` (at most 20 results).
 - `syncedLyrics` is LRC text (`[mm:ss.xx] line`); `plainLyrics` when unsynced. No limit published: stay polite.
 
 ## MetricKit and BGProcessingTask delivery conditions (S0.1b)

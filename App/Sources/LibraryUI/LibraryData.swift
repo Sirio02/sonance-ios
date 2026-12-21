@@ -62,6 +62,28 @@ enum LibraryData {
         return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
     }
 
+    /// The album page: owned tracks and, when known, the missing ones (ADR 0045).
+    static func albumPage(albumID: Int64) async throws -> AlbumPage {
+        if LibraryDemo.mode != nil { return LibraryDemo.albumPage(albumID: albumID) }
+        let store: LibraryStore = try openStore()
+        let records: [TrackRecord] = try await store.tracks(albumID: albumID)
+        let answer: AlbumTracklistRecord? = try await store.albumTracklist(albumID: albumID)
+        let rows: [TrackRow] = records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+        let owned: [OwnedTrack] = records.map { (record: TrackRecord) -> OwnedTrack in OwnedTrack(record) }
+        let catalog: [CatalogTrack] = answer?.tracks ?? []
+        let match: AlbumTracklistMatch = AlbumTracklist.match(owned: owned, catalog: catalog)
+        // After a miss every owned track is "extra": one added later is a reason to ask again.
+        let extras: Set<Int64> = Set(match.extraIDs)
+        let newestExtra: Int64? = records.filter { (record: TrackRecord) -> Bool in extras.contains(record.id) }
+            .map { (record: TrackRecord) -> Int64 in record.addedAt }.max()
+        let stale: Bool = !records.isEmpty && AlbumTracklist.needsLookup(
+            fetchedAt: answer?.fetchedAt, found: answer?.releaseMBID != nil, newestExtraAddedAt: newestExtra,
+            now: LibraryClock.nowMilliseconds())
+        // A tracklist that no longer holds any owned track (they were corrected or removed) says nothing useful.
+        if match.ownedCount == 0 { return AlbumPage(rows: rows, needsLookup: stale) }
+        return AlbumPage(rows: rows, catalog: catalog, match: match, needsLookup: stale)
+    }
+
     static func tracks(artistID: Int64, limit: Int) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return Array(LibraryDemo.tracks(artistID: artistID).prefix(limit)) }
         let records: [TrackRecord] = try await openStore().tracks(artistID: artistID, limit: limit)

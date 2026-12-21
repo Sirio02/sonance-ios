@@ -43,7 +43,8 @@ actor Recognizer {
 
     private let store: LibraryStore
     private let layout: LibraryLayout
-    private let queue: ProviderQueue
+    /// The one scheduler of web requests (ADR 0012): the album page asks through it too.
+    nonisolated let queue: ProviderQueue
     private let cache: StoreResponseCache
     private let parser: NameParser
     private let config: RecognitionConfig

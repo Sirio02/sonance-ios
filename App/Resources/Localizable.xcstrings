@@ -1121,16 +1121,6 @@
         }
       }
     },
-    "MusicBrainz (riconoscimento)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MusicBrainz (recognition)"
-          }
-        }
-      }
-    },
     "Nessun album": {
       "localizations": {
         "en": {
@@ -3847,6 +3837,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "AirPlay and Bluetooth delay the sound: to scratch, use the speaker or wired headphones."
+          }
+        }
+      }
+    },
+    "MusicBrainz (riconoscimento, elenchi dei brani)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MusicBrainz (recognition, track lists)"
+          }
+        }
+      }
+    },
+    "Altri brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other tracks"
+          }
+        }
+      }
+    },
+    "Elenco dei brani: MusicBrainz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track list: MusicBrainz"
+          }
+        }
+      }
+    },
+    "Cerco l'elenco dei brani…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for the track list…"
+          }
+        }
+      }
+    },
+    "%lld/%lld in libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld in library"
+          }
+        }
+      }
+    },
+    "%lld brani su %lld in libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld tracks in library"
+          }
+        }
+      }
+    },
+    "non in libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not in library"
+          }
+        }
+      }
+    },
+    "Spiega perché non si può ascoltare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explains why it cannot be played"
+          }
+        }
+      }
+    },
+    "Questo brano fa parte dell'album, ma non è nella tua libreria. Per ascoltarlo, importa il file dalla Home.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This track belongs to the album, but it is not in your library. To listen to it, import the file from Home."
           }
         }
       }

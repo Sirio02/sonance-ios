@@ -1,0 +1,32 @@
+# ADR 0045 — Artist images from Wikimedia, album tracklists from MusicBrainz
+
+Status: Accepted (2026-12-21, slice 6.0; the Phase 6 plan approved on 12-20 foresaw this fallback). Closes the Deezer
+check of ADR 0020.
+
+## Context
+- SPEC 9.3 proposes Deezer for artist images "after a check of its terms". Terms read on 2026-12-21
+  (`developers.deezer.com/termsofuse`, last updated 27 October 2026): the API is reserved to developers approved by
+  Deezer, access goes only through its widget, no local copy of any content is allowed. It answers without a key, but
+  that is not a permission.
+- MusicBrainz links an artist to Wikidata; Wikidata holds one image (P18), always a free file on Wikimedia Commons.
+- An album page needs the full tracklist (SPEC 19 #7). A release group has many editions (71 for a famous one).
+
+## Decision
+1. **Deezer is not used**, for images or for covers. The cover fallback goes from Cover Art Archive to the generated one.
+2. **Artist images (slice 6.2):** MusicBrainz artist ID -> Wikidata item -> P18 -> Commons `imageinfo` with
+   `iiurlwidth` (the URL of the thumbnail comes from the answer, never built by hand) -> file kept on the device with
+   author, licence and page link, shown in the artist page. No image: the monogram stays.
+3. **Album tracklist (slice 6.1):** one request, the official releases of the release group with their recordings.
+   The app keeps **one edition**: the one that holds most of the tracks the user owns, then the shortest, then the
+   oldest. Video media are left out. No edition holding an owned track: no tracklist (the album may be another one).
+4. An album without a release group is looked up once by title and album artist; the answer counts only when both
+   names are equal after folding and an owned track is in it.
+5. **When:** at the opening of the album page (visible priority), never for the whole library. Kept in the database
+   (tables, not the cache: the page works offline and the backup carries it). Read again after 90 days, 7 days after a
+   miss, or when a track that is not in it was added later.
+6. **Missing tracks** are shown in place, disabled, with the reason on a tap; they never enter a queue.
+
+## Consequences
+- Fewer artists will have an image than with Deezer: how many is measured in 6.2.
+- Switches: the tracklist follows the MusicBrainz switch.
+- A user's edition with bonus tracks from another edition shows them under "Altri brani".

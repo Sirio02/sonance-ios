@@ -43,10 +43,10 @@ terms checked, before its first call (ADR 0012). API details and verification da
 | Source | Use | Phase | Auth | Limits | Terms, attribution | Fallback | Status |
 |---|---|---|---|---|---|---|---|
 | MusicBrainz | recognition (recording search, lookup), album tracklists | 4, 6 | none, User-Agent | ~1 req/s per IP; 503 `search-shed` with `Retry-After` | core data CC0; supplementary data (tags, ratings) CC BY-NC-SA 3.0: not shown unless credited; credit "MusicBrainz" | iTunes witness, then the Inbox | verified (S0.4, S0.6) |
-| Cover Art Archive | album covers by MusicBrainz release-group ID | 4-6 | none | no published limit; 503 when overused; ~2 s per call | image licence NOT CONFIRMED → personal-use cache only | embedded art, then Deezer, then a generated cover | verified (S0.4) |
+| Cover Art Archive | album covers by MusicBrainz release-group ID | 4-6 | none | no published limit; 503 when overused; ~2 s per call | image licence NOT CONFIRMED → personal-use cache only | embedded art, then a generated cover | verified (S0.4) |
 | iTunes Search | **matching witness only** (title, artist, duration) | 4 | none | ~20 calls/min | promotional content: **no artwork, no previews, no caching for display** | MusicBrainz alone | verified (S0.6) |
-| Deezer | artist images; cover fallback | 6 | none | 50 req / 5 s; errors as HTTP 200 with `error` | ToS NOT CONFIRMED → first slice of Phase 6 (ADR 0020) | Wikimedia, then generated | **not before its ToS check** |
-| Wikimedia / Wikidata | artist image fallback | 6 | none, User-Agent | polite use | per-image licence (often CC BY-SA) → show attribution | generated image | to evaluate |
+| Deezer | — | — | — | — | terms of 2026-10-27: approved developers only, widget only, no local copy | Wikimedia, then generated | **not usable** (ADR 0045) |
+| Wikimedia / Wikidata | artist images (P18 of the MusicBrainz artist) | 6 | none, User-Agent | no number published: 1 request/s per host, one artist at a time | per-image licence (often CC BY-SA) → author, licence and link shown with the image | monogram | verified 12-21 (ADR 0045) |
 | LRCLIB | synced and plain lyrics | 6 | none, User-Agent | none published, stay polite | lyrics are copyrighted → personal use, local cache | no lyrics (an instrumental is not an error) | verified (S0.4) |
 | AcoustID (+ Chromaprint port) | audio fingerprint for nameless files | 4 decision | app key + **per-user key from 2027-01-01** | 3 req/s | non-commercial; data licence NOT CONFIRMED; Chromaprint LGPL obligations NOT CONFIRMED | Inbox | deferred (ADR 0021) |
 | ShazamKit | catalog matching | — | App Service | — | error 202 on free signing | — | **not usable** (ADR 0021) |

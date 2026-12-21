@@ -54,6 +54,7 @@ final class RecognitionCoordinator {
         let created: Recognizer = Recognizer(store: store, layout: layout, version: version)
         recognizer = created
         self.libraryStore = store
+        AlbumCatalog.shared.configure(store: store, queue: created.queue)
         observing = Task { [weak self] in
             for await update: Recognizer.Session in created.updates {
                 guard let self else { return }

@@ -16,6 +16,7 @@ public enum LibrarySchema {
         Migration(version: 5, name: "enrichment: track.isrc, track.enriched_at", sql: LibrarySchema.migration5),
         Migration(version: 6, name: "ratings: track.rating, track.rated_at", sql: LibrarySchema.migration6),
         Migration(version: 7, name: "recognition: track.confirmed_by", sql: LibrarySchema.migration7),
+        Migration(version: 8, name: "albums: album_tracklist, album_catalog_track", sql: LibrarySchema.migration8),
     ]
 
     // Conventions for every table below:
@@ -291,5 +292,33 @@ public enum LibrarySchema {
             ) THEN 'other'
         END
         WHERE rec_state = 'user_confirmed';
+        """
+
+    // Migration 8 (slice 6.1, ADR 0045): the catalog tracklist of an album.
+    // - `album_tracklist`: the last answer for an album. `release_mbid` NULL = the catalog had nothing usable (a miss
+    //   is remembered too). `release_group_mbid` is the group asked for: when `album.mbid` is another one the answer
+    //   belongs to an older reading of the album and is ignored.
+    // - `album_catalog_track`: the tracks of the chosen edition, in order. They are not library tracks: nothing plays
+    //   them and no list or search reads them.
+    // - Both go away with the album.
+    static let migration8: String = """
+        CREATE TABLE album_tracklist (
+            album_id            INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE,
+            release_group_mbid  TEXT,
+            release_mbid        TEXT,
+            fetched_at          INTEGER NOT NULL
+        ) STRICT;
+
+        CREATE TABLE album_catalog_track (
+            album_id        INTEGER NOT NULL REFERENCES album_tracklist(album_id) ON DELETE CASCADE,
+            position        INTEGER NOT NULL,
+            disc_no         INTEGER NOT NULL,
+            track_no        INTEGER NOT NULL,
+            title           TEXT    NOT NULL,
+            artist          TEXT,
+            length_ms       INTEGER,
+            recording_mbid  TEXT,
+            PRIMARY KEY (album_id, position)
+        ) STRICT, WITHOUT ROWID;
         """
 }

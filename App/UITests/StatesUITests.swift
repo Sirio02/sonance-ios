@@ -190,6 +190,19 @@ final class StatesUITests: XCTestCase {
                       "the album page did not open")
         settle(seconds: 0.5)
         keep("60-album-dettaglio", albums)
+        // A track of the album that is not in the library: a tap explains, nothing plays (SPEC 19 #7).
+        let missing = albums.buttons["album.missing.1.3"]
+        for _ in 0..<4 where !(missing.exists && missing.isHittable) { albums.swipeUp(velocity: .slow) }
+        XCTAssertTrue(missing.exists, "the missing track is not listed")
+        settle(seconds: 0.5)
+        keep("139-album-brani-mancanti", albums)
+        missing.tap()
+        let alert = albums.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "no explanation for the missing track")
+        settle(seconds: 0.5)
+        keep("140-brano-mancante", albums)
+        alert.buttons.firstMatch.tap()
+        waitUntilGone(alert)
         albums.terminate()
 
         let artists = launch(["library.demo": "1", "library.section": "artists"])

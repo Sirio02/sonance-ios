@@ -273,7 +273,7 @@ private struct MetadataSection: View {
         Section {
             Toggle("Cerca online", isOn: $online)
                 .accessibilityIdentifier("metadata.online")
-            Toggle("MusicBrainz (riconoscimento)", isOn: $musicBrainz)
+            Toggle("MusicBrainz (riconoscimento, elenchi dei brani)", isOn: $musicBrainz)
                 .disabled(!online)
                 .accessibilityIdentifier("metadata.musicbrainz")
             Toggle("iTunes (verifica)", isOn: $iTunes)
