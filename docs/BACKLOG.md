@@ -13,7 +13,10 @@ it ships. Source in brackets.
   is the whole top bar (0, 62, 402 x 59; runs 50550036122 and 50690123009), so the test taps its centre, the text
   "Brano N di M", not the chevron. Not the sheet. To do: find why `handleZone` (VinylScreen) gives the button its frame,
   since VoiceOver's focus and Voice Control may use it too; then the test needs no change. [5.6 CI]
-- Memory in the self-test: 141, 169, 176 MB (IPA #50, #52, #53; limit 200): find out why it grows. [5.5 device]
+- Memory in the self-test: 141, 169, 176, 169 MB (IPA #50, #52, #53, #54; limit 200): no steady growth. [5.6 device]
+- A play that takes the sound from another app blocks the main actor for 784-820 ms (session activation 776; other
+  plays at most 69): activate the session off the main actor, keeping "only a play activates it" (ADR 0042 #2).
+  [5.6 device]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
 - "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first
