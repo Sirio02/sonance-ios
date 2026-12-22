@@ -2781,6 +2781,16 @@
         }
       }
     },
+    "Titolo dell'album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album title"
+          }
+        }
+      }
+    },
     "Senza album": {
       "localizations": {
         "en": {

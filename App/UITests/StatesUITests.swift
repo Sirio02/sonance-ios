@@ -793,7 +793,7 @@ final class StatesUITests: XCTestCase {
         let app = launch(["library.demo": "1", "library.section": "tracks"])
         let shuffle = app.descendants(matching: .any)["home.shuffle"]
         XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
-        app.buttons["tab.library"].tap()
+        // Home's own list: every tab stays alive, and its rows come first.
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the track rows")
         row.press(forDuration: 1.2)
@@ -816,7 +816,6 @@ final class StatesUITests: XCTestCase {
         save.tap()
         waitUntilGone(save)
 
-        app.buttons["tab.home"].tap()
         shuffle.tap()
         openPlayer(app)
         settle(seconds: 1.0)

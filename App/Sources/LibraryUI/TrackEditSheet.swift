@@ -188,7 +188,7 @@ struct TrackEditSheet: View {
 
     private var albumSection: some View {
         Section {
-            field("Album", prompt: "Senza album", text: $draft.album, identifier: "track.edit.album")
+            field("Titolo dell'album", prompt: "Senza album", text: $draft.album, identifier: "track.edit.album")
         } footer: {
             Text("Le modifiche valgono per questo brano. Maiuscole e accenti di artisti e album cambiano in tutta la libreria.")
                 .secondaryText()
