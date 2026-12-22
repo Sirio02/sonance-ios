@@ -81,6 +81,34 @@ final class LyricsStoreTests: XCTestCase {
         XCTAssertEqual(kept, TrackLyricsRecord(kind: .plain, plain: "testo", askedAt: 3, song: right))
     }
 
+    /// Misses noted by the older search are asked again; texts and removals stay as they are.
+    func testMigrationTwelveVoidsTheMissesOnly() async throws {
+        let folder: URL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url: URL = folder.appendingPathComponent("v11.sqlite")
+        do {
+            let old: SQLiteConnection = try SQLiteConnection(path: url.path)
+            try old.configureForLibrary()
+            _ = try Migrator(Array(LibrarySchema.migrations.prefix(11))).migrate(old)
+            for (id, kind): (Int, LyricsKind) in [(1, .missing), (2, .plain), (3, .removed)] {
+                try old.execute(
+                    """
+                    INSERT INTO track (id, content_hash, file_ext, byte_size, title, title_key, rec_state, added_at, updated_at)
+                        VALUES (\(id), 'h\(id)', 'm4a', 10, 'Lanterna', 'lanterna', 'tagged', 1, 1);
+                    INSERT INTO track_lyrics (track_id, kind, plain, offset_ms, asked_at)
+                        VALUES (\(id), \(kind.rawValue), \(kind == .plain ? "'testo'" : "NULL"), 0, 500);
+                    """)
+            }
+        }
+        let store: LibraryStore = try LibraryStore(databaseURL: url)
+        for (id, asked): (Int64, Int64) in [(1, 0), (2, 500), (3, 500)] {
+            let record: TrackLyricsRecord? = try await store.lyrics(trackID: id)
+            XCTAssertEqual(record?.askedAt, asked)
+            XCTAssertNil(record?.song)
+        }
+    }
+
     func testTheTextGoesAwayWithTheTrack() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let id: Int64 = try await track(store)

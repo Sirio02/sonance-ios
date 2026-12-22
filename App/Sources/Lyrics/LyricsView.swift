@@ -24,8 +24,6 @@ struct LyricsPane: View {
     let player: PlayerModel
     let disc: DiscModel
     let lyrics: LyricsModel
-    /// The player is on screen: no clock and no frames otherwise.
-    let active: Bool
     let immersive: Bool
 
     var body: some View {
@@ -37,8 +35,7 @@ struct LyricsPane: View {
                     .accessibilityLabel(Text("Cerco il testo"))
             case .synced(let timeline):
                 KaraokeLines(
-                    player: player, disc: disc, lyrics: lyrics, lines: timeline.lines, active: active,
-                    immersive: immersive)
+                    player: player, disc: disc, lyrics: lyrics, lines: timeline.lines, immersive: immersive)
             case .plain(let text): PlainLyrics(text: text, immersive: immersive)
             case .instrumental: notice("Brano strumentale", symbol: "pianokeys", action: nil)
             case .missing: notice("Nessun testo trovato", symbol: "text.page.slash", action: "Cerca di nuovo")
@@ -111,14 +108,13 @@ private struct PlainLyrics: View {
     }
 }
 
-/// The timed lines: the active one fills as it is sung and stays in the middle; a tap goes there. A scroll by hand
+/// The timed lines: the one being sung is lit and stays in the middle; a tap goes there. A scroll by hand
 /// stops the following for a few seconds.
 private struct KaraokeLines: View {
     let player: PlayerModel
     let disc: DiscModel
     let lyrics: LyricsModel
     let lines: [LyricLine]
-    let active: Bool
     let immersive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -176,13 +172,13 @@ private struct KaraokeLines: View {
                 if text.isEmpty {
                     Image(systemName: "music.note")
                         .foregroundStyle(Color.white.opacity(isCurrent ? 1 : 0.6))
-                } else if isCurrent && active {
-                    ActiveLine(text: text, player: player, disc: disc, lyrics: lyrics, fills: !reduceMotion)
                 } else {
+                    // The whole line: the source times lines, not words (12-22, a fill by estimate missed fast songs).
                     Text(verbatim: text)
-                        .foregroundStyle(Color.white.opacity(0.6))
+                        .foregroundStyle(Color.white.opacity(isCurrent ? 1 : 0.6))
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isCurrent)
             .font(immersive ? .title.bold() : .title3.weight(.semibold))
             .multilineTextAlignment(.center)
             .frame(minHeight: 44)
@@ -217,54 +213,6 @@ private struct KaraokeLines: View {
             guard !Task.isCancelled else { return }
             browsing = false
             follow(lyrics.activeIndex, proxy: proxy)
-        }
-    }
-}
-
-/// The line being sung. Redrawn per frame only while the music plays; whole and still with Reduce Motion.
-private struct ActiveLine: View {
-    let text: String
-    let player: PlayerModel
-    let disc: DiscModel
-    let lyrics: LyricsModel
-    let fills: Bool
-
-    var body: some View {
-        if fills {
-            TimelineView(.animation(paused: !player.isPlaying)) { _ in
-                Text(verbatim: text)
-                    .foregroundStyle(Color.white)
-                    .textRenderer(KaraokeFill(progress: lyrics.progress(player: player, disc: disc)))
-            }
-        } else {
-            Text(verbatim: text)
-                .foregroundStyle(Color.white)
-        }
-    }
-}
-
-/// Draws the text dim, and again in full from its start to `progress` of its length, row after row.
-struct KaraokeFill: TextRenderer {
-    var progress: Double
-
-    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        var total: CGFloat = 0
-        for line in layout { total += line.typographicBounds.width }
-        var sung: CGFloat = total * CGFloat(min(max(progress, 0), 1))
-        for line in layout {
-            var dim: GraphicsContext = context
-            dim.opacity = 0.6
-            dim.draw(line)
-            let bounds: CGRect = line.typographicBounds.rect
-            if sung > 0 {
-                var full: GraphicsContext = context
-                // Taller than the row: accents and descenders are not cut.
-                full.clip(to: Path(CGRect(
-                    x: bounds.minX, y: bounds.minY - bounds.height, width: min(sung, bounds.width),
-                    height: bounds.height * 3)))
-                full.draw(line)
-            }
-            sung -= bounds.width
         }
     }
 }
@@ -348,7 +296,6 @@ struct ImmersiveLyrics: View {
     let player: PlayerModel
     let disc: DiscModel
     let lyrics: LyricsModel
-    let active: Bool
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var controls = true
@@ -363,7 +310,7 @@ struct ImmersiveLyrics: View {
             background
                 .contentShape(Rectangle())
                 .onTapGesture { toggleControls() }
-            LyricsPane(player: player, disc: disc, lyrics: lyrics, active: active, immersive: true)
+            LyricsPane(player: player, disc: disc, lyrics: lyrics, immersive: true)
                 .simultaneousGesture(TapGesture().onEnded { showControls() })
                 .padding(.vertical, 56)
             VStack {

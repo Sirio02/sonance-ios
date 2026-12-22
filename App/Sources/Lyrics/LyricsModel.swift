@@ -97,10 +97,10 @@ final class LyricsModel {
         let asks: Bool = await library.needsLookup(row.id, record: record)
         if Task.isCancelled { return }
         if asks {
-            if let record: TrackLyricsRecord = record { apply(record, row: row) }  // an old miss, while it is asked again
+            if let record: TrackLyricsRecord = record { apply(record) }  // an old miss, while it is asked again
             await search(row, known: record)
         } else {
-            apply(record, row: row)
+            apply(record)
         }
         guard !Task.isCancelled, let next: TrackRow = next, next.id != row.id else { return }
         let nextRecord: TrackLyricsRecord? = await library.stored(next.id)
@@ -116,7 +116,7 @@ final class LyricsModel {
         // "Nothing better" only when LRCLIB did answer.
         guard await search(row, known: known) == .stored, let known: TrackLyricsRecord = known, known.kind.hasText,
             trackID == row.id,
-            content == Self.content(of: known, durationMs: row.durationMs)
+            content == Self.content(of: known)
         else { return }
         saysNothingBetter = true
         try? await Task.sleep(for: .seconds(3))
@@ -133,11 +133,11 @@ final class LyricsModel {
         switch result {
         case .stored:
             let record: TrackLyricsRecord? = await LyricsLibrary.shared.stored(row.id)
-            if !Task.isCancelled && trackID == row.id { apply(record, row: row) }
+            if !Task.isCancelled && trackID == row.id { apply(record) }
         case .unrecognized: content = .unrecognized
         case .off, .later:
             if let known: TrackLyricsRecord = known, known.kind != .missing && known.kind != .removed {
-                apply(known, row: row)  // what was there is better than an error
+                apply(known)  // what was there is better than an error
             } else {
                 content = result == .off ? .off : .unavailable
             }
@@ -150,16 +150,16 @@ final class LyricsModel {
         if trackID == row.id { content = .removed }
     }
 
-    private func apply(_ record: TrackLyricsRecord?, row: TrackRow) {
+    private func apply(_ record: TrackLyricsRecord?) {
         guard let record: TrackLyricsRecord = record else {
             content = .missing
             return
         }
         offsetMs = record.offsetMs
-        content = Self.content(of: record, durationMs: row.durationMs)
+        content = Self.content(of: record)
     }
 
-    nonisolated static func content(of record: TrackLyricsRecord, durationMs: Int?) -> LyricsContent {
+    nonisolated static func content(of record: TrackLyricsRecord) -> LyricsContent {
         switch record.kind {
         case .missing: return .missing
         case .removed: return .removed
@@ -167,7 +167,7 @@ final class LyricsModel {
         case .plain: return record.plain.map { (text: String) -> LyricsContent in .plain(text) } ?? .missing
         case .synced:
             let lines: [LyricLine] = LRCParser.parse(record.synced ?? "")
-            if !lines.isEmpty { return .synced(LyricsTimeline(lines: lines, durationMs: durationMs)) }
+            if !lines.isEmpty { return .synced(LyricsTimeline(lines: lines)) }
             return record.plain.map { (text: String) -> LyricsContent in .plain(text) } ?? .missing
         }
     }
@@ -197,18 +197,6 @@ final class LyricsModel {
         activeIndex = index
         holdUntil = CACurrentMediaTime() + max(0.5, latency + 0.3)  // AirPlay holds the sound for 2 s
         player.seek(to: Double(target) / 1000)
-    }
-
-    /// How much of the active line is sung, for one frame.
-    func progress(player: PlayerModel, disc: DiscModel) -> Double {
-        guard let timeline: LyricsTimeline = timeline else { return 0 }
-        let now: Double = CACurrentMediaTime()
-        let heardMs: Int = Self.milliseconds(disc.heardSeconds(player: player, at: now))
-        // Held on the tapped line, or a frame ahead of the clock: that line has not begun, or is over.
-        guard let current: Int = timeline.activeIndex(atMs: heardMs, offsetMs: offsetMs), let shown: Int = activeIndex,
-            current >= shown
-        else { return 0 }
-        return current > shown ? 1 : timeline.progress(atMs: heardMs, offsetMs: offsetMs)
     }
 
     /// Follows the music while the text is on screen (the view's task: cancelled when it is not).

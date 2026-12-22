@@ -31,11 +31,12 @@ final class LyricsProviderTests: XCTestCase {
     }
 
     private func lookup(
-        _ fake: FakeTransport, title: String = "Lanterna", version: String? = nil, artist: String = "Banda Uno", album: String? = "Porto",
-        durationMs: Int? = 200_000
+        _ fake: FakeTransport, title: String = "Lanterna", version: String? = nil, artist: String = "Banda Uno",
+        guests: [String] = [], album: String? = "Porto", durationMs: Int? = 200_000
     ) async -> LyricsLookupOutcome {
         return await provider(fake).lookup(
-            title: title, version: version, artist: artist, album: album, durationMs: durationMs, priority: .visible)
+            title: title, version: version, artists: [artist] + guests, album: album, durationMs: durationMs,
+            priority: .visible)
     }
 
     /// The answer of a lookup that goes straight to the search.
@@ -97,8 +98,8 @@ final class LyricsProviderTests: XCTestCase {
             let outcome: LyricsLookupOutcome = await lookup(fake, album: each.album, durationMs: each.durationMs)
             XCTAssertEqual(outcome, .notFound)
             let urls: [String] = await fake.urls()
-            XCTAssertEqual(urls.count, 1)
-            XCTAssertTrue(urls[0].contains("/api/search?"))
+            XCTAssertEqual(urls.count, each.durationMs == 200_000 ? 2 : 1, "the last search needs our length")
+            XCTAssertTrue(urls.allSatisfy { (url: String) -> Bool in url.contains("/api/search?") })
         }
     }
 
@@ -116,8 +117,7 @@ final class LyricsProviderTests: XCTestCase {
         let wrong: [Record] = [
             Record(trackName: "Lanterna (ripresa)", plainLyrics: "a"),
             Record(artistName: "Banda Due", plainLyrics: "b"),
-            Record(duration: 203.5, plainLyrics: "c"),
-            Record(duration: 196.5, plainLyrics: "d"),
+            Record(artistName: "Banda Uno & Ada", duration: 203.5, plainLyrics: "c"),
         ]
         let none: LyricsLookupOutcome = await searched(wrong)
         XCTAssertEqual(none, .notFound)
@@ -126,6 +126,86 @@ final class LyricsProviderTests: XCTestCase {
             plainLyrics: "il faro")
         let found: LyricsLookupOutcome = await searched(wrong + [right])
         XCTAssertEqual(found, .plain("il faro", isFinal: true))
+    }
+
+    /// Another cut of the song: its words, never its times, and only when nothing has our length.
+    func testAnotherLengthLendsItsWordsOnly() async {
+        let longer: Record = Record(id: 1, duration: 206, plainLyrics: "il faro", syncedLyrics: lrc)
+        let words: LyricsLookupOutcome = await searched([longer])
+        XCTAssertEqual(words, .plain("il faro", isFinal: true))
+        let fitting: Record = Record(id: 2, duration: 202, plainLyrics: "il molo")
+        let best: LyricsLookupOutcome = await searched([longer, fitting])
+        XCTAssertEqual(best, .plain("il molo", isFinal: true))
+        let timesOnly: LyricsLookupOutcome = await searched([Record(duration: 206, syncedLyrics: lrc)])
+        XCTAssertEqual(timesOnly, .notFound)
+        let backing: LyricsLookupOutcome = await searched([Record(duration: 206, instrumental: true)])
+        XCTAssertEqual(backing, .notFound)
+    }
+
+    /// The first search is by the first artist and finds nothing; the answer of the last one, and what it asked.
+    private func lastSearch(
+        _ records: [Record], title: String = "Lanterna", version: String? = nil, artist: String = "Banda Uno",
+        guests: [String] = []
+    ) async -> (outcome: LyricsLookupOutcome, url: String) {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("/api/search?", [.json("[]"), .json(list(records))])
+        let outcome: LyricsLookupOutcome = await lookup(
+            fake, title: title, version: version, artist: artist, guests: guests, album: nil)
+        let urls: [String] = await fake.urls()
+        XCTAssertEqual(urls.count, 2)
+        return (outcome, urls.last ?? "")
+    }
+
+    func testTheSecondArtistFindsAFirstOneUnderAnotherName() async {
+        let record: Record = Record(artistName: "Banda, Ada", syncedLyrics: lrc)
+        let found = await lastSearch([record], guests: ["Ada", "Orsa"])
+        XCTAssertEqual(found.outcome, .synced(lrc: lrc, plain: nil))
+        XCTAssertEqual(TestSupport.queryValue("artist_name", in: found.url), "Ada")
+        var other: Record = record
+        other.duration = 206
+        other.plainLyrics = "il faro"
+        let far = await lastSearch([other], guests: ["Ada"])
+        XCTAssertEqual(far.outcome, .notFound, "a doubtful artist needs our length, for the words too")
+    }
+
+    func testAShorterOrLongerNameNeedsOurLength() async {
+        for name: String in ["Banda", "Banda Uno Quartet", "Banda feat. Orsa"] {
+            let found = await lastSearch([Record(artistName: name, syncedLyrics: lrc)])
+            XCTAssertEqual(found.outcome, .synced(lrc: lrc, plain: nil), name)
+            XCTAssertFalse(found.url.contains("artist_name"), "the title alone")
+            let far = await lastSearch([Record(artistName: name, duration: 206, plainLyrics: "x", syncedLyrics: lrc)])
+            XCTAssertEqual(far.outcome, .notFound, name)
+        }
+        for name: String in ["Banda Due", "Bandana", "Uno", "Orsa"] {
+            let other = await lastSearch([Record(artistName: name, syncedLyrics: lrc)])
+            XCTAssertEqual(other.outcome, .notFound, name)
+        }
+    }
+
+    func testAVersionInTheTitleBorrowsTheWordsOfTheOriginal() async {
+        let original: Record = Record(plainLyrics: "il faro", syncedLyrics: lrc)
+        let found = await lastSearch([original], title: "Lanterna (Orsa remix)", guests: ["Ada"])
+        XCTAssertEqual(found.outcome, .plain("il faro", isFinal: true), "never its times")
+        XCTAssertEqual(TestSupport.queryValue("track_name", in: found.url), "Lanterna")
+        XCTAssertEqual(TestSupport.queryValue("artist_name", in: found.url), "Banda Uno")
+    }
+
+    func testTheLastSearchIsSkippedWithAnAnswerAndABusyOneIsNoMiss() async {
+        let answered: FakeTransport = FakeTransport()
+        await answered.stub("/api/get?", [.code(404)])
+        await answered.stub("/api/search?", [.json(list([Record(plainLyrics: "il faro")]))])
+        _ = await lookup(answered, guests: ["Ada"])
+        let count: Int = await answered.requestCount()
+        XCTAssertEqual(count, 2)
+        let busy: FakeTransport = FakeTransport()
+        await busy.stub("/api/search?", [.json("[]"), .code(503)])
+        let later: LyricsLookupOutcome = await lookup(busy, guests: ["Ada"], album: nil)
+        XCTAssertEqual(later, .retryLater)
+        let instrumental: FakeTransport = FakeTransport()
+        await instrumental.stub("/api/search?", [.json("[]")])
+        _ = await lookup(instrumental, version: "Strumentale", album: nil)
+        let once: Int = await instrumental.requestCount()
+        XCTAssertEqual(once, 1)
     }
 
     func testSyncedThenClosestThenLowestID() async {

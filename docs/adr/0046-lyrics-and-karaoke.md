@@ -18,15 +18,20 @@ I-17.
 2. **Which:** `/api/get` by title, first artist, album and length (up to an hour); without timed words from it, one
    `/api/search`. A result must have the same title and artist (folded) and a length within 3 s; ours among other artists
    is fine only when the length matches. Timed, then untimed, then "instrumental". A live, acoustic or remixed track takes
-   only the words of the original, never its times.
+   only the words of the original, never its times; the same for a record of the same title and artist at another length
+   (12-22). When nothing is found, one more search: a version said in the title without it, for the words; otherwise the
+   title with the second artist, or alone, because the first artist may be there under another name. In that search a
+   shorter or longer form of the name ("Banda" for "Banda Uno") or another artist of the track is enough, always with a
+   length within 3 s. Accepted risk: a namesake song of a similar name and equal length; "Rimuovi testo" takes it away.
 3. **Where:** `track_lyrics` (migration 10): in the database, so in the backup; it goes away with the track. Each text
    notes the song it was found for (migration 12): after a correction to another song it is neither shown nor kept. "Rimuovi
    testo" is remembered (kind 4), so a wrong text does not come back by itself.
 4. **Player:** the lyrics button makes the disc small, on top; it turns, a tap is play/pause, it takes no hand
    (`ScratchTouchView` suspended). Full screen: only the words, on the cover's colour, controls on a tap.
 5. **Time:** the line follows the position as **heard**: the published platter state carried on with its rate, minus
-   `outputLatency` (`HeardPosition`, pure). It is checked 30 times a second while the text shows and the music plays; the
-   active line alone is redrawn per frame. The fill is an estimate from the length of the words: LRC times lines only.
+   `outputLatency` (`HeardPosition`, pure). It is checked 30 times a second while the text shows and the music plays.
+   The whole line lights up (12-22, the user on IPA #57): LRC times lines only, and the first version's fill, an estimate
+   from the length of the words, did not follow the voice in fast songs.
 6. **Mark:** a small quotation bubble on the tracks whose words are on the device (lists, album, queue), never on an
    instrumental. An observed set of IDs, like the likes: no list reloads.
 7. **Measure:** a self-test step, "Karaoke": worst line error (limit 150 ms) and tap to the music there (limit 100 ms).

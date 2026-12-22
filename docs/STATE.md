@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.4 ·
-**Now: device trial of 6.3-6.4** (IPA #57), then the user's own artist photo (`wip/slice-6.5`) and gate 6.
+**Now: IPA #58** from `wip/slice-6.5` (whole-line karaoke, wider lyrics search, own artist photo), then gate 6.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -20,13 +20,12 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
   namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
 - **Slices 6.3-6.4** (12-22, IPA **#57**, ADR 0046): lyrics from LRCLIB (migration 10), karaoke with the small disc,
-  full screen, mark in the lists, self-test step. CI run 51034800600. Checklist `docs/checklist-6.4.md`.
+  full screen, mark in the lists, self-test step. **Device 12-22: passed**, self-test 20/20 (`reports/slice-6.4-prova.md`).
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Results of `docs/checklist-6.4.md`; their fixes go on `wip/slice-6.5`, with the artist photo chosen from the phone
-   (ADR 0045 #7, migrations 11-12, `docs/checklist-6.5.md`; 12 review findings fixed, CI with UI green: run 51071469078):
-   review the last fixes, IPA #58. Then criteria #7 and #8, `reports/phase-6.md`.
+2. `wip/slice-6.5`: artist photo from the phone (ADR 0045 #7), lyrics (ADR 0046 #2, #5), migrations 11-12: close with
+   `slice-close`, IPA #58, `docs/checklist-6.5.md`. Then criteria #7 and #8, `reports/phase-6.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -44,7 +43,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-22: yes to an artist photo chosen from the phone (Wikimedia has none for some artists), in the IPA after #57.
+- 12-22: karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone (Wikimedia has none for some artists), in the IPA after #57.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
 - 12-21: OK to push / CI / IPA / `main` for all of Phase 6; touch to audio 32.1 ms accepted (limit 32 kept).

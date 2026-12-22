@@ -380,7 +380,9 @@ public enum LibrarySchema {
         """
 
     // Migration 12 (ADR 0046): the song a text was found for (`LyricsSong.key`); NULL = stored before this column.
+    // The misses are void: the search finds more now, and they would wait two weeks for it.
     static let migration12: String = """
         ALTER TABLE track_lyrics ADD COLUMN song TEXT;
+        UPDATE track_lyrics SET asked_at = 0 WHERE kind = 0;
         """
 }

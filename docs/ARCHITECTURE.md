@@ -197,7 +197,7 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `ArtistCatalog.choose` -> `Library/Covers/own-artist-*.jpg` and `artist_photo_choice` (migration 11).
 
 ## Lyrics and karaoke (slices 6.3-6.4, ADR 0046)
-- Core (pure): `LRCParser`, `LyricsTimeline` (active line, fill, seek), `LyricsRules`, `HeardPosition`. Services:
+- Core (pure): `LRCParser`, `LyricsTimeline` (active line, seek), `LyricsRules`, `HeardPosition`. Services:
   `LyricsProvider` (LRCLIB). Data: `track_lyrics` (migration 10), `LibraryStore+Lyrics`.
 - App (`App/Sources/Lyrics/`): `LyricsLibrary` (observed set of tracks with words, lookup and store), `LyricsModel` (open,
   full screen, content, active line), `LyricsView` (karaoke, plain text, notices, full screen). `LyricsDriver` runs the

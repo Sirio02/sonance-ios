@@ -9,6 +9,12 @@
 6. **Chiudi e riapri l'app:** le foto scelte ci sono ancora?
 7. **Backup:** fai un backup dopo aver scelto una foto. Il ripristino la riporta (basta provarlo quando ti capita).
 
+## Testi
+- **Riga intera:** su una canzone veloce si accende tutta la riga, insieme alla voce? Prova anche a schermo intero.
+- **I due brani senza testo della #57:** riaprili. Il primo deve avere il karaoke, il remix le sole parole.
+- **Altri brani con «Nessun testo trovato»:** la ricerca riparte da sola alla prossima apertura. Quanti ne trova ora?
+- **Testo sbagliato?** La ricerca è più larga: se compare il testo di un'altra canzone, segnala il brano.
+
 ## Correzioni ai testi e alle pagine
 8. **Brano corretto:** se un brano aveva il testo di un'altra canzone, correggilo dalla lista «Da rivedere» e
    riapri il testo: quello sbagliato non c'è più.

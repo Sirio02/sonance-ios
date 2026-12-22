@@ -12,17 +12,17 @@ final class LyricsModelTests: XCTestCase {
     }
 
     func testWhatIsShownForEachAnswer() {
-        XCTAssertEqual(LyricsModel.content(of: record(.missing), durationMs: nil), .missing)
-        XCTAssertEqual(LyricsModel.content(of: record(.removed), durationMs: nil), .removed)
-        XCTAssertEqual(LyricsModel.content(of: record(.instrumental), durationMs: nil), .instrumental)
-        XCTAssertEqual(LyricsModel.content(of: record(.plain, plain: "il faro"), durationMs: nil), .plain("il faro"))
+        XCTAssertEqual(LyricsModel.content(of: record(.missing)), .missing)
+        XCTAssertEqual(LyricsModel.content(of: record(.removed)), .removed)
+        XCTAssertEqual(LyricsModel.content(of: record(.instrumental)), .instrumental)
+        XCTAssertEqual(LyricsModel.content(of: record(.plain, plain: "il faro")), .plain("il faro"))
         XCTAssertEqual(
-            LyricsModel.content(of: record(.synced, synced: "[00:01.00]il faro", plain: "x"), durationMs: 9_000),
-            .synced(LyricsTimeline(lines: [LyricLine(startMs: 1000, text: "il faro")], durationMs: 9_000)))
+            LyricsModel.content(of: record(.synced, synced: "[00:01.00]il faro", plain: "x")),
+            .synced(LyricsTimeline(lines: [LyricLine(startMs: 1000, text: "il faro")])))
         XCTAssertEqual(
-            LyricsModel.content(of: record(.synced, synced: "senza tempi", plain: "il faro"), durationMs: nil),
+            LyricsModel.content(of: record(.synced, synced: "senza tempi", plain: "il faro")),
             .plain("il faro"), "a timed text without times falls back to the words")
-        XCTAssertEqual(LyricsModel.content(of: record(.plain), durationMs: nil), .missing)
+        XCTAssertEqual(LyricsModel.content(of: record(.plain)), .missing)
     }
 
     func testClosingTheLyricsLeavesFullScreenToo() {

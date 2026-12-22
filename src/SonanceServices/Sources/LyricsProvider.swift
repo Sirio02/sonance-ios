@@ -18,8 +18,8 @@ public enum LyricsLookupOutcome: Sendable, Equatable {
 }
 
 /// Lyrics from LRCLIB, through the one queue (`docs/API_NOTES.md`). One request by exact signature when the album and
-/// duration are known, then at most one search: LRCLIB answers the first with its oldest record, which may be empty or
-/// untimed while another one has the timed text. Nothing is logged (URLs carry titles).
+/// duration are known, then one search: LRCLIB answers the first with its oldest record, which may be empty or untimed
+/// while another one has the timed text. When neither has a word, one more search under another name. Nothing is logged (URLs carry titles).
 public struct LyricsProvider: Sendable {
     static let getBase: String = "https://lrclib.net/api/get"
     static let searchBase: String = "https://lrclib.net/api/search"
@@ -41,15 +41,16 @@ public struct LyricsProvider: Sendable {
     ///   - title: as shown in the library.
     ///   - version: the library keeps it apart from the title. A live, an acoustic version or a remix takes the timed
     ///     text of that same version only: the original's times belong to another recording.
-    ///   - artist: the first credited artist.
+    ///   - artists: the credited artists in order. The first one names the track; the others help only in the last search.
     ///   - album: nil or blank skips the exact request.
     ///   - durationMs: nil skips the exact request, and a search answers only when its results agree on the length.
     public func lookup(
-        title: String, version: String? = nil, artist: String, album: String?, durationMs: Int?,
+        title: String, version: String? = nil, artists: [String], album: String?, durationMs: Int?,
         priority: ProviderQueue.Priority
     ) async -> LyricsLookupOutcome {
         let trackName: String = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let artistName: String = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let names: [String] = artists.map { (name: String) -> String in name.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let artistName: String = names.first ?? ""
         if trackName.isEmpty || artistName.isEmpty { return .notFound }
         let albumName: String = (album ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var knownMs: Int? = nil
@@ -81,17 +82,39 @@ public struct LyricsProvider: Sendable {
             }
         }
 
-        let searched: LyricsLookupOutcome = await search(wanted, priority: priority)
+        // Without the version and the guests: the search finds longer titles too, not shorter ones.
+        let searched: LyricsLookupOutcome = await search(
+            LyricsProvider.searchURL(title: wanted.baseTitle, artist: wanted.artist), wanted: wanted, priority: priority)
         if case .synced = searched { return searched }
-        guard case .plain(let words, _) = fallback else { return searched }
-        return .plain(words, isFinal: searched != .retryLater)
+        if case .plain(let words, _) = fallback { return .plain(words, isFinal: searched != .retryLater) }
+        guard searched == .notFound, let last = LyricsProvider.lastSearch(wanted, others: Array(names.dropFirst())) else {
+            return searched
+        }
+        return await search(last.url, wanted: wanted, others: last.others, priority: priority)
     }
 
-    private func search(_ wanted: Wanted, priority: ProviderQueue.Priority) async -> LyricsLookupOutcome {
-        // Without the version and the guests: the search finds longer titles too, not shorter ones.
-        guard let url: URL = LyricsProvider.searchURL(title: wanted.baseTitle, artist: wanted.artist) else {
-            return .notFound
+    /// Where to look when the names of the track lead nowhere. A version said in the title: the original, for its words.
+    /// Otherwise the first artist may go by another name there ("Banda" for "Banda Uno"): the title with the second
+    /// artist, or alone. Only our length can then tell that it is the same recording: nil without it.
+    static func lastSearch(_ wanted: Wanted, others: [String]) -> (url: URL?, others: [String]?)? {
+        if wanted.kinds.contains("instrumental") { return nil }
+        let main: String = NameFold.mainTitle(wanted.baseTitle)
+        if !wanted.kinds.isEmpty && key(main) != key(wanted.baseTitle) {
+            if key(main).isEmpty { return nil }
+            return (url: searchURL(title: main, artist: wanted.artist), others: nil)
         }
+        if wanted.durationMs == nil { return nil }
+        let known: [String] = others.filter { (name: String) -> Bool in !["", wanted.artistKey].contains(key(name)) }
+        return (
+            url: searchURL(title: wanted.baseTitle, artist: known.first),
+            others: known.map { (name: String) -> String in key(name) })
+    }
+
+    /// `others`: the keys of the other artists, for a search that is not by the first one (`choice`).
+    private func search(
+        _ url: URL?, wanted: Wanted, others: [String]? = nil, priority: ProviderQueue.Priority
+    ) async -> LyricsLookupOutcome {
+        guard let url: URL = url else { return .notFound }
         switch await get(url, priority: priority) {
         // A search with no result answers an empty list: a 404 here is an odd answer.
         case .retryLater, .missing:
@@ -100,7 +123,7 @@ public struct LyricsProvider: Sendable {
             guard let records: [LRCLIBRecord] = try? JSONDecoder().decode([LRCLIBRecord].self, from: data) else {
                 return .retryLater
             }
-            return LyricsProvider.choice(among: records, wanted: wanted)
+            return LyricsProvider.choice(among: records, wanted: wanted, others: others)
         }
     }
 
@@ -129,10 +152,10 @@ public struct LyricsProvider: Sendable {
                 + "&duration=\(seconds)")
     }
 
-    static func searchURL(title: String, artist: String) -> URL? {
-        let titleValue: String = QueryEncoding.component(title)
-        let artistValue: String = QueryEncoding.component(artist)
-        return URL(string: "\(searchBase)?track_name=\(titleValue)&artist_name=\(artistValue)")
+    static func searchURL(title: String, artist: String?) -> URL? {
+        let titlePart: String = "\(searchBase)?track_name=\(QueryEncoding.component(title))"
+        guard let artist: String = artist else { return URL(string: titlePart) }
+        return URL(string: titlePart + "&artist_name=\(QueryEncoding.component(artist))")
     }
 
     // MARK: - Reading
@@ -159,7 +182,8 @@ public struct LyricsProvider: Sendable {
         let artist: String
         let durationMs: Int?
         let artistKey: String
-        /// The title as other sources may write it: plain, or with the version.
+        /// The title as other sources may write it: plain, or with the version. For another recording also the title of
+        /// the original, which lends its words (`choice` compares the kinds).
         let titleKeys: Set<String>
         /// The words of the title proper ("Live Forever"), without brackets.
         let mainTokens: [String]
@@ -173,22 +197,28 @@ public struct LyricsProvider: Sendable {
             self.artist = artist
             self.durationMs = durationMs
             artistKey = LyricsProvider.key(artist)
+            let main: String = NameFold.mainTitle(parts.title)
+            mainTokens = NameFold.tokens(main)
+            kinds = LyricsProvider.kinds(title + " " + version, beside: mainTokens)
             titleKeys = Set([
                 LyricsProvider.key(title), LyricsProvider.key(parts.title),
-                LyricsProvider.key(parts.title + " " + parts.version),
+                LyricsProvider.key(parts.title + " " + parts.version), kinds.isEmpty ? "" : LyricsProvider.key(main),
             ]).subtracting([""])
-            mainTokens = NameFold.tokens(NameFold.mainTitle(parts.title))
-            kinds = LyricsProvider.kinds(title + " " + version, beside: mainTokens)
             exactTitle = kinds == LyricsProvider.kinds(title, beside: mainTokens)
                 ? title : baseTitle + " (" + version + ")"
         }
     }
 
-    /// The best search result with this title and artist (folded) and a compatible length. First the records whose
-    /// length is known to fit, then those that hold no length; among them timed, then untimed, then "instrumental" (a
-    /// backing track has the song's name and length); then the closest length, then the lowest id. Records with nothing to
-    /// show are passed over.
-    static func choice(among records: [LRCLIBRecord], wanted: Wanted) -> LyricsLookupOutcome {
+    /// The best search result with this title and artist (folded). First the records whose length is known to fit, then
+    /// those that hold no length; among them timed, then untimed, then "instrumental" (a backing track has the song's name
+    /// and length); then the closest length, then the lowest id. Last the words, never the times, of the same title and
+    /// artist at another length: another cut of the song. Records with nothing to show are passed over.
+    ///
+    /// With `others` (keys) the first artist may be there under a shorter or longer name, or only another artist of ours:
+    /// the length must fit.
+    static func choice(
+        among records: [LRCLIBRecord], wanted: Wanted, others: [String]? = nil
+    ) -> LyricsLookupOutcome {
         // A name of punctuation only would equal any other such name.
         if wanted.titleKeys.isEmpty || wanted.artistKey.isEmpty { return .notFound }
         var asked: Double? = nil
@@ -197,10 +227,14 @@ public struct LyricsProvider: Sendable {
         for record: LRCLIBRecord in records {
             let name: String = record.trackName ?? record.name ?? ""
             guard wanted.titleKeys.contains(key(name)) else { continue }
-            let isWhole: Bool = key(record.artistName ?? "") == wanted.artistKey
+            let credited: String = record.artistName ?? ""
+            let isWhole: Bool = key(credited) == wanted.artistKey
             // "Ada & Banda Uno": ours among others, and only the length can tell it is the same recording.
             let among: Bool = asked != nil && length(record.duration) != nil
-                && credit(record.artistName ?? "", names: wanted.artistKey)
+                && (credit(credited, names: wanted.artistKey)
+                    || others.map { (keys: [String]) -> Bool in
+                        isRelated(credited, artist: wanted.artistKey, others: keys)
+                    } ?? false)
             guard isWhole || among else { continue }
             var read: LyricsLookupOutcome = outcome(of: record)
             if kinds(name, beside: wanted.mainTokens) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
@@ -219,15 +253,21 @@ public struct LyricsProvider: Sendable {
         for item in usable {
             var distance: Double = Double.infinity
             var tier: Int = 0
+            var read: LyricsLookupOutcome = item.outcome
             if let ours: Double = asked {
                 if let found: Double = length(item.record.duration) {
                     distance = abs(found - ours)
-                    if distance > durationToleranceSeconds { continue }
+                    if distance > durationToleranceSeconds {
+                        if item.shared > 0 { continue }
+                        read = wordsOnly(of: item.outcome, record: item.record, for: wanted)
+                        if read == .notFound { continue }
+                        tier = 6
+                    }
                 } else {
                     tier = 3
                 }
             }
-            switch item.outcome {
+            switch read {
             case .synced: break
             case .plain: tier += 1
             default: tier += 2
@@ -238,10 +278,21 @@ public struct LyricsProvider: Sendable {
             {
                 continue
             }
-            best = (outcome: item.outcome, tier: tier, shared: item.shared, distance: distance, id: id)
+            best = (outcome: read, tier: tier, shared: item.shared, distance: distance, id: id)
         }
         guard let chosen = best else { return .notFound }
         return chosen.outcome
+    }
+
+    /// A credit that can be our track's under other names: one of its other artists, or the first one with fewer words
+    /// ("Banda" for "Banda Uno") or more.
+    private static func isRelated(_ credited: String, artist: String, others: [String]) -> Bool {
+        if others.contains(where: { (name: String) -> Bool in credit(credited, names: name) }) { return true }
+        if key(credited).hasPrefix(artist + " ") { return true }
+        let words: [Substring] = artist.split(separator: " ")
+        return (1..<max(words.count, 1)).contains { (count: Int) -> Bool in
+            credit(credited, names: words.prefix(count).joined(separator: " "))
+        }
     }
 
     /// Another version of the song lends its words, never its times; to an instrumental, nothing.

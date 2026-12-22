@@ -43,7 +43,9 @@ call (URL as contact, never an email); one rate limiter per host; retry 429/503 
 ### LRCLIB
 - `GET https://lrclib.net/api/get?artist_name=&track_name=&album_name=&duration=<s>`: `track_name` and `artist_name`
   required, album recommended, duration matched within 2 s; 404 `TrackNotFound`; `instrumental: true` has null lyrics
-  (docs read 12-21). Fallback `GET /api/search?artist_name=&track_name=` (at most 20 results).
+  (docs read 12-21). Fallback `GET /api/search?artist_name=&track_name=` (at most 20 results; the
+  artist is optional). Live 12-22: `/api/get` answers 400 above 3600 s; an artist who changed name is mostly under the
+  new one only, and the search does not know the old one.
 - `syncedLyrics` is LRC text (`[mm:ss.xx] line`); `plainLyrics` when unsynced. No limit published: stay polite.
 
 ## MetricKit and BGProcessingTask delivery conditions (S0.1b)

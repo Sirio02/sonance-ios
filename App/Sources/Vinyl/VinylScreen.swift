@@ -92,11 +92,8 @@ struct VinylScreen: View {
                     if words { LyricsTools(player: player, lyrics: lyrics) }
                 }
             if words {
-                LyricsPane(
-                    player: player, disc: discModel, lyrics: lyrics, active: isActive && !lyrics.isImmersive,
-                    immersive: false
-                )
-                .transition(.opacity)
+                LyricsPane(player: player, disc: discModel, lyrics: lyrics, immersive: false)
+                    .transition(.opacity)
             }
             neutralGap(words ? 4 : Self.bandGap)
             PlayerTitleBand(player: player, lab: lab, discModel: discModel) { (swipe: TrackSwipe) in
@@ -118,7 +115,7 @@ struct VinylScreen: View {
         .overlay { flash }
         .overlay {
             if words && lyrics.isImmersive {
-                ImmersiveLyrics(player: player, disc: discModel, lyrics: lyrics, active: isActive)
+                ImmersiveLyrics(player: player, disc: discModel, lyrics: lyrics)
                     .transition(.opacity)
             }
         }

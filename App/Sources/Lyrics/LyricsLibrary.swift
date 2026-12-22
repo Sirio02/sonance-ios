@@ -48,12 +48,13 @@ final class LyricsLibrary {
         return LyricsSong.isSame(record.song, Self.song(of: track)) ? record : nil
     }
 
-    private static func firstArtist(of track: TrackRecord) -> String {
-        return track.artists.min { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }?.name ?? ""
+    private static func artists(of track: TrackRecord) -> [String] {
+        return track.artists.sorted { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }
+            .map { (artist: TrackArtist) -> String in artist.name }
     }
 
     private static func song(of track: TrackRecord) -> String {
-        return LyricsSong.key(title: track.title, version: track.version, artist: firstArtist(of: track))
+        return LyricsSong.key(title: track.title, version: track.version, artist: artists(of: track).first ?? "")
     }
 
     /// It is time to ask LRCLIB about this track (`record`: what is stored now).
@@ -87,7 +88,7 @@ final class LyricsLibrary {
         default: break
         }
         let outcome: LyricsLookupOutcome = await provider.lookup(
-            title: track.title, version: track.version, artist: Self.firstArtist(of: track), album: track.albumTitle,
+            title: track.title, version: track.version, artists: Self.artists(of: track), album: track.albumTitle,
             durationMs: track.durationMs, priority: priority)
         // A restore may have started meanwhile: the database is about to be replaced.
         if Task.isCancelled || RestoreGate.isPending { return .later }
