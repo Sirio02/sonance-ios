@@ -245,7 +245,8 @@ private struct MissingTrackButton: View {
     }
 }
 
-/// Artist page: the albums in a horizontal strip, then the tracks.
+/// Artist page: photo (or monogram) with its credits, the albums in a horizontal strip, then the tracks. The photo is
+/// looked for while the page is open (`ArtistCatalog`, ADR 0045).
 struct ArtistDetailView: View {
     static let trackLimit: Int = 500
 
@@ -253,6 +254,7 @@ struct ArtistDetailView: View {
     @Environment(\.theme) private var theme
     @State private var albums: [AlbumTile] = []
     @State private var tracks: [TrackRow] = []
+    @State private var photo: ArtistPhoto? = nil
     @State private var failed: Bool = false
     /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
     @State private var attempt: Int = 0
@@ -261,7 +263,8 @@ struct ArtistDetailView: View {
         let revision: Int = LibraryHost.shared.revision
         List {
             VStack(spacing: 8) {
-                MonogramAvatar(name: artist.name, size: 88)
+                ArtistAvatar(name: artist.name, file: photo?.fileName, size: photo == nil ? 88 : 160)
+                    .padding(.top, photo == nil ? 0 : 12)
                 Text(artist.name)
                     .brandFont(.playerTitle)
                     .foregroundStyle(theme.textPrimary)
@@ -273,8 +276,14 @@ struct ArtistDetailView: View {
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("artist.header")
             .listRowSeparator(.hidden)
-            .listRowBackground(theme.background)
+            .listRowBackground(ArtistBackdrop(file: photo?.fileName))
+            if let photo: ArtistPhoto = photo {
+                ArtistPhotoCredit(photo: photo)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(theme.background)
+            }
 
             PlayButtonsRow(rows: tracks, identifier: "artist")
                 .listRowBackground(theme.background)
@@ -324,6 +333,8 @@ struct ArtistDetailView: View {
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(revision).\(attempt)") { await load() }
+        // Its own task: a library change reloads the page without cutting the request short.
+        .task(id: artist.id) { await ArtistCatalog.shared.refresh(artistID: artist.id) }
     }
 
     private func load() async {
@@ -331,6 +342,7 @@ struct ArtistDetailView: View {
             let loadedAlbums: [AlbumTile] = try await LibraryData.albums(artistID: artist.id)
             let loadedTracks: [TrackRow] = try await LibraryData.tracks(
                 artistID: artist.id, limit: ArtistDetailView.trackLimit)
+            photo = try await LibraryData.artistPhoto(artistID: artist.id)
             albums = loadedAlbums
             tracks = loadedTracks
             failed = false
@@ -339,5 +351,76 @@ struct ArtistDetailView: View {
         } catch {
             if !Task.isCancelled { failed = true }
         }
+    }
+}
+
+/// The photo again, blurred behind the header and fading into the page before the name: the text keeps the contrast of
+/// the theme. The plain background without a photo.
+private struct ArtistBackdrop: View {
+    let file: String?
+    @Environment(\.theme) private var theme
+    @State private var image: UIImage? = nil
+
+    var body: some View {
+        theme.background
+            .overlay {
+                if let image: UIImage = image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 24, opaque: true)
+                        .overlay {
+                            LinearGradient(
+                                stops: [
+                                    Gradient.Stop(color: theme.background.opacity(0.45), location: 0),
+                                    Gradient.Stop(color: theme.background.opacity(0.92), location: 0.6),
+                                    Gradient.Stop(color: theme.background, location: 1),
+                                ],
+                                startPoint: .top, endPoint: .bottom)
+                        }
+                }
+            }
+            .clipped()
+            .accessibilityHidden(true)
+            .task(id: file) {
+                guard let file: String = file else {
+                    image = nil
+                    return
+                }
+                let loaded: UIImage? = await CoverLoader.thumbnail(file: file, pixels: 64)
+                if !Task.isCancelled { image = loaded }
+            }
+    }
+}
+
+/// "Foto: author · licence · Wikimedia Commons": what the licences ask for, with the link to the photo's page.
+private struct ArtistPhotoCredit: View {
+    let photo: ArtistPhoto
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let page: URL = photo.page {
+            Link(destination: page) {
+                text.underline()
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint(Text("Apre la pagina della foto"))
+            .accessibilityIdentifier("artist.photo.credit")
+        } else {
+            text
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var text: Text {
+        let parts: [String] = [photo.author, photo.license, "Wikimedia Commons"].compactMap { (part: String?) -> String? in part }
+        return Text("Foto: \(parts.joined(separator: " · "))")
     }
 }

@@ -109,11 +109,20 @@ enum LibraryDemo {
         }
     }
 
+    /// Artist 2 has a "photo" (a picture drawn by code, with an invented author); the others keep the monogram.
+    static func artistPhoto(artistID: Int64) -> ArtistPhoto? {
+        if artistID != 2 { return nil }
+        return ArtistPhoto(
+            fileName: DemoCover.fileName(.vivid), author: "Ada Ruggine", license: "CC BY-SA 4.0",
+            page: URL(string: "https://commons.wikimedia.org/"))
+    }
+
     static func artistRows() -> [ArtistRow] {
         guard mode == .full else { return [] }
         return artistNames.keys.sorted().map { (id: Int64) -> ArtistRow in
             let count: Int = albums.filter { (album: Album) -> Bool in album.artistID == id }.count * 10
-            return ArtistRow(id: id, name: artistNames[id] ?? "", trackCount: count)
+            return ArtistRow(
+                id: id, name: artistNames[id] ?? "", trackCount: count, imageFile: artistPhoto(artistID: id)?.fileName)
         }
     }
 

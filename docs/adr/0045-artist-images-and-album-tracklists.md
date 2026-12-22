@@ -13,9 +13,13 @@ check of ADR 0020.
 
 ## Decision
 1. **Deezer is not used**, for images or for covers. The cover fallback goes from Cover Art Archive to the generated one.
-2. **Artist images (slice 6.2):** MusicBrainz artist ID -> Wikidata item -> P18 -> Commons `imageinfo` with
+2. **Artist images (slice 6.2):** MusicBrainz artist -> Wikidata item -> P18 -> Commons `imageinfo` with
    `iiurlwidth` (the URL of the thumbnail comes from the answer, never built by hand) -> file kept on the device with
    author, licence and page link, shown in the artist page. No image: the monogram stays.
+   - Who the artist is comes only from recognized tracks and albums (`artist?recording=<id>`), and the catalog's name
+     or alias must equal the library's. Never a search by name: no photo rather than a namesake's.
+   - Asked when the artist page opens; again after 90 days (30 after a miss), with new evidence, or when the file is
+     gone. The files are a cache (`Library/Artists`), in no backup. Own switch, which needs MusicBrainz too.
 3. **Album tracklist (slice 6.1):** one request, the official releases of the release group with their recordings.
    The app keeps **one edition**: the one that holds most of the tracks the user owns, then the shortest, then
    the closest to the numbers in the tags, then the one with fewer discs, then the oldest. Video media are left out. No edition holding an owned track: no tracklist (the album may be another one).

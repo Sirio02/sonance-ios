@@ -213,6 +213,18 @@ final class StatesUITests: XCTestCase {
                       "missing the artist list")
         settle(seconds: 0.5)
         keep("61-libreria-artisti", artists)
+        // Artist 2 has a photo with its credits, artist 1 the monogram (ADR 0045).
+        for (id, name) in [(2, "141-artista-foto"), (1, "142-artista-monogramma")] {
+            let row = artists.descendants(matching: .any)["library.artist.\(id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the demo artist \(id)")
+            row.tap()
+            XCTAssertTrue(artists.descendants(matching: .any)["artist.header"].waitForExistence(timeout: 10),
+                          "the artist page did not open")
+            settle(seconds: 1.0)
+            XCTAssertEqual(artists.descendants(matching: .any)["artist.photo.credit"].exists, id == 2)
+            keep(name, artists)
+            artists.navigationBars.buttons.firstMatch.tap()
+        }
         artists.terminate()
 
         let search = launch(["library.demo": "1", "library.section": "tracks"])

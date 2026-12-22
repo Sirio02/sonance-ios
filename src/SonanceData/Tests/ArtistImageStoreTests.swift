@@ -1,0 +1,86 @@
+import Foundation
+import XCTest
+import SonanceCore
+import SonanceData
+
+/// Migration 9 and the artists' photos (slice 6.2). Every name is invented.
+final class ArtistImageStoreTests: XCTestCase {
+    private func add(
+        _ store: LibraryStore, _ hash: String, artists: [String], recording: String? = nil, group: String? = nil
+    ) async throws -> TrackRecord {
+        return try await store.insertTrack(
+            NewTrack(
+                contentHash: hash, fileExtension: "m4a", byteSize: 10, title: "Brano " + hash,
+                artists: artists.map { (name: String) -> ArtistCredit in ArtistCredit(name: name) },
+                album: group.map { (_: String) -> AlbumRef in AlbumRef(title: "Porto") }, recordingMBID: recording,
+                releaseGroupMBID: group))
+    }
+
+    private func artistID(_ store: LibraryStore, _ name: String) async throws -> Int64 {
+        let found: [ArtistRecord] = try await store.searchArtists(name, limit: 5)
+        return try XCTUnwrap(found.first { (record: ArtistRecord) -> Bool in record.name == name }).id
+    }
+
+    private let photo: ArtistImageRecord = ArtistImageRecord(
+        artistMBID: "mb-1", fileName: "artist-1.jpg", author: "Ada", license: "CC BY 4.0", pageURL: "https://x", askedAt: 50)
+
+    func testAPhotoIsReadBackAndShownInTheLists() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await add(store, "a", artists: ["Banda Uno"])
+        let id: Int64 = try await artistID(store, "Banda Uno")
+        let before: ArtistImageRecord? = try await store.artistImage(artistID: id)
+        XCTAssertNil(before)
+        let stored: Bool = try await store.storeArtistImage(artistID: id, photo)
+        XCTAssertTrue(stored)
+        let read: ArtistImageRecord? = try await store.artistImage(artistID: id)
+        XCTAssertEqual(read, photo)
+        let artists: [ArtistRecord] = try await store.artists()
+        XCTAssertEqual(artists.map { (artist: ArtistRecord) -> String? in artist.imageFile }, ["artist-1.jpg"])
+        let files: Set<String> = try await store.artistImageFiles()
+        XCTAssertEqual(files, ["artist-1.jpg"])
+        let nobody: Bool = try await store.storeArtistImage(artistID: 999, photo)
+        XCTAssertFalse(nobody)
+    }
+
+    func testAMissKeepsThePhotoUnlessItsFileIsGone() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await add(store, "a", artists: ["Banda Uno"])
+        let id: Int64 = try await artistID(store, "Banda Uno")
+        _ = try await store.storeArtistImage(artistID: id, photo)
+        _ = try await store.storeArtistImage(artistID: id, ArtistImageRecord(artistMBID: "mb-1", askedAt: 90))
+        let kept: ArtistImageRecord? = try await store.artistImage(artistID: id)
+        XCTAssertEqual(kept?.fileName, "artist-1.jpg")
+        XCTAssertEqual(kept?.askedAt, 90)
+        let miss: ArtistImageRecord = ArtistImageRecord(artistMBID: nil, askedAt: 95)
+        _ = try await store.storeArtistImage(artistID: id, miss, keepingPhoto: false)
+        let gone: ArtistImageRecord? = try await store.artistImage(artistID: id)
+        XCTAssertEqual(gone, miss)
+        let counts: ArtistImageCounts = try await store.artistImageCounts()
+        XCTAssertEqual(counts, ArtistImageCounts(asked: 1, found: 0, unidentified: 1))
+    }
+
+    func testTheEvidenceIsWhatWasRecognizedWithSoloTracksFirst() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await add(store, "a", artists: ["Banda Uno", "Neon Corsari"], recording: "rec-duet")
+        let solo: TrackRecord = try await add(store, "b", artists: ["Banda Uno"], recording: "rec-solo", group: "rg-1")
+        _ = try await add(store, "c", artists: ["Banda Uno"])
+        _ = try await add(store, "d", artists: ["Orsa Minore"])
+        let known: ArtistEvidence = try await store.artistEvidence(
+            artistID: try await artistID(store, "Banda Uno"), limit: 3)
+        XCTAssertEqual(known.recordings, ["rec-solo", "rec-duet"])
+        XCTAssertEqual(known.releaseGroups, ["rg-1"])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(known.changedAt), solo.updatedAt)
+        let unknown: ArtistEvidence = try await store.artistEvidence(
+            artistID: try await artistID(store, "Orsa Minore"), limit: 3)
+        XCTAssertEqual(unknown, ArtistEvidence(recordings: [], releaseGroups: [], changedAt: nil))
+    }
+
+    func testTheAnswerGoesAwayWithTheArtist() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let track: TrackRecord = try await add(store, "a", artists: ["Banda Uno"])
+        _ = try await store.storeArtistImage(artistID: try await artistID(store, "Banda Uno"), photo)
+        _ = try await store.deleteTrack(id: track.id)
+        let counts: ArtistImageCounts = try await store.artistImageCounts()
+        XCTAssertEqual(counts.asked, 0)
+    }
+}

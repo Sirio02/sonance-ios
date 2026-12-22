@@ -1721,16 +1721,6 @@
         }
       }
     },
-    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive"
-          }
-        }
-      }
-    },
     "Diagnostica": {
       "localizations": {
         "en": {
@@ -3927,6 +3917,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "This track belongs to the album, but it is not in your library. To listen to it, import the file from Home."
+          }
+        }
+      }
+    },
+    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive · Artist photos: Wikimedia Commons"
+          }
+        }
+      }
+    },
+    "Wikimedia (foto degli artisti)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikimedia (artist photos)"
+          }
+        }
+      }
+    },
+    "Foto: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo: %@"
+          }
+        }
+      }
+    },
+    "Apre la pagina della foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the page of the photo"
           }
         }
       }

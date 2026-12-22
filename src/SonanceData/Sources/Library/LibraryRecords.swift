@@ -189,6 +189,8 @@ public struct ArtistRecord: Sendable, Equatable {
     /// Distinct tracks with this artist credited (primary or featured) or as the album artist of their album.
     public let trackCount: Int
     public let createdAt: Int64
+    /// The photo's file name in Library/Artists, nil without one (migration 9).
+    public let imageFile: String?
 }
 
 public struct AlbumRecord: Sendable, Equatable {

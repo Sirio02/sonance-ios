@@ -111,6 +111,17 @@ enum LibraryData {
         return try await openStore().artist(id: id).map { (record: ArtistRecord) -> ArtistRow in ArtistRow(record) }
     }
 
+    /// The artist's photo with its credits, nil without one (or when its file is gone, after a restore).
+    static func artistPhoto(artistID: Int64) async throws -> ArtistPhoto? {
+        if LibraryDemo.mode != nil { return LibraryDemo.artistPhoto(artistID: artistID) }
+        guard let record: ArtistImageRecord = try await openStore().artistImage(artistID: artistID),
+            let fileName: String = record.fileName, ArtistCatalog.fileExists(fileName)
+        else { return nil }
+        return ArtistPhoto(
+            fileName: fileName, author: record.author, license: record.license,
+            page: record.pageURL.flatMap { (text: String) -> URL? in URL(string: text) })
+    }
+
     /// Everything the info sheet shows about a track; nil when the library no longer has it.
     static func info(of row: TrackRow) async throws -> TrackInfo? {
         if LibraryDemo.mode != nil { return TrackInfo(demo: row) }

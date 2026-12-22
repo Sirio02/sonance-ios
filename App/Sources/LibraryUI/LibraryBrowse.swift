@@ -142,7 +142,7 @@ struct AlbumRowView: View {
     }
 }
 
-/// A round monogram on the theme's surface (no artist images before Phase 6).
+/// A round monogram on the theme's surface: an artist without a photo.
 struct MonogramAvatar: View {
     let name: String
     let size: CGFloat
@@ -159,13 +159,52 @@ struct MonogramAvatar: View {
     }
 }
 
+/// The artist's photo in a circle, or the monogram while there is none. Decorative: the name is next to it.
+struct ArtistAvatar: View {
+    let name: String
+    let file: String?
+    let size: CGFloat
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.theme) private var theme
+    @State private var photo: UIImage? = nil
+    /// The file `photo` was read from: another artist's photo never shows in a reused row.
+    @State private var photoFile: String? = nil
+
+    var body: some View {
+        // Twice the circle: a wide photo is cropped to its height.
+        let pixels: Int = max(Int((size * displayScale * 2).rounded(.up)), 64)
+        let shown: UIImage? = photoFile == file ? photo : nil
+        ZStack {
+            MonogramAvatar(name: name, size: size)
+            if let shown: UIImage = shown {
+                Image(uiImage: shown)
+                    .resizable()
+                    .scaledToFill()
+                    // Faces are in the upper part of a portrait.
+                    .frame(width: size, height: size, alignment: .top)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(theme.separator, lineWidth: 1))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: file) {
+            guard let file: String = file else { return }
+            let loaded: UIImage? = await CoverLoader.thumbnail(file: file, pixels: pixels)
+            if Task.isCancelled { return }
+            photo = loaded
+            photoFile = file
+        }
+    }
+}
+
 struct ArtistRowView: View {
     let artist: ArtistRow
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
-            MonogramAvatar(name: artist.name, size: 44)
+            ArtistAvatar(name: artist.name, file: artist.imageFile, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(artist.name)
                     .font(.body)

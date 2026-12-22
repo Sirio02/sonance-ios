@@ -132,14 +132,18 @@ struct ArtistRow: Identifiable, Sendable, Equatable {
     let id: Int64
     let name: String
     let trackCount: Int
+    /// The photo's file name in `Artists/`, nil without one: the monogram shows.
+    let imageFile: String?
 
-    init(id: Int64, name: String, trackCount: Int) {
+    init(id: Int64, name: String, trackCount: Int, imageFile: String? = nil) {
         self.id = id
         self.name = name
         self.trackCount = trackCount
+        self.imageFile = imageFile
     }
 
     init(_ record: ArtistRecord) {
-        self.init(id: record.id, name: record.name, trackCount: record.trackCount)
+        self.init(
+            id: record.id, name: record.name, trackCount: record.trackCount, imageFile: record.imageFile)
     }
 }

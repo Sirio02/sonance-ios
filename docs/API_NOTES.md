@@ -31,10 +31,12 @@ call (URL as contact, never an email); one rate limiter per host; retry 429/503 
 ### Wikidata and Wikimedia Commons (12-21, live; for slice 6.2)
 - `GET https://musicbrainz.org/ws/2/artist/<mbid>?inc=url-rels&fmt=json`: relation of type `wikidata`. Or without
   MusicBrainz: `www.wikidata.org/w/api.php?action=query&list=search&srsearch=haswbstatement:P434=<mbid>`.
+- Used (live 12-22): `ws/2/artist?recording=<mbid>&inc=aliases+url-rels` (or `release-group=`) gives the artists of a
+  recording with aliases and the Wikidata link in one request.
 - `action=wbgetclaims&entity=<Q>&property=P18`: `claims.P18[0].mainsnak.datavalue.value` is the Commons file name.
 - `commons.wikimedia.org/w/api.php?action=query&titles=File:<name>&prop=imageinfo&iiprop=url|size|mime|extmetadata`
   `&iiurlwidth=500&iiextmetadatafilter=Artist|LicenseShortName|LicenseUrl|Attribution|AttributionRequired`:
-  `thumburl` (host `thumb.wikimedia.org`), `descriptionurl`, author as HTML. Ask for the width, never build the URL.
+  `thumburl` (host `thumb.wikimedia.org`), `descriptionurl`, author as HTML. Ask for the width, never build the URL (960 works: 50-200 KB).
 - The SPARQL service answers many artists at once but took 5.6 s for two: not used.
 - A User-Agent with a contact URL is required. Numeric limits: NOT CONFIRMED.
 

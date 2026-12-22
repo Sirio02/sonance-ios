@@ -207,7 +207,8 @@ extension LibraryStore {
         (SELECT count(*) FROM track_artist ta WHERE ta.artist_id = a.id) \
         + (SELECT count(*) FROM track t JOIN album al ON al.id = t.album_id \
            WHERE al.album_artist_id = a.id \
-             AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id))
+             AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id)), \
+        (SELECT i.file_name FROM artist_image i WHERE i.artist_id = a.id)
         """
 
     static let artistFrom: String = "FROM artist a"
@@ -219,6 +220,8 @@ extension LibraryStore {
         let mbid: String? = reader.optionalText()
         let createdAt: Int64 = reader.integer()
         let count: Int = Int(clamping: reader.integer())
-        return ArtistRecord(id: id, name: name, mbid: mbid, trackCount: count, createdAt: createdAt)
+        let imageFile: String? = reader.optionalText()
+        return ArtistRecord(
+            id: id, name: name, mbid: mbid, trackCount: count, createdAt: createdAt, imageFile: imageFile)
     }
 }

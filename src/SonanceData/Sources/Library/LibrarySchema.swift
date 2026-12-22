@@ -17,6 +17,7 @@ public enum LibrarySchema {
         Migration(version: 6, name: "ratings: track.rating, track.rated_at", sql: LibrarySchema.migration6),
         Migration(version: 7, name: "recognition: track.confirmed_by", sql: LibrarySchema.migration7),
         Migration(version: 8, name: "albums: album_tracklist, album_catalog_track", sql: LibrarySchema.migration8),
+        Migration(version: 9, name: "artists: artist_image", sql: LibrarySchema.migration9),
     ]
 
     // Conventions for every table below:
@@ -328,5 +329,22 @@ public enum LibrarySchema {
             recording_mbid  TEXT,
             PRIMARY KEY (album_id, position)
         ) STRICT, WITHOUT ROWID;
+        """
+
+    // Migration 9 (slice 6.2, ADR 0045): the last answer about an artist's photo.
+    // - `artist_mbid` NULL = nobody could be identified; `file_name` NULL = no photo (both misses are remembered).
+    //   The identity stays here: `artist.mbid` is not written, as for the album groups found by name.
+    // - `file_name` is a file of Library/Artists: a cache, not in the backup, so the row can outlive its file.
+    // - `asked_at` is when the question was asked. The row goes away with the artist.
+    static let migration9: String = """
+        CREATE TABLE artist_image (
+            artist_id    INTEGER PRIMARY KEY REFERENCES artist(id) ON DELETE CASCADE,
+            artist_mbid  TEXT,
+            file_name    TEXT,
+            author       TEXT,
+            license      TEXT,
+            page_url     TEXT,
+            asked_at     INTEGER NOT NULL
+        ) STRICT;
         """
 }

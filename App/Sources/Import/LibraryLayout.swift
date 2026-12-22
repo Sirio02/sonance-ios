@@ -27,6 +27,9 @@ struct LibraryLayout: Sendable, Equatable {
     /// Album covers from Cover Art Archive (ADR 0031 #5): personal-use cache, excluded from backup.
     var coversDirectory: URL { return root.appending(path: "Covers", directoryHint: .isDirectory) }
 
+    /// Artist photos from Wikimedia Commons (ADR 0045): a cache, excluded from every backup.
+    var artistsDirectory: URL { return root.appending(path: "Artists", directoryHint: .isDirectory) }
+
     /// A restore staged from a backup, waiting for the next launch (ADR 0033 #3): `library.sqlite`, `Covers/`,
     /// `Audio/`, `settings.json`, `manifest.json`, and `ready` written last. Excluded from the iCloud backup.
     var restoreDirectory: URL { return root.appending(path: "Restore", directoryHint: .isDirectory) }
@@ -47,6 +50,32 @@ struct LibraryLayout: Sendable, Equatable {
         var removed: Int = 0
         for name: String in names where !kept.contains(name) && !name.hasPrefix(".") {
             if (try? manager.removeItem(at: coverURL(fileName: name))) != nil { removed += 1 }
+        }
+        return removed
+    }
+
+    func artistImageURL(fileName: String) -> URL {
+        return artistsDirectory.appending(path: fileName, directoryHint: .notDirectory)
+    }
+
+    /// Creates `Artists/` and excludes it from backup, like `prepareCoversDirectory`.
+    func prepareArtistsDirectory() {
+        try? FileManager.default.createDirectory(at: artistsDirectory, withIntermediateDirectories: true)
+        LibraryLayout.excludeFromBackup(artistsDirectory)
+    }
+
+    /// Deletes the photos no artist points at any more. A file of the last hour stays: its row may be on the way.
+    @discardableResult
+    func pruneArtistImages(keeping kept: Set<String>, now: Date = Date()) -> Int {
+        let manager: FileManager = FileManager.default
+        let files: [URL] = (try? manager.contentsOfDirectory(
+            at: artistsDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var removed: Int = 0
+        for file: URL in files where !kept.contains(file.lastPathComponent) {
+            let written: Date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            if now.timeIntervalSince(written) < 3_600 { continue }
+            if (try? manager.removeItem(at: file)) != nil { removed += 1 }
         }
         return removed
     }
