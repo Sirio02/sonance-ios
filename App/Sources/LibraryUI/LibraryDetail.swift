@@ -8,6 +8,10 @@ import SwiftUI
 struct AlbumDetailView: View {
     let album: AlbumTile
     @Environment(\.theme) private var theme
+    @Environment(\.isTabVisible) private var isTabVisible
+    @Environment(\.scenePhase) private var scenePhase
+    /// Somebody can be looking: with music on, the app also runs behind a locked screen.
+    private var isWatched: Bool { return isTabVisible && scenePhase != .background }
     @State private var page: AlbumPage = AlbumPage(rows: [])
     @State private var loaded: Bool = false
     @State private var failed: Bool = false
@@ -62,7 +66,7 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
-        .task(id: "\(page.needsLookup).\(asked)") { await lookUp() }
+        .task(id: "\(page.needsLookup).\(asked).\(isWatched)") { await lookUp() }
         .alert(
             Text(verbatim: explained?.title ?? ""),
             isPresented: Binding(
@@ -77,7 +81,7 @@ struct AlbumDetailView: View {
     /// Why the album's other tracks are not listed: no answer yet, or none to be had.
     @ViewBuilder
     private var catalogNotice: some View {
-        if waiting {
+        if waiting && page.counter == nil {
             notice(Text("L'elenco completo non è disponibile adesso. Riprovo appena possibile."))
         } else if page.notInCatalog && !searching {
             VStack(spacing: 0) {
@@ -182,8 +186,8 @@ struct AlbumDetailView: View {
     }
 
     private func lookUp() async {
-        guard page.needsLookup || asked != served, AlbumCatalog.shared.isAvailable else { return }
-        served = asked
+        guard isWatched, page.needsLookup || asked != served, AlbumCatalog.shared.isAvailable else { return }
+        let request: Int = asked
         defer {
             searching = false
             waiting = false
@@ -193,6 +197,8 @@ struct AlbumDetailView: View {
             defer { searching = false }
             return await AlbumCatalog.shared.refresh(albumID: album.id)
         }
+        // Cut short by a change of tab: the request is still to be served.
+        if !Task.isCancelled { served = request }
         if answer == .stored { await load() }
     }
 }
@@ -301,6 +307,10 @@ struct ArtistDetailView: View {
 
     let artist: ArtistRow
     @Environment(\.theme) private var theme
+    @Environment(\.isTabVisible) private var isTabVisible
+    @Environment(\.scenePhase) private var scenePhase
+    /// Somebody can be looking: with music on, the app also runs behind a locked screen.
+    private var isWatched: Bool { return isTabVisible && scenePhase != .background }
     @State private var albums: [AlbumTile] = []
     @State private var tracks: [TrackRow] = []
     @State private var photo: ArtistPhoto? = nil
@@ -388,7 +398,8 @@ struct ArtistDetailView: View {
             artistID: artist.id, hasPhoto: photo != nil, choice: photoChoice, onAutomatic: { photoRequest += 1 }))
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
-        .task(id: "\(artist.id).\(photoRequest)") {
+        .task(id: "\(artist.id).\(photoRequest).\(isWatched)") {
+            guard isWatched else { return }
             _ = await PageLookup.run { await ArtistCatalog.shared.refresh(artistID: artist.id) }
         }
     }

@@ -154,6 +154,11 @@ public actor ProviderQueue {
     private var waiters: [String: [Waiter]] = [:]
     /// Start time of the last request, by host.
     private var lastStart: [String: Double] = [:]
+    /// Until when a host asked to be left alone, for a wait no request sat out: nothing is sent to it before, whoever
+    /// asks (an open page tries again every few seconds).
+    private var heldUntil: [String: Double] = [:]
+    /// A server that asks for more than this is not believed.
+    static let longestHoldSeconds: Double = 6 * 3600
     private var nextWaiterID: UInt64 = 0
     /// True when the latest request failed because the device is offline (not a timeout, not a busy provider); any
     /// answer from a server resets it. The recognition status line tells "offline" from "service busy" with it.
@@ -232,6 +237,11 @@ public actor ProviderQueue {
         var attempt: Int = 0
         var waited: Double = 0
         var totalWaited: Double = 0
+        if let until: Double = heldUntil[host] {
+            let left: Double = until - (await clock.now())
+            if left > 0 { return .busy(retryAfterSeconds: left) }
+            heldUntil[host] = nil
+        }
         while true {
             if let last: Double = lastStart[host] {
                 let now: Double = await clock.now()
@@ -280,10 +290,12 @@ public actor ProviderQueue {
                 let retryAfter: Double? = ProviderQueue.retryAfterSeconds(response.headers["retry-after"])
                 if attempt >= policy.maxRetries {
                     stats[host, default: HostStats()].gaveUp += 1
+                    await hold(host, seconds: retryAfter)
                     return .busy(retryAfterSeconds: retryAfter)
                 }
                 if let requested: Double = retryAfter, requested > policy.backoffCapSeconds {
                     stats[host, default: HostStats()].gaveUp += 1
+                    await hold(host, seconds: requested)
                     return .busy(retryAfterSeconds: requested)
                 }
                 let delay: Double = policy.backoff(attempt: attempt, retryAfter: retryAfter)
@@ -294,6 +306,7 @@ public actor ProviderQueue {
                 if (!serverAsked && waited + delay > policy.retryBudgetSeconds)
                     || totalWaited + delay > policy.backoffCapSeconds {
                     stats[host, default: HostStats()].gaveUp += 1
+                    await hold(host, seconds: retryAfter)
                     return .busy(retryAfterSeconds: retryAfter)
                 }
                 do {
@@ -308,6 +321,11 @@ public actor ProviderQueue {
                 return .failed
             }
         }
+    }
+
+    private func hold(_ host: String, seconds: Double?) async {
+        guard let seconds: Double = seconds else { return }
+        heldUntil[host] = await clock.now() + min(seconds, ProviderQueue.longestHoldSeconds)
     }
 
     /// `Retry-After` in seconds (the delta form; the HTTP-date form is ignored).

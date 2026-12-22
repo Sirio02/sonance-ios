@@ -76,7 +76,7 @@ public enum GuestBracket {
 
     /// Folded words without an "and" between two words (the separator the pieces lose); a first or last "and"
     /// stays ("And One", a band named "AND").
-    static func matchKey(_ name: String) -> String {
+    public static func matchKey(_ name: String) -> String {
         let words: [Substring] = NameFold.fold(name).split(separator: " ")
         var kept: [Substring] = []
         for (index, word) in words.enumerated() {

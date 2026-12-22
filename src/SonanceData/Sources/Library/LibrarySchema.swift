@@ -20,6 +20,7 @@ public enum LibrarySchema {
         Migration(version: 9, name: "artists: artist_image", sql: LibrarySchema.migration9),
         Migration(version: 10, name: "tracks: track_lyrics", sql: LibrarySchema.migration10),
         Migration(version: 11, name: "artists: artist_photo_choice", sql: LibrarySchema.migration11),
+        Migration(version: 12, name: "lyrics: track_lyrics.song", sql: LibrarySchema.migration12),
     ]
 
     // Conventions for every table below:
@@ -376,5 +377,10 @@ public enum LibrarySchema {
             file_name  TEXT,
             chosen_at  INTEGER NOT NULL
         ) STRICT;
+        """
+
+    // Migration 12 (ADR 0046): the song a text was found for (`LyricsSong.key`); NULL = stored before this column.
+    static let migration12: String = """
+        ALTER TABLE track_lyrics ADD COLUMN song TEXT;
         """
 }

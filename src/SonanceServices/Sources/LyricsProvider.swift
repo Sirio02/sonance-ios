@@ -152,7 +152,7 @@ public struct LyricsProvider: Sendable {
 
     /// The track the lyrics are for.
     struct Wanted {
-        /// Without a trailing guest bracket.
+        /// Without a trailing guest bracket or version.
         let baseTitle: String
         /// The title to ask the exact record with: it says the version when that is another recording.
         let exactTitle: String
@@ -167,12 +167,17 @@ public struct LyricsProvider: Sendable {
         let kinds: Set<String>
 
         init(title: String, version: String, artist: String, durationMs: Int?) {
-            baseTitle = GuestBracket.split(title)?.title ?? title
+            let parts: (title: String, version: String) = LyricsProvider.splitVersion(
+                GuestBracket.split(title)?.title ?? title, version: version)
+            baseTitle = parts.title
             self.artist = artist
             self.durationMs = durationMs
             artistKey = LyricsProvider.key(artist)
-            titleKeys = Set([LyricsProvider.key(title), LyricsProvider.key(baseTitle + " " + version)]).subtracting([""])
-            mainTokens = NameFold.tokens(NameFold.mainTitle(title))
+            titleKeys = Set([
+                LyricsProvider.key(title), LyricsProvider.key(parts.title),
+                LyricsProvider.key(parts.title + " " + parts.version),
+            ]).subtracting([""])
+            mainTokens = NameFold.tokens(NameFold.mainTitle(parts.title))
             kinds = LyricsProvider.kinds(title + " " + version, beside: mainTokens)
             exactTitle = kinds == LyricsProvider.kinds(title, beside: mainTokens)
                 ? title : baseTitle + " (" + version + ")"
@@ -195,7 +200,7 @@ public struct LyricsProvider: Sendable {
             let isWhole: Bool = key(record.artistName ?? "") == wanted.artistKey
             // "Ada & Banda Uno": ours among others, and only the length can tell it is the same recording.
             let among: Bool = asked != nil && length(record.duration) != nil
-                && artistNames(record.artistName ?? "").contains(wanted.artistKey)
+                && credit(record.artistName ?? "", names: wanted.artistKey)
             guard isWhole || among else { continue }
             var read: LyricsLookupOutcome = outcome(of: record)
             if kinds(name, beside: wanted.mainTokens) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
@@ -254,24 +259,47 @@ public struct LyricsProvider: Sendable {
         "feat", "ft", "featuring", "with", "con", "and", "e", "x", "vs", "versus",
     ]
 
-    /// The single names of a credit, folded: "Ada & Banda Uno (feat. Orsa)" -> ada, banda uno, orsa. Whole names, so
-    /// "Queen" is not in "Queen Latifah".
-    static func artistNames(_ credit: String) -> Set<String> {
-        var names: Set<String> = []
+    /// `artist` (a `key`) is one of the artists of a credit: "banda uno" in "Ada & Banda Uno (feat. Orsa)". Whole names,
+    /// so "Queen" is not in "Queen Latifah"; a name may hold a separator or a joining word itself ("Tyler, The Creator",
+    /// "Florence and the Machine").
+    static func credit(_ credit: String, names artist: String) -> Bool {
+        let wanted: String = GuestBracket.matchKey(artist)
+        if wanted.isEmpty { return false }
+        var words: [String] = []
+        var starts: [Int] = []
+        var ends: Set<Int> = []
         for part: Substring in credit.split(whereSeparator: { (c: Character) -> Bool in ",&;/+()[]".contains(c) }) {
-            var words: [Substring] = []
-            for word: Substring in part.split(separator: " ") {
-                if joiningWords.contains(NameFold.fold(String(word))) {
-                    names.insert(key(words.joined(separator: " ")))
-                    words = []
-                } else {
-                    words.append(word)
+            starts.append(words.count)
+            for word: Substring in key(String(part)).split(separator: " ") {
+                if joiningWords.contains(String(word)) {
+                    ends.insert(words.count)
+                    starts.append(words.count + 1)
                 }
+                words.append(String(word))
             }
-            names.insert(key(words.joined(separator: " ")))
+            ends.insert(words.count)
         }
-        names.remove("")
-        return names
+        // An "and" may be missing on one side: at most one between two words.
+        let longest: Int = wanted.split(separator: " ").count * 2
+        for start: Int in starts {
+            for end: Int in ends where end > start && end - start <= longest {
+                if GuestBracket.matchKey(words[start..<end].joined(separator: " ")) == wanted { return true }
+            }
+        }
+        return false
+    }
+
+    /// "Lanterna - Live" whose version is "Live": the title proper, and the version as the title says it. Only after a
+    /// dash: in "Live Lanterna" the word belongs to the title.
+    static func splitVersion(_ title: String, version: String) -> (title: String, version: String) {
+        let words: Set<String> = Set(NameFold.tokens(version))
+        for dash: String in [" - ", " \u{2013} "] {
+            guard !words.isEmpty, let cut: Range<String.Index> = title.range(of: dash, options: .backwards) else { continue }
+            let head: String = String(title[..<cut.lowerBound])
+            let tail: String = String(title[cut.upperBound...])
+            if !NameFold.fold(head).isEmpty && words.isSubset(of: NameFold.tokens(tail)) { return (head, tail) }
+        }
+        return (title, version)
     }
 
     /// The words of `text`, beyond those of the title proper, that make it another recording ("Live Forever" is not

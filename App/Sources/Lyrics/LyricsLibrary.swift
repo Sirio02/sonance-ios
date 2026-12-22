@@ -40,9 +40,20 @@ final class LyricsLibrary {
         return withWords.contains(trackID)
     }
 
+    /// What is known of this track's words; nil also when they were found for another song, before a correction.
     func stored(_ trackID: Int64) async -> TrackLyricsRecord? {
         if LibraryDemo.mode != nil { return LibraryDemo.lyrics(trackID: trackID) }
-        return try? await store?.lyrics(trackID: trackID)
+        guard let record: TrackLyricsRecord = try? await store?.lyrics(trackID: trackID) else { return nil }
+        guard record.song != nil, let track: TrackRecord = try? await store?.track(id: trackID) else { return record }
+        return LyricsSong.isSame(record.song, Self.song(of: track)) ? record : nil
+    }
+
+    private static func firstArtist(of track: TrackRecord) -> String {
+        return track.artists.min { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }?.name ?? ""
+    }
+
+    private static func song(of track: TrackRecord) -> String {
+        return LyricsSong.key(title: track.title, version: track.version, artist: firstArtist(of: track))
     }
 
     /// It is time to ask LRCLIB about this track (`record`: what is stored now).
@@ -75,9 +86,8 @@ final class LyricsLibrary {
         case .pending, .inbox: return .unrecognized
         default: break
         }
-        let first: TrackArtist? = track.artists.min { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }
         let outcome: LyricsLookupOutcome = await provider.lookup(
-            title: track.title, version: track.version, artist: first?.name ?? "", album: track.albumTitle,
+            title: track.title, version: track.version, artist: Self.firstArtist(of: track), album: track.albumTitle,
             durationMs: track.durationMs, priority: priority)
         // A restore may have started meanwhile: the database is about to be replaced.
         if Task.isCancelled || RestoreGate.isPending { return .later }
@@ -102,7 +112,8 @@ final class LyricsLibrary {
             plain = text
         }
         do {
-            try await store.storeLyrics(trackID: trackID, kind: kind, synced: synced, plain: plain, askedAt: storedAt)
+            try await store.storeLyrics(
+                trackID: trackID, kind: kind, synced: synced, plain: plain, askedAt: storedAt, song: Self.song(of: track))
             DiagLog.log("lyrics: \(kind)")
             await reload()
             return .stored

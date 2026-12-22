@@ -451,7 +451,11 @@ struct LyricsDriver: View {
     private struct Key: Hashable {
         let trackID: Int64?
         let runs: Bool
+        let recheck: Int
     }
+
+    /// Grows when the library changes under "Prima va riconosciuto il brano": the track may be recognized now.
+    @State private var recheck: Int = 0
 
     var body: some View {
         let runs: Bool = active && lyrics.isOpen && scenePhase != .background
@@ -460,12 +464,15 @@ struct LyricsDriver: View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .task(id: Key(trackID: row?.id, runs: runs)) {
+            .task(id: Key(trackID: row?.id, runs: runs, recheck: recheck)) {
                 guard runs else { return }
                 let next: TrackRow? = player.queue.upNext.first.flatMap { (entry: QueueEntry) -> TrackRow? in
                     player.row(for: entry)
                 }
                 await lyrics.show(row, next: next)
+            }
+            .onChange(of: LibraryHost.shared.revision) {
+                if runs && lyrics.content == .unrecognized { recheck += 1 }
             }
             .task(id: timed) {
                 if timed { await lyrics.follow(player: player, disc: disc) }

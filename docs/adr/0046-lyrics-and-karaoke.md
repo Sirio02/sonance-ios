@@ -19,7 +19,8 @@ I-17.
    `/api/search`. A result must have the same title and artist (folded) and a length within 3 s; ours among other artists
    is fine only when the length matches. Timed, then untimed, then "instrumental". A live, acoustic or remixed track takes
    only the words of the original, never its times.
-3. **Where:** `track_lyrics` (migration 10): in the database, so in the backup; it goes away with the track. "Rimuovi
+3. **Where:** `track_lyrics` (migration 10): in the database, so in the backup; it goes away with the track. Each text
+   notes the song it was found for (migration 12): after a correction to another song it is neither shown nor kept. "Rimuovi
    testo" is remembered (kind 4), so a wrong text does not come back by itself.
 4. **Player:** the lyrics button makes the disc small, on top; it turns, a tap is play/pause, it takes no hand
    (`ScratchTouchView` suspended). Full screen: only the words, on the cover's colour, controls on a tap.

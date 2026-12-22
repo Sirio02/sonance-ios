@@ -159,6 +159,24 @@ final class ProviderQueueTests: XCTestCase {
         XCTAssertEqual(sleeps, [])
     }
 
+    /// An open page asks again after seconds: the host is left alone for as long as it asked.
+    func testAHostThatAskedForALongWaitIsNotAskedBefore() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("itunes.apple.com", [.code(429, retryAfter: "120"), .code(200)])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(version: "1.0", transport: fake, clock: clock, policy: .standard)
+        let request: HTTPRequest = get(iTunesURL)
+        _ = await queue.perform(request, priority: .visible)
+        try? await clock.sleep(seconds: 20)
+        let early: QueueResult = await queue.perform(request, priority: .visible)
+        XCTAssertEqual(early, .busy(retryAfterSeconds: 100))
+        let sent: Int = await fake.requestCount()
+        XCTAssertEqual(sent, 1)
+        try? await clock.sleep(seconds: 100)
+        let late: QueueResult = await queue.perform(request, priority: .visible)
+        guard case .response = late else { return XCTFail("the wait is over") }
+    }
+
     func testOfflineAndTimeoutAreBusyNeverFailed() async {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("musicbrainz.org", [.failure(.offline)])

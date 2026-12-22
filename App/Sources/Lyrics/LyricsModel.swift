@@ -113,8 +113,9 @@ final class LyricsModel {
     func searchAgain(_ row: TrackRow) async {
         content = .loading
         let known: TrackLyricsRecord? = await LyricsLibrary.shared.stored(row.id)
-        await search(row, known: known)
-        guard let known: TrackLyricsRecord = known, known.kind.hasText, trackID == row.id,
+        // "Nothing better" only when LRCLIB did answer.
+        guard await search(row, known: known) == .stored, let known: TrackLyricsRecord = known, known.kind.hasText,
+            trackID == row.id,
             content == Self.content(of: known, durationMs: row.durationMs)
         else { return }
         saysNothingBetter = true
@@ -122,10 +123,13 @@ final class LyricsModel {
         saysNothingBetter = false
     }
 
-    private func search(_ row: TrackRow, known: TrackLyricsRecord?) async {
-        if known == nil { content = .loading }
+    /// Nil when it was cut short.
+    @discardableResult
+    private func search(_ row: TrackRow, known: TrackLyricsRecord?) async -> LyricsLibrary.LookupResult? {
+        // The notice about recognition stays while it is checked again: no flicker during a long recognition.
+        if known == nil && content != .unrecognized { content = .loading }
         let result: LyricsLibrary.LookupResult = await LyricsLibrary.shared.lookup(row.id, priority: .visible)
-        guard !Task.isCancelled, trackID == row.id else { return }
+        guard !Task.isCancelled, trackID == row.id else { return nil }
         switch result {
         case .stored:
             let record: TrackLyricsRecord? = await LyricsLibrary.shared.stored(row.id)
@@ -138,6 +142,7 @@ final class LyricsModel {
                 content = result == .off ? .off : .unavailable
             }
         }
+        return result
     }
 
     func remove(_ row: TrackRow) async {

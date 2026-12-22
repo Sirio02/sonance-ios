@@ -318,7 +318,30 @@ final class LyricsProviderTests: XCTestCase {
         let ours: Record = Record(id: 2, plainLyrics: "il faro")
         let outcome: LyricsLookupOutcome = await searched([other, ours])
         XCTAssertEqual(outcome, .plain("il faro", isFinal: true))
-        XCTAssertEqual(LyricsProvider.artistNames("Ada & Banda Uno (feat. Orsa) x Neon"), ["ada", "banda uno", "orsa", "neon"])
+        for name: String in ["ada", "banda uno", "orsa", "neon"] {
+            XCTAssertTrue(LyricsProvider.credit("Ada & Banda Uno (feat. Orsa) x Neon", names: name), name)
+        }
+        for name: String in ["banda", "uno", "orsa minore", "x", ""] {
+            XCTAssertFalse(LyricsProvider.credit("Ada & Banda Uno (feat. Orsa) x Neon", names: name), name)
+        }
+    }
+
+    func testANameWithASeparatorIsFoundBesideAGuest() {
+        for name: String in ["Orsa, The Minore", "Ada & Brina", "OR/SA", "Ada and the Tide", "And Due", "Terra, Vento & Mare"] {
+            let artist: String = LyricsProvider.key(name)
+            XCTAssertTrue(LyricsProvider.credit(name + " feat. Neon", names: artist), name)
+            XCTAssertTrue(LyricsProvider.credit("Neon, " + name, names: artist), name)
+        }
+        XCTAssertTrue(LyricsProvider.credit("Ada & the Tide feat. Neon", names: "ada and the tide"))
+    }
+
+    func testAVersionWrittenAfterADashIsTheVersion() async {
+        let live: Record = Record(id: 1, trackName: "Lanterna (Live)", syncedLyrics: lrc)
+        let ours: LyricsLookupOutcome = await searched([live], title: "Lanterna - Live", version: "Live")
+        XCTAssertEqual(ours, .synced(lrc: lrc, plain: nil))
+        let studio: Record = Record(id: 2, plainLyrics: "il faro", syncedLyrics: lrc)
+        let words: LyricsLookupOutcome = await searched([studio], title: "Lanterna - Live", version: "Live")
+        XCTAssertEqual(words, .plain("il faro", isFinal: true), "the words, not the studio's times")
     }
 
     func testAKindWordInsideTheTitleIsNotAVersion() async {

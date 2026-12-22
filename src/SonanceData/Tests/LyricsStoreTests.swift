@@ -66,6 +66,21 @@ final class LyricsStoreTests: XCTestCase {
         XCTAssertEqual(removed?.kind, .removed)
     }
 
+    /// The track was corrected to another song: the old karaoke does not win over the right words.
+    func testAnotherSongsTextIsAlwaysReplaced() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let id: Int64 = try await track(store)
+        let wrong: String = LyricsSong.key(title: "Ombra", version: nil, artist: "Ada")
+        let right: String = LyricsSong.key(title: "Lanterna", version: nil, artist: "Banda Uno")
+        _ = try await store.storeLyrics(trackID: id, kind: .synced, synced: lrc, plain: nil, askedAt: 1, song: wrong)
+        _ = try await store.storeLyrics(trackID: id, kind: .plain, synced: nil, plain: "testo", askedAt: 2, song: right)
+        let words: TrackLyricsRecord? = try await store.lyrics(trackID: id)
+        XCTAssertEqual(words, TrackLyricsRecord(kind: .plain, plain: "testo", askedAt: 2, song: right))
+        _ = try await store.storeLyrics(trackID: id, kind: .missing, synced: nil, plain: nil, askedAt: 3, song: right)
+        let kept: TrackLyricsRecord? = try await store.lyrics(trackID: id)
+        XCTAssertEqual(kept, TrackLyricsRecord(kind: .plain, plain: "testo", askedAt: 3, song: right))
+    }
+
     func testTheTextGoesAwayWithTheTrack() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let id: Int64 = try await track(store)

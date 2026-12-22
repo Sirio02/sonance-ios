@@ -101,6 +101,7 @@ struct ShellRoot: View {
             .opacity(selected ? 1 : 0)
             .allowsHitTesting(selected)
             .accessibilityHidden(!selected)
+            .environment(\.isTabVisible, selected)
             .zIndex(selected ? 1 : 0)
     }
 
