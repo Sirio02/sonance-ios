@@ -228,6 +228,8 @@ struct VinylScreen: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
+        // At times "Riduci" got the frame of the whole bar (seen in CI): its own container keeps the elements apart.
+        .accessibilityElement(children: .contain)
     }
 
     private var menu: some View {
