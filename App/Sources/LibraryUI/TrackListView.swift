@@ -20,11 +20,9 @@ struct TrackRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             CoverThumbnail(file: row.coverFile, points: 44)
+                .overlay { PlayingCoverOverlay(trackID: row.id) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.body)
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(2)
+                PlayingTitle(trackID: row.id, title: row.title, color: theme.textPrimary)
                 Text(LibraryText.subtitle(row))
                     .font(.caption)
                     .foregroundStyle(theme.textSecondary)

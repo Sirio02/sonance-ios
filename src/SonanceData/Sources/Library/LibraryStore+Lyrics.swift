@@ -40,7 +40,8 @@ extension LibraryStore {
         }.first
     }
 
-    /// Stores an answer in place of the old one. The user's correction stays with the same timed text and goes with
+    /// Stores an answer in place of the old one, unless that one is worth more (timed over untimed over nothing): then
+    /// only its date moves. "Rimuovi testo" always goes through. The user's correction stays with the same timed text and goes with
     /// another. False when the track is gone.
     @discardableResult
     public func storeLyrics(
@@ -51,6 +52,11 @@ extension LibraryStore {
                 (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0)
             }
             if known.isEmpty { return false }
+            if kind != .removed, let old: TrackLyricsRecord = try self.lyrics(trackID: trackID), old.kind.worth > kind.worth {
+                _ = try self.run(
+                    "UPDATE track_lyrics SET asked_at = ? WHERE track_id = ?", [.integer(askedAt), .integer(trackID)])
+                return true
+            }
             _ = try self.run(
                 """
                 INSERT INTO track_lyrics (track_id, kind, synced, plain, offset_ms, asked_at) VALUES (?, ?, ?, ?, 0, ?)

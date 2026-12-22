@@ -13,9 +13,11 @@ final class LyricsRulesTests: XCTestCase {
 
     func testATextIsKeptForGoodAndAMissIsTriedAgain() {
         XCTAssertTrue(needs(nil, askedDaysAgo: 0))
-        for kind: LyricsKind in [.plain, .synced, .removed] {
+        for kind: LyricsKind in [.synced, .removed] {
             XCTAssertFalse(needs(kind, askedDaysAgo: 900, changedDaysAgo: 1), "\(kind)")
         }
+        XCTAssertFalse(needs(.plain, askedDaysAgo: 29, changedDaysAgo: 1))
+        XCTAssertTrue(needs(.plain, askedDaysAgo: 30), "its times may have come")
         XCTAssertFalse(needs(.missing, askedDaysAgo: 13))
         XCTAssertTrue(needs(.missing, askedDaysAgo: 14))
         XCTAssertTrue(needs(.missing, askedDaysAgo: 5, changedDaysAgo: 4), "the track was renamed")

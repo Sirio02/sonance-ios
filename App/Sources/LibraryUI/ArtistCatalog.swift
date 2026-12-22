@@ -52,50 +52,77 @@ final class ArtistCatalog {
 
     /// Looks for the photo if it is time to; the library screens reload when there is a new one. Cancelled with the
     /// page's task: nothing is written then.
-    func refresh(artistID: Int64) async {
+    func refresh(artistID: Int64) async -> PageAnswer {
         let askedAt: Int64 = LibraryClock.nowMilliseconds()  // before the evidence is read: a later change asks again
         guard LibraryDemo.mode == nil, RecognitionSettings.current().useArtistImages, !RestoreGate.isPending,
             let store: LibraryStore = store, let provider: ArtistImageProvider = provider,
             let layout: LibraryLayout = layout, let artist: ArtistRecord = try? await store.artist(id: artistID),
             let evidence: ArtistEvidence = try? await store.artistEvidence(
                 artistID: artistID, limit: ArtistCatalog.evidenceLimit)
-        else { return }
+        else { return .nothing }
         let known: ArtistImageRecord? = try? await store.artistImage(artistID: artistID)
         let fileExists: Bool = known?.fileName.map(ArtistCatalog.fileExists) ?? false
-        guard ArtistImageRules.needsLookup(
+        if evidence.changedAt == nil {
+            // The match that gave the photo was corrected away: nothing says whose photo it is any more.
+            if known?.fileName != nil {
+                return await keep(ArtistImageRecord(artistMBID: nil, askedAt: askedAt), of: artistID, had: known)
+            }
+            return .nothing
+        }
+        let need: ArtistImageRules.Need = ArtistImageRules.need(
             answer: known.map { (record: ArtistImageRecord) -> ArtistImageRules.Answer in
                 ArtistCatalog.answer(record, fileExists: fileExists)
-            }, askedAt: known?.askedAt, evidenceChangedAt: evidence.changedAt, now: askedAt)
-        else { return }
+            }, askedAt: known?.askedAt, identifiedAt: known?.identifiedAt, evidenceChangedAt: evidence.changedAt,
+            now: askedAt)
+        if need == .nothing { return .nothing }
         let outcome: ArtistImageOutcome = await provider.lookup(
             name: artist.name, recordings: evidence.recordings, releaseGroups: evidence.releaseGroups,
-            priority: .visible)
+            known: need == .identity ? known?.artistMBID : nil, priority: .visible)
         // A restore may have started meanwhile: the database is about to be replaced.
-        if Task.isCancelled || RestoreGate.isPending { return }
+        if Task.isCancelled || RestoreGate.isPending { return .nothing }
         let record: ArtistImageRecord
         switch outcome {
         case .retryLater:
-            DiagLog.log("artist: photo later")
-            return
+            DiagLog.log("artist: photo later online=\(Connectivity.shared.isOnline)")
+            return .later
+        case .same:
+            try? await store.noteArtistIdentified(artistID: artistID, at: askedAt)
+            return .nothing
         case .unidentified: record = ArtistImageRecord(artistMBID: nil, askedAt: askedAt)
         case .noImage(let mbid): record = ArtistImageRecord(artistMBID: mbid, askedAt: askedAt)
         case .found(let image):
             let fileName: String = "\(ArtistCatalog.filePrefix)\(image.artistID)-\(askedAt).jpg"
-            guard await ArtistCatalog.save(image.data, fileName: fileName, layout: layout) else {
+            switch await ArtistCatalog.save(image.data, fileName: fileName, layout: layout) {
+            case .saved:
+                record = ArtistImageRecord(
+                    artistMBID: image.artistID, fileName: fileName, author: image.author, license: image.license,
+                    pageURL: image.pageURL, askedAt: askedAt)
+            case .notAPicture:
+                // Remembered as a miss: the same bytes would come at every opening.
                 DiagLog.log("artist: photo not readable")
-                return
+                record = ArtistImageRecord(artistMBID: image.artistID, askedAt: askedAt)
+            case .notWritten:
+                DiagLog.log("artist: photo file not written")
+                return .nothing
             }
-            record = ArtistImageRecord(
-                artistMBID: image.artistID, fileName: fileName, author: image.author, license: image.license,
-                pageURL: image.pageURL, askedAt: askedAt)
         }
+        return await keep(record, of: artistID, had: known, fileExists: fileExists)
+    }
+
+    private func keep(
+        _ record: ArtistImageRecord, of artistID: Int64, had known: ArtistImageRecord?, fileExists: Bool = false
+    ) async -> PageAnswer {
+        guard let store: LibraryStore = store else { return .nothing }
         do {
             try await store.storeArtistImage(artistID: artistID, record, keepingPhoto: fileExists)
             DiagLog.log("artist: photo=\(record.fileName != nil) identified=\(record.artistMBID != nil)")
-            if record.fileName != nil { LibraryHost.shared.noteChange() }
+            // A new photo, or one that went away.
+            if record.fileName != nil || known?.fileName != nil { LibraryHost.shared.noteChange() }
             await refreshSummary()
+            return .stored
         } catch {
             DiagLog.log("artist: photo write failed")
+            return .nothing
         }
     }
 
@@ -104,15 +131,23 @@ final class ArtistCatalog {
         return record.artistMBID == nil ? .unidentified : .noImage
     }
 
-    /// Re-encodes the photo (so it is one the device can read) and writes it; false when it cannot.
-    @concurrent nonisolated private static func save(_ data: Data, fileName: String, layout: LibraryLayout) async -> Bool {
-        guard let jpeg: Data = ImportCover.jpeg(from: [UInt8](data), side: 960, quality: 0.85) else { return false }
+    private enum Saving: Sendable {
+        case saved
+        case notAPicture
+        case notWritten
+    }
+
+    /// Re-encodes the photo (so it is one the device can read) and writes it.
+    @concurrent nonisolated private static func save(
+        _ data: Data, fileName: String, layout: LibraryLayout
+    ) async -> Saving {
+        guard let jpeg: Data = ImportCover.jpeg(from: [UInt8](data), side: 960, quality: 0.85) else { return .notAPicture }
         layout.prepareArtistsDirectory()
         do {
             try jpeg.write(to: layout.artistImageURL(fileName: fileName), options: .atomic)
-            return true
+            return .saved
         } catch {
-            return false
+            return .notWritten
         }
     }
 

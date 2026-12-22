@@ -15,20 +15,35 @@ public enum ArtistImageRules {
         case unidentified
     }
 
+    public enum Need: Sendable, Equatable {
+        case nothing
+        /// The tracks changed: is it still the same artist? (a corrected match must not leave a namesake's photo)
+        case identity
+        case everything
+    }
+
     /// - Parameters:
     ///   - answer: nil when nothing was ever asked.
-    ///   - askedAt: when the question was asked, ms.
+    ///   - askedAt: when the photo was asked for, ms.
+    ///   - identifiedAt: when the artist was last identified, ms.
     ///   - evidenceChangedAt: when the recognized tracks of the artist last changed; nil when there are none, and
     ///     then there is nothing to ask with.
-    public static func needsLookup(answer: Answer?, askedAt: Int64?, evidenceChangedAt: Int64?, now: Int64) -> Bool {
-        guard let evidence: Int64 = evidenceChangedAt else { return false }
-        guard let answer: Answer = answer, let askedAt: Int64 = askedAt else { return true }
+    public static func need(
+        answer: Answer?, askedAt: Int64?, identifiedAt: Int64?, evidenceChangedAt: Int64?, now: Int64
+    ) -> Need {
+        guard let evidence: Int64 = evidenceChangedAt else { return .nothing }
+        guard let answer: Answer = answer, let askedAt: Int64 = askedAt else { return .everything }
         // A clock set back must not freeze the answer for good.
-        if askedAt > now + dayMs { return true }
+        if askedAt > now + dayMs { return .everything }
+        let changed: Bool = evidence >= (identifiedAt ?? askedAt)
         switch answer {
-        case .found(let fileExists): return !fileExists || now - askedAt >= foundLifetimeMs
-        case .noImage: return now - askedAt >= missLifetimeMs
-        case .unidentified: return evidence >= askedAt || now - askedAt >= missLifetimeMs
+        case .found(let fileExists):
+            if !fileExists || now - askedAt >= foundLifetimeMs { return .everything }
+        case .noImage:
+            if now - askedAt >= missLifetimeMs { return .everything }
+        case .unidentified:
+            return changed || now - askedAt >= missLifetimeMs ? .everything : .nothing
         }
+        return changed ? .identity : .nothing
     }
 }

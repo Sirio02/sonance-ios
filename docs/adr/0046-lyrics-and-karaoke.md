@@ -12,7 +12,9 @@ I-17.
 
 ## Decision
 1. **When:** a text is looked for only when the lyrics are open, and then also for the next track of the queue. A miss is
-   asked again after 14 days, or when the track's title, artist or album changed. A text found is kept for good.
+   asked again after 14 days, or when the track's title, artist or album changed; untimed words after 30 days, for their
+   times. A better text is never replaced by a worse answer. A track not recognized yet is not asked: its title is the
+   name of the file.
 2. **Which:** `/api/get` by title, first artist, album and length (up to an hour); without timed words from it, one
    `/api/search`. A result must have the same title and artist (folded) and a length within 3 s; ours among other artists
    is fine only when the length matches. Timed, then untimed, then "instrumental". A live, acoustic or remixed track takes

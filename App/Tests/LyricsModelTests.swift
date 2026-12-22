@@ -52,6 +52,25 @@ final class LyricsModelTests: XCTestCase {
         XCTAssertNil(model.timeline)
     }
 
+    /// 2.01 s * 1000 is 2009.9999…: the line that starts at 2010 ms must be the active one.
+    func testSecondsRoundToTheLineTheyCameFrom() {
+        for hundredths: Int in 0..<6_000 {
+            XCTAssertEqual(LyricsModel.milliseconds(Double(hundredths * 10) / 1000), hundredths * 10)
+        }
+    }
+
+    func testTheScreenMayLockOnlyWhenNobodyNeedsIt() {
+        var states: [Bool] = []
+        let awake: KeepAwake = KeepAwake { (on: Bool) in states.append(on) }
+        awake.set(true, for: .backup)
+        awake.set(true, for: .lyrics)
+        awake.set(false, for: .lyrics)
+        XCTAssertEqual(states, [true], "the backup still needs it")
+        awake.set(false, for: .lyrics)
+        awake.set(false, for: .backup)
+        XCTAssertEqual(states, [true, false])
+    }
+
     func testTheLyricsSwitchNeedsTheOnlineOneOnly() throws {
         let suite: String = "lyrics-\(UUID().uuidString)"
         let defaults: UserDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -50,6 +50,22 @@ final class LyricsStoreTests: XCTestCase {
         XCTAssertEqual(bounded?.offsetMs, -LyricsRules.maxOffsetMs)
     }
 
+    func testAWorseAnswerDoesNotTakeAGoodTextAway() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let id: Int64 = try await track(store)
+        _ = try await store.storeLyrics(trackID: id, kind: .synced, synced: lrc, plain: nil, askedAt: 1)
+        try await store.setLyricsOffset(trackID: id, milliseconds: 300)
+        for kind: LyricsKind in [.missing, .instrumental, .plain] {
+            _ = try await store.storeLyrics(
+                trackID: id, kind: kind, synced: nil, plain: kind == .plain ? "testo" : nil, askedAt: 9)
+            let kept: TrackLyricsRecord? = try await store.lyrics(trackID: id)
+            XCTAssertEqual(kept, TrackLyricsRecord(kind: .synced, synced: lrc, plain: nil, offsetMs: 300, askedAt: 9))
+        }
+        _ = try await store.storeLyrics(trackID: id, kind: .removed, synced: nil, plain: nil, askedAt: 10)
+        let removed: TrackLyricsRecord? = try await store.lyrics(trackID: id)
+        XCTAssertEqual(removed?.kind, .removed)
+    }
+
     func testTheTextGoesAwayWithTheTrack() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let id: Int64 = try await track(store)

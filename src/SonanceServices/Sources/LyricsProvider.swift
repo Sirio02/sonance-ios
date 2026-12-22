@@ -8,8 +8,8 @@ import SonanceCore
 public enum LyricsLookupOutcome: Sendable, Equatable {
     /// Timed lyrics in LRC form, with the untimed text when there is one.
     case synced(lrc: String, plain: String?)
-    /// Untimed lyrics only.
-    case plain(String)
+    /// Untimed lyrics only. Not `isFinal`: the search for a timed text could not be done, try again later.
+    case plain(String, isFinal: Bool)
     /// The track has no words: not a miss.
     case instrumental
     case notFound
@@ -83,7 +83,8 @@ public struct LyricsProvider: Sendable {
 
         let searched: LyricsLookupOutcome = await search(wanted, priority: priority)
         if case .synced = searched { return searched }
-        return fallback == .notFound ? searched : fallback
+        guard case .plain(let words, _) = fallback else { return searched }
+        return .plain(words, isFinal: searched != .retryLater)
     }
 
     private func search(_ wanted: Wanted, priority: ProviderQueue.Priority) async -> LyricsLookupOutcome {
@@ -145,7 +146,7 @@ public struct LyricsProvider: Sendable {
         {
             return .synced(lrc: synced, plain: plain)
         }
-        if let text: String = plain { return .plain(text) }
+        if let text: String = plain { return .plain(text, isFinal: true) }
         return .notFound
     }
 
@@ -160,7 +161,9 @@ public struct LyricsProvider: Sendable {
         let artistKey: String
         /// The title as other sources may write it: plain, or with the version.
         let titleKeys: Set<String>
-        /// "live", "acoustic", ...: empty for the original and for a remaster.
+        /// The words of the title proper ("Live Forever"), without brackets.
+        let mainTokens: [String]
+        /// "live", "acoustic", ... said beside the title proper: empty for the original and for a remaster.
         let kinds: Set<String>
 
         init(title: String, version: String, artist: String, durationMs: Int?) {
@@ -169,8 +172,10 @@ public struct LyricsProvider: Sendable {
             self.durationMs = durationMs
             artistKey = LyricsProvider.key(artist)
             titleKeys = Set([LyricsProvider.key(title), LyricsProvider.key(baseTitle + " " + version)]).subtracting([""])
-            kinds = LyricsProvider.kinds(title + " " + version)
-            exactTitle = kinds == LyricsProvider.kinds(title) ? title : baseTitle + " (" + version + ")"
+            mainTokens = NameFold.tokens(NameFold.mainTitle(title))
+            kinds = LyricsProvider.kinds(title + " " + version, beside: mainTokens)
+            exactTitle = kinds == LyricsProvider.kinds(title, beside: mainTokens)
+                ? title : baseTitle + " (" + version + ")"
         }
     }
 
@@ -183,18 +188,18 @@ public struct LyricsProvider: Sendable {
         if wanted.titleKeys.isEmpty || wanted.artistKey.isEmpty { return .notFound }
         var asked: Double? = nil
         if let milliseconds: Int = wanted.durationMs { asked = Double(milliseconds) / 1000 }
-        var usable: [(record: LRCLIBRecord, outcome: LyricsLookupOutcome)] = []
+        var usable: [(record: LRCLIBRecord, outcome: LyricsLookupOutcome, shared: Int)] = []
         for record: LRCLIBRecord in records {
             let name: String = record.trackName ?? record.name ?? ""
             guard wanted.titleKeys.contains(key(name)) else { continue }
-            let credited: String = key(record.artistName ?? "")
+            let isWhole: Bool = key(record.artistName ?? "") == wanted.artistKey
             // "Ada & Banda Uno": ours among others, and only the length can tell it is the same recording.
             let among: Bool = asked != nil && length(record.duration) != nil
-                && (" " + credited + " ").contains(" " + wanted.artistKey + " ")
-            guard credited == wanted.artistKey || among else { continue }
+                && artistNames(record.artistName ?? "").contains(wanted.artistKey)
+            guard isWhole || among else { continue }
             var read: LyricsLookupOutcome = outcome(of: record)
-            if kinds(name) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
-            if read != .notFound { usable.append((record: record, outcome: read)) }
+            if kinds(name, beside: wanted.mainTokens) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
+            if read != .notFound { usable.append((record: record, outcome: read, shared: isWhole ? 0 : 1)) }
         }
         if asked == nil {
             // Without our length, different lengths are different recordings and there is no telling which is ours.
@@ -205,7 +210,7 @@ public struct LyricsProvider: Sendable {
                 return .notFound
             }
         }
-        var best: (outcome: LyricsLookupOutcome, tier: Int, distance: Double, id: Int)? = nil
+        var best: (outcome: LyricsLookupOutcome, tier: Int, shared: Int, distance: Double, id: Int)? = nil
         for item in usable {
             var distance: Double = Double.infinity
             var tier: Int = 0
@@ -223,8 +228,12 @@ public struct LyricsProvider: Sendable {
             default: tier += 2
             }
             let id: Int = item.record.id ?? Int.max
-            if let current = best, (current.tier, current.distance, current.id) <= (tier, distance, id) { continue }
-            best = (outcome: item.outcome, tier: tier, distance: distance, id: id)
+            if let current = best,
+                (current.tier, current.shared, current.distance, current.id) <= (tier, item.shared, distance, id)
+            {
+                continue
+            }
+            best = (outcome: item.outcome, tier: tier, shared: item.shared, distance: distance, id: id)
         }
         guard let chosen = best else { return .notFound }
         return chosen.outcome
@@ -237,13 +246,43 @@ public struct LyricsProvider: Sendable {
         guard !wanted.kinds.contains("instrumental"), outcome != .instrumental,
             let words: String = usable(record.plainLyrics)
         else { return .notFound }
-        return .plain(words)
+        return .plain(words, isFinal: true)
     }
 
-    /// The words of `text` that make it another recording; "live" counts here, because the times differ.
-    static func kinds(_ text: String) -> Set<String> {
-        var found: Set<String> = AlbumTracklist.otherRecording(text)
-        let tokens: Set<String> = Set(NameFold.tokens(text))
+    /// The words that join two artists in a credit.
+    private static let joiningWords: Set<String> = [
+        "feat", "ft", "featuring", "with", "con", "and", "e", "x", "vs", "versus",
+    ]
+
+    /// The single names of a credit, folded: "Ada & Banda Uno (feat. Orsa)" -> ada, banda uno, orsa. Whole names, so
+    /// "Queen" is not in "Queen Latifah".
+    static func artistNames(_ credit: String) -> Set<String> {
+        var names: Set<String> = []
+        for part: Substring in credit.split(whereSeparator: { (c: Character) -> Bool in ",&;/+()[]".contains(c) }) {
+            var words: [Substring] = []
+            for word: Substring in part.split(separator: " ") {
+                if joiningWords.contains(NameFold.fold(String(word))) {
+                    names.insert(key(words.joined(separator: " ")))
+                    words = []
+                } else {
+                    words.append(word)
+                }
+            }
+            names.insert(key(words.joined(separator: " ")))
+        }
+        names.remove("")
+        return names
+    }
+
+    /// The words of `text`, beyond those of the title proper, that make it another recording ("Live Forever" is not
+    /// live; "Live Forever (Live)" is). "Live" counts here, because the times differ.
+    static func kinds(_ text: String, beside main: [String]) -> Set<String> {
+        var rest: [String] = NameFold.tokens(text)
+        for word: String in main {
+            if let index: Int = rest.firstIndex(of: word) { rest.remove(at: index) }
+        }
+        var found: Set<String> = AlbumTracklist.otherRecording(rest.joined(separator: " "))
+        let tokens: Set<String> = Set(rest)
         if tokens.contains("live") || tokens.isSuperset(of: ["dal", "vivo"]) { found.insert("live") }
         return found
     }

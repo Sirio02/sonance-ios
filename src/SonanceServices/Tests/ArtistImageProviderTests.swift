@@ -106,7 +106,9 @@ final class ArtistImageProviderTests: XCTestCase {
     }
 
     func testAKnownArtistWithoutAPhoto() async {
-        for (item, answer) in [(nil, ""), ("Q42", "{\"claims\": {}}"), ("Q42", "{\"claims\": []}")] as [(String?, String)] {
+        for (item, answer) in [(nil, ""), ("Q42", "{\"claims\": {}}"), ("Q42", "{\"claims\": []}"),
+            ("Q42", "{\"error\": {\"code\": \"no-such-entity\"}}"),
+        ] as [(String?, String)] {
             let fake: FakeTransport = FakeTransport()
             await fake.stub("/ws/2/artist?", [artists(entry(artistID, "Banda Uno", item: item))])
             await fake.stub("wikidata.org", [.json(answer)])
@@ -118,8 +120,8 @@ final class ArtistImageProviderTests: XCTestCase {
 
     func testABusySourceOrAnOddAnswerIsNotAMiss() async {
         for (broken, reply) in [
-            ("/ws/2/artist?", FakeReply.failure(.offline)), ("wikidata.org", .json("{\"error\": {}}")),
-            ("commons.wikimedia.org", .code(503)), ("thumb.wikimedia.org", .status(200, headers: [:], body: "")),
+            ("/ws/2/artist?", FakeReply.failure(.offline)), ("wikidata.org", .json("{\"error\": {\"code\": \"maxlag\"}}")),
+            ("commons.wikimedia.org", .code(503)), ("thumb.wikimedia.org", .code(503)),
         ] {
             let fake: FakeTransport = FakeTransport()
             await fake.stub(broken, [reply])
@@ -129,6 +131,30 @@ final class ArtistImageProviderTests: XCTestCase {
                 name: "Banda Uno", recordings: [recording], releaseGroups: [], priority: .visible)
             XCTAssertEqual(outcome, .retryLater, broken)
         }
+    }
+
+    func testAnEmptyPictureIsAMiss() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("thumb.wikimedia.org", [.status(200, headers: [:], body: "")])
+        await fake.stub("/ws/2/artist?", [artists(entry(artistID, "Banda Uno"))])
+        await stubImage(fake)
+        let outcome: ArtistImageOutcome = await provider(fake).lookup(
+            name: "Banda Uno", recordings: [recording], releaseGroups: [], priority: .visible)
+        XCTAssertEqual(outcome, .noImage(artistID: artistID))
+    }
+
+    func testTheSameArtistAsksNothingMoreAndAnotherOneDoes() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("/ws/2/artist?", [artists(entry(artistID, "Banda Uno"))])
+        await stubImage(fake)
+        let same: ArtistImageOutcome = await provider(fake).lookup(
+            name: "Banda Uno", recordings: [recording], releaseGroups: [], known: artistID, priority: .visible)
+        XCTAssertEqual(same, .same)
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 1)
+        let other: ArtistImageOutcome = await provider(fake).lookup(
+            name: "Banda Uno", recordings: [recording], releaseGroups: [], known: otherID, priority: .visible)
+        guard case .found = other else { return XCTFail("\(other)") }
     }
 
     func testOnlyPicturesOfWikimediaAreTaken() throws {

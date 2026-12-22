@@ -43,12 +43,25 @@ struct LyricsPane: View {
             case .instrumental: notice("Brano strumentale", symbol: "pianokeys", action: nil)
             case .missing: notice("Nessun testo trovato", symbol: "text.page.slash", action: "Cerca di nuovo")
             case .removed: notice("Testo rimosso", symbol: "text.page.slash", action: "Cerca di nuovo")
+            case .unrecognized:
+                notice("Prima va riconosciuto il brano", symbol: "questionmark.circle", action: nil)
             case .unavailable:
                 notice("Il testo non è disponibile adesso", symbol: "wifi.exclamationmark", action: "Riprova")
             case .off: notice("La ricerca dei testi è spenta in Impostazioni", symbol: "network.slash", action: nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            if lyrics.saysNothingBetter {
+                Text("Nessun testo migliore trovato")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color(white: 0.2), in: Capsule())
+                    .foregroundStyle(Color.white)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityIdentifier("lyrics.pane")
     }
 
@@ -157,7 +170,7 @@ private struct KaraokeLines: View {
         let text: String = lines[index].text
         return Button {
             browsing = false
-            lyrics.jump(to: index, player: player)
+            lyrics.jump(to: index, player: player, latency: disc.outputLatency())
         } label: {
             Group {
                 if text.isEmpty {
@@ -432,6 +445,8 @@ struct LyricsDriver: View {
     let disc: DiscModel
     let lyrics: LyricsModel
     let active: Bool
+    /// Background audio keeps the app running behind a locked screen: nobody reads there.
+    @Environment(\.scenePhase) private var scenePhase
 
     private struct Key: Hashable {
         let trackID: Int64?
@@ -439,7 +454,7 @@ struct LyricsDriver: View {
     }
 
     var body: some View {
-        let runs: Bool = active && lyrics.isOpen
+        let runs: Bool = active && lyrics.isOpen && scenePhase != .background
         let row: TrackRow? = player.nowPlaying
         let timed: Bool = runs && lyrics.timeline != nil
         Color.clear

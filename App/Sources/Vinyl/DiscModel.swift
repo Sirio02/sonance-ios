@@ -435,6 +435,9 @@ final class DiscModel {
         return degrees * Double.pi / 180
     }
 
+    /// Seconds the sound takes to come out of the current output.
+    func outputLatency() -> Double { lab.outputLatency(now: CACurrentMediaTime()) }
+
     /// The position the listener hears at `time`, seconds in the current track (the karaoke, ADR 0046): the platter's
     /// state carried on with its rate, minus the output latency.
     func heardSeconds(player: PlayerModel, at time: Double) -> Double {

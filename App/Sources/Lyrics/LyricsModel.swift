@@ -3,7 +3,6 @@ import Observation
 import QuartzCore
 import SonanceCore
 import SonanceData
-import UIKit
 
 /// What the lyrics area shows for the current track.
 enum LyricsContent: Equatable, Sendable {
@@ -14,6 +13,8 @@ enum LyricsContent: Equatable, Sendable {
     case missing
     /// Taken away by the user.
     case removed
+    /// The title is still the file's name: it is not sent to anybody.
+    case unrecognized
     /// LRCLIB is busy or there is no network.
     case unavailable
     /// The searches are switched off in Impostazioni.
@@ -46,8 +47,8 @@ final class LyricsModel {
     @ObservationIgnored private var openBeforeTest = false
     /// Called at every change of line by the clock, with the heard position (self-test).
     @ObservationIgnored var onLineChange: ((_ index: Int, _ heardMs: Int) -> Void)?
-    /// This model keeps the screen on: only then may it let it go.
-    @ObservationIgnored private var keepsAwake = false
+    /// "Cerca di nuovo" found nothing better: said for a few seconds.
+    private(set) var saysNothingBetter = false
 
     static let offsetStep: Int = 100
     /// Seconds between two checks of the line: playing, and at rest (a seek while paused).
@@ -111,7 +112,14 @@ final class LyricsModel {
     /// "Cerca di nuovo": also after a text was removed.
     func searchAgain(_ row: TrackRow) async {
         content = .loading
-        await search(row, known: await LyricsLibrary.shared.stored(row.id))
+        let known: TrackLyricsRecord? = await LyricsLibrary.shared.stored(row.id)
+        await search(row, known: known)
+        guard let known: TrackLyricsRecord = known, known.kind.hasText, trackID == row.id,
+            content == Self.content(of: known, durationMs: row.durationMs)
+        else { return }
+        saysNothingBetter = true
+        try? await Task.sleep(for: .seconds(3))
+        saysNothingBetter = false
     }
 
     private func search(_ row: TrackRow, known: TrackLyricsRecord?) async {
@@ -122,6 +130,7 @@ final class LyricsModel {
         case .stored:
             let record: TrackLyricsRecord? = await LyricsLibrary.shared.stored(row.id)
             if !Task.isCancelled && trackID == row.id { apply(record, row: row) }
+        case .unrecognized: content = .unrecognized
         case .off, .later:
             if let known: TrackLyricsRecord = known, known.kind != .missing && known.kind != .removed {
                 apply(known, row: row)  // what was there is better than an error
@@ -178,10 +187,10 @@ final class LyricsModel {
     }
 
     /// A tap on a line: the music goes there.
-    func jump(to index: Int, player: PlayerModel) {
+    func jump(to index: Int, player: PlayerModel, latency: Double) {
         guard let target: Int = timeline?.seekMs(forLine: index, offsetMs: offsetMs) else { return }
         activeIndex = index
-        holdUntil = CACurrentMediaTime() + 0.5
+        holdUntil = CACurrentMediaTime() + max(0.5, latency + 0.3)  // AirPlay holds the sound for 2 s
         player.seek(to: Double(target) / 1000)
     }
 
@@ -189,7 +198,7 @@ final class LyricsModel {
     func progress(player: PlayerModel, disc: DiscModel) -> Double {
         guard let timeline: LyricsTimeline = timeline else { return 0 }
         let now: Double = CACurrentMediaTime()
-        let heardMs: Int = Int(disc.heardSeconds(player: player, at: now) * 1000)
+        let heardMs: Int = Self.milliseconds(disc.heardSeconds(player: player, at: now))
         // Held on the tapped line, or a frame ahead of the clock: that line has not begun, or is over.
         guard let current: Int = timeline.activeIndex(atMs: heardMs, offsetMs: offsetMs), let shown: Int = activeIndex,
             current >= shown
@@ -209,7 +218,7 @@ final class LyricsModel {
     private func updateLine(player: PlayerModel, disc: DiscModel) {
         guard let timeline: LyricsTimeline = timeline else { return }
         let now: Double = CACurrentMediaTime()
-        let heardMs: Int = Int(disc.heardSeconds(player: player, at: now) * 1000)
+        let heardMs: Int = Self.milliseconds(disc.heardSeconds(player: player, at: now))
         let index: Int? = timeline.activeIndex(atMs: heardMs, offsetMs: offsetMs)
         guard index != activeIndex else { return }
         if now < holdUntil && (index ?? -1) < (activeIndex ?? -1) { return }
@@ -217,11 +226,14 @@ final class LyricsModel {
         if let index: Int = index { onLineChange?(index, heardMs) }
     }
 
+    /// Rounded: 2.01 s is 2009.9999 ms in floating point, and would fall before the line that starts there.
+    nonisolated static func milliseconds(_ seconds: Double) -> Int {
+        return Int((min(max(seconds, 0), 1_000_000) * 1000).rounded())
+    }
+
     /// The screen stays on while the words move.
     func setKeepsAwake(_ on: Bool) {
-        guard on != keepsAwake else { return }
-        keepsAwake = on
-        UIApplication.shared.isIdleTimerDisabled = on
+        KeepAwake.shared.set(on, for: .lyrics)
     }
 
     // MARK: Self-test

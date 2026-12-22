@@ -56,19 +56,25 @@ final class LyricsLibrary {
     enum LookupResult: Sendable, Equatable {
         /// An answer was stored (a miss too).
         case stored
+        /// The title is still the name of the file: names of files are never sent.
+        case unrecognized
         /// The switches do not allow it.
         case off
         /// Busy or offline.
         case later
     }
 
-    /// Asks LRCLIB and stores the answer. Cancelled with the caller's task: nothing is written then.
+    /// Asks LRCLIB and stores the answer, unless it is worse than the text already here. Cancelled with the caller's task: nothing is written then.
     func lookup(_ trackID: Int64, priority: ProviderQueue.Priority) async -> LookupResult {
         guard RecognitionSettings.current().useLyrics else { return .off }
         let askedAt: Int64 = LibraryClock.nowMilliseconds()  // before the track is read: a later change asks again
         guard !RestoreGate.isPending, let store: LibraryStore = store, let provider: LyricsProvider = provider,
             let track: TrackRecord = try? await store.track(id: trackID)
         else { return .later }
+        switch track.recognition {
+        case .pending, .inbox: return .unrecognized
+        default: break
+        }
         let first: TrackArtist? = track.artists.min { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }
         let outcome: LyricsLookupOutcome = await provider.lookup(
             title: track.title, version: track.version, artist: first?.name ?? "", album: track.albumTitle,
@@ -78,22 +84,25 @@ final class LyricsLibrary {
         let kind: LyricsKind
         var synced: String? = nil
         var plain: String? = nil
+        var storedAt: Int64 = askedAt
         switch outcome {
         case .retryLater:
             DiagLog.log("lyrics: later")
             return .later
         case .notFound: kind = .missing
         case .instrumental: kind = .instrumental
-        case .plain(let text):
+        case .plain(let text, let isFinal):
             kind = .plain
             plain = text
+            // As if asked long ago: the timed text was not looked for, so the next opening does.
+            if !isFinal { storedAt = 0 }
         case .synced(let lrc, let text):
             kind = .synced
             synced = lrc
             plain = text
         }
         do {
-            try await store.storeLyrics(trackID: trackID, kind: kind, synced: synced, plain: plain, askedAt: askedAt)
+            try await store.storeLyrics(trackID: trackID, kind: kind, synced: synced, plain: plain, askedAt: storedAt)
             DiagLog.log("lyrics: \(kind)")
             await reload()
             return .stored

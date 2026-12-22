@@ -4190,6 +4190,56 @@
           }
         }
       }
+    },
+    "Manca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        }
+      }
+    },
+    "Elenco completo non trovato su MusicBrainz.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full track list not found on MusicBrainz."
+          }
+        }
+      }
+    },
+    "L'elenco completo non è disponibile adesso. Riprovo appena possibile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The full track list is not available right now. Trying again as soon as possible."
+          }
+        }
+      }
+    },
+    "Prima va riconosciuto il brano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The track must be recognized first"
+          }
+        }
+      }
+    },
+    "Nessun testo migliore trovato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No better lyrics found"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

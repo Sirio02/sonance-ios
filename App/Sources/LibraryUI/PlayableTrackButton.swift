@@ -30,7 +30,7 @@ struct PlayableTrackButton<Content: View>: View {
     var body: some View {
         if inList {
             button
-                .listRowBackground(theme.background)
+                .listRowBackground(PlayingRowBackground(trackID: row.id))
                 .listRowSeparatorTint(theme.separator)
         } else {
             button
@@ -62,6 +62,6 @@ struct PlayableTrackButton<Content: View>: View {
         .accessibilityIdentifier(identifier)
         .accessibilityAction(named: Text("Riproduci dopo")) { PlayerModel.shared.playNext([row]) }
         .accessibilityAction(named: Text("Aggiungi in coda")) { PlayerModel.shared.addToQueue([row]) }
-        .modifier(RatingAccessibility(trackID: row.id))
+        .modifier(RatingAccessibility(trackID: row.id, inList: true))
     }
 }

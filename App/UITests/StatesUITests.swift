@@ -354,6 +354,20 @@ final class StatesUITests: XCTestCase {
         }
     }
 
+    /// The track being played is marked in the lists, and VoiceOver says it.
+    func testPlayingMark() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"])
+        app.buttons["tab.library"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
+        rows.element(boundBy: 1).tap()
+        let marked = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'library.track.' AND value CONTAINS 'In riproduzione'"))
+        XCTAssertTrue(marked.firstMatch.waitForExistence(timeout: 10), "no row says it is being played")
+        settle(seconds: 0.5)
+        keep("151-brano-in-riproduzione", app)
+    }
+
     /// Plays demo album `id` from its page (Libreria → Album → Riproduci), then opens the player.
     private func playAlbum(_ app: XCUIApplication, id: Int) {
         app.buttons["tab.library"].tap()

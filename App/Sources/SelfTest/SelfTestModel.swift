@@ -144,7 +144,7 @@ final class SelfTestModel {
     private func run(shell: ShellModel, tracks: [TrackRow]) async {
         DiagLog.log("selftest: start tracks=\(tracks.count)")
         let player: PlayerModel = shell.player
-        UIApplication.shared.isIdleTimerDisabled = true
+        KeepAwake.shared.set(true, for: .selfTest)
         player.beginSelfTest()
         player.onSelfTestStopped = { [weak self] in
             self?.cancel(because: "la musica si è fermata: una chiamata, Siri, le cuffie staccate o il timer")
@@ -213,7 +213,7 @@ final class SelfTestModel {
         checks = SelfTestRules.checks(measures)
         save()
         shell.requestedTab = .settings
-        UIApplication.shared.isIdleTimerDisabled = false
+        KeepAwake.shared.set(false, for: .selfTest)
         state = .idle
         task = nil
         DiagLog.log("selftest: end, \(SelfTestRules.summary(checks))")
@@ -487,14 +487,15 @@ final class SelfTestModel {
             guard !cancelled, let track = engine.currentTrack, track.sampleRate > 0 else { break }
             let index: Int = min(Int(player.currentDuration * fraction), lines.count - 1)
             let tapped: Double = CACurrentMediaTime()
-            lyrics.jump(to: index, player: player)
+            lyrics.jump(to: index, player: player, latency: 0)
             let arrived: Bool = await wait(upTo: 1, poll: 0.004, until: {
                 let state = engine.platterState
                 let there: Double = state.platter.playhead / track.sampleRate - Double(index)
                 return state.platter.timeline == track.id && there >= 0 && there < 0.3
             })
+            if cancelled { break }
+            taps.append(CACurrentMediaTime() - tapped)  // a tap that never arrived counts too, as the whole wait
             guard arrived else { break }
-            taps.append(CACurrentMediaTime() - tapped)
             await wait(0.8)
         }
         if !cancelled { measures.karaoke = SelfTestMeasures.Karaoke(lineErrors: late, taps: taps) }

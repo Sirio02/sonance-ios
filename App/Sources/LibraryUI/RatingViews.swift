@@ -50,16 +50,21 @@ struct LikedMark: View {
     }
 }
 
-/// VoiceOver for a track element: the rating as its value, and the two actions. Nil track: nothing.
+/// VoiceOver for a track element: the rating as its value (in a list, first whether it is the one being played), and
+/// the two actions. Nil track: nothing.
 struct RatingAccessibility: ViewModifier {
     let trackID: Int64?
     var allowsDislike: Bool = true
+    var inList: Bool = false
 
     private var value: Text {
         guard let trackID else { return Text(verbatim: "") }
-        if TrackRatings.shared.isLiked(trackID) { return Text("Mi piace") }
-        if TrackRatings.shared.isDisliked(trackID) { return Text("Non mi piace") }
-        return Text(verbatim: "")
+        var parts: [String] = []
+        if inList && PlayingMark.isCurrent(trackID) { parts.append(String(localized: "In riproduzione")) }
+        if TrackRatings.shared.isLiked(trackID) { parts.append(String(localized: "Mi piace")) }
+        if TrackRatings.shared.isDisliked(trackID) { parts.append(String(localized: "Non mi piace")) }
+        if inList && LyricsLibrary.shared.hasWords(trackID) { parts.append(String(localized: "Testo disponibile")) }
+        return Text(verbatim: parts.joined(separator: ", "))
     }
 
     func body(content: Content) -> some View {

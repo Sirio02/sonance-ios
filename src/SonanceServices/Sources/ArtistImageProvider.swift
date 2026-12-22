@@ -29,6 +29,8 @@ public enum ArtistImageOutcome: Sendable, Equatable {
     case found(ArtistImage)
     /// The artist is known and has no photo.
     case noImage(artistID: String)
+    /// Still the artist the caller already has an answer about: nothing more was asked.
+    case same
     /// None of the recognized tracks and albums names this artist: no photo rather than a namesake's.
     case unidentified
     /// Busy, offline, cancelled or an odd answer: nothing to remember, try at another opening.
@@ -56,8 +58,10 @@ public struct ArtistImageProvider: Sendable {
     /// - Parameters:
     ///   - name: the artist as the library writes it: the catalog's artist must have this name or alias.
     ///   - recordings, releaseGroups: MusicBrainz IDs of tracks and albums of this artist, best evidence first.
+    ///   - known: the artist whose answer is still good; the lookup stops there when it is this one.
     public func lookup(
-        name: String, recordings: [String], releaseGroups: [String], priority: ProviderQueue.Priority
+        name: String, recordings: [String], releaseGroups: [String], known: String? = nil,
+        priority: ProviderQueue.Priority
     ) async -> ArtistImageOutcome {
         let queries: [String] = recordings.compactMap(MusicIdentifiers.mbid).map { (id: String) -> String in "recording=" + id }
             + releaseGroups.compactMap(MusicIdentifiers.mbid).map { (id: String) -> String in "release-group=" + id }
@@ -69,6 +73,7 @@ public struct ArtistImageProvider: Sendable {
             case .body(let data):
                 guard let artists: [MBArtistEntry] = ArtistImageProvider.artists(decoding: data) else { return .retryLater }
                 guard let artist: IdentifiedArtist = ArtistImageProvider.artist(named: name, among: artists) else { continue }
+                if artist.id == known { return .same }
                 return await image(of: artist, priority: priority)
             }
         }
@@ -104,7 +109,8 @@ public struct ArtistImageProvider: Sendable {
         case .retryLater: return .retryLater
         case .missing: return .noImage(artistID: artist.id)
         case .body(let data):
-            if data.isEmpty || data.count > ArtistImageProvider.maximumBytes { return .retryLater }
+            // Asked again next month, not at every opening of the page.
+            if data.isEmpty || data.count > ArtistImageProvider.maximumBytes { return .noImage(artistID: artist.id) }
             return .found(
                 ArtistImage(
                     artistID: artist.id, data: data, author: info.author, license: info.license, pageURL: info.pageURL))
@@ -183,9 +189,12 @@ public struct ArtistImageProvider: Sendable {
     // MARK: - Which image
 
     static func claims(decoding data: Data) -> [WDClaim]? {
-        // `claims` is `{}` (or, in older answers, `[]`) without the property; an `error` body has no `claims`.
+        // `claims` is `{}` (or, in older answers, `[]`) without the property. A deleted item answers 200 with an
+        // `error` that says so: no photo. Any other error (busy, read only) is not an answer.
         guard let answer: WDClaimsAnswer = try? JSONDecoder().decode(WDClaimsAnswer.self, from: data) else {
-            return (try? JSONDecoder().decode(WDEmptyClaims.self, from: data)) == nil ? nil : []
+            if (try? JSONDecoder().decode(WDEmptyClaims.self, from: data)) != nil { return [] }
+            let failure: WDFailure? = try? JSONDecoder().decode(WDFailure.self, from: data)
+            return failure?.error.code == "no-such-entity" ? [] : nil
         }
         return answer.claims.p18 ?? []
     }
@@ -290,6 +299,14 @@ struct WDClaimsAnswer: Decodable {
     }
 
     let claims: Claims
+}
+
+struct WDFailure: Decodable {
+    struct Reason: Decodable {
+        let code: String?
+    }
+
+    let error: Reason
 }
 
 struct WDEmptyClaims: Decodable {

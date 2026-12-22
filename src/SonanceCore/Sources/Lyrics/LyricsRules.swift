@@ -11,12 +11,23 @@ public enum LyricsKind: Int, Sendable, Equatable {
 
     /// There are words to show.
     public var hasText: Bool { return self == .plain || self == .synced }
+
+    /// How much there is to lose: a new answer never replaces a better one.
+    public var worth: Int {
+        switch self {
+        case .synced: return 2
+        case .plain: return 1
+        case .missing, .instrumental, .removed: return 0
+        }
+    }
 }
 
 public enum LyricsRules {
     static let dayMs: Int64 = 86_400_000
     /// LRCLIB grows by the day: a miss is worth another try after two weeks.
     static let missLifetimeMs: Int64 = 14 * dayMs
+    /// Untimed words may get their times later.
+    static let plainLifetimeMs: Int64 = 30 * dayMs
     /// The user's correction, either way.
     public static let maxOffsetMs: Int = 10_000
 
@@ -27,7 +38,8 @@ public enum LyricsRules {
     public static func needsLookup(kind: LyricsKind?, askedAt: Int64?, trackChangedAt: Int64, now: Int64) -> Bool {
         guard let kind: LyricsKind = kind, let askedAt: Int64 = askedAt else { return true }
         switch kind {
-        case .plain, .synced, .removed: return false
+        case .synced, .removed: return false
+        case .plain: return now - askedAt >= plainLifetimeMs || askedAt > now + dayMs
         case .missing, .instrumental:
             // A clock set back must not freeze the answer for good.
             return trackChangedAt >= askedAt || now - askedAt >= missLifetimeMs || askedAt > now + dayMs

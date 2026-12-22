@@ -186,7 +186,7 @@ final class BackupCoordinator {
 
     private func beginRun() -> Int {
         run &+= 1
-        UIApplication.shared.isIdleTimerDisabled = true  // a long copy must not be cut by the screen lock
+        KeepAwake.shared.set(true, for: .backup)  // a long copy must not be cut by the screen lock
         if backgroundTask == .invalid {
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "sonance-backup") { [weak self] in
                 MainActor.assumeIsolated { self?.endBackgroundTask() }
@@ -196,7 +196,7 @@ final class BackupCoordinator {
     }
 
     private func endRun() {
-        UIApplication.shared.isIdleTimerDisabled = false
+        KeepAwake.shared.set(false, for: .backup)
         endBackgroundTask()
         task = nil
     }
