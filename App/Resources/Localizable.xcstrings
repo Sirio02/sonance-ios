@@ -2781,6 +2781,76 @@
         }
       }
     },
+    "Senza album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No album"
+          }
+        }
+      }
+    },
+    "Modifica dati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit details"
+          }
+        }
+      }
+    },
+    "Altro artista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another artist"
+          }
+        }
+      }
+    },
+    "Aggiungi artista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add artist"
+          }
+        }
+      }
+    },
+    "Togli artista %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove artist %@"
+          }
+        }
+      }
+    },
+    "Per esempio Live o Remix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example Live or Remix"
+          }
+        }
+      }
+    },
+    "Le modifiche valgono per questo brano. Maiuscole e accenti di artisti e album cambiano in tutta la libreria.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes apply to this track. Capitals and accents of artists and albums change across the library."
+          }
+        }
+      }
+    },
     "Riproduci dopo": {
       "localizations": {
         "en": {

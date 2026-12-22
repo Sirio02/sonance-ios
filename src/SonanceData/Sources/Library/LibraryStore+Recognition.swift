@@ -256,14 +256,14 @@ extension LibraryStore {
         return record
     }
 
-    private static func nonEmpty(_ text: String?) -> String? {
+    static func nonEmpty(_ text: String?) -> String? {
         guard let value: String = text?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
         return value
     }
 
-    private func writeMatch(_ match: AppliedMatch, trackID: Int64, currentAlbumID: Int64?, now: Int64) throws {
+    func writeMatch(_ match: AppliedMatch, trackID: Int64, currentAlbumID: Int64?, now: Int64) throws {
         let title: String = match.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let credits: [CleanCredit] = LibraryStore.cleanCredits(match.artists)
         var albumRef: AlbumRef? = nil

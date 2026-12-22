@@ -788,6 +788,66 @@ final class StatesUITests: XCTestCase {
         keep("136-condividi", app)
     }
 
+    /// "Modifica dati" (slice 6.6): from a long press on a row, with a second artist added, then from the player's menu.
+    func testTrackEdit() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"])
+        let shuffle = app.descendants(matching: .any)["home.shuffle"]
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+        app.buttons["tab.library"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the track rows")
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["track.menu.edit"].waitForExistence(timeout: 5), "the row's menu did not open")
+        settle(seconds: 0.8)
+        keep("154-menu-brano", app)
+        app.buttons["track.menu.edit"].tap()
+        let save = app.buttons["track.edit.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "the form did not open")
+        XCTAssertTrue(app.textFields["track.edit.title"].waitForExistence(timeout: 10), "the form is empty")
+        XCTAssertFalse(save.isEnabled, "nothing changed yet")
+        app.buttons["track.edit.addArtist"].tap()
+        let second = app.textFields["track.edit.artist.1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "no second artist")
+        second.tap()
+        second.typeText("Orsa")
+        settle(seconds: 0.8)
+        keep("155-modifica-dati", app)
+        XCTAssertTrue(save.isEnabled, "an artist was added")
+        save.tap()
+        waitUntilGone(save)
+
+        app.buttons["tab.home"].tap()
+        shuffle.tap()
+        openPlayer(app)
+        settle(seconds: 1.0)
+        app.buttons["player.playPause"].tap()  // the demo tracks last a few seconds: the track must not change
+        openTrackMenu(app)
+        app.buttons["player.menu.edit"].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "the form did not open from the player")
+        app.buttons["track.edit.cancel"].tap()
+        waitUntilGone(save)
+    }
+
+    /// The form at the largest text size, in English.
+    func testTrackEditLargeText() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"], language: "en",
+                         contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let shuffle = app.descendants(matching: .any)["home.shuffle"]
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+        shuffle.tap()
+        openPlayer(app)
+        XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 10),
+                      "the player shows no track")
+        app.buttons["player.playPause"].tap()
+        openTrackMenu(app)
+        let edit = app.buttons["player.menu.edit"]
+        if !edit.isHittable { app.swipeUp() }
+        edit.tap()
+        XCTAssertTrue(app.textFields["track.edit.title"].waitForExistence(timeout: 10), "the form did not open")
+        settle(seconds: 1.0)
+        keep("156-modifica-dati-testo-grande", app)
+    }
+
     /// The info sheet at the largest text size, in English.
     func testTrackInfoLargeText() {
         let app = launch(["library.demo": "1", "library.section": "tracks"], language: "en",

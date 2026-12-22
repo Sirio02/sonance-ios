@@ -72,6 +72,27 @@ extension RecognitionCoordinator {
         return true
     }
 
+    /// "Modifica dati" on any track. The same file name takes the same data at the next import, instead of an older choice.
+    func correct(trackID: Int64, _ correction: TrackCorrection) async -> Bool {
+        guard !RestoreGate.isPending, let store: LibraryStore = libraryStore,
+            let track: TrackRecord = try? await store.correctTrack(trackID: trackID, correction)
+        else {
+            DiagLog.log("edit: track FAILED")
+            return false
+        }
+        let match: AppliedMatch = AppliedMatch(
+            title: track.title, version: track.version,
+            artists: track.artists.map { (artist: TrackArtist) -> ArtistCredit in
+                ArtistCredit(name: artist.name, role: artist.role)
+            },
+            albumTitle: track.albumTitle, recordingMBID: track.recordingMBID)
+        await rememberChoice(track: track, match: match)
+        DiagLog.log("edit: track saved")  // never the names: the log is shared too
+        refreshCounts()
+        LibraryHost.shared.noteChange()
+        return true
+    }
+
     /// Number of other tracks "applica alla cartella" would change for `trackID` (0 when it has no folder).
     func folderSiblingCount(trackID: Int64) async -> Int {
         return await folderSiblings(of: trackID).count

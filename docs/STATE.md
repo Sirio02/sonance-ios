@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.5 ·
-**Now: the user tests IPA #58** (`docs/checklist-6.5.md`), then criteria #7 and #8 and gate 6.
+**Now: slice 6.6** on `wip/slice-6.6` ("Modifica dati" on any track, ADR 0047), then criteria #7 and #8 and gate 6.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -22,12 +22,12 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
 - **Slices 6.3-6.4** (12-22, IPA **#57**, ADR 0046): lyrics from LRCLIB (migration 10), karaoke with the small disc,
   full screen, mark in the lists, self-test step. **Device 12-22: passed**, self-test 20/20 (`reports/slice-6.4-prova.md`).
 - **Slice 6.5** (12-22, IPA **#58**, build run 51177109321): whole-line karaoke, wider lyrics search (ADR 0046 #2), artist
-  photo from the phone (ADR 0045 #7), migrations 11-12. CI run 51159214634 green, UI included. **Not on the device yet.**
+  photo from the phone (ADR 0045 #7), migrations 11-12. CI run 51159214634. **Device 12-22: passed**, self-test 20/20
+  (`reports/slice-6.5-prova.md`).
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Read the user's results of `docs/checklist-6.5.md` and the self-test of #58; then SPEC 19 #7 and #8,
-   `reports/phase-6.md`, gate 6.
+2. Close 6.6 with `slice-close` (IPA #59, `docs/checklist-6.6.md`); then SPEC 19 #7 and #8, `reports/phase-6.md`, gate 6.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -36,7 +36,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
-0044 paused hand · 0045 artist images, album tracklists (no Deezer) · 0046 lyrics and karaoke
+0044 paused hand · 0045 artist images, tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -44,7 +44,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-22: karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
+- 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
 - 12-21: OK to push / CI / IPA / `main` for all of Phase 6; touch to audio 32.1 ms accepted (limit 32 kept).

@@ -196,6 +196,11 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - The user's own photo (ADR 0045 #7): `ArtistPhotoMenu` (picker, framing with `PhotoCrop` from Core) ->
   `ArtistCatalog.choose` -> `Library/Covers/own-artist-*.jpg` and `artist_photo_choice` (migration 11).
 
+## Editing a track (slice 6.6, ADR 0047)
+- Data: `LibraryStore+Correction` (`correctTrack`, `TrackCorrection`): one transaction, any track. App:
+  `LibraryUI/TrackEditSheet.swift` (`TrackDraft` is the form's pure state). Lists open it through `TrackEditor` and one sheet
+  at the root, the player through `PlayerTrackActions`; `RecognitionCoordinator.correct` saves and remembers the choice.
+
 ## Lyrics and karaoke (slices 6.3-6.5, ADR 0046)
 - Core (pure): `LRCParser`, `LyricsTimeline` (active line, seek), `LyricsRules`, `HeardPosition`,
   `RecordingKind` (live, remix: one reading for search and store), `LyricsSong`. Services: `LyricsProvider` (LRCLIB).

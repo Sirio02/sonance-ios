@@ -7,6 +7,7 @@ it ships. Source in brackets.
 - CI time: the UI shards took 28 (heavy) and 26 (rest) minutes of test on 12-21; timeout raised from 30 to 40. Add a
   third shard when one passes ~35. macOS jobs waited 15 min for a runner and were cancelled twice that evening: rerun
   only the failed jobs. [6.1 CI]
+- "Modifica dati" (ADR 0047) edits one track: no whole album or artist at once, no year, track number or cover. [6.6]
 - Lyrics: no editor (writing or timing a text by tapping along), no landscape karaoke. [6.4, ADR 0046]
 
 ## Phase 5 (player, queue, polish)

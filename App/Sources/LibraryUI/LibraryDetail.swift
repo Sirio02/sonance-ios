@@ -7,6 +7,7 @@ import SwiftUI
 /// their place, dimmed: they never play, and a tap says why (ADR 0045, SPEC 19 #7).
 struct AlbumDetailView: View {
     let album: AlbumTile
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @Environment(\.isTabVisible) private var isTabVisible
     @Environment(\.scenePhase) private var scenePhase
@@ -174,6 +175,11 @@ struct AlbumDetailView: View {
     private func load() async {
         do {
             let read: AlbumPage = try await LibraryData.albumPage(albumID: album.id)
+            // The last track moved to another album ("Modifica dati", recognition): nothing is left to show here.
+            if read.tracks.isEmpty, try await LibraryData.album(id: album.id) == nil {
+                if !Task.isCancelled { dismiss() }
+                return
+            }
             if Task.isCancelled { return }
             page = read
             failed = false
@@ -306,6 +312,7 @@ struct ArtistDetailView: View {
     static let trackLimit: Int = 500
 
     let artist: ArtistRow
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @Environment(\.isTabVisible) private var isTabVisible
     @Environment(\.scenePhase) private var scenePhase
@@ -409,6 +416,11 @@ struct ArtistDetailView: View {
             let loadedAlbums: [AlbumTile] = try await LibraryData.albums(artistID: artist.id)
             let loadedTracks: [TrackRow] = try await LibraryData.tracks(
                 artistID: artist.id, limit: ArtistDetailView.trackLimit)
+            // Its last track went to another artist: nothing is left to show here.
+            if loadedTracks.isEmpty, loadedAlbums.isEmpty, try await LibraryData.artist(id: artist.id) == nil {
+                if !Task.isCancelled { dismiss() }
+                return
+            }
             photoChoice = try await LibraryData.artistPhotoChoice(artistID: artist.id)
             photo = try await LibraryData.artistPhoto(artistID: artist.id)
             albums = loadedAlbums

@@ -143,6 +143,23 @@ enum LibraryData {
         return try await openStore().track(id: row.id).map { (record: TrackRecord) -> TrackInfo in TrackInfo(record) }
     }
 
+    /// What "Modifica dati" starts from; nil when the library no longer has the track.
+    static func draft(of row: TrackRow) async throws -> TrackDraft? {
+        if LibraryDemo.mode != nil {
+            return TrackDraft(
+                title: row.title, artists: row.credits.isEmpty
+                    ? [row.artist ?? ""] : row.credits.map { (artist: TrackCredit) -> String in artist.name },
+                album: row.albumTitle)
+        }
+        return try await openStore().track(id: row.id).map { (record: TrackRecord) -> TrackDraft in TrackDraft(record) }
+    }
+
+    /// False when it could not be saved. The demo library changes nothing.
+    static func correct(trackID: Int64, _ correction: TrackCorrection) async -> Bool {
+        if LibraryDemo.mode != nil { return true }
+        return await RecognitionCoordinator.shared.correct(trackID: trackID, correction)
+    }
+
     /// "Appena aggiunti": the newest tracks.
     static func recent(limit: Int) async throws -> [TrackRow] {
         if LibraryDemo.mode != nil { return Array(LibraryDemo.rows(sort: .recent).prefix(limit)) }

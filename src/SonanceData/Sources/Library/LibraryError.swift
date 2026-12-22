@@ -10,6 +10,8 @@ public enum LibraryError: Error, Sendable, Equatable {
     case notFound
     /// `NewTrack.contentHash` was empty.
     case emptyContentHash
+    /// A correction without a title or without an artist; nothing was written.
+    case emptyMetadata
     /// A page cursor was made for the other sort order.
     case invalidCursor
     /// `snapshot(to:)` was given a path where a file already exists (ADR 0033 #1); nothing was written.

@@ -9,6 +9,7 @@ import UIKit
 @Observable
 final class PlayerTrackActions {
     var info: TrackRow?
+    var edited: TrackRow?
     var sharedFile: SharedTrackFile?
     var failed: Bool = false
     @ObservationIgnored private var isPreparing: Bool = false
@@ -83,6 +84,11 @@ struct PlayerTrackMenu: View {
                     actions.info = row
                 }
                     .accessibilityIdentifier("player.menu.info")
+                Button("Modifica dati", systemImage: "pencil") {
+                    actions.cancelOpen()
+                    actions.edited = row
+                }
+                    .accessibilityIdentifier("player.menu.edit")
                 Button("Condividi il file", systemImage: "square.and.arrow.up") { actions.share(row) }
                     .accessibilityIdentifier("player.menu.share")
             }
@@ -122,6 +128,7 @@ struct PlayerTrackSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $actions.info) { (row: TrackRow) in TrackInfoSheet(row: row) }
+            .sheet(item: $actions.edited) { (row: TrackRow) in TrackEditSheet(row: row) }
             .sheet(item: $actions.sharedFile) { (file: SharedTrackFile) in
                 ShareSheet(file: file) { actions.sharedFile = nil }
                     .presentationDetents([.medium, .large])

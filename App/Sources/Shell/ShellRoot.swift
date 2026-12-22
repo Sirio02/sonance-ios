@@ -57,6 +57,7 @@ struct ShellRoot: View {
                 shell.mainWindowChanged(window)
             }
         }
+        .modifier(TrackEditorPresenter())
         .onAppear {
             // Engine for the mini-vinyl's angle only (the IO buffer is the player's, ADR 0043).
             vinyl.attachEngine(player: player)
