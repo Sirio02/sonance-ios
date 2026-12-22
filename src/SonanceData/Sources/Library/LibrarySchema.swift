@@ -335,16 +335,18 @@ public enum LibrarySchema {
     // - `artist_mbid` NULL = nobody could be identified; `file_name` NULL = no photo (both misses are remembered).
     //   The identity stays here: `artist.mbid` is not written, as for the album groups found by name.
     // - `file_name` is a file of Library/Artists: a cache, not in the backup, so the row can outlive its file.
-    // - `asked_at` is when the question was asked. The row goes away with the artist.
+    // - `asked_at` is when the photo was asked for, `identified_at` when the artist was last identified (more often: at
+    //   every change of the artist's recognized tracks). The row goes away with the artist.
     static let migration9: String = """
         CREATE TABLE artist_image (
-            artist_id    INTEGER PRIMARY KEY REFERENCES artist(id) ON DELETE CASCADE,
-            artist_mbid  TEXT,
-            file_name    TEXT,
-            author       TEXT,
-            license      TEXT,
-            page_url     TEXT,
-            asked_at     INTEGER NOT NULL
+            artist_id      INTEGER PRIMARY KEY REFERENCES artist(id) ON DELETE CASCADE,
+            artist_mbid    TEXT,
+            file_name      TEXT,
+            author         TEXT,
+            license        TEXT,
+            page_url       TEXT,
+            asked_at       INTEGER NOT NULL,
+            identified_at  INTEGER NOT NULL
         ) STRICT;
         """
 }

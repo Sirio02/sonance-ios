@@ -20,6 +20,10 @@ check of ADR 0020.
      or alias must equal the library's. Never a search by name: no photo rather than a namesake's.
    - Asked when the artist page opens; again after 90 days (30 after a miss), with new evidence, or when the file is
      gone. The files are a cache (`Library/Artists`), in no backup. Own switch, which needs MusicBrainz too.
+   - A changed or corrected track asks again only who the artist is (one request); another artist, or nobody, takes the
+     photo away. A match "da verificare" is no evidence.
+   - An open album or artist page asks again by itself while there is no answer (5, 15, 30, 60 s, or when the network
+     comes back), and the album page says when MusicBrainz has no tracklist.
 3. **Album tracklist (slice 6.1):** one request, the official releases of the release group with their recordings.
    The app keeps **one edition**: the one that holds most of the tracks the user owns, then the shortest, then
    the closest to the numbers in the tags, then the one with fewer discs, then the oldest. Video media are left out. No edition holding an owned track: no tracklist (the album may be another one).

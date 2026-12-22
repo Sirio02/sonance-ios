@@ -80,7 +80,11 @@ enum LibraryData {
             fetchedAt: answer?.fetchedAt, found: match.ownedCount > 0, newestExtraChangedAt: newestExtra,
             now: LibraryClock.nowMilliseconds())
         // A tracklist that no longer holds any owned track (they were corrected or removed) says nothing useful.
-        if match.ownedCount == 0 { return AlbumPage(rows: rows, needsLookup: stale) }
+        if match.ownedCount == 0 {
+            var page: AlbumPage = AlbumPage(rows: rows, needsLookup: stale)
+            page.notInCatalog = answer != nil && !stale
+            return page
+        }
         return AlbumPage(rows: rows, catalog: catalog, match: match, needsLookup: stale)
     }
 

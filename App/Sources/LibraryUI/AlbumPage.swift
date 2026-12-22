@@ -43,6 +43,8 @@ struct AlbumPage: Sendable, Equatable {
     var counter: Counter? = nil
     /// The catalog should be asked now (never asked, too old, or a new track is not on the list).
     var needsLookup: Bool = false
+    /// The catalog answered and has no tracklist for these tracks: the page says so.
+    var notInCatalog: Bool = false
 
     struct Counter: Sendable, Equatable {
         let owned: Int

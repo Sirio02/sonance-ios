@@ -12,6 +12,11 @@ struct AlbumDetailView: View {
     @State private var failed: Bool = false
     /// The catalog is being asked for the tracklist.
     @State private var searching: Bool = false
+    /// The catalog did not answer: the page tries again by itself.
+    @State private var waiting: Bool = false
+    /// "Cerca di nuovo" taps, and the last one served.
+    @State private var asked: Int = 0
+    @State private var served: Int = 0
     /// The missing track whose explanation is open.
     @State private var explained: CatalogTrack? = nil
     /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
@@ -23,6 +28,7 @@ struct AlbumDetailView: View {
             header
             PlayButtonsRow(rows: page.tracks, identifier: "album")
                 .listRowBackground(theme.background)
+            catalogNotice
             if failed {
                 LibraryErrorView(retry: { attempt += 1 })
                     .listRowSeparator(.hidden)
@@ -55,7 +61,7 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
-        .task(id: page.needsLookup) { await lookUp() }
+        .task(id: "\(page.needsLookup).\(asked)") { await lookUp() }
         .alert(
             Text(verbatim: explained?.title ?? ""),
             isPresented: Binding(
@@ -65,6 +71,37 @@ struct AlbumDetailView: View {
         } message: {
             Text("Questo brano fa parte dell'album, ma non è nella tua libreria. Per ascoltarlo, importa il file dalla Home.")
         }
+    }
+
+    /// Why the album's other tracks are not listed: no answer yet, or none to be had.
+    @ViewBuilder
+    private var catalogNotice: some View {
+        if waiting {
+            notice(Text("L'elenco completo non è disponibile adesso. Riprovo appena possibile."))
+        } else if page.notInCatalog && !searching {
+            VStack(spacing: 0) {
+                notice(Text("Elenco completo non trovato su MusicBrainz."))
+                Button("Cerca di nuovo") { asked += 1 }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(theme.accent)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("album.search")
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(theme.background)
+        }
+    }
+
+    private func notice(_ text: Text) -> some View {
+        text
+            .font(.footnote)
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .listRowSeparator(.hidden)
+            .listRowBackground(theme.background)
     }
 
     @ViewBuilder
@@ -144,15 +181,25 @@ struct AlbumDetailView: View {
     }
 
     private func lookUp() async {
-        guard page.needsLookup, AlbumCatalog.shared.isAvailable else { return }
-        searching = true
-        defer { searching = false }
-        if await AlbumCatalog.shared.refresh(albumID: album.id) { await load() }
+        guard page.needsLookup || asked != served, AlbumCatalog.shared.isAvailable else { return }
+        served = asked
+        defer {
+            searching = false
+            waiting = false
+        }
+        let answer: PageAnswer = await PageLookup.run(waiting: { (on: Bool) in waiting = on }) {
+            searching = true
+            defer { searching = false }
+            return await AlbumCatalog.shared.refresh(albumID: album.id)
+        }
+        if answer == .stored { await load() }
     }
 }
 
 /// The number, title and artist of an album row, owned or missing.
 private struct AlbumRowText: View {
+    /// Nil for a track that is not in the library.
+    let trackID: Int64?
     let number: Int?
     let title: String
     let artist: String?
@@ -160,15 +207,10 @@ private struct AlbumRowText: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(number.map { (n: Int) -> String in String(n) } ?? "–")
-            .font(.subheadline.monospacedDigit())
-            .foregroundStyle(theme.textSecondary)
-            .frame(minWidth: 26, alignment: .trailing)
+        PlayingNumber(trackID: trackID, number: number)
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.body)
-                .foregroundStyle(titleColor)
-                .lineLimit(2)
+            PlayingTitle(trackID: trackID, title: title, color: titleColor)
+                .italic(trackID == nil)
             if let artist: String = artist {
                 Text(artist)
                     .font(.caption)
@@ -192,7 +234,7 @@ private struct AlbumTrackButton: View {
         PlayableTrackButton(row: row, identifier: "album.track.\(row.id)", rows: { tracks }) {
             HStack(spacing: 12) {
                 AlbumRowText(
-                    number: number, title: row.title, artist: row.artist == albumArtist ? nil : row.artist,
+                    trackID: row.id, number: number, title: row.title, artist: row.artist == albumArtist ? nil : row.artist,
                     titleColor: theme.textPrimary)
                 LikedMark(trackID: row.id)
                 if row.needsReview {
@@ -212,8 +254,8 @@ private struct AlbumTrackButton: View {
     }
 }
 
-/// A track of the album that is not in the library: quiet, not playable; a tap explains why. The dashed circle says it
-/// without relying on the colour alone.
+/// A track of the album that is not in the library: quiet and in italics, with a dashed "Manca" label, so it is
+/// told from an owned one without relying on the colour. Not playable; a tap explains why.
 private struct MissingTrackButton: View {
     let track: CatalogTrack
     let albumArtist: String?
@@ -224,11 +266,16 @@ private struct MissingTrackButton: View {
         Button(action: explain) {
             HStack(spacing: 12) {
                 AlbumRowText(
-                    number: track.number, title: track.title, artist: track.artist == albumArtist ? nil : track.artist,
+                    trackID: nil, number: track.number, title: track.title, artist: track.artist == albumArtist ? nil : track.artist,
                     titleColor: theme.textSecondary)
-                Image(systemName: "circle.dashed")
-                    .font(.caption)
+                Text("Manca")
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(theme.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay(
+                        Capsule().strokeBorder(theme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                    .fixedSize()
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -334,7 +381,9 @@ struct ArtistDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
-        .task(id: artist.id) { await ArtistCatalog.shared.refresh(artistID: artist.id) }
+        .task(id: artist.id) {
+            _ = await PageLookup.run { await ArtistCatalog.shared.refresh(artistID: artist.id) }
+        }
     }
 
     private func load() async {

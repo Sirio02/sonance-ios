@@ -3960,6 +3960,46 @@
           }
         }
       }
+    },
+    "Manca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        }
+      }
+    },
+    "Cerca di nuovo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search again"
+          }
+        }
+      }
+    },
+    "Elenco completo non trovato su MusicBrainz.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full track list not found on MusicBrainz."
+          }
+        }
+      }
+    },
+    "L'elenco completo non è disponibile adesso. Riprovo appena possibile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The full track list is not available right now. Trying again as soon as possible."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

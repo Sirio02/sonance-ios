@@ -22,6 +22,25 @@ final class ArtistPhotoTests: XCTestCase {
         XCTAssertEqual(left, ["artist-kept.jpg"])
     }
 
+    /// An album opened in airplane mode must fill itself in when the network comes back.
+    @MainActor
+    func testAWaitEndsWhenTheNetworkComesBack() async {
+        let network: Connectivity = Connectivity(monitoring: false)
+        network.isOnline = false
+        let waiting: Task<Bool, Never> = Task { await network.waitToRetry(attempt: 3, tick: 0.01) }
+        try? await Task.sleep(for: .seconds(0.1))
+        network.isOnline = true
+        let started: ContinuousClock.Instant = ContinuousClock.now
+        let retries: Bool = await waiting.value
+        XCTAssertTrue(retries)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(5), "not the whole minute of the fourth try")
+        network.isOnline = false
+        let closed: Task<Bool, Never> = Task { await network.waitToRetry(attempt: 0, tick: 0.01) }
+        closed.cancel()
+        let stopped: Bool = await closed.value
+        XCTAssertFalse(stopped, "the page was closed")
+    }
+
     func testWhatAStoredAnswerMeans() {
         let photo: ArtistImageRecord = ArtistImageRecord(artistMBID: "a", fileName: "artist-a.jpg", askedAt: 1)
         XCTAssertEqual(ArtistCatalog.answer(photo, fileExists: false), .found(fileExists: false))
