@@ -104,6 +104,32 @@ final class ArtistImageStoreTests: XCTestCase {
         XCTAssertFalse(gone)
     }
 
+    /// Recognition corrects a spelling: the photo follows. Another artist never inherits it.
+    func testTheUsersPhotoFollowsANewSpellingOnly() async throws {
+        for (renamed, follows): (String, Bool) in [("The Lanterne", true), ("Orsa Minore", false), ("Lanterne Latina", false)] {
+            let store: LibraryStore = try LibraryStore.inMemory()
+            _ = try await add(store, "a", artists: ["Lanterne"])
+            _ = try await add(store, "b", artists: ["Lanterne"])
+            let old: Int64 = try await artistID(store, "Lanterne")
+            _ = try await store.setArtistPhotoChoice(artistID: old, .own(fileName: "own-artist-1.jpg"), at: 1)
+            let tracks: [TrackRecord] = try await store.tracks(sort: .title, after: nil, limit: 10).rows
+            XCTAssertEqual(tracks.count, 2)
+            for (index, track): (Int, TrackRecord) in tracks.enumerated() {
+                _ = try await store.updateMetadata(
+                    trackID: track.id, title: track.title, version: nil,
+                    artists: [ArtistCredit(name: renamed, role: .primary)], album: nil, year: nil)
+                if index == 0 {
+                    let kept: ArtistPhotoChoice? = try await store.artistPhotoChoice(artistID: old)
+                    XCTAssertNotNil(kept, "the old name still has a track")
+                }
+            }
+            let new: Int64 = try await artistID(store, renamed)
+            let choice: ArtistPhotoChoice? = try await store.artistPhotoChoice(artistID: new)
+            let expected: ArtistPhotoChoice? = follows ? ArtistPhotoChoice.own(fileName: "own-artist-1.jpg") : nil
+            XCTAssertEqual(choice, expected, renamed)
+        }
+    }
+
     func testANewAutomaticAnswerLeavesTheUsersPhoto() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         _ = try await add(store, "a", artists: ["Banda Uno"])

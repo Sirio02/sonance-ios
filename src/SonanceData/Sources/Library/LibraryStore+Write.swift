@@ -70,7 +70,7 @@ extension LibraryStore {
             try self.writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
             try self.writeArtistKey(trackID: trackID, credits: credits)
             try self.refreshSearchRow(trackID: trackID)
-            try self.removeOrphans(before)
+            try self.removeOrphans(before, renamedOn: trackID)
         }
         guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
         return record
@@ -320,8 +320,9 @@ extension LibraryStore {
     }
 
     /// Removes the album, then the artists, that `before` pointed at and that nothing uses now (album first: an
-    /// album can be the last reference to its artist).
-    func removeOrphans(_ before: Neighbours) throws {
+    /// album can be the last reference to its artist). `renamedOn`: the track whose credits were just rewritten; the
+    /// user's photo of an artist that goes away follows its new spelling there.
+    func removeOrphans(_ before: Neighbours, renamedOn trackID: Int64? = nil) throws {
         if let albumID: Int64 = before.albumID {
             _ = try run(
                 "DELETE FROM album WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE album_id = ?)",
@@ -333,6 +334,7 @@ extension LibraryStore {
             candidates.append(albumArtist)
         }
         for artistID: Int64 in candidates {
+            if let trackID: Int64 = trackID { try carryPhotoChoice(ofArtist: artistID, toTrack: trackID) }
             _ = try run(
                 """
                 DELETE FROM artist WHERE id = ?

@@ -44,15 +44,8 @@ struct LibraryLayout: Sendable, Equatable {
     /// Deletes the files of `Covers/` no album points at any more (an album removed by a recognition merge or a
     /// track deletion). Returns the number deleted. Call off the main actor.
     @discardableResult
-    func pruneCovers(keeping kept: Set<String>) -> Int {
-        let manager: FileManager = FileManager.default
-        let names: [String] = (try? manager.contentsOfDirectory(atPath: coversDirectory.path(percentEncoded: false)))
-            ?? []
-        var removed: Int = 0
-        for name: String in names where !kept.contains(name) && !name.hasPrefix(".") {
-            if (try? manager.removeItem(at: coverURL(fileName: name))) != nil { removed += 1 }
-        }
-        return removed
+    func pruneCovers(keeping kept: Set<String>, now: Date = Date()) -> Int {
+        return LibraryLayout.prune(coversDirectory, keeping: kept, now: now)
     }
 
     /// Where a picture of the library is: the automatic artist photos are told from the rest by their prefix.
@@ -71,14 +64,20 @@ struct LibraryLayout: Sendable, Equatable {
         LibraryLayout.excludeFromBackup(artistsDirectory)
     }
 
-    /// Deletes the photos no artist points at any more. A file of the last hour stays: its row may be on the way.
+    /// Deletes the photos no artist points at any more.
     @discardableResult
     func pruneArtistImages(keeping kept: Set<String>, now: Date = Date()) -> Int {
+        return LibraryLayout.prune(artistsDirectory, keeping: kept, now: now)
+    }
+
+    /// A file of the last hour stays: its row may be on the way.
+    private static func prune(_ directory: URL, keeping kept: Set<String>, now: Date) -> Int {
         let manager: FileManager = FileManager.default
         let files: [URL] = (try? manager.contentsOfDirectory(
-            at: artistsDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         var removed: Int = 0
-        for file: URL in files where !kept.contains(file.lastPathComponent) {
+        for file: URL in files
+        where !kept.contains(file.lastPathComponent) && !file.lastPathComponent.hasPrefix(".") {
             let written: Date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate ?? .distantPast
             if now.timeIntervalSince(written) < 3_600 { continue }

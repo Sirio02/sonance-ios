@@ -14,6 +14,16 @@ final class ArtistImageRulesTests: XCTestCase {
             evidenceChangedAt: evidenceDaysAgo.map { (days: Int64) -> Int64 in now - days * day }, now: now)
     }
 
+    func testAnotherSpellingIsTheSameArtistAndALongerNameIsNot() {
+        XCTAssertTrue(ArtistImageRules.isSpelling("Lanterne", of: "The Lanterne"))
+        XCTAssertTrue(ArtistImageRules.isSpelling("LANTERNE BLU", of: "Lanterne Blu"))
+        XCTAssertTrue(ArtistImageRules.isSpelling("Lanterna Blu", of: "Lanterne Blu"))
+        XCTAssertFalse(ArtistImageRules.isSpelling("Lanterne", of: "Lanterne Latina"))
+        XCTAssertFalse(ArtistImageRules.isSpelling("Lanterne", of: "Orsa Minore"))
+        XCTAssertFalse(ArtistImageRules.isSpelling("", of: ""))
+        XCTAssertTrue(ArtistImageRules.isSpelling("The", of: "The"))
+    }
+
     func testNothingIsAskedWithoutARecognizedTrack() {
         XCTAssertEqual(need(nil, askedDaysAgo: 0, evidenceDaysAgo: nil), .nothing)
         XCTAssertEqual(need(.found(fileExists: false), askedDaysAgo: 200, evidenceDaysAgo: nil), .nothing)

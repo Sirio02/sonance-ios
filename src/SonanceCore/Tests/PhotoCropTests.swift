@@ -17,6 +17,21 @@ final class PhotoCropTests: XCTestCase {
         XCTAssertEqual(crop.square(x: 0.25, y: 0, zoom: 2), PhotoCrop.Square(x: 125, y: 250, side: 500))
     }
 
+    /// A face brought to the middle must stay there while zooming in.
+    func testZoomingKeepsTheMiddle() throws {
+        let crop: PhotoCrop = try XCTUnwrap(PhotoCrop(width: 2_000, height: 1_000))
+        let before: PhotoCrop.Square = crop.square(x: 0.5, y: 0, zoom: 1)
+        let place: (x: Double, y: Double) = crop.place(x: 0.5, y: 0, zoomingFrom: 1, to: 2)
+        XCTAssertEqual(place.x, 1)
+        let after: PhotoCrop.Square = crop.square(x: place.x, y: place.y, zoom: 2)
+        XCTAssertEqual(after.x + after.side / 2, before.x + before.side / 2)
+        XCTAssertEqual(after.y + after.side / 2, before.y + before.side / 2)
+        // Zooming out of a corner: no gap.
+        let out: (x: Double, y: Double) = crop.place(x: 1.5, y: 0.5, zoomingFrom: 2, to: 1)
+        XCTAssertEqual(out.x, 0.5)
+        XCTAssertEqual(out.y, 0)
+    }
+
     func testNoGapIsEverLeft() throws {
         let crop: PhotoCrop = try XCTUnwrap(PhotoCrop(width: 1_200, height: 800))
         XCTAssertEqual(crop.square(x: 9, y: 9, zoom: 1), PhotoCrop.Square(x: 0, y: 0, side: 800))

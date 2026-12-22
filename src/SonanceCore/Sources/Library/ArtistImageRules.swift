@@ -15,6 +15,23 @@ public enum ArtistImageRules {
         case unidentified
     }
 
+    private static let articles: Set<String> = ["the", "i", "gli", "le", "il", "la", "lo"]
+
+    /// The same artist under another spelling ("Beatles" and "The Beatles", or a typo): the user's photo follows the name.
+    /// Never one name inside a longer one: that may be somebody else.
+    public static func isSpelling(_ name: String, of other: String) -> Bool {
+        let first: [String] = nameWords(name)
+        let second: [String] = nameWords(other)
+        if first.isEmpty || first.count != second.count { return false }
+        return zip(first, second).allSatisfy { (pair: (String, String)) -> Bool in NameFold.tokensMatch(pair.0, pair.1) }
+    }
+
+    private static func nameWords(_ name: String) -> [String] {
+        let words: [String] = NameFold.tokens(name)
+        guard words.count > 1, let first: String = words.first, articles.contains(first) else { return words }
+        return Array(words.dropFirst())
+    }
+
     public enum Need: Sendable, Equatable {
         case nothing
         /// The tracks changed: is it still the same artist? (a corrected match must not leave a namesake's photo)

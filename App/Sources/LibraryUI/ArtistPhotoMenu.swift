@@ -126,8 +126,9 @@ struct ArtistPhotoCropView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var zoom: Double = 1
     @State private var place: CGPoint = .zero
-    @State private var settledZoom: Double = 1
-    @State private var settledPlace: CGPoint = .zero
+    /// What each running gesture has already moved: only its new part is added, so the two can start and end apart.
+    @State private var dragged: (start: CGPoint, by: CGSize) = (.zero, .zero)
+    @State private var pinched: (start: CGPoint, by: Double) = (.zero, 1)
     @State private var saving: Bool = false
     @State private var failed: Bool = false
 
@@ -164,7 +165,6 @@ struct ArtistPhotoCropView: View {
                 .accessibilityValue(Text(verbatim: "\(Int((zoom * 100).rounded()))%"))
                 .accessibilityAdjustableAction { (direction: AccessibilityAdjustmentDirection) in
                     magnify(to: direction == .increment ? zoom * 1.25 : zoom / 1.25)
-                    settle()
                 }
                 .accessibilityIdentifier("artist.photo.crop")
             }
@@ -200,35 +200,40 @@ struct ArtistPhotoCropView: View {
     private func drag(side: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 1)
             .onChanged { (value: DragGesture.Value) in
+                // Another start: a new gesture (a cancelled one never says that it ended).
+                let before: CGSize = dragged.start == value.startLocation ? dragged.by : .zero
+                dragged = (value.startLocation, value.translation)
                 move(
                     to: CGPoint(
-                        x: settledPlace.x + value.translation.width / side,
-                        y: settledPlace.y + value.translation.height / side))
+                        x: place.x + (value.translation.width - before.width) / side,
+                        y: place.y + (value.translation.height - before.height) / side))
             }
-            .onEnded { (_: DragGesture.Value) in settle() }
+            .onEnded { (_: DragGesture.Value) in dragged = (.zero, .zero) }
     }
 
     private var pinch: some Gesture {
         MagnifyGesture()
-            .onChanged { (value: MagnifyGesture.Value) in magnify(to: settledZoom * Double(value.magnification)) }
-            .onEnded { (_: MagnifyGesture.Value) in settle() }
+            .onChanged { (value: MagnifyGesture.Value) in
+                let magnification: Double = max(Double(value.magnification), 0.01)
+                let before: Double = pinched.start == value.startLocation ? pinched.by : 1
+                pinched = (value.startLocation, magnification)
+                magnify(to: zoom * magnification / before)
+            }
+            .onEnded { (_: MagnifyGesture.Value) in pinched = (.zero, 1) }
     }
 
     private func magnify(to wanted: Double) {
         guard let crop: PhotoCrop = crop else { return }
-        zoom = crop.clamped(zoom: wanted)
-        move(to: place)
+        let new: Double = crop.clamped(zoom: wanted)
+        let kept: (x: Double, y: Double) = crop.place(x: Double(place.x), y: Double(place.y), zoomingFrom: zoom, to: new)
+        zoom = new
+        place = CGPoint(x: kept.x, y: kept.y)
     }
 
     private func move(to wanted: CGPoint) {
         guard let crop: PhotoCrop = crop else { return }
         let inside: (x: Double, y: Double) = crop.clamped(x: Double(wanted.x), y: Double(wanted.y), zoom: zoom)
         place = CGPoint(x: inside.x, y: inside.y)
-    }
-
-    private func settle() {
-        settledZoom = zoom
-        settledPlace = place
     }
 
     private func use() {

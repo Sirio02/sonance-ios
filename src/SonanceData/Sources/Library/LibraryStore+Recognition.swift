@@ -128,7 +128,7 @@ extension LibraryStore {
                 [.integer(now), .integer(now), .integer(trackID)]
             )
             try self.refreshSearchRow(trackID: trackID)
-            try self.removeOrphans(before)
+            try self.removeOrphans(before, renamedOn: trackID)
         }
         guard let record: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
         return record
@@ -248,7 +248,7 @@ extension LibraryStore {
             try self.replaceCandidates(trackID: trackID, candidates: candidates)
             if match != nil {
                 try self.refreshSearchRow(trackID: trackID)
-                try self.removeOrphans(before)
+                try self.removeOrphans(before, renamedOn: trackID)
             }
         }
         if skipped { return nil }

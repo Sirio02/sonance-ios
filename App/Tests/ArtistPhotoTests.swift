@@ -23,6 +23,17 @@ final class ArtistPhotoTests: XCTestCase {
         XCTAssertEqual(left, ["artist-kept.jpg"])
     }
 
+    /// A photo chosen while the launch clean-up runs is not in its list yet.
+    func testAPhotoJustChosenIsNotPrunedWithTheCovers() throws {
+        let root: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout: LibraryLayout = LibraryLayout(root: root)
+        layout.prepareCoversDirectory()
+        try Data([1]).write(to: layout.coverURL(fileName: "own-artist-1-2.jpg"))
+        XCTAssertEqual(layout.pruneCovers(keeping: []), 0)
+        XCTAssertEqual(layout.pruneCovers(keeping: [], now: Date().addingTimeInterval(7_200)), 1)
+    }
+
     /// An album opened in airplane mode must fill itself in when the network comes back.
     @MainActor
     func testAWaitEndsWhenTheNetworkComesBack() async {

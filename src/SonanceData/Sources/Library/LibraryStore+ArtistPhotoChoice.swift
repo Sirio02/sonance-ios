@@ -1,4 +1,5 @@
 import Foundation
+import SonanceCore
 
 /// What the user decided about an artist's photo (`artist_photo_choice`, ADR 0045 #7). It wins over the automatic one.
 public enum ArtistPhotoChoice: Sendable, Equatable {
@@ -36,6 +37,39 @@ extension LibraryStore {
                 [.integer(artistID), .optionalText(fileName), .integer(time)])
             return true
         }
+    }
+
+    /// Before an artist nothing uses any more is deleted: its photo choice passes to the artist of `trackID` that is the
+    /// same name spelled another way (recognition turned "Beatles" into "The Beatles"), if that one has no choice.
+    func carryPhotoChoice(ofArtist artistID: Int64, toTrack trackID: Int64) throws {
+        let names: [String] = try query(
+            """
+            SELECT a.name FROM artist a JOIN artist_photo_choice p ON p.artist_id = a.id WHERE a.id = ?
+            AND NOT EXISTS (SELECT 1 FROM track_artist WHERE artist_id = a.id)
+            AND NOT EXISTS (SELECT 1 FROM album WHERE album_artist_id = a.id)
+            """,
+            [.integer(artistID)]
+        ) { (row: SQLiteStatement) -> String in
+            var reader: RowReader = RowReader(statement: row)
+            return reader.text()
+        }
+        guard let name: String = names.first else { return }
+        let heirs: [(id: Int64, name: String)] = try query(
+            """
+            SELECT a.id, a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id WHERE ta.track_id = ?
+            AND NOT EXISTS (SELECT 1 FROM artist_photo_choice p WHERE p.artist_id = a.id) ORDER BY ta.position
+            """,
+            [.integer(trackID)]
+        ) { (row: SQLiteStatement) -> (id: Int64, name: String) in
+            var reader: RowReader = RowReader(statement: row)
+            let id: Int64 = reader.integer()
+            return (id: id, name: reader.text())
+        }
+        guard let heir: (id: Int64, name: String) = heirs.first(where: { (candidate: (id: Int64, name: String)) -> Bool in
+            ArtistImageRules.isSpelling(candidate.name, of: name)
+        }) else { return }
+        _ = try run(
+            "UPDATE artist_photo_choice SET artist_id = ? WHERE artist_id = ?", [.integer(heir.id), .integer(artistID)])
     }
 
     /// The user's pictures in use, sorted: in the backup, and never pruned from Library/Covers.

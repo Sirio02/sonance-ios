@@ -48,6 +48,12 @@ public struct PhotoCrop: Sendable, Equatable {
         )
     }
 
+    /// The place that keeps the same point of the picture in the middle of the frame while the zoom changes.
+    public func place(x: Double, y: Double, zoomingFrom old: Double, to new: Double) -> (x: Double, y: Double) {
+        let growth: Double = clamped(zoom: new) / clamped(zoom: old)
+        return clamped(x: x * growth, y: y * growth, zoom: new)
+    }
+
     public func square(x: Double, y: Double, zoom: Double) -> Square {
         let scale: Double = clamped(zoom: zoom)
         let place: (x: Double, y: Double) = clamped(x: x, y: y, zoom: scale)
