@@ -21,11 +21,13 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   **Device 12-22:** three findings, all in 6.2: an album opened in airplane mode never filled in (cause not proven:
   one silent try per opening), missing tracks too alike, the playing track not marked.
 - **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
-  themselves, "Manca" label, playing mark in the lists. CI run 51020564096. Checklist `docs/checklist-6.2.md`.
+  themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
+  namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Results of `docs/checklist-6.2.md`; the `album:` lines of the device log tell why that album stayed incomplete.
+2. Artists without a free photo (Wikidata has none, Commons neither): the user asked for a manual search; proposed
+   instead, waiting for the OK: a photo chosen from the phone.
 3. Close 6.3-6.4 with `slice-close` (IPA #57, `docs/checklist-6.4.md`), then 6.5: device trial, `reports/phase-6.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
