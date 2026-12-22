@@ -161,6 +161,76 @@ final class TrackCorrectionTests: XCTestCase {
         XCTAssertEqual(same, track)
     }
 
+    func testTheAlbumLeavesTheWrongArtistWithTheirLastTrack() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let first: TrackRecord = try await add(store, "a")
+        let second: TrackRecord = try await add(store, "b", title: "Secondo")
+        try await store.setAlbumCover(albumID: try XCTUnwrap(first.albumID), fileName: "c.jpg")
+        _ = try await store.correctTrack(
+            trackID: first.id, TrackCorrection(title: "Brano", artists: ["Orsa"], album: "Porto"))
+        let half: [String] = try await artistNames(store)
+        XCTAssertEqual(half, ["Banda Uno", "Orsa"])
+        let done: TrackRecord = try await store.correctTrack(
+            trackID: second.id, TrackCorrection(title: "Secondo", artists: ["Orsa"], album: "Porto"))
+        let artists: [String] = try await artistNames(store)
+        XCTAssertEqual(artists, ["Orsa"])
+        let albums: [AlbumRecord] = try await store.albums()
+        XCTAssertEqual(albums.map { (album: AlbumRecord) -> Int in album.trackCount }, [2])
+        XCTAssertEqual(albums.first?.albumArtistName, "Orsa")
+        XCTAssertEqual(done.coverFile, "c.jpg")
+    }
+
+    func testAnAlbumTheLibraryHadKeepsItsLook() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let single: TrackRecord = try await add(store, "a", album: "Molo")
+        _ = try await add(store, "b", title: "Secondo", album: "Riva")
+        try await store.setAlbumCover(albumID: try XCTUnwrap(single.albumID), fileName: "c.jpg")
+        let moved: TrackRecord = try await store.correctTrack(
+            trackID: single.id, TrackCorrection(title: "Brano", artists: ["Banda Uno"], album: "Riva"))
+        XCTAssertNil(moved.coverFile)
+        let titles: [String] = try await albumTitles(store)
+        XCTAssertEqual(titles, ["Riva"])
+    }
+
+    func testAFieldLeftAloneKeepsWhatArrivedMeanwhile() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let track: TrackRecord = try await add(store, "a", album: nil, state: .tagged)
+        let opened: TrackCorrection = TrackCorrection(track)
+        _ = try await store.applyEnrichment(trackID: track.id, fill: EnrichmentFill(albumTitle: "Riva"))
+        var typed: TrackCorrection = opened
+        typed.title = "Molo"
+        let done: TrackRecord = try await store.correctTrack(trackID: track.id, typed, opened: opened)
+        XCTAssertEqual(done.title, "Molo")
+        XCTAssertEqual(done.albumTitle, "Riva")
+    }
+
+    func testALateEnrichmentDoesNotUndoTheCorrection() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let track: TrackRecord = try await add(store, "a", album: nil, state: .tagged)
+        let edited: TrackRecord = try await store.correctTrack(
+            trackID: track.id, TrackCorrection(title: "Molo", artists: ["Orsa"]))
+        let late: TrackRecord? = try await store.applyEnrichment(
+            trackID: track.id, fill: EnrichmentFill(recordingMBID: "rec-old", albumTitle: "Riva"))
+        XCTAssertNil(late)
+        let now: TrackRecord? = try await store.track(id: track.id)
+        XCTAssertEqual(now, edited)
+    }
+
+    func testTheLyricsOfTheWrongSongGo() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let track: TrackRecord = try await add(store, "a")
+        // Before migration 12 nobody noted the song.
+        _ = try await store.storeLyrics(trackID: track.id, kind: .synced, synced: "[00:01.00]la", plain: "la", askedAt: 5)
+        _ = try await store.correctTrack(
+            trackID: track.id, TrackCorrection(title: "brano", artists: ["Banda Uno"], album: "Riva"))
+        let kept: TrackLyricsRecord? = try await store.lyrics(trackID: track.id)
+        XCTAssertNotNil(kept, "the same song")
+        _ = try await store.correctTrack(
+            trackID: track.id, TrackCorrection(title: "Molo", artists: ["Banda Uno"], album: "Riva"))
+        let gone: TrackLyricsRecord? = try await store.lyrics(trackID: track.id)
+        XCTAssertNil(gone)
+    }
+
     /// A lookup that was running when the user saved writes nothing.
     func testALateRecognitionDoesNotUndoTheCorrection() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()

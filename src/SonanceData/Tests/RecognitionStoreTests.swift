@@ -808,10 +808,11 @@ final class RecognitionStoreTests: XCTestCase {
         let store: LibraryStore = try LibraryStore.inMemory()
         let bare: TrackRecord = try await store.insertTrack(
             newTrack(1, title: "Lanterna", artist: "Banda Sintetica", recognition: .tagged))
-        let filled: TrackRecord = try await store.applyEnrichment(
+        let filledNow: TrackRecord? = try await store.applyEnrichment(
             trackID: bare.id,
             fill: EnrichmentFill(
                 recordingMBID: "rec-1", albumTitle: "Porto di luce", albumArtist: nil, releaseGroupMBID: "rg-1", year: 2011))
+        let filled: TrackRecord = try XCTUnwrap(filledNow)
         XCTAssertEqual(filled.title, "Lanterna")
         XCTAssertEqual(artistNames(filled), ["Banda Sintetica"])
         XCTAssertEqual(filled.albumTitle, "Porto di luce")
@@ -828,9 +829,10 @@ final class RecognitionStoreTests: XCTestCase {
         var tagged: NewTrack = newTrack(2, title: "Faro", artist: "Banda Sintetica", album: "Mio Album", recognition: .tagged)
         tagged.recordingMBID = "rec-own"
         let own: TrackRecord = try await store.insertTrack(tagged)
-        let kept: TrackRecord = try await store.applyEnrichment(
+        let keptNow: TrackRecord? = try await store.applyEnrichment(
             trackID: own.id,
             fill: EnrichmentFill(recordingMBID: "rec-other", albumTitle: "Altro Album", releaseGroupMBID: "rg-2"))
+        let kept: TrackRecord = try XCTUnwrap(keptNow)
         XCTAssertEqual(kept.albumTitle, "Mio Album")
         XCTAssertEqual(kept.albumID, own.albumID)
         XCTAssertEqual(kept.recordingMBID, "rec-own")

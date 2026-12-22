@@ -155,9 +155,9 @@ enum LibraryData {
     }
 
     /// False when it could not be saved. The demo library changes nothing.
-    static func correct(trackID: Int64, _ correction: TrackCorrection) async -> Bool {
+    static func correct(trackID: Int64, _ correction: TrackCorrection, opened: TrackCorrection) async -> Bool {
         if LibraryDemo.mode != nil { return true }
-        return await RecognitionCoordinator.shared.correct(trackID: trackID, correction)
+        return await RecognitionCoordinator.shared.correct(trackID: trackID, correction, opened: opened)
     }
 
     /// "Appena aggiunti": the newest tracks.

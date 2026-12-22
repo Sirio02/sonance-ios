@@ -106,10 +106,12 @@ extension LibraryStore {
     /// Fills what a tagged track lacks from an enrichment, in one transaction: the album (title and album artist,
     /// found or created like an import) only when the track has none, `album.mbid` when the album has none, the
     /// recording ID when the track has none, the year when missing. Title, credits, version and state are kept;
-    /// `enriched_at` is set and the back-off cleared. Throws `LibraryError.notFound` for an unknown track.
+    /// `enriched_at` is set and the back-off cleared. Throws `LibraryError.notFound` for an unknown track. Nil, and nothing
+    /// written, when the track is no longer `tagged`: the user edited it while its lookup ran.
     @discardableResult
-    public func applyEnrichment(trackID: Int64, fill: EnrichmentFill) throws -> TrackRecord {
+    public func applyEnrichment(trackID: Int64, fill: EnrichmentFill) throws -> TrackRecord? {
         guard let track: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
+        guard track.recognition == .tagged else { return nil }
         let now: Int64 = clock()
         let credits: [ArtistCredit] = track.artists.map { (artist: TrackArtist) -> ArtistCredit in
             return ArtistCredit(name: artist.name, role: artist.role)

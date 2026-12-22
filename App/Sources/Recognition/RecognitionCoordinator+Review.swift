@@ -72,22 +72,27 @@ extension RecognitionCoordinator {
         return true
     }
 
-    /// "Modifica dati" on any track. The same file name takes the same data at the next import, instead of an older choice.
-    func correct(trackID: Int64, _ correction: TrackCorrection) async -> Bool {
+    /// "Modifica dati" on any track; `opened` is what the form showed at first. An untagged file of the same name takes the
+    /// same data at the next import, instead of an older choice.
+    func correct(trackID: Int64, _ correction: TrackCorrection, opened: TrackCorrection) async -> Bool {
         guard !RestoreGate.isPending, let store: LibraryStore = libraryStore,
-            let track: TrackRecord = try? await store.correctTrack(trackID: trackID, correction)
+            let track: TrackRecord = try? await store.correctTrack(trackID: trackID, correction, opened: opened)
         else {
             DiagLog.log("edit: track FAILED")
             return false
         }
+        var album: AlbumRecord? = nil
+        if let albumID: Int64 = track.albumID { album = try? await store.album(id: albumID) }
         let match: AppliedMatch = AppliedMatch(
             title: track.title, version: track.version,
             artists: track.artists.map { (artist: TrackArtist) -> ArtistCredit in
                 ArtistCredit(name: artist.name, role: artist.role)
             },
-            albumTitle: track.albumTitle, recordingMBID: track.recordingMBID)
+            albumTitle: track.albumTitle, albumArtist: album?.albumArtistName, recordingMBID: track.recordingMBID,
+            releaseGroupMBID: track.releaseGroupMBID)
         await rememberChoice(track: track, match: match)
         DiagLog.log("edit: track saved")  // never the names: the log is shared too
+        LyricsLibrary.shared.noteCorrection()
         refreshCounts()
         LibraryHost.shared.noteChange()
         return true

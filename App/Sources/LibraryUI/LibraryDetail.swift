@@ -6,7 +6,13 @@ import SwiftUI
 /// a header per disc when there is more than one). The album's tracks that are not in the library are listed in
 /// their place, dimmed: they never play, and a tap says why (ADR 0045, SPEC 19 #7).
 struct AlbumDetailView: View {
-    let album: AlbumTile
+    /// As the page was opened; `current` once it is read again (another spelling of its name, a new cover).
+    let opened: AlbumTile
+    @State private var current: AlbumTile? = nil
+    private var album: AlbumTile { return current ?? opened }
+
+    init(album: AlbumTile) { opened = album }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @Environment(\.isTabVisible) private var isTabVisible
@@ -176,11 +182,13 @@ struct AlbumDetailView: View {
         do {
             let read: AlbumPage = try await LibraryData.albumPage(albumID: album.id)
             // The last track moved to another album ("Modifica dati", recognition): nothing is left to show here.
-            if read.tracks.isEmpty, try await LibraryData.album(id: album.id) == nil {
-                if !Task.isCancelled { dismiss() }
+            let tile: AlbumTile? = try await LibraryData.album(id: album.id)
+            if Task.isCancelled { return }
+            if tile == nil && read.tracks.isEmpty {
+                dismiss()
                 return
             }
-            if Task.isCancelled { return }
+            current = tile
             page = read
             failed = false
             loaded = true
@@ -311,7 +319,13 @@ private struct MissingTrackButton: View {
 struct ArtistDetailView: View {
     static let trackLimit: Int = 500
 
-    let artist: ArtistRow
+    /// As the page was opened; `current` once it is read again (another spelling, another count).
+    let opened: ArtistRow
+    @State private var current: ArtistRow? = nil
+    private var artist: ArtistRow { return current ?? opened }
+
+    init(artist: ArtistRow) { opened = artist }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @Environment(\.isTabVisible) private var isTabVisible
@@ -417,10 +431,13 @@ struct ArtistDetailView: View {
             let loadedTracks: [TrackRow] = try await LibraryData.tracks(
                 artistID: artist.id, limit: ArtistDetailView.trackLimit)
             // Its last track went to another artist: nothing is left to show here.
-            if loadedTracks.isEmpty, loadedAlbums.isEmpty, try await LibraryData.artist(id: artist.id) == nil {
-                if !Task.isCancelled { dismiss() }
+            let row: ArtistRow? = try await LibraryData.artist(id: artist.id)
+            if Task.isCancelled { return }
+            if row == nil && loadedTracks.isEmpty && loadedAlbums.isEmpty {
+                dismiss()
                 return
             }
+            current = row
             photoChoice = try await LibraryData.artistPhotoChoice(artistID: artist.id)
             photo = try await LibraryData.artistPhoto(artistID: artist.id)
             albums = loadedAlbums

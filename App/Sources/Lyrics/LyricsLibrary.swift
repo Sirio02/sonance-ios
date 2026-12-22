@@ -13,6 +13,8 @@ final class LyricsLibrary {
     static let shared: LyricsLibrary = LyricsLibrary()
 
     private(set) var withWords: Set<Int64> = []
+    /// Grows when the user edits a track: open lyrics are checked again.
+    private(set) var corrections: Int = 0
     @ObservationIgnored private var store: LibraryStore?
     @ObservationIgnored private var provider: LyricsProvider?
     /// The Diagnostics line.
@@ -34,6 +36,8 @@ final class LyricsLibrary {
         summary = "Testi: \(counts[.synced] ?? 0) sincronizzati · \(counts[.plain] ?? 0) semplici"
             + " · \(counts[.instrumental] ?? 0) strumentali · \(counts[.missing] ?? 0) non trovati"
     }
+
+    func noteCorrection() { corrections &+= 1 }
 
     func hasWords(_ trackID: Int64) -> Bool {
         if LibraryDemo.mode != nil { return LibraryDemo.lyrics(trackID: trackID)?.kind.hasText ?? false }
@@ -127,8 +131,10 @@ final class LyricsLibrary {
     /// "Rimuovi testo": a wrong text goes, and is not looked for again unless the user asks.
     func remove(_ trackID: Int64) async {
         do {
+            let track: TrackRecord? = try await store?.track(id: trackID)
             try await store?.storeLyrics(
-                trackID: trackID, kind: .removed, synced: nil, plain: nil, askedAt: LibraryClock.nowMilliseconds())
+                trackID: trackID, kind: .removed, synced: nil, plain: nil, askedAt: LibraryClock.nowMilliseconds(),
+                song: track.map { (track: TrackRecord) -> String in Self.song(of: track) })
         } catch {
             DiagLog.log("lyrics: write FAILED (\((error as NSError).code))")
         }

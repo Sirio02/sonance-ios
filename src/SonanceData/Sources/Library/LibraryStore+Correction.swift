@@ -16,6 +16,22 @@ public struct TrackCorrection: Sendable, Equatable {
         self.artists = artists
         self.album = album
     }
+
+    public init(_ track: TrackRecord) {
+        self.init(
+            title: track.title, version: track.version,
+            artists: track.artists.map { (artist: TrackArtist) -> String in artist.name }, album: track.albumTitle)
+    }
+
+    /// A field the user left as it was (`opened`) takes what the track holds now: recognition may have written to it
+    /// while the form was open.
+    func over(_ now: TrackCorrection, opened: TrackCorrection) -> TrackCorrection {
+        return TrackCorrection(
+            title: title == opened.title ? now.title : title,
+            version: (version ?? "") == (opened.version ?? "") ? now.version : version,
+            artists: artists == opened.artists ? now.artists : artists,
+            album: (album ?? "") == (opened.album ?? "") ? now.album : album)
+    }
 }
 
 extension LibraryStore {
@@ -24,11 +40,16 @@ extension LibraryStore {
     /// already had ("mina" to "Mina") is the same artist or album in the library, so it changes for all.
     ///
     /// The album follows the track when nothing else is on it: its cover stays, and so does its year. The MusicBrainz
-    /// recording is forgotten when title, version or main artist changed. Throws `LibraryError.notFound` for an unknown
+    /// recording and the lyrics are forgotten when it is another song now. `opened`: what the form showed at first. Throws `LibraryError.notFound` for an unknown
     /// track, `LibraryError.emptyMetadata` without a title or an artist; nothing is written then.
     @discardableResult
-    public func correctTrack(trackID: Int64, _ typed: TrackCorrection) throws -> TrackRecord {
+    public func correctTrack(
+        trackID: Int64, _ wanted: TrackCorrection, opened: TrackCorrection? = nil
+    ) throws -> TrackRecord {
         guard let old: TrackRecord = try loadTrack(id: trackID) else { throw LibraryError.notFound }
+        let typed: TrackCorrection = opened.map { (first: TrackCorrection) -> TrackCorrection in
+            wanted.over(TrackCorrection(old), opened: first)
+        } ?? wanted
         let title: String = typed.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let credits: [ArtistCredit] = LibraryStore.credits(named: typed.artists, before: old.artists)
         let clean: [CleanCredit] = LibraryStore.cleanCredits(credits)
@@ -49,6 +70,15 @@ extension LibraryStore {
             if move.leaves { _ = try self.run("UPDATE track SET album_id = NULL WHERE id = ?", [.integer(trackID)]) }
             if move.carriesCover, let oldAlbum: Int64 = before.albumID {
                 try self.carryCover(from: oldAlbum, toAlbumOf: trackID)
+                if move.takesOthers {
+                    _ = try self.run(
+                        "UPDATE track SET album_id = (SELECT album_id FROM track WHERE id = ?) WHERE album_id = ?",
+                        [.integer(trackID), .integer(oldAlbum)])
+                }
+            }
+            if !sameSong {
+                try self.forgetLyrics(
+                    trackID: trackID, unlessOf: LyricsSong.key(title: title, version: typed.version, artist: main.name))
             }
             _ = try self.run(
                 """
@@ -96,6 +126,8 @@ extension LibraryStore {
         var leaves: Bool = false
         /// The old album goes away with this change, so its cover follows.
         var carriesCover: Bool = false
+        /// The other tracks of the old album come along.
+        var takesOthers: Bool = false
     }
 
     private func albumMove(to typed: String?, from albumID: Int64?, old: TrackRecord, sameMain: Bool) throws -> AlbumMove {
@@ -109,18 +141,31 @@ extension LibraryStore {
             "SELECT count(*) FROM track WHERE album_id = ?", [.integer(albumID)]
         ) { (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0) }.first == 1
         if SearchKey.make(title) == SearchKey.make(album.title) {
-            // A single by the wrong artist: its album was by the wrong artist too, who would stay in the library for it.
+            // The album was by the wrong artist too, who would stay in the library for it once no track there is theirs.
             let isByMain: Bool = SearchKey.make(album.albumArtistName ?? "") == old.artistKey
-            if isAlone && !sameMain && isByMain { return AlbumMove(ref: AlbumRef(title: title), carriesCover: true) }
-            return AlbumMove(keeps: true)
+            guard !sameMain, isByMain, let artistID: Int64 = album.albumArtistID else { return AlbumMove(keeps: true) }
+            let theirs: Int64? = try query(
+                """
+                SELECT count(*) FROM track t JOIN track_artist ta ON ta.track_id = t.id
+                WHERE t.album_id = ? AND t.id <> ? AND ta.artist_id = ?
+                """,
+                [.integer(albumID), .integer(old.id), .integer(artistID)]
+            ) { (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0) }.first
+            if theirs != 0 { return AlbumMove(keeps: true) }
+            return AlbumMove(ref: AlbumRef(title: title), carriesCover: true, takesOthers: true)
         }
         // The same artist: still the album artist it had ("Various Artists" of a compilation).
         let artist: String? = sameMain ? album.albumArtistName : nil
         return AlbumMove(ref: AlbumRef(title: title, artist: artist), carriesCover: isAlone && sameMain)
     }
 
-    /// Never over a cover the new album already has.
+    /// Only to an album made for this track: one the library already had keeps its own look.
     private func carryCover(from oldAlbum: Int64, toAlbumOf trackID: Int64) throws {
+        let others: Int64? = try query(
+            "SELECT count(*) FROM track WHERE id <> ? AND album_id = (SELECT album_id FROM track WHERE id = ?)",
+            [.integer(trackID), .integer(trackID)]
+        ) { (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0) }.first
+        guard others == 0 else { return }
         _ = try run(
             """
             UPDATE album SET (cover_file, palette) = (SELECT cover_file, palette FROM album WHERE id = ?)
@@ -133,6 +178,13 @@ extension LibraryStore {
             WHERE id = (SELECT album_id FROM track WHERE id = ?) AND year IS NULL
             """,
             [.integer(oldAlbum), .integer(trackID)])
+    }
+
+    /// A text found for another song, or for nobody knows which (before migration 12), goes with the wrong title.
+    private func forgetLyrics(trackID: Int64, unlessOf song: String) throws {
+        guard let known: TrackLyricsRecord = try lyrics(trackID: trackID) else { return }
+        if known.song != nil && LyricsSong.isSame(known.song, song) { return }
+        _ = try run("DELETE FROM track_lyrics WHERE track_id = ?", [.integer(trackID)])
     }
 
     /// The key is the same: only what is shown changes, and the search text of the tracks that hold it.

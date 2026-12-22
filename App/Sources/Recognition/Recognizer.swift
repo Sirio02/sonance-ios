@@ -556,7 +556,8 @@ actor Recognizer {
                 recordingMBID: match.recordingMBID, albumTitle: release?.title, albumArtist: release?.albumArtist,
                 releaseGroupMBID: release?.releaseGroupID, year: release?.year)
             do {
-                try await store.applyEnrichment(trackID: item.trackID, fill: fill)
+                // Edited by the user meanwhile ("Modifica dati"): the answer is about the old data.
+                guard try await store.applyEnrichment(trackID: item.trackID, fill: fill) != nil else { return .done }
             } catch {
                 session.writeFailures += 1
                 return .unchanged
@@ -638,14 +639,18 @@ actor Recognizer {
     ) async -> CoverFetch {
         guard settings.useCoverArt, !releaseGroup.isEmpty,
             let track: TrackRecord = try? await store.track(id: trackID),
-            let albumID: Int64 = track.albumID,
-            let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: albumID),
+            // None: the user moved the track to another album, which this cover may not belong to.
+            track.releaseGroupMBID != nil,
+            let askedFor: Int64 = track.albumID,
+            let info: AlbumCoverInfo = try? await store.albumCoverInfo(albumID: askedFor),
             info.coverFile == nil, !info.hasPalette
         else { return .done }
         let outcome: CoverOutcome = await CoverArtProvider(queue: queue).frontCover(
             releaseGroupID: releaseGroup, priority: priority)
         if case .busy(let retryAfter) = outcome { return .busy(retryAfter) }
-        guard case .image(let data) = outcome, !data.isEmpty, !Task.isCancelled else { return .done }
+        guard case .image(let data) = outcome, !data.isEmpty, !Task.isCancelled,
+            let albumID: Int64 = await coverTarget(of: track, album: askedFor)
+        else { return .done }
         let fileName: String = "\(releaseGroup.lowercased()).jpg"
         let url: URL = layout.coverURL(fileName: fileName)
         do {
@@ -660,5 +665,18 @@ actor Recognizer {
         }
         session.covers += 1
         return .done
+    }
+
+    /// Where a downloaded cover goes: the album it was asked for, or the one that took its place while it was on the way
+    /// (the user fixed the album's name or the artist's). Nil when the track is another album's now.
+    private func coverTarget(of track: TrackRecord, album albumID: Int64) async -> Int64? {
+        if (try? await store.album(id: albumID)) != nil { return albumID }
+        guard let now: TrackRecord = try? await store.track(id: track.id), let newID: Int64 = now.albumID,
+            now.artistKey == track.artistKey
+                || SearchKey.make(now.albumTitle ?? "") == SearchKey.make(track.albumTitle ?? ""),
+            let album: AlbumRecord = try? await store.album(id: newID), album.trackCount == 1,
+            album.coverFile == nil, album.palette == nil
+        else { return nil }
+        return newID
     }
 }

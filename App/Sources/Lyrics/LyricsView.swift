@@ -399,6 +399,7 @@ struct LyricsDriver: View {
         let trackID: Int64?
         let runs: Bool
         let recheck: Int
+        let corrections: Int
     }
 
     /// Grows when the library changes under "Prima va riconosciuto il brano": the track may be recognized now.
@@ -411,7 +412,8 @@ struct LyricsDriver: View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .task(id: Key(trackID: row?.id, runs: runs, recheck: recheck)) {
+            .task(id: Key(
+                trackID: row?.id, runs: runs, recheck: recheck, corrections: LyricsLibrary.shared.corrections)) {
                 guard runs else { return }
                 let next: TrackRow? = player.queue.upNext.first.flatMap { (entry: QueueEntry) -> TrackRow? in
                     player.row(for: entry)

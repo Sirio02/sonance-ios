@@ -12,12 +12,14 @@ with wrong tags in its file, stayed wrong.
 3. **For whom:** this track only. Exception: another spelling of a name the track already had (case, accents; same
    `SearchKey`) is the same artist or album in the library, so it changes for every track. A name that is new to the track
    takes the spelling the library already has.
-4. **Album:** when the track was alone on its album, the cover and the year follow the new title, or the new artist if the
-   title stays. Otherwise the track moves without the cover. A compilation keeps its album artist. An empty field takes the
+4. **Album:** when the track was alone on its album, the cover and the year follow the new title. When only the artist changes
+   and no other track there is by the old one, the whole album passes to the new artist. Otherwise the track moves without the
+   cover, and an album the library already had keeps its own look. A compilation keeps its album artist. An empty field takes the
    track off its album.
-5. **Afterwards** the track is `userConfirmed` (`typed`): recognition and enrichment leave it alone. The choice is remembered
-   for the same file name. The MusicBrainz recording is forgotten when title, version or main artist changed. Lyrics and
-   artist photos are looked for again by their own rules (ADR 0045, 0046).
+5. **Afterwards** the track is `userConfirmed` (`typed`): recognition and enrichment leave it alone. A lookup that was
+   running writes nothing, and a field the user did not touch keeps what arrived meanwhile. The choice is remembered for
+   untagged files of the same name (tagged ones never read it, ADR 0031). When title, version or main artist changed, the
+   MusicBrainz recording and the lyrics are forgotten; open lyrics are looked for again at once.
 6. An album or artist page whose last track went away closes by itself.
 
 ## Consequences

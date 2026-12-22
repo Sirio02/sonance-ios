@@ -63,10 +63,15 @@ struct TrackDraft: Sendable, Equatable {
 
     /// What to store, nil without a title or an artist.
     var correction: TrackCorrection? {
+        let values: TrackCorrection = self.values
+        return values.title.isEmpty || values.artists.isEmpty ? nil : values
+    }
+
+    /// The fields without spaces around and without empty names.
+    var values: TrackCorrection {
         let names: [String] = artists.map { (artist: Artist) -> String in TrackDraft.trimmed(artist.name) }
             .filter { (name: String) -> Bool in !name.isEmpty }
         let title: String = TrackDraft.trimmed(self.title)
-        guard !title.isEmpty, !names.isEmpty else { return nil }
         let version: String = TrackDraft.trimmed(self.version)
         let album: String = TrackDraft.trimmed(self.album)
         return TrackCorrection(
@@ -91,7 +96,7 @@ struct TrackEditSheet: View {
 
     private var isChanged: Bool {
         guard let original else { return false }
-        return draft.correction != original.correction
+        return draft.values != original.values
     }
 
     private var canSave: Bool { return !busy && isChanged && draft.correction != nil }
@@ -225,10 +230,10 @@ struct TrackEditSheet: View {
     }
 
     private func save() {
-        guard canSave, let correction: TrackCorrection = draft.correction else { return }
+        guard canSave, let correction: TrackCorrection = draft.correction, let original else { return }
         busy = true
         Task {
-            let done: Bool = await LibraryData.correct(trackID: row.id, correction)
+            let done: Bool = await LibraryData.correct(trackID: row.id, correction, opened: original.values)
             busy = false
             if done { dismiss() } else { failed = true }
         }
