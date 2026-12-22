@@ -25,7 +25,8 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
 2. Results of `docs/checklist-6.4.md`; their fixes go on `wip/slice-6.5`, with the artist photo chosen from the phone
-   (ADR 0045 #7, migration 11, `docs/checklist-6.5.md`): next IPA. Then criteria #7 and #8, `reports/phase-6.md`.
+   (ADR 0045 #7, migrations 11-12, `docs/checklist-6.5.md`; 12 review findings fixed, CI with UI green: run 51071469078):
+   review the last fixes, IPA #58. Then criteria #7 and #8, `reports/phase-6.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -54,8 +55,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
-- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7).
-- 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
+- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7). 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
 - 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
   inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
 - 12-06: Phase 3 gate passed. Standing OK: the agent fast-forwards `main` at every slice end; skills on a third repeat.
