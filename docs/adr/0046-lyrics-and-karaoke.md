@@ -13,9 +13,10 @@ I-17.
 ## Decision
 1. **When:** a text is looked for only when the lyrics are open, and then also for the next track of the queue. A miss is
    asked again after 14 days, or when the track's title, artist or album changed. A text found is kept for good.
-2. **Which:** `/api/get` by title, first artist, album and length; without an album or on a 404, one `/api/search`. A
-   result must have the same title and artist (folded) and a length within 3 s. More artists after ours are fine only
-   when the length matches. Timed before untimed.
+2. **Which:** `/api/get` by title, first artist, album and length (up to an hour); without timed words from it, one
+   `/api/search`. A result must have the same title and artist (folded) and a length within 3 s; ours among other artists
+   is fine only when the length matches. Timed, then untimed, then "instrumental". A live, acoustic or remixed track takes
+   only the words of the original, never its times.
 3. **Where:** `track_lyrics` (migration 10): in the database, so in the backup; it goes away with the track. "Rimuovi
    testo" is remembered (kind 4), so a wrong text does not come back by itself.
 4. **Player:** the lyrics button makes the disc small, on top; it turns, a tap is play/pause, it takes no hand

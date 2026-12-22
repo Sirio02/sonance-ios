@@ -31,18 +31,20 @@ final class LyricsProviderTests: XCTestCase {
     }
 
     private func lookup(
-        _ fake: FakeTransport, title: String = "Lanterna", artist: String = "Banda Uno", album: String? = "Porto",
+        _ fake: FakeTransport, title: String = "Lanterna", version: String? = nil, artist: String = "Banda Uno", album: String? = "Porto",
         durationMs: Int? = 200_000
     ) async -> LyricsLookupOutcome {
         return await provider(fake).lookup(
-            title: title, artist: artist, album: album, durationMs: durationMs, priority: .visible)
+            title: title, version: version, artist: artist, album: album, durationMs: durationMs, priority: .visible)
     }
 
     /// The answer of a lookup that goes straight to the search.
-    private func searched(_ records: [Record], durationMs: Int? = 200_000) async -> LyricsLookupOutcome {
+    private func searched(
+        _ records: [Record], title: String = "Lanterna", version: String? = nil, durationMs: Int? = 200_000
+    ) async -> LyricsLookupOutcome {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("/api/search?", [.json(list(records))])
-        return await lookup(fake, album: nil, durationMs: durationMs)
+        return await lookup(fake, title: title, version: version, album: nil, durationMs: durationMs)
     }
 
     func testTheExactSignatureIsAskedFirstAndTrusted() async {
@@ -219,5 +221,95 @@ final class LyricsProviderTests: XCTestCase {
         XCTAssertEqual(unknownLength, .notFound)
         let other: LyricsLookupOutcome = await searched([Record(artistName: "Banda Unodue", plainLyrics: "x")])
         XCTAssertEqual(other, .notFound)
+    }
+
+    func testAnEmptyOrUntimedExactRecordIsNotTheLastWord() async {
+        for (exact, expected) in [
+            (Record(), LyricsLookupOutcome.synced(lrc: lrc, plain: nil)),
+            (Record(plainLyrics: "il faro"), .synced(lrc: lrc, plain: nil)),
+        ] {
+            let fake: FakeTransport = FakeTransport()
+            await fake.stub("/api/get?", [.json(json(exact))])
+            await fake.stub("/api/search?", [.json(list([Record(id: 2, syncedLyrics: lrc)]))])
+            let outcome: LyricsLookupOutcome = await lookup(fake)
+            XCTAssertEqual(outcome, expected)
+        }
+        let nothingBetter: FakeTransport = FakeTransport()
+        await nothingBetter.stub("/api/get?", [.json(json(Record(plainLyrics: "il faro")))])
+        await nothingBetter.stub("/api/search?", [.code(503)])
+        let kept: LyricsLookupOutcome = await lookup(nothingBetter)
+        XCTAssertEqual(kept, .plain("il faro"))
+        let empty: FakeTransport = FakeTransport()
+        await empty.stub("/api/get?", [.json(json(Record()))])
+        await empty.stub("/api/search?", [.code(503)])
+        let later: LyricsLookupOutcome = await lookup(empty)
+        XCTAssertEqual(later, .retryLater, "an empty record and a busy search are not a miss")
+    }
+
+    func testATrackOverAnHourGoesStraightToTheSearch() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("/api/search?", [.json(list([Record(duration: 4_001, plainLyrics: "il faro")]))])
+        let outcome: LyricsLookupOutcome = await lookup(fake, durationMs: 4_000_000)
+        XCTAssertEqual(outcome, .plain("il faro"))
+        let count: Int = await fake.requestCount()
+        XCTAssertEqual(count, 1)
+    }
+
+    func testGuestsAndApostrophesDoNotHideATitle() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("/api/search?", [.json(list([Record(plainLyrics: "il faro")]))])
+        let outcome: LyricsLookupOutcome = await lookup(fake, title: "Lanterna (feat. Neon Corsari)", album: nil)
+        XCTAssertEqual(outcome, .plain("il faro"))
+        let urls: [String] = await fake.urls()
+        XCTAssertEqual(TestSupport.queryValue("track_name", in: urls[0]), "Lanterna")
+        let curly: LyricsLookupOutcome = await searched(
+            [Record(trackName: "Lombra", plainLyrics: "x")], title: "L\u{2019}ombra")
+        XCTAssertEqual(curly, .plain("x"))
+    }
+
+    func testOursAmongOtherArtists() async {
+        for credit: String in ["Banda Uno feat. Ada", "Ada, Banda Uno", "Ada & Banda Uno"] {
+            let outcome: LyricsLookupOutcome = await searched([Record(artistName: credit, plainLyrics: "il faro")])
+            XCTAssertEqual(outcome, .plain("il faro"), credit)
+        }
+    }
+
+    func testWordsBeforeAnInstrumentalFlag() async {
+        let flagged: Record = Record(id: 1, duration: 200, instrumental: true)
+        let words: Record = Record(id: 2, duration: 201, plainLyrics: "il faro")
+        let outcome: LyricsLookupOutcome = await searched([flagged, words])
+        XCTAssertEqual(outcome, .plain("il faro"))
+    }
+
+    func testARecordWithoutWordsOrLengthDoesNotDecide() async {
+        let useful: Record = Record(id: 2, duration: 200, syncedLyrics: lrc)
+        let unknown: LyricsLookupOutcome = await searched([Record(id: 1, duration: 260), useful], durationMs: nil)
+        XCTAssertEqual(unknown, .synced(lrc: lrc, plain: nil), "the empty one does not count as a disagreement")
+        let noLength: Record = Record(id: 1, duration: 0, syncedLyrics: lrc)
+        let fitting: Record = Record(id: 2, duration: 200, plainLyrics: "il faro")
+        let outcome: LyricsLookupOutcome = await searched([noLength, fitting])
+        XCTAssertEqual(outcome, .plain("il faro"), "times of an unknown length may be another recording's")
+        let alone: LyricsLookupOutcome = await searched([noLength])
+        XCTAssertEqual(alone, .synced(lrc: lrc, plain: nil))
+    }
+
+    func testAnotherVersionLendsItsWordsNotItsTimes() async {
+        let studio: Record = Record(id: 1, plainLyrics: "il faro", syncedLyrics: lrc)
+        let acoustic: Record = Record(id: 2, trackName: "Lanterna (Acoustic)", syncedLyrics: "[00:03.00]piano")
+        let words: LyricsLookupOutcome = await searched([studio], version: "Acoustic")
+        XCTAssertEqual(words, .plain("il faro"))
+        let own: LyricsLookupOutcome = await searched([studio, acoustic], version: "Acoustic")
+        XCTAssertEqual(own, .synced(lrc: "[00:03.00]piano", plain: nil))
+        let original: LyricsLookupOutcome = await searched([acoustic])
+        XCTAssertEqual(original, .notFound)
+        let remaster: LyricsLookupOutcome = await searched([studio], version: "Remastered 2011")
+        XCTAssertEqual(remaster, .synced(lrc: lrc, plain: "il faro"), "the same recording")
+        let instrumental: LyricsLookupOutcome = await searched([studio], version: "Instrumental")
+        XCTAssertEqual(instrumental, .notFound)
+        let fake: FakeTransport = FakeTransport()
+        _ = await lookup(fake, version: "Live")
+        let urls: [String] = await fake.urls()
+        XCTAssertEqual(TestSupport.queryValue("track_name", in: urls[0]), "Lanterna (Live)")
+        XCTAssertEqual(TestSupport.queryValue("track_name", in: urls[1]), "Lanterna")
     }
 }

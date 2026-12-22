@@ -236,7 +236,8 @@ public enum AlbumTracklist {
         "cover": "cover",
     ]
 
-    private static func otherRecording(_ text: String) -> Set<String> {
+    /// Which of those words `text` holds.
+    public static func otherRecording(_ text: String) -> Set<String> {
         return Set(NameFold.tokens(text).compactMap { (word: String) -> String? in otherRecordingWords[word] })
     }
 

@@ -71,8 +71,8 @@ final class LyricsLibrary {
         else { return .later }
         let first: TrackArtist? = track.artists.min { (a: TrackArtist, b: TrackArtist) -> Bool in a.position < b.position }
         let outcome: LyricsLookupOutcome = await provider.lookup(
-            title: track.title, artist: first?.name ?? "", album: track.albumTitle, durationMs: track.durationMs,
-            priority: priority)
+            title: track.title, version: track.version, artist: first?.name ?? "", album: track.albumTitle,
+            durationMs: track.durationMs, priority: priority)
         // A restore may have started meanwhile: the database is about to be replaced.
         if Task.isCancelled || RestoreGate.isPending { return .later }
         let kind: LyricsKind
