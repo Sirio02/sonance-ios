@@ -4,7 +4,7 @@ Status: Accepted (2026-12-22, slices 6.3-6.4; layout, search moment and list mar
 I-17.
 
 ## Context
-- SPEC 9.5 / SPEC 19 #8: synced lyrics within ±150 ms with the output latency taken into account, an offset per track, a
+- SPEC 7.4 / SPEC 19 #8: synced lyrics within ±150 ms with the output latency taken into account, an offset per track, a
   tap on a line seeks within 100 ms, an instrumental track is not an error.
 - LRCLIB needs no key; lyrics are copyrighted: personal use, kept on the device.
 - I-17 wanted the scratch to move the text. The user: no scratch while the karaoke is on, it would be useless and it
