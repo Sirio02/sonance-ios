@@ -36,6 +36,7 @@ public struct LyricsProvider: Sendable {
 
     /// - Parameters:
     ///   - title: as shown in the library (a version is asked for only when the title says it).
+    ///   - artist: the first credited artist.
     ///   - album: nil or blank skips the exact request.
     ///   - durationMs: nil skips the exact request, and a search answers only when its results agree on the length.
     public func lookup(
@@ -134,7 +135,11 @@ public struct LyricsProvider: Sendable {
         // A name of punctuation only would equal any other such name.
         if titleKey.isEmpty || artistKey.isEmpty { return .notFound }
         let named: [LRCLIBRecord] = records.filter { (record: LRCLIBRecord) -> Bool in
-            key(record.trackName ?? record.name ?? "") == titleKey && key(record.artistName ?? "") == artistKey
+            guard key(record.trackName ?? record.name ?? "") == titleKey else { return false }
+            let credited: String = key(record.artistName ?? "")
+            // "Banda Uno & Ada": more artists after ours, and only the length can tell it is the same recording.
+            return credited == artistKey
+                || (durationMs != nil && length(record.duration) != nil && credited.hasPrefix(artistKey + " "))
         }
         var asked: Double? = nil
         if let milliseconds: Int = durationMs { asked = Double(milliseconds) / 1000 }

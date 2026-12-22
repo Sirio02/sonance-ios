@@ -210,4 +210,14 @@ final class LyricsProviderTests: XCTestCase {
         let gone: LyricsLookupOutcome = await lookup(FakeTransport(), album: nil)
         XCTAssertEqual(gone, .retryLater, "the search answers a list, never a 404")
     }
+
+    func testMoreArtistsAfterOursNeedAMatchingLength() async {
+        let duet: Record = Record(artistName: "Banda Uno & Ada", plainLyrics: "il faro")
+        let found: LyricsLookupOutcome = await searched([duet])
+        XCTAssertEqual(found, .plain("il faro"))
+        let unknownLength: LyricsLookupOutcome = await searched([duet], durationMs: nil)
+        XCTAssertEqual(unknownLength, .notFound)
+        let other: LyricsLookupOutcome = await searched([Record(artistName: "Banda Unodue", plainLyrics: "x")])
+        XCTAssertEqual(other, .notFound)
+    }
 }

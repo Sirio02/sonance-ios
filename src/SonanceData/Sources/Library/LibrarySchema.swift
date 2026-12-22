@@ -18,6 +18,7 @@ public enum LibrarySchema {
         Migration(version: 7, name: "recognition: track.confirmed_by", sql: LibrarySchema.migration7),
         Migration(version: 8, name: "albums: album_tracklist, album_catalog_track", sql: LibrarySchema.migration8),
         Migration(version: 9, name: "artists: artist_image", sql: LibrarySchema.migration9),
+        Migration(version: 10, name: "tracks: track_lyrics", sql: LibrarySchema.migration10),
     ]
 
     // Conventions for every table below:
@@ -345,6 +346,21 @@ public enum LibrarySchema {
             license      TEXT,
             page_url     TEXT,
             asked_at     INTEGER NOT NULL
+        ) STRICT;
+        """
+
+    // Migration 10 (slice 6.3, ADR 0046): the lyrics of a track, or the memory of a miss.
+    // - `kind` is `LyricsKind`: 0 none found, 1 untimed, 2 timed, 3 instrumental, 4 taken away by the user.
+    // - `synced` is the LRC text as received, `offset_ms` the user's correction (positive = later).
+    // - The row goes away with the track, and into the backup with the database.
+    static let migration10: String = """
+        CREATE TABLE track_lyrics (
+            track_id   INTEGER PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+            kind       INTEGER NOT NULL CHECK (kind BETWEEN 0 AND 4),
+            synced     TEXT,
+            plain      TEXT,
+            offset_ms  INTEGER NOT NULL DEFAULT 0,
+            asked_at   INTEGER NOT NULL
         ) STRICT;
         """
 }
