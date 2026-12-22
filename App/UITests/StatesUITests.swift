@@ -382,7 +382,15 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 10), "missing the demo album \(id)")
         tile.tap()
         let play = app.buttons["album.play"]
-        XCTAssertTrue(play.waitForExistence(timeout: 10), "missing the album play button")
+        // With the largest text the album's header fills the screen, and the list builds the button only when reached.
+        XCTAssertTrue(app.descendants(matching: .any)["album.header"].waitForExistence(timeout: 10),
+                      "the album page did not open")
+        var swipes = 0
+        while !(play.waitForExistence(timeout: 2) && play.isHittable) && swipes < 5 {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+        XCTAssertTrue(play.exists, "missing the album play button")
         play.tap()
         openPlayer(app)
         XCTAssertTrue(app.descendants(matching: .any)["player.title"].waitForExistence(timeout: 10),

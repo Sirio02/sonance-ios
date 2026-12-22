@@ -46,6 +46,14 @@ final class SelfTestUITests: XCTestCase {
         keep("126-autotest-scratch", app)
         skip.tap()
         let enough = app.buttons["Basta così"]
+        if !enough.waitForExistence(timeout: 8), skip.exists {
+            // Seen once in CI (run 51020570750): a tap in the middle of "Salta" did nothing. Kept in the artifact.
+            let note = XCTAttachment(string: "the first tap on Salta did nothing")
+            note.name = "selftest-tocco-perso"
+            note.lifetime = .keepAlways
+            add(note)
+            skip.tap()
+        }
         XCTAssertTrue(enough.waitForExistence(timeout: 15), "missing the drag step")
         keep("127-autotest-mini", app)
         enough.tap()
