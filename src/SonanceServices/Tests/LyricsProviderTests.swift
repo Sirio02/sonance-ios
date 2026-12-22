@@ -136,6 +136,14 @@ final class LyricsProviderTests: XCTestCase {
         let fitting: Record = Record(id: 2, duration: 202, plainLyrics: "il molo")
         let best: LyricsLookupOutcome = await searched([longer, fitting])
         XCTAssertEqual(best, .plain("il molo", isFinal: true))
+        let intro: LyricsLookupOutcome = await searched([Record(duration: 300, plainLyrics: "il faro")])
+        XCTAssertEqual(intro, .notFound, "too far: another piece of the same name")
+        let twin: Record = Record(id: 3, duration: 195, plainLyrics: "Il faro!")
+        let agreed: LyricsLookupOutcome = await searched([longer, twin])
+        XCTAssertEqual(agreed, .plain("Il faro!", isFinal: true), "the closest one")
+        let stranger: Record = Record(id: 4, duration: 194, plainLyrics: "vento sul molo")
+        let split: LyricsLookupOutcome = await searched([longer, stranger])
+        XCTAssertEqual(split, .notFound, "two songs of the same name: no telling which")
         let timesOnly: LyricsLookupOutcome = await searched([Record(duration: 206, syncedLyrics: lrc)])
         XCTAssertEqual(timesOnly, .notFound)
         let backing: LyricsLookupOutcome = await searched([Record(duration: 206, instrumental: true)])
@@ -188,6 +196,16 @@ final class LyricsProviderTests: XCTestCase {
         XCTAssertEqual(found.outcome, .plain("il faro", isFinal: true), "never its times")
         XCTAssertEqual(TestSupport.queryValue("track_name", in: found.url), "Lanterna")
         XCTAssertEqual(TestSupport.queryValue("artist_name", in: found.url), "Banda Uno")
+    }
+
+    func testOnlyTheVersionBracketIsLeftOut() async {
+        let original: Record = Record(trackName: "Lanterna (Parte 2)", duration: 260, plainLyrics: "il faro", syncedLyrics: lrc)
+        let other: Record = Record(id: 2, plainLyrics: "il molo")
+        let found = await lastSearch([other, original], title: "Lanterna (Parte 2) (Live)")
+        XCTAssertEqual(found.outcome, .plain("il faro", isFinal: true), "a live one may be longer")
+        XCTAssertEqual(TestSupport.queryValue("track_name", in: found.url), "Lanterna (Parte 2)")
+        let remaster = await lastSearch([Record(syncedLyrics: lrc)], title: "Lanterna (Remastered 2011)")
+        XCTAssertEqual(remaster.outcome, .synced(lrc: lrc, plain: nil), "the same recording")
     }
 
     func testTheLastSearchIsSkippedWithAnAnswerAndABusyOneIsNoMiss() async {

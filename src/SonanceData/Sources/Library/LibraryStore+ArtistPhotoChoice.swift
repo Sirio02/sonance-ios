@@ -39,8 +39,9 @@ extension LibraryStore {
         }
     }
 
-    /// Before an artist nothing uses any more is deleted: its photo choice passes to the artist of `trackID` that is the
-    /// same name spelled another way (recognition turned "Beatles" into "The Beatles"), if that one has no choice.
+    /// Before an artist nothing uses any more is deleted: its photo choice passes to the artist in use that has the
+    /// same name spelled another way (recognition turned "Beatles" into "The Beatles"), if that one has no choice. First
+    /// those of `trackID`, then the whole library: an earlier correction may have made it.
     func carryPhotoChoice(ofArtist artistID: Int64, toTrack trackID: Int64) throws {
         let names: [String] = try query(
             """
@@ -56,10 +57,13 @@ extension LibraryStore {
         guard let name: String = names.first else { return }
         let heirs: [(id: Int64, name: String)] = try query(
             """
-            SELECT a.id, a.name FROM track_artist ta JOIN artist a ON a.id = ta.artist_id WHERE ta.track_id = ?
-            AND NOT EXISTS (SELECT 1 FROM artist_photo_choice p WHERE p.artist_id = a.id) ORDER BY ta.position
+            SELECT a.id, a.name FROM artist a WHERE a.id <> ?
+            AND NOT EXISTS (SELECT 1 FROM artist_photo_choice p WHERE p.artist_id = a.id)
+            AND (EXISTS (SELECT 1 FROM track_artist WHERE artist_id = a.id)
+                OR EXISTS (SELECT 1 FROM album WHERE album_artist_id = a.id))
+            ORDER BY EXISTS (SELECT 1 FROM track_artist WHERE artist_id = a.id AND track_id = ?) DESC, a.id
             """,
-            [.integer(trackID)]
+            [.integer(artistID), .integer(trackID)]
         ) { (row: SQLiteStatement) -> (id: Int64, name: String) in
             var reader: RowReader = RowReader(statement: row)
             let id: Int64 = reader.integer()
@@ -70,6 +74,19 @@ extension LibraryStore {
         }) else { return }
         _ = try run(
             "UPDATE artist_photo_choice SET artist_id = ? WHERE artist_id = ?", [.integer(heir.id), .integer(artistID)])
+    }
+
+    /// Forgets the choices whose picture is gone (a phone restored from iCloud has the database, not the covers): the
+    /// automatic photo comes back. Returns how many.
+    @discardableResult
+    public func dropOwnArtistPhotos(fileNames: [String]) throws -> Int {
+        return try connection.transaction { () throws -> Int in
+            var dropped: Int = 0
+            for fileName: String in fileNames {
+                dropped += try self.run("DELETE FROM artist_photo_choice WHERE file_name = ?", [.text(fileName)])
+            }
+            return dropped
+        }
     }
 
     /// The user's pictures in use, sorted: in the backup, and never pruned from Library/Covers.

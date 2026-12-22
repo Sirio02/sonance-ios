@@ -19,7 +19,7 @@ I-17.
    `/api/search`. A result must have the same title and artist (folded) and a length within 3 s; ours among other artists
    is fine only when the length matches. Timed, then untimed, then "instrumental". A live, acoustic or remixed track takes
    only the words of the original, never its times; the same for a record of the same title and artist at another length
-   (12-22). When nothing is found, one more search: a version said in the title without it, for the words; otherwise the
+   (12-22), at most 15% apart and only when all such records agree on the words (an artist can have several "Intro"). When nothing is found, one more search: a version said in the title without it, for the words; otherwise the
    title with the second artist, or alone, because the first artist may be there under another name. In that search a
    shorter or longer form of the name ("Banda" for "Banda Uno") or another artist of the track is enough, always with a
    length within 3 s. Accepted risk: a namesake song of a similar name and equal length; "Rimuovi testo" takes it away.

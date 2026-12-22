@@ -3,11 +3,12 @@
 public enum LyricsSong {
     /// Title proper, what makes it another recording, first artist. Stored (`track_lyrics.song`), compared by `isSame`.
     public static func key(title: String, version: String?, artist: String) -> String {
-        let main: String = NameFold.fold(NameFold.mainTitle(title))
-        let said: String = title + " " + (version ?? "")
-        var kinds: Set<String> = AlbumTracklist.otherRecording(said)
-        if NameFold.tokens(said).contains("live") { kinds.insert("live") }
-        return [main.isEmpty ? NameFold.fold(title) : main, kinds.sorted().joined(separator: " "), artist]
+        // The guests may stand before or after the version.
+        let bare: String = RecordingKind.withoutVersions(GuestBracket.split(title)?.title ?? title)
+        let main: String = GuestBracket.split(bare)?.title ?? bare
+        let kinds: Set<String> = RecordingKind.kinds(
+            title + " " + (version ?? ""), beside: NameFold.tokens(NameFold.mainTitle(title)))
+        return [NameFold.fold(main), kinds.sorted().joined(separator: " "), artist]
             .joined(separator: "\n")
     }
 

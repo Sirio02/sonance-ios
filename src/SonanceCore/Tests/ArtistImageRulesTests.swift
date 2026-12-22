@@ -17,7 +17,8 @@ final class ArtistImageRulesTests: XCTestCase {
     func testAnotherSpellingIsTheSameArtistAndALongerNameIsNot() {
         XCTAssertTrue(ArtistImageRules.isSpelling("Lanterne", of: "The Lanterne"))
         XCTAssertTrue(ArtistImageRules.isSpelling("LANTERNE BLU", of: "Lanterne Blu"))
-        XCTAssertTrue(ArtistImageRules.isSpelling("Lanterna Blu", of: "Lanterne Blu"))
+        XCTAssertTrue(ArtistImageRules.isSpelling("Ada & Orsa", of: "Ada and Orsa"))
+        XCTAssertFalse(ArtistImageRules.isSpelling("Lanterna", of: "Lanterne"), "one letter can be another person")
         XCTAssertFalse(ArtistImageRules.isSpelling("Lanterne", of: "Lanterne Latina"))
         XCTAssertFalse(ArtistImageRules.isSpelling("Lanterne", of: "Orsa Minore"))
         XCTAssertFalse(ArtistImageRules.isSpelling("", of: ""))

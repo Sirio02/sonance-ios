@@ -43,10 +43,20 @@ final class ArtistCatalog {
         Task { await refreshSummary() }
         // Photos of artists that are gone, or replaced by a newer one; off the main actor.
         Task.detached(priority: .utility) {
+            await ArtistCatalog.dropLostPhotos(store: store)
             guard let kept: Set<String> = try? await store.artistImageFiles() else { return }
             let removed: Int = layout.pruneArtistImages(keeping: kept)
             if removed > 0 { DiagLog.log("artists: photos pruned=\(removed)") }
         }
+    }
+
+    /// A phone restored from iCloud has the database but not the covers: a chosen picture that is gone is no choice.
+    nonisolated private static func dropLostPhotos(store: LibraryStore) async {
+        guard !RestoreGate.isPending, let files: [String] = try? await store.ownArtistPhotoFiles() else { return }
+        let lost: [String] = files.filter { (name: String) -> Bool in !fileExists(name) }
+        guard !lost.isEmpty, let dropped: Int = try? await store.dropOwnArtistPhotos(fileNames: lost), dropped > 0 else { return }
+        DiagLog.log("artists: own photos lost=\(dropped)")
+        await MainActor.run { LibraryHost.shared.noteChange() }
     }
 
     nonisolated static func fileExists(_ fileName: String) -> Bool {

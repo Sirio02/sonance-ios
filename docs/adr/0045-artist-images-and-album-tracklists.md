@@ -39,7 +39,7 @@ check of ADR 0020.
    as JPEG without metadata; or no photo; or the automatic one again. The choice wins over the automatic answer, is
    kept apart from it (`artist_photo_choice`, migration 11), and while there is one nothing is asked. The file is in
    `Library/Covers`, so Sonance's backup carries it with no change of format. It never leaves the phone otherwise. When a
-   correction only changes the spelling of the name ("Beatles", "The Beatles"), the choice follows it; another artist
+   correction only changes the spelling of the name ("Beatles", "The Beatles"), the choice follows it, never to a name one letter apart; another artist
    never inherits it.
 
 ## Consequences

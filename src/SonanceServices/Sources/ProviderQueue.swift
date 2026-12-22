@@ -159,6 +159,8 @@ public actor ProviderQueue {
     private var heldUntil: [String: Double] = [:]
     /// A server that asks for more than this is not believed.
     static let longestHoldSeconds: Double = 6 * 3600
+    /// A wait this short is sat out by the next request.
+    static let shortHoldSeconds: Double = 10
     private var nextWaiterID: UInt64 = 0
     /// True when the latest request failed because the device is offline (not a timeout, not a busy provider); any
     /// answer from a server resets it. The recognition status line tells "offline" from "service busy" with it.
@@ -239,7 +241,15 @@ public actor ProviderQueue {
         var totalWaited: Double = 0
         if let until: Double = heldUntil[host] {
             let left: Double = until - (await clock.now())
-            if left > 0 { return .busy(retryAfterSeconds: left) }
+            if left > ProviderQueue.shortHoldSeconds { return .busy(retryAfterSeconds: left) }
+            if left > 0 {
+                // MusicBrainz sheds load with 1 s: the requests in line wait it out instead of failing one after the other.
+                do {
+                    try await clock.sleep(seconds: left)
+                } catch {
+                    return .busy(retryAfterSeconds: nil)
+                }
+            }
             heldUntil[host] = nil
         }
         while true {

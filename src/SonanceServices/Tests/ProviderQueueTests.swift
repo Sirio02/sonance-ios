@@ -177,6 +177,22 @@ final class ProviderQueueTests: XCTestCase {
         guard case .response = late else { return XCTFail("the wait is over") }
     }
 
+    /// One request that gives up on a shedding server does not make the next one fail unsent.
+    func testAShortWaitIsSatOutByTheNextRequest() async {
+        let fake: FakeTransport = FakeTransport()
+        let shed: FakeReply = .code(503, retryAfter: "5")
+        await fake.stub("itunes.apple.com", [shed, .code(200)])
+        let clock: TestClock = TestClock()
+        let queue: ProviderQueue = ProviderQueue(
+            version: "1.0", transport: fake, clock: clock, policy: TestSupport.unspaced)
+        let first: QueueResult = await queue.perform(get(iTunesURL), priority: .visible)
+        XCTAssertEqual(first, .busy(retryAfterSeconds: 5))
+        let second: QueueResult = await queue.perform(get(iTunesURL), priority: .background)
+        guard case .response = second else { return XCTFail("it was sent after the wait") }
+        let sleeps: [Double] = await clock.sleeps
+        XCTAssertEqual(sleeps, [5])
+    }
+
     func testOfflineAndTimeoutAreBusyNeverFailed() async {
         let fake: FakeTransport = FakeTransport()
         await fake.stub("musicbrainz.org", [.failure(.offline)])

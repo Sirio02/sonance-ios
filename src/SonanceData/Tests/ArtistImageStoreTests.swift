@@ -130,6 +130,27 @@ final class ArtistImageStoreTests: XCTestCase {
         }
     }
 
+    /// The first track was corrected to the new spelling, the last one to somebody else.
+    func testTheUsersPhotoFindsASpellingMadeBefore() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let first: TrackRecord = try await add(store, "a", artists: ["Lanterne"])
+        let last: TrackRecord = try await add(store, "b", artists: ["Lanterne"])
+        let old: Int64 = try await artistID(store, "Lanterne")
+        _ = try await store.setArtistPhotoChoice(artistID: old, .own(fileName: "own-artist-1.jpg"), at: 1)
+        for (track, name): (TrackRecord, String) in [(first, "The Lanterne"), (last, "Orsa Minore")] {
+            _ = try await store.updateMetadata(
+                trackID: track.id, title: track.title, version: nil, artists: [ArtistCredit(name: name, role: .primary)],
+                album: nil, year: nil)
+        }
+        let heir: Int64 = try await artistID(store, "The Lanterne")
+        let choice: ArtistPhotoChoice? = try await store.artistPhotoChoice(artistID: heir)
+        XCTAssertEqual(choice, ArtistPhotoChoice.own(fileName: "own-artist-1.jpg"))
+        let dropped: Int = try await store.dropOwnArtistPhotos(fileNames: ["own-artist-1.jpg", "own-artist-9.jpg"])
+        XCTAssertEqual(dropped, 1)
+        let none: ArtistPhotoChoice? = try await store.artistPhotoChoice(artistID: heir)
+        XCTAssertNil(none)
+    }
+
     func testANewAutomaticAnswerLeavesTheUsersPhoto() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         _ = try await add(store, "a", artists: ["Banda Uno"])

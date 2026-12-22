@@ -98,9 +98,9 @@ public struct LyricsProvider: Sendable {
     /// artist, or alone. Only our length can then tell that it is the same recording: nil without it.
     static func lastSearch(_ wanted: Wanted, others: [String]) -> (url: URL?, others: [String]?)? {
         if wanted.kinds.contains("instrumental") { return nil }
-        let main: String = NameFold.mainTitle(wanted.baseTitle)
-        if !wanted.kinds.isEmpty && key(main) != key(wanted.baseTitle) {
-            if key(main).isEmpty { return nil }
+        let bare: String = RecordingKind.withoutVersions(wanted.baseTitle)
+        let main: String = GuestBracket.split(bare)?.title ?? bare
+        if key(main) != key(wanted.baseTitle) {
             return (url: searchURL(title: main, artist: wanted.artist), others: nil)
         }
         if wanted.durationMs == nil { return nil }
@@ -197,14 +197,14 @@ public struct LyricsProvider: Sendable {
             self.artist = artist
             self.durationMs = durationMs
             artistKey = LyricsProvider.key(artist)
-            let main: String = NameFold.mainTitle(parts.title)
-            mainTokens = NameFold.tokens(main)
-            kinds = LyricsProvider.kinds(title + " " + version, beside: mainTokens)
+            mainTokens = NameFold.tokens(NameFold.mainTitle(parts.title))
+            kinds = RecordingKind.kinds(title + " " + version, beside: mainTokens)
             titleKeys = Set([
                 LyricsProvider.key(title), LyricsProvider.key(parts.title),
-                LyricsProvider.key(parts.title + " " + parts.version), kinds.isEmpty ? "" : LyricsProvider.key(main),
+                LyricsProvider.key(parts.title + " " + parts.version),
+                LyricsProvider.key(RecordingKind.withoutVersions(parts.title)),
             ]).subtracting([""])
-            exactTitle = kinds == LyricsProvider.kinds(title, beside: mainTokens)
+            exactTitle = kinds == RecordingKind.kinds(title, beside: mainTokens)
                 ? title : baseTitle + " (" + version + ")"
         }
     }
@@ -212,7 +212,8 @@ public struct LyricsProvider: Sendable {
     /// The best search result with this title and artist (folded). First the records whose length is known to fit, then
     /// those that hold no length; among them timed, then untimed, then "instrumental" (a backing track has the song's name
     /// and length); then the closest length, then the lowest id. Last the words, never the times, of the same title and
-    /// artist at another length: another cut of the song. Records with nothing to show are passed over.
+    /// artist at another length: another cut of the song, not another "Intro" (`isAnotherCut`, `haveSameWords`). Records
+    /// with nothing to show are passed over.
     ///
     /// With `others` (keys) the first artist may be there under a shorter or longer name, or only another artist of ours:
     /// the length must fit.
@@ -237,7 +238,7 @@ public struct LyricsProvider: Sendable {
                     } ?? false)
             guard isWhole || among else { continue }
             var read: LyricsLookupOutcome = outcome(of: record)
-            if kinds(name, beside: wanted.mainTokens) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
+            if RecordingKind.kinds(name, beside: wanted.mainTokens) != wanted.kinds { read = wordsOnly(of: read, record: record, for: wanted) }
             if read != .notFound { usable.append((record: record, outcome: read, shared: isWhole ? 0 : 1)) }
         }
         if asked == nil {
@@ -249,6 +250,8 @@ public struct LyricsProvider: Sendable {
                 return .notFound
             }
         }
+        /// The words lent by records of another length.
+        var lent: [String] = []
         var best: (outcome: LyricsLookupOutcome, tier: Int, shared: Int, distance: Double, id: Int)? = nil
         for item in usable {
             var distance: Double = Double.infinity
@@ -258,10 +261,12 @@ public struct LyricsProvider: Sendable {
                 if let found: Double = length(item.record.duration) {
                     distance = abs(found - ours)
                     if distance > durationToleranceSeconds {
-                        if item.shared > 0 { continue }
+                        // A version named as such is the same song at any length.
+                        if item.shared > 0 || (wanted.kinds.isEmpty && !isAnotherCut(found, of: ours)) { continue }
                         read = wordsOnly(of: item.outcome, record: item.record, for: wanted)
-                        if read == .notFound { continue }
-                        tier = 6
+                        guard case .plain(let words, _) = read else { continue }
+                        lent.append(words)
+                        tier = lentTier - 1  // `.plain` adds one below
                     }
                 } else {
                     tier = 3
@@ -281,7 +286,24 @@ public struct LyricsProvider: Sendable {
             best = (outcome: read, tier: tier, shared: item.shared, distance: distance, id: id)
         }
         guard let chosen = best else { return .notFound }
+        if chosen.tier == lentTier, let first: String = lent.first, !lent.allSatisfy({ (words: String) -> Bool in
+            haveSameWords(words, first)
+        }) { return .notFound }
         return chosen.outcome
+    }
+
+    private static let lentTier: Int = 7
+
+    /// A radio edit or a longer fade is about as long as the original; twice the length is another piece.
+    private static func isAnotherCut(_ seconds: Double, of ours: Double) -> Bool {
+        return abs(seconds - ours) <= 0.15 * max(seconds, ours)
+    }
+
+    /// Two transcriptions of one song share most of their words; two songs of the same name do not.
+    private static func haveSameWords(_ first: String, _ second: String) -> Bool {
+        let a: Set<String> = Set(NameFold.tokens(first))
+        let b: Set<String> = Set(NameFold.tokens(second))
+        return Double(a.intersection(b).count) >= 0.5 * Double(min(a.count, b.count))
     }
 
     /// A credit that can be our track's under other names: one of its other artists, or the first one with fewer words
@@ -351,19 +373,6 @@ public struct LyricsProvider: Sendable {
             if !NameFold.fold(head).isEmpty && words.isSubset(of: NameFold.tokens(tail)) { return (head, tail) }
         }
         return (title, version)
-    }
-
-    /// The words of `text`, beyond those of the title proper, that make it another recording ("Live Forever" is not
-    /// live; "Live Forever (Live)" is). "Live" counts here, because the times differ.
-    static func kinds(_ text: String, beside main: [String]) -> Set<String> {
-        var rest: [String] = NameFold.tokens(text)
-        for word: String in main {
-            if let index: Int = rest.firstIndex(of: word) { rest.remove(at: index) }
-        }
-        var found: Set<String> = AlbumTracklist.otherRecording(rest.joined(separator: " "))
-        let tokens: Set<String> = Set(rest)
-        if tokens.contains("live") || tokens.isSuperset(of: ["dal", "vivo"]) { found.insert("live") }
-        return found
     }
 
     /// Folded, with a trailing guest bracket dropped (as `AlbumTracklist` compares titles) and without apostrophes:

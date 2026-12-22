@@ -17,17 +17,15 @@ public enum ArtistImageRules {
 
     private static let articles: Set<String> = ["the", "i", "gli", "le", "il", "la", "lo"]
 
-    /// The same artist under another spelling ("Beatles" and "The Beatles", or a typo): the user's photo follows the name.
-    /// Never one name inside a longer one: that may be somebody else.
+    /// The same artist under another spelling (case, accents, "&" for "and", "Beatles" for "The Beatles"): the user's photo
+    /// follows the name. Never a longer name or one letter apart: that may be somebody else ("Giorgio" and "Giorgia").
     public static func isSpelling(_ name: String, of other: String) -> Bool {
-        let first: [String] = nameWords(name)
-        let second: [String] = nameWords(other)
-        if first.isEmpty || first.count != second.count { return false }
-        return zip(first, second).allSatisfy { (pair: (String, String)) -> Bool in NameFold.tokensMatch(pair.0, pair.1) }
+        let words: [String] = nameWords(name)
+        return !words.isEmpty && words == nameWords(other)
     }
 
     private static func nameWords(_ name: String) -> [String] {
-        let words: [String] = NameFold.tokens(name)
+        let words: [String] = GuestBracket.matchKey(name).split(separator: " ").map { (word: Substring) -> String in String(word) }
         guard words.count > 1, let first: String = words.first, articles.contains(first) else { return words }
         return Array(words.dropFirst())
     }

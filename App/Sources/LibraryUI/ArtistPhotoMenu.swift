@@ -148,6 +148,8 @@ struct ArtistPhotoCropView: View {
                             .frame(
                                 width: side * CGFloat(crop.fittedWidth * zoom),
                                 height: side * CGFloat(crop.fittedHeight * zoom))
+                            // The ground a cut-out picture is saved on.
+                            .background(Color.white)
                             .offset(x: place.x * side, y: place.y * side)
                     }
                     RoundHole(side: side)
