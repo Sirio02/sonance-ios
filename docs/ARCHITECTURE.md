@@ -196,9 +196,10 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - The user's own photo (ADR 0045 #7): `ArtistPhotoMenu` (picker, framing with `PhotoCrop` from Core) ->
   `ArtistCatalog.choose` -> `Library/Covers/own-artist-*.jpg` and `artist_photo_choice` (migration 11).
 
-## Lyrics and karaoke (slices 6.3-6.4, ADR 0046)
-- Core (pure): `LRCParser`, `LyricsTimeline` (active line, seek), `LyricsRules`, `HeardPosition`. Services:
-  `LyricsProvider` (LRCLIB). Data: `track_lyrics` (migration 10), `LibraryStore+Lyrics`.
+## Lyrics and karaoke (slices 6.3-6.5, ADR 0046)
+- Core (pure): `LRCParser`, `LyricsTimeline` (active line, seek), `LyricsRules`, `HeardPosition`,
+  `RecordingKind` (live, remix: one reading for search and store), `LyricsSong`. Services: `LyricsProvider` (LRCLIB).
+  Data: `track_lyrics` (migrations 10 and 12), `LibraryStore+Lyrics`.
 - App (`App/Sources/Lyrics/`): `LyricsLibrary` (observed set of tracks with words, lookup and store), `LyricsModel` (open,
   full screen, content, active line), `LyricsView` (karaoke, plain text, notices, full screen). `LyricsDriver` runs the
   lookup and the 30 Hz line check, only while the player is on screen with the lyrics open.
