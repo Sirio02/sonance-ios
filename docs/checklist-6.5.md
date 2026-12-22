@@ -8,3 +8,11 @@
 5. **Togli la foto** e **Usa la foto automatica** su un artista che ne aveva una di Wikimedia: spariscono e tornano?
 6. **Chiudi e riapri l'app:** le foto scelte ci sono ancora?
 7. **Backup:** fai un backup dopo aver scelto una foto. Il ripristino la riporta (basta provarlo quando ti capita).
+
+## Correzioni ai testi e alle pagine
+8. **Brano corretto:** se un brano aveva il testo di un'altra canzone, correggilo dalla lista «Da rivedere» e
+   riapri il testo: quello sbagliato non c'è più.
+9. **Senza rete, «Cerca di nuovo»** su un brano che ha già il testo: il testo resta e l'app non dice che non ne ha trovato
+   uno migliore.
+10. **Brano appena importato:** apri il testo mentre è ancora da riconoscere. Quando il riconoscimento finisce, il testo
+    arriva da solo?
