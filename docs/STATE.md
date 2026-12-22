@@ -1,34 +1,31 @@
 # STATE
-Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.2 ·
-**Now: 6.3-6.4 lyrics and karaoke** (branch `wip/slice-6.3`, ADR 0046, IPA #57), then 6.5 device trial and gate 6.
+Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.4 ·
+**Now: device trial of 6.3-6.4** (IPA #57), then the user's own artist photo (`wip/slice-6.5`) and gate 6.
 
 ## Done
-- **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
-  `github.com/Sirio02/sonance-ios`, `main` = reference (the user's repo `sonance` is an unrelated PWA: never modify).
-  Deferred QA/review findings by phase: `docs/BACKLOG.md`.
-- **Phase 4** (12-08..13, IPA #28-#42, ADR 0029-0035): library, import, recognition, browsing, backup; trials in
-  `reports/slice-4.5-prova.md` (parser ≈ 79% on real names, real wrong accepts 0-1).
+- **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
+  12-13; recognition trials in `reports/slice-4.5-prova.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
+  reference (the user's repo `sonance` is an unrelated PWA: never modify). Deferred findings: `docs/BACKLOG.md`.
 - **Slices 5.0-5.5** (12-14..20, IPA #43-#53, ADR 0036-0043): queue, `PlayerModel`, product player; disc of the
   track; mini-vinyl, quick actions, Barra classica; likes, lock screen, sleep timer; EQ, limiter, crossfade; in-app
-  self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, 0 lost scratching,
-  first play 73-104 ms (limit 150), a new track on a stopped engine 104.9 ms (limit 100, 5 ms accepted). Reports:
-  `reports/slice-5.0-prova.md` .. `slice-5.5-prova.md`. Motto «Let it spin.» in every language.
+  self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, first play 73-104 ms
+  (limit 150), a new track on a stopped engine 104.9 ms (5 ms over, accepted). `reports/slice-5.0-prova.md`..`5.5`.
 - **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches.
   **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`): paused scratch 1.72 s, wake 15 ms; touch to audio 32.1 ms
   (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
 - **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): Deezer not usable (terms); how a reviewed track was confirmed
   (migration 7, ADR 0035 #5b); album page with the missing tracks from MusicBrainz, «7/12 in libreria» (migration 8).
-  **Device 12-22:** three findings, all in 6.2: an album opened in airplane mode never filled in (cause not proven:
-  one silent try per opening), missing tracks too alike, the playing track not marked.
+  **Device 12-22:** three findings, all solved in 6.2 (album opened in airplane mode: cause not proven).
 - **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
   themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
   namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
+- **Slices 6.3-6.4** (12-22, IPA **#57**, ADR 0046): lyrics from LRCLIB (migration 10), karaoke with the small disc,
+  full screen, mark in the lists, self-test step. CI run 51034800600. Checklist `docs/checklist-6.4.md`.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Artists without a free photo (Wikidata has none, Commons neither): the user asked for a manual search; proposed
-   instead, waiting for the OK: a photo chosen from the phone.
-3. Close 6.3-6.4 with `slice-close` (IPA #57, `docs/checklist-6.4.md`), then 6.5: device trial, `reports/phase-6.md`.
+2. Results of `docs/checklist-6.4.md`; their fixes go on `wip/slice-6.5`, with the artist photo chosen from the phone
+   (ADR 0045 #7, migration 11, `docs/checklist-6.5.md`): next IPA. Then criteria #7 and #8, `reports/phase-6.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -37,7 +34,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0035 SPEC 19 #5 recalibrated (synthetic parser, real end-to-end ≥ 80%, precision) · 0036 playback queue ·
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
-0044 paused hand · 0045 artist images, album tracklists (no Deezer)
+0044 paused hand · 0045 artist images, album tracklists (no Deezer) ·
+0046 lyrics and karaoke
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -45,13 +43,13 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-22: yes to an artist photo chosen from the phone (Wikimedia has none for some artists), in the IPA after #57.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
-- 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6. 5.6: by ear passed (no click,
-  flick ok); touch to audio 32.1 ms accepted (limit 32 kept).
+- 12-21: OK to push / CI / IPA / `main` for all of Phase 6; touch to audio 32.1 ms accepted (limit 32 kept).
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
-  tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable.
-- 12-20: first play limit 150 ms (ADR 0043); speed and loudness to Phase 7.
+  tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable; first play
+  limit 150 ms (ADR 0043); speed and loudness to Phase 7.
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
