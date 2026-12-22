@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 5.6 ·
-**Now: close 6.1** (CI, QA, IPA #55, `main`; device checklist `docs/checklist-6.1.md`), then 6.2 artist images.
+Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.2 ·
+**Now: 6.3-6.4 lyrics and karaoke** (branch `wip/slice-6.3`, ADR 0046, IPA #57), then 6.5 device trial and gate 6.
 
 ## Done
 - **Phases 1-4** (11-30..12-13): `reports/phase-1.md`..`phase-4.md`; **gate 4 passed 12-13** (ADR 0035). PUBLIC repo
@@ -16,15 +16,17 @@ Updated: 2026-12-21 (s31) · Phase: **6 — Discover data** (plan in `reports/ph
 - **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches.
   **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`): paused scratch 1.72 s, wake 15 ms; touch to audio 32.1 ms
   (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
-- **Slices 6.0-6.1** (12-21, branch `wip/slice-6.0`, ADR 0045): Deezer not usable (terms), artist images from
-  Wikimedia; how a reviewed track was confirmed (migration 7, ADR 0035 #5b); album page with the missing tracks
-  from MusicBrainz, counter «7/12 in libreria» (migration 8). Review: 8 findings fixed. CI green in parts (macOS runners
-  short on 12-21): unit 50898988143, UI rest 50904525804, UI heavy 50913440137; later commits touch no app code. IPA #55.
+- **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): Deezer not usable (terms); how a reviewed track was confirmed
+  (migration 7, ADR 0035 #5b); album page with the missing tracks from MusicBrainz, «7/12 in libreria» (migration 8).
+  **Device 12-22:** three findings, all in 6.2: an album opened in airplane mode never filled in (cause not proven:
+  one silent try per opening), missing tracks too alike, the playing track not marked.
+- **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
+  themselves, "Manca" label, playing mark in the lists. CI run 51020564096. Checklist `docs/checklist-6.2.md`.
 
-## First step on resume (recommended: Opus 5.5, effort high; Fable per ADR 0010 table)
+## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Close 6.1 with `slice-close`, then 6.2-6.5 (`reports/phase-5.md`). Flaky UI tests: `docs/BACKLOG.md`, Phase 5.
-3. On resume: download IPA #55 (run 50924400059) as `Sonance-b55.ipa`, fast-forward `main`, send `docs/checklist-6.1.md`.
+2. Results of `docs/checklist-6.2.md`; the `album:` lines of the device log tell why that album stayed incomplete.
+3. Close 6.3-6.4 with `slice-close` (IPA #57, `docs/checklist-6.4.md`), then 6.5: device trial, `reports/phase-6.md`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -41,6 +43,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
+  opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
 - 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6. 5.6: by ear passed (no click,
   flick ok); touch to audio 32.1 ms accepted (limit 32 kept).
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
@@ -72,4 +76,5 @@ Wikimedia numeric limits · free-signing changes · library loss on Team ID chan
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
   tries; amber 70%, red 90%. Session starts (session/Fable %): s14 40/20 · s16 6/9 · s19 5/17 · s21 14/17 · s22 0/–.
-- s23-s31 (12-14..21, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 (mid-session).
+- s23-s32 (12-14..22, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 (mid-session) ·
+  s32 0/5.
