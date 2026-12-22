@@ -360,7 +360,12 @@ final class StatesUITests: XCTestCase {
         app.buttons["tab.library"].tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
-        rows.element(boundBy: 1).tap()
+        settle(seconds: 1.0)
+        // Home lists the same tracks, and its hidden rows are found too.
+        guard let row = rows.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            return XCTFail("no track row can be tapped")
+        }
+        row.tap()
         let marked = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'library.track.' AND value CONTAINS 'In riproduzione'"))
         XCTAssertTrue(marked.firstMatch.waitForExistence(timeout: 10), "no row says it is being played")
