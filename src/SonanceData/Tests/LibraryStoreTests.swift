@@ -59,8 +59,8 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
         XCTAssertEqual(LibrarySchema.latestVersion, 11)
         let result: MigrationResult = try migrator.migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 10))
-        for table: String in ["artist", "album", "track", "track_artist", "track_search"] {
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 11))
+        for table: String in ["artist", "album", "track", "track_artist", "track_search", "artist_photo_choice"] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'")
             XCTAssertEqual(found, 1, "missing table \(table)")
         }
