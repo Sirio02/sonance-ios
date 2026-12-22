@@ -135,6 +135,20 @@ public struct SelfTestMeasures: Sendable, Equatable {
         }
     }
 
+    /// The karaoke (ADR 0046), seconds.
+    public struct Karaoke: Sendable, Equatable {
+        /// Heard position minus the line's start, at each change of line.
+        public var lineErrors: [Double]
+        /// From the tap on a line to the music there.
+        public var taps: [Double]
+
+        public init(lineErrors: [Double], taps: [Double]) {
+            self.lineErrors = lineErrors
+            self.taps = taps
+        }
+    }
+
+    public var karaoke: Karaoke?
     public var audio: Audio?
     /// Play to sound, seconds: the first play after the app's launch; the test's own first play when something had
     /// already played in this launch (it loads a new track on a stopped engine); the later ones, from a pause.
@@ -170,6 +184,11 @@ public enum SelfTestRules {
     public static let firstPlayLimit: Double = 0.150
     /// The record must be where the hand took it, within this many seconds of audio.
     public static let pausedScratchTolerance: Double = 0.15
+    /// The active line against the music as heard, and a tap on a line.
+    public static let karaokeLineLimit: Double = 0.150
+    public static let karaokeTapLimit: Double = 0.100
+    public static let minimumKaraokeLines: Int = 5
+    public static let minimumKaraokeTaps: Int = 3
     /// ADR 0017 #4 (60 Hz device): software p95 and total with the output latency.
     public static let softwareLatencyLimit: Double = 0.017
     public static let totalLatencyLimit: Double = 0.032
@@ -204,6 +223,12 @@ public enum SelfTestRules {
             id: "scratch.simulated", title: "Frame con scratch simulato", m.simulatedScratchFrames,
             minimum: minimumScratchFrames))
         result.append(pausedScratch(m.pausedScratch))
+        result.append(karaoke(
+            id: "karaoke.line", title: "Karaoke, riga attiva", m.karaoke?.lineErrors, limit: karaokeLineLimit,
+            minimum: minimumKaraokeLines))
+        result.append(karaoke(
+            id: "karaoke.tap", title: "Karaoke, tocco su una riga", m.karaoke?.taps, limit: karaokeTapLimit,
+            minimum: minimumKaraokeTaps))
         result.append(drags(
             id: "drag.simulated", title: "Mini-vinile, spostamenti simulati", count: m.simulatedDrags,
             m.simulatedDragFrames))
@@ -271,6 +296,18 @@ public enum SelfTestRules {
         return SelfTestCheck(
             id: id, title: title, value: value, target: target,
             verdict: follows && scratch.stayedPaused ? .pass : .fail)
+    }
+
+    /// The worst sample, early or late.
+    private static func karaoke(
+        id: String, title: String, _ samples: [Double]?, limit: Double, minimum: Int
+    ) -> SelfTestCheck {
+        let target: String = "<= \(ms(limit, digits: 0)) ms"
+        let sizes: [Double] = (samples ?? []).map { (value: Double) -> Double in abs(value) }
+        guard let worst: Double = sizes.max() else { return missing(id: id, title: title, target: target) }
+        return SelfTestCheck(
+            id: id, title: title, value: "max \(ms(worst)) ms (n \(sizes.count))", target: target,
+            verdict: sizes.count < minimum ? .notMeasured : (worst <= limit ? .pass : .fail))
     }
 
     private static func fades(_ fades: SelfTestMeasures.Fades?) -> SelfTestCheck {

@@ -3921,16 +3921,6 @@
         }
       }
     },
-    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive · Artist photos: Wikimedia Commons"
-          }
-        }
-      }
-    },
     "Wikimedia (foto degli artisti)": {
       "localizations": {
         "en": {
@@ -3957,6 +3947,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the page of the photo"
+          }
+        }
+      }
+    },
+    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons · Testi: LRCLIB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive · Artist photos: Wikimedia Commons · Lyrics: LRCLIB"
+          }
+        }
+      }
+    },
+    "LRCLIB (testi dei brani)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LRCLIB (song lyrics)"
+          }
+        }
+      }
+    },
+    "Testo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics"
+          }
+        }
+      }
+    },
+    "Testo disponibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics available"
+          }
+        }
+      }
+    },
+    "Cerco il testo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for the lyrics"
+          }
+        }
+      }
+    },
+    "Brano strumentale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrumental track"
+          }
+        }
+      }
+    },
+    "Nessun testo trovato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No lyrics found"
+          }
+        }
+      }
+    },
+    "Testo rimosso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics removed"
+          }
+        }
+      }
+    },
+    "Cerca di nuovo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search again"
+          }
+        }
+      }
+    },
+    "Il testo non è disponibile adesso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lyrics are not available right now"
+          }
+        }
+      }
+    },
+    "La ricerca dei testi è spenta in Impostazioni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics search is off in Settings"
+          }
+        }
+      }
+    },
+    "Testo non sincronizzato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics without timing"
+          }
+        }
+      }
+    },
+    "Pausa strumentale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrumental break"
+          }
+        }
+      }
+    },
+    "Porta la musica a questa riga": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves the music to this line"
+          }
+        }
+      }
+    },
+    "Testo a schermo intero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-screen lyrics"
+          }
+        }
+      }
+    },
+    "Esci dallo schermo intero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave full screen"
+          }
+        }
+      }
+    },
+    "Tempo del testo: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics timing: %@"
+          }
+        }
+      }
+    },
+    "Anticipa di 0,1 secondi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0.1 seconds earlier"
+          }
+        }
+      }
+    },
+    "Ritarda di 0,1 secondi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0.1 seconds later"
+          }
+        }
+      }
+    },
+    "Azzera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
+    "Testi da LRCLIB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics from LRCLIB"
+          }
+        }
+      }
+    },
+    "Rimuovi testo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove lyrics"
+          }
+        }
+      }
+    },
+    "Opzioni del testo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics options"
+          }
+        }
+      }
+    },
+    "Tocca per play o pausa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to play or pause"
           }
         }
       }

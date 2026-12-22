@@ -22,6 +22,8 @@ struct VinylScreen: View {
     /// The shared disc (texture + angle); a laboratory pressing picked in "Taratura" overrides the track's.
     let discModel: DiscModel
     let hooks: VinylScreenHooks?
+    /// The words of the track (slice 6.4): while they are open the disc is small, on top, and takes no scratch.
+    private let lyrics: LyricsModel = LyricsModel.shared
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("vinyl.handLead") private var handLead = -0.5
@@ -76,19 +78,35 @@ struct VinylScreen: View {
     /// Gap between the top bar and the disc's square: with the rim margin (~16 pt) the rim sits
     /// about 28 pt below the buttons.
     private static let topGap: CGFloat = 12
+    /// The disc's square above the open lyrics.
+    private static let lyricsDiscSide: CGFloat = 132
 
     var body: some View {
+        let words: Bool = lyrics.isOpen
         VStack(spacing: 0) {
             handleZone
-            neutralGap(Self.topGap)
-            disc
-            neutralGap(Self.bandGap)
+            neutralGap(words ? 0 : Self.topGap)
+            disc(small: words)
+                .frame(height: words ? Self.lyricsDiscSide : nil)
+                .overlay {
+                    if words { LyricsTools(player: player, lyrics: lyrics) }
+                }
+            if words {
+                LyricsPane(
+                    player: player, disc: discModel, lyrics: lyrics, active: isActive && !lyrics.isImmersive,
+                    immersive: false
+                )
+                .transition(.opacity)
+            }
+            neutralGap(words ? 4 : Self.bandGap)
             PlayerTitleBand(player: player, lab: lab, discModel: discModel) { (swipe: TrackSwipe) in
                 changeTrack(swipe)
             }
             PlayerProgress(player: player, active: isActive)
                 .padding(.top, 8)
-            PlayerTransport(player: player, onSleep: { showSleep = true }, onQueue: { showQueue = true })
+            PlayerTransport(
+                player: player, showsLyrics: words, onLyrics: toggleLyrics, onSleep: { showSleep = true },
+                onQueue: { showQueue = true })
                 .padding(.top, 8)
                 .padding(.bottom, 12)
             if showTools { status }
@@ -96,7 +114,14 @@ struct VinylScreen: View {
         .foregroundStyle(.white)
         .tint(.white)
         .background(Color.black.ignoresSafeArea())
+        .background { LyricsDriver(player: player, disc: discModel, lyrics: lyrics, active: isActive) }
         .overlay { flash }
+        .overlay {
+            if words && lyrics.isImmersive {
+                ImmersiveLyrics(player: player, disc: discModel, lyrics: lyrics, active: isActive)
+                    .transition(.opacity)
+            }
+        }
         .sheet(isPresented: $showTuning) { tuning }
         .sheet(isPresented: $showQueue) { QueueSheet(player: player) }
         .sheet(isPresented: $showSleep) { SleepTimerSheet(player: player) }
@@ -118,6 +143,15 @@ struct VinylScreen: View {
         .defersSystemGestures(on: isActive ? .vertical : [])
         .persistentSystemOverlays(isActive ? .hidden : .automatic)
         .statusBarHidden(isActive)
+    }
+
+    /// The disc shrinks to the top and the words take its place; with Reduce Motion the two just change.
+    private func toggleLyrics() {
+        if UIAccessibility.isReduceMotionEnabled {
+            lyrics.toggle()
+        } else {
+            withAnimation(.smooth(duration: 0.35)) { lyrics.toggle() }
+        }
     }
 
     // MARK: Zones
@@ -234,13 +268,26 @@ struct VinylScreen: View {
     /// the touchable area: the drawn disc is `1 / (1 + rimHitTolerance)` of it, centred, so the
     /// rim margin is inside the view (no padding: on a 393 pt wide screen the square may span the
     /// full width, the drawn disc keeps ~18 pt side margins).
-    private var disc: some View {
+    /// `small` (lyrics open): no hand on the record, a tap is still play/pause.
+    private func disc(small: Bool) -> some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
             // Out of the modifier chain: keeps the type checker fast.
             let playbackValue: Text = player.isPlaying ? Text("in riproduzione") : Text("in pausa")
-            ScratchDiscSlot(lab: lab, model: discModel, hooks: hooks, slide: slide, travel: geometry.size.width)
+            let hint: Text = small
+                ? Text("Tocca per play o pausa") : Text("Trascina in cerchio per lo scratch, tocca per play o pausa")
+            ScratchDiscSlot(
+                lab: lab, model: discModel, hooks: hooks, slide: slide, travel: geometry.size.width, locked: small,
+                covered: lyrics.isImmersive
+            )
                 .frame(width: side, height: side)
+                .overlay {
+                    if small {
+                        Color.clear
+                            .contentShape(Circle())
+                            .onTapGesture { player.toggle() }
+                    }
+                }
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)
                 } action: { square in
@@ -251,7 +298,7 @@ struct VinylScreen: View {
                 .accessibilityLabel(Text("Vinile"))
                 .accessibilityIdentifier("playerDisc")  // UI tests (not shown to the user)
                 .accessibilityValue(playbackValue)
-                .accessibilityHint(Text("Trascina in cerchio per lo scratch, tocca per play o pausa"))
+                .accessibilityHint(hint)
                 .accessibilityAction(named: Text("Play o pausa")) { player.toggle() }
                 .accessibilityAction(named: Text("Avanti 10 secondi")) { player.skip(by: 10) }
                 .accessibilityAction(named: Text("Indietro 10 secondi")) { player.skip(by: -10) }
@@ -425,17 +472,21 @@ private struct ScratchDiscSlot: View {
     let slide: DiscSlide
     /// Width the slide travels per unit of `slide.position` (the player's width: the disc leaves the screen).
     let travel: CGFloat
+    /// The lyrics are open: the hand does not reach the record.
+    let locked: Bool
+    /// Full-screen lyrics lie over the disc: nothing to draw.
+    let covered: Bool
 
     var body: some View {
         let hidden = hooks?.scratchDiscHidden ?? false
         // The link stops only when the player is not the active screen (end of a close, or during
         // an open): it runs through the whole close, so a deferred hand `end` is flushed.
-        let linkPaused = !(hooks?.isActive ?? true)
+        let linkPaused = !(hooks?.isActive ?? true) || covered
         // A render-time offset only: the square reported to the shell (landing rect) never moves with the slide.
-        ScratchDiscView(lab: lab, model: model, suspended: hidden, linkPaused: linkPaused)
+        ScratchDiscView(lab: lab, model: model, suspended: hidden || locked, linkPaused: linkPaused)
             .opacity(hidden ? 0 : 1)
             .offset(x: slide.position * travel)
-            .allowsHitTesting(!hidden && !slide.isSliding)
+            .allowsHitTesting(!hidden && !locked && !slide.isSliding)
     }
 }
 

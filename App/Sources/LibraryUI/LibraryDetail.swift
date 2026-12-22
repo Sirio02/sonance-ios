@@ -194,6 +194,7 @@ private struct AlbumTrackButton: View {
                 AlbumRowText(
                     number: number, title: row.title, artist: row.artist == albumArtist ? nil : row.artist,
                     titleColor: theme.textPrimary)
+                LyricsMark(trackID: row.id)
                 LikedMark(trackID: row.id)
                 if row.needsReview {
                     Image(systemName: "questionmark.circle")

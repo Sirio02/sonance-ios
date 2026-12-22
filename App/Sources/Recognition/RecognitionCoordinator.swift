@@ -55,6 +55,7 @@ final class RecognitionCoordinator {
         recognizer = created
         self.libraryStore = store
         AlbumCatalog.shared.configure(store: store, queue: created.queue)
+        LyricsLibrary.shared.configure(store: store, queue: created.queue)
         ArtistCatalog.shared.configure(store: store, queue: created.queue, layout: layout)
         observing = Task { [weak self] in
             for await update: Recognizer.Session in created.updates {

@@ -435,6 +435,22 @@ final class DiscModel {
         return degrees * Double.pi / 180
     }
 
+    /// The position the listener hears at `time`, seconds in the current track (the karaoke, ADR 0046): the platter's
+    /// state carried on with its rate, minus the output latency.
+    func heardSeconds(player: PlayerModel, at time: Double) -> Double {
+        let known: Double = player.currentTime
+        guard let engine: PlaybackEngine = player.engine, let track = engine.currentTrack, track.sampleRate > 0 else {
+            return known
+        }
+        let state = engine.platterState
+        let published: Double = state.platter.playhead / track.sampleRate
+        // A jump the render thread has not reached yet, or another track: the player knows where it is going.
+        guard state.generation > 0, state.platter.timeline == track.id, abs(published - known) < 0.05 else { return known }
+        return HeardPosition.seconds(
+            published, rate: state.platter.rate, hostTime: state.hostTime, now: time,
+            outputLatency: lab.outputLatency(now: time))
+    }
+
     /// The engine the lab is attached to (`nil` until a vinyl surface attached the player).
     var engine: PlaybackEngine? { lab.engine }
 

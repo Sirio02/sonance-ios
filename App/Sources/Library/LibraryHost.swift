@@ -70,6 +70,7 @@ final class LibraryHost {
         recountTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))
             let tracks: Int? = try? await store.trackCount()
+            await LyricsLibrary.shared.reload()  // the marks of deleted tracks go
             guard let self else { return }
             self.recountTask = nil
             if let tracks: Int = tracks {

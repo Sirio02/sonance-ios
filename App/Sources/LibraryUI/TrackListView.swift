@@ -31,6 +31,7 @@ struct TrackRowView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
+            LyricsMark(trackID: row.id)
             LikedMark(trackID: row.id)
             if row.needsReview {
                 Image(systemName: "questionmark.circle")

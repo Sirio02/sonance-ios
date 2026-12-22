@@ -24,6 +24,7 @@ final class SelfTestModel {
         case jumps
         case scratch
         case pausedScratch
+        case karaoke
         case transitions
         case miniVinyl
         case scroll
@@ -36,6 +37,7 @@ final class SelfTestModel {
             case .jumps: return "Salti e cambi di brano"
             case .scratch: return "Scratch simulato"
             case .pausedScratch: return "Scratch a disco in pausa"
+            case .karaoke: return "Karaoke"
             case .transitions: return "Apertura e chiusura del player"
             case .miniVinyl: return "Mini-vinile"
             case .scroll: return "Scorrimento della libreria"
@@ -148,6 +150,7 @@ final class SelfTestModel {
             self?.cancel(because: "la musica si è fermata: una chiamata, Siri, le cuffie staccate o il timer")
         }
         shell.beginSelfTest()
+        LyricsModel.shared.beginSelfTest()
         shell.lab.beginIsolated()
         await automaticPart(shell: shell, tracks: tracks)
         if !cancelled { await guidedPart(shell: shell) }
@@ -167,6 +170,7 @@ final class SelfTestModel {
             case .jumps: await jumpsStep(player)
             case .scratch: await scratchStep(shell)
             case .pausedScratch: await pausedScratchStep(shell)
+            case .karaoke: await karaokeStep(shell)
             case .transitions: await transitionsStep(shell)
             case .miniVinyl: await miniVinylStep(shell)
             case .scroll: await scrollStep(shell)
@@ -199,6 +203,7 @@ final class SelfTestModel {
         shell.lab.setScrolling(false)
         shell.player.endSelfTest()
         shell.endSelfTest()
+        LyricsModel.shared.endSelfTest()
         // Back to the page the test was started from. The user's measurements come back last: the aborted drag and
         // this close are the test's own.
         if shell.phase == .expanded { shell.closePlayer() }
@@ -453,6 +458,46 @@ final class SelfTestModel {
         await wait(0.5)
         player.play()
         await wait(1)
+    }
+
+    /// A made-up text with a line per second (SPEC 19, ADR 0046): how late each line lights up against the music as
+    /// heard, then how long a tap on a line takes to move the music.
+    private func karaokeStep(_ shell: ShellModel) async {
+        let player: PlayerModel = shell.player
+        let lyrics: LyricsModel = LyricsModel.shared
+        guard await openPlayer(shell), let engine: PlaybackEngine = player.engine else { return }
+        if !player.isPlaying { player.play() }
+        player.seek(to: player.currentDuration * 0.1)
+        guard await wait(1) else { return }
+        let lines: [LyricLine] = (0..<900).map { (second: Int) -> LyricLine in
+            LyricLine(startMs: second * 1000, text: "Riga di prova numero \(second)")
+        }
+        lyrics.setTestTimeline(LyricsTimeline(lines: lines))
+        defer {
+            lyrics.onLineChange = nil
+            lyrics.setTestTimeline(nil)
+        }
+        guard await wait(1) else { return }  // the first line shown is not a change
+        var late: [Double] = []
+        lyrics.onLineChange = { (index: Int, heardMs: Int) in late.append(Double(heardMs - index * 1000) / 1000) }
+        await wait(8)
+        lyrics.onLineChange = nil
+        var taps: [Double] = []
+        for fraction: Double in [0.6, 0.3, 0.7, 0.2, 0.5] {
+            guard !cancelled, let track = engine.currentTrack, track.sampleRate > 0 else { break }
+            let index: Int = min(Int(player.currentDuration * fraction), lines.count - 1)
+            let tapped: Double = CACurrentMediaTime()
+            lyrics.jump(to: index, player: player)
+            let arrived: Bool = await wait(upTo: 1, poll: 0.004, until: {
+                let state = engine.platterState
+                let there: Double = state.platter.playhead / track.sampleRate - Double(index)
+                return state.platter.timeline == track.id && there >= 0 && there < 0.3
+            })
+            guard arrived else { break }
+            taps.append(CACurrentMediaTime() - tapped)
+            await wait(0.8)
+        }
+        if !cancelled { measures.karaoke = SelfTestMeasures.Karaoke(lineErrors: late, taps: taps) }
     }
 
     private func transitionsStep(_ shell: ShellModel) async {

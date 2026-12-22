@@ -47,7 +47,7 @@ struct SettingsView: View {
                 BackupSettingsSection()
                 Section {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
-                    Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons")
+                    Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons · Testi: LRCLIB")
                         .font(.footnote)
                         .foregroundStyle(themeStore.colors.textSecondary)
                 } header: {
@@ -269,6 +269,7 @@ private struct MetadataSection: View {
     @AppStorage(RecognitionSettings.iTunesKey) private var iTunes: Bool = true
     @AppStorage(RecognitionSettings.coverArtKey) private var coverArt: Bool = true
     @AppStorage(RecognitionSettings.wikimediaKey) private var wikimedia: Bool = true
+    @AppStorage(RecognitionSettings.lyricsKey) private var lyrics: Bool = true
 
     var body: some View {
         Section {
@@ -286,6 +287,9 @@ private struct MetadataSection: View {
             Toggle("Wikimedia (foto degli artisti)", isOn: $wikimedia)
                 .disabled(!online || !musicBrainz)
                 .accessibilityIdentifier("metadata.wikimedia")
+            Toggle("LRCLIB (testi dei brani)", isOn: $lyrics)
+                .disabled(!online)
+                .accessibilityIdentifier("metadata.lrclib")
         } header: {
             Text("Metadati online")
                 .secondaryText()

@@ -203,12 +203,16 @@ struct PlayerProgress: View {
 }
 
 /// Transport (SPEC 7.3): −10 s · previous · play/pause · next · +10 s, then shuffle · repeat · sleep timer · output
-/// (AirPlay, also with an empty queue) · queue. Every target is at least 44 pt; the active modes are marked by a filled
+/// (AirPlay, also with an empty queue) · lyrics · queue. Every target is at least 44 pt; the active modes are marked by a filled
 /// pill and by their VoiceOver value.
 struct PlayerTransport: View {
     let player: PlayerModel
+    let showsLyrics: Bool
+    let onLyrics: @MainActor () -> Void
     let onSleep: @MainActor () -> Void
     let onQueue: @MainActor () -> Void
+    /// Six pills and their gaps fit a 375 pt wide screen.
+    private static let pillWidth: CGFloat = 48
     /// Marks an active AirPlay output. The player is black in every theme, so always the accent made for a dark page.
     private static let activeOutput: Color = ThemeColors(Themes.notte).accent
 
@@ -230,7 +234,7 @@ struct PlayerTransport: View {
                 }
             }
             .disabled(!player.hasQueue)
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 modeButton(
                     "shuffle", label: "Shuffle", on: player.queue.isShuffled,
                     value: player.queue.isShuffled ? String(localized: "attivo") : String(localized: "spento"), id: "player.shuffle"
@@ -252,8 +256,14 @@ struct PlayerTransport: View {
                     onSleep()
                 }
                 RoutePickerButton(active: Self.activeOutput)
-                    .frame(width: 52, height: 44)
+                    .frame(width: Self.pillWidth, height: 44)
                     .background(Color.white.opacity(0.12), in: Capsule())
+                modeButton(
+                    "quote.bubble", label: "Testo", on: showsLyrics,
+                    value: showsLyrics ? String(localized: "attivo") : String(localized: "spento"), id: "player.lyrics"
+                ) {
+                    onLyrics()
+                }
                 modeButton("list.bullet", label: "Coda", on: false, value: nil, id: "player.queue") {
                     onQueue()
                 }
@@ -309,7 +319,7 @@ struct PlayerTransport: View {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(on ? Color.black : Color.white)
-                .frame(width: 52, height: 44)
+                .frame(width: Self.pillWidth, height: 44)
                 .background(on ? Color.white : Color.white.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)

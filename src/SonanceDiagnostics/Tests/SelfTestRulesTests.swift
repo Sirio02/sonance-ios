@@ -90,6 +90,20 @@ final class SelfTestRulesTests: XCTestCase {
         XCTAssertEqual(try verdict("scratch.paused", measures), .fail, "no answer")
     }
 
+    func testTheKaraokeIsJudgedOnItsWorstLineAndTap() throws {
+        var measures = SelfTestMeasures()
+        XCTAssertEqual(try verdict("karaoke.line", measures), .notMeasured)
+        measures.karaoke = SelfTestMeasures.Karaoke(lineErrors: [0.01, 0.03, 0.02, 0.01, -0.02], taps: [0.03, 0.02, 0.04])
+        XCTAssertEqual(try verdict("karaoke.line", measures), .pass)
+        XCTAssertEqual(try verdict("karaoke.tap", measures), .pass)
+        measures.karaoke = SelfTestMeasures.Karaoke(lineErrors: [0.01, 0.03, 0.02, 0.01, -0.2], taps: [0.03, 0.02, 0.14])
+        XCTAssertEqual(try verdict("karaoke.line", measures), .fail, "too early counts too")
+        XCTAssertEqual(try verdict("karaoke.tap", measures), .fail)
+        measures.karaoke = SelfTestMeasures.Karaoke(lineErrors: [0.01], taps: [0.03])
+        XCTAssertEqual(try verdict("karaoke.line", measures), .notMeasured, "one line proves nothing")
+        XCTAssertEqual(try verdict("karaoke.tap", measures), .notMeasured)
+    }
+
     func testFadesMustAllComplete() throws {
         var measures = SelfTestMeasures()
         measures.fades = SelfTestMeasures.Fades(asked: 2, completed: 2, skipped: 0, abandoned: 0)

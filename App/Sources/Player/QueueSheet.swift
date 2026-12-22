@@ -107,6 +107,7 @@ private struct QueueRow: View {
                 }
             }
             Spacer(minLength: 4)
+            if let row: TrackRow = row { LyricsMark(trackID: row.id) }
             if playing {
                 Image(systemName: "speaker.wave.2.fill")
                     .foregroundStyle(theme.accent)

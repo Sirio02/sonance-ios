@@ -63,7 +63,8 @@ final class SelfTestUITests: XCTestCase {
         row.lifetime = .keepAlways
         add(row)
         // Every automatic check must have a value: a step that silently does nothing would hide on the device too.
-        for title in ["Dissolvenze", "Frame con scratch simulato", "Scratch a disco in pausa", "Scorrimento della libreria"] {
+        for title in ["Dissolvenze", "Frame con scratch simulato", "Scratch a disco in pausa", "Karaoke, riga attiva",
+                      "Karaoke, tocco su una riga", "Scorrimento della libreria"] {
             let row = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "nessuna misura"))
             XCTAssertEqual(row.count, 0, "\(title): nothing measured")

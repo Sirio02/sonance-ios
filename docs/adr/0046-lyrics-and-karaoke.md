@@ -1,0 +1,33 @@
+# ADR 0046 — Lyrics from LRCLIB, karaoke with a small disc
+
+Status: Accepted (2026-12-22, slices 6.3-6.4; layout, search moment and list mark chosen by the user on 12-22). Closes
+I-17.
+
+## Context
+- SPEC 9.5 / SPEC 19 #8: synced lyrics within ±150 ms with the output latency taken into account, an offset per track, a
+  tap on a line seeks within 100 ms, an instrumental track is not an error.
+- LRCLIB needs no key; lyrics are copyrighted: personal use, kept on the device.
+- I-17 wanted the scratch to move the text. The user: no scratch while the karaoke is on, it would be useless and it
+  makes everything simpler. Yes to a "full immersion" with the text on the whole screen.
+
+## Decision
+1. **When:** a text is looked for only when the lyrics are open, and then also for the next track of the queue. A miss is
+   asked again after 14 days, or when the track's title, artist or album changed. A text found is kept for good.
+2. **Which:** `/api/get` by title, first artist, album and length; without an album or on a 404, one `/api/search`. A
+   result must have the same title and artist (folded) and a length within 3 s. More artists after ours are fine only
+   when the length matches. Timed before untimed.
+3. **Where:** `track_lyrics` (migration 10): in the database, so in the backup; it goes away with the track. "Rimuovi
+   testo" is remembered (kind 4), so a wrong text does not come back by itself.
+4. **Player:** the lyrics button makes the disc small, on top; it turns, a tap is play/pause, it takes no hand
+   (`ScratchTouchView` suspended). Full screen: only the words, on the cover's colour, controls on a tap.
+5. **Time:** the line follows the position as **heard**: the published platter state carried on with its rate, minus
+   `outputLatency` (`HeardPosition`, pure). It is checked 30 times a second while the text shows and the music plays; the
+   active line alone is redrawn per frame. The fill is an estimate from the length of the words: LRC times lines only.
+6. **Mark:** a small quotation bubble on the tracks whose words are on the device (lists, album, queue), never on an
+   instrumental. An observed set of IDs, like the likes: no list reloads.
+7. **Measure:** a self-test step, "Karaoke": worst line error (limit 150 ms) and tap to the music there (limit 100 ms).
+
+## Consequences
+- The scratch and the lyrics never fight for a finger; `Il disco segue` and the latency markers are untouched.
+- With Bluetooth the text is as right as the latency iOS reports; the offset per track corrects the rest.
+- Not done: editing or timing a text by hand, landscape (the app is portrait only). `docs/BACKLOG.md`.

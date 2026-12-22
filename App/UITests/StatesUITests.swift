@@ -391,6 +391,44 @@ final class StatesUITests: XCTestCase {
         keep("77-disco-coda-vuota", empty)
     }
 
+    /// The lyrics (slice 6.4) by demo album: 1 timed, 2 untimed, 3 instrumental, 4 none. The tone lasts 8 s, so the
+    /// music is paused before the pictures.
+    func testLyrics() {
+        let cases: [(String, Int, String, String?)] = [
+            ("143-testo-karaoke", 1, "it", nil),
+            ("146-testo-semplice", 2, "it", nil),
+            ("147-testo-strumentale", 3, "it", nil),
+            ("148-testo-assente", 4, "it", nil),
+            ("149-testo-grande", 1, "it", "UICTContentSizeCategoryAccessibilityXXXL"),
+            ("150-testo-inglese", 4, "en", nil),
+        ]
+        for (name, album, language, contentSize) in cases {
+            let app = launch(["library.demo": "1", "library.section": "albums", "disc.pressingMode": "cover"],
+                             language: language, contentSize: contentSize)
+            playAlbum(app, id: album)
+            app.buttons["player.playPause"].tap()
+            app.buttons["player.lyrics"].tap()
+            XCTAssertTrue(app.buttons["lyrics.menu"].waitForExistence(timeout: 10), "the lyrics did not open")
+            settle(seconds: 1.0)
+            keep(name, app)
+            if name == "143-testo-karaoke" {
+                let line = app.buttons["lyrics.line.1"]
+                XCTAssertTrue(line.waitForExistence(timeout: 5), "missing the second line")
+                app.buttons["lyrics.immersive"].tap()
+                XCTAssertTrue(app.buttons["lyrics.exit"].waitForExistence(timeout: 5), "no full screen")
+                settle(seconds: 0.8)
+                keep("144-testo-schermo-intero", app)
+                app.buttons["lyrics.exit"].tap()
+                settle(seconds: 0.8)
+                app.buttons["player.lyrics"].tap()
+                settle(seconds: 0.8)
+                XCTAssertFalse(app.buttons["lyrics.menu"].exists, "the lyrics did not close")
+                keep("145-testo-chiuso", app)
+            }
+            app.terminate()
+        }
+    }
+
     /// Scrolls Impostazioni until the Giradischi picker is hittable.
     private func showTurntable(_ app: XCUIApplication) {
         showSettings(app)

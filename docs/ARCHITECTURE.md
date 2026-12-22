@@ -193,6 +193,14 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - Answer in `artist_image` (migration 9), file in `Library/Artists/artist-*.jpg`: a cache, in no backup, pruned at
   launch. `CoverImage` decodes it like a cover (by the prefix); `ArtistAvatar` shows it, or the monogram.
 
+## Lyrics and karaoke (slices 6.3-6.4, ADR 0046)
+- Core (pure): `LRCParser`, `LyricsTimeline` (active line, fill, seek), `LyricsRules`, `HeardPosition`. Services:
+  `LyricsProvider` (LRCLIB). Data: `track_lyrics` (migration 10), `LibraryStore+Lyrics`.
+- App (`App/Sources/Lyrics/`): `LyricsLibrary` (observed set of tracks with words, lookup and store), `LyricsModel` (open,
+  full screen, content, active line), `LyricsView` (karaoke, plain text, notices, full screen). `LyricsDriver` runs the
+  lookup and the 30 Hz line check, only while the player is on screen with the lyrics open.
+- The disc is the same `ScratchDiscView`, smaller and suspended: no hand reaches the engine.
+
 ## Diagnostics (SPEC 16.1)
 `DiagnosticsCenter` (exit marker, sentinels), `DiagnosticsHUD` (frame time, IO buffer, render-callback
 histograms), `DiagLog` (`Documents/Logs`), `DiagnosticsReport` (shareable text, no personal data), MetricKit
