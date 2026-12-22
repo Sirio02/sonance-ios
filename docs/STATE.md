@@ -1,5 +1,5 @@
 # STATE
-Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.5 ·
+Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.5 ·
 **Now: slice 6.6** on `wip/slice-6.6` ("Modifica dati" on any track, ADR 0047), then criteria #7 and #8 and gate 6.
 
 ## Done
@@ -27,7 +27,8 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Close 6.6 with `slice-close` (IPA #59, `docs/checklist-6.6.md`); then SPEC 19 #7 and #8, `reports/phase-6.md`, gate 6.
+2. Close 6.6: code done, 10 review findings fixed. Read full CI run 51195383193 (rerun jobs with 0 steps), look at screenshots
+   154-156, then IPA #59 from `wip/slice-6.6`, `main`, `docs/checklist-6.6.md` to the user. Then finish `reports/phase-6.md` (draft), gate 6.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -56,8 +57,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
   bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
 - 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7). 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
-- 12-08: Installation Request OK: `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = Documents
-  inbox filled by iTunes File Sharing, no "Apple Devices" app (ADR 0022 #4).
+- 12-08: OK to `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = iTunes File Sharing inbox (ADR 0022 #4).
 - 12-06: Phase 3 gate passed. Standing OK: the agent fast-forwards `main` at every slice end; skills on a third repeat.
 - 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.
 
