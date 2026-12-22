@@ -34,6 +34,11 @@ check of ADR 0020.
    (tables, not the cache: the page works offline and the backup carries it). Read again after 90 days, 7 days after a
    miss, or when a track that is not in it was imported, recognized or corrected after the question.
 6. **Missing tracks** are shown in place, disabled, with the reason on a tap; they never enter a queue.
+7. **The user's own photo** (asked 12-22: some artists have no free photo anywhere, so searching by hand would not help):
+   the artist page's menu takes a picture from the phone (system picker, no permission), framed as a circle and saved
+   as JPEG without metadata; or no photo; or the automatic one again. The choice wins over the automatic answer, is
+   kept apart from it (`artist_photo_choice`, migration 11), and while there is one nothing is asked. The file is in
+   `Library/Covers`, so Sonance's backup carries it with no change of format. It never leaves the phone otherwise.
 
 ## Consequences
 - Fewer artists will have an image than with Deezer: how many is measured in 6.2.

@@ -45,6 +45,18 @@ final class SnapshotTests: XCTestCase {
         return store
     }
 
+    /// The user's artist photos exist nowhere else: the backup must list them with the covers.
+    func testTheUsersArtistPhotosAreInTheBackup() async throws {
+        let store: LibraryStore = try await filledStore(at: fileURL("live.sqlite"))
+        let artists: [ArtistRecord] = try await store.artists()
+        let first: Int64 = try XCTUnwrap(artists.first?.id)
+        let last: Int64 = try XCTUnwrap(artists.last?.id)
+        _ = try await store.setArtistPhotoChoice(artistID: first, .own(fileName: "own-artist-1.jpg"), at: 1)
+        _ = try await store.setArtistPhotoChoice(artistID: last, .hidden, at: 1)
+        let info: LibrarySnapshotInfo = try await store.snapshot(to: fileURL("copy.sqlite"))
+        XCTAssertEqual(info.coverFiles, ["1-abcdef-e.jpg", "own-artist-1.jpg"])
+    }
+
     func testSnapshotOpensAsALibraryWithTheSameCountsAndVersion() async throws {
         let store: LibraryStore = try await filledStore(at: fileURL("live.sqlite"))
         let target: URL = fileURL("copy.sqlite")

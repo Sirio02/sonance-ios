@@ -24,7 +24,8 @@ struct LibraryLayout: Sendable, Equatable {
     var databaseURL: URL { return root.appending(path: "sonance.sqlite", directoryHint: .notDirectory) }
     var audioDirectory: URL { return root.appending(path: "Audio", directoryHint: .isDirectory) }
     var stagingDirectory: URL { return root.appending(path: "Staging", directoryHint: .isDirectory) }
-    /// Album covers from Cover Art Archive (ADR 0031 #5): personal-use cache, excluded from backup.
+    /// Album covers from Cover Art Archive (ADR 0031 #5) and the user's artist photos (ADR 0045 #7): out of the iCloud
+    /// backup, in Sonance's.
     var coversDirectory: URL { return root.appending(path: "Covers", directoryHint: .isDirectory) }
 
     /// Artist photos from Wikimedia Commons (ADR 0045): a cache, excluded from every backup.
@@ -52,6 +53,12 @@ struct LibraryLayout: Sendable, Equatable {
             if (try? manager.removeItem(at: coverURL(fileName: name))) != nil { removed += 1 }
         }
         return removed
+    }
+
+    /// Where a picture of the library is: the automatic artist photos are told from the rest by their prefix.
+    func pictureURL(fileName: String) -> URL {
+        return fileName.hasPrefix(ArtistCatalog.filePrefix)
+            ? artistImageURL(fileName: fileName) : coverURL(fileName: fileName)
     }
 
     func artistImageURL(fileName: String) -> URL {

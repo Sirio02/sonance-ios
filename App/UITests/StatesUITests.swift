@@ -373,6 +373,32 @@ final class StatesUITests: XCTestCase {
         keep("151-brano-in-riproduzione", app)
     }
 
+    /// The photo menu of an artist's page and the framing (the demo skips the system's picker).
+    func testArtistPhotoChoice() {
+        let app = launch(["library.demo": "1", "library.section": "artists"])
+        app.buttons["tab.library"].tap()
+        let row = app.descendants(matching: .any)["library.artist.2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the demo artist")
+        row.tap()
+        let menu = app.buttons["artist.photo.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "missing the photo menu")
+        settle(seconds: 0.8)
+        menu.tap()
+        let choose = app.buttons["Scegli dalle foto"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), "the photo menu did not open")
+        XCTAssertTrue(app.buttons["Togli la foto"].exists)
+        settle(seconds: 0.5)
+        keep("152-artista-menu-foto", app)
+        choose.tap()
+        let use = app.buttons["artist.photo.use"]
+        XCTAssertTrue(use.waitForExistence(timeout: 10), "the framing did not open")
+        app.descendants(matching: .any)["artist.photo.crop"].firstMatch.pinch(withScale: 1.6, velocity: 1)
+        settle(seconds: 0.5)
+        keep("153-artista-inquadratura", app)
+        use.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the framing did not close")
+    }
+
     /// Plays demo album `id` from its page (Libreria → Album → Riproduci), then opens the player.
     private func playAlbum(_ app: XCUIApplication, id: Int) {
         app.buttons["tab.library"].tap()

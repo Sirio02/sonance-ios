@@ -193,6 +193,9 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
 - Answer in `artist_image` (migration 9), file in `Library/Artists/artist-*.jpg`: a cache, in no backup, pruned at
   launch. `CoverImage` decodes it like a cover (by the prefix); `ArtistAvatar` shows it, or the monogram.
 
+- The user's own photo (ADR 0045 #7): `ArtistPhotoMenu` (picker, framing with `PhotoCrop` from Core) ->
+  `ArtistCatalog.choose` -> `Library/Covers/own-artist-*.jpg` and `artist_photo_choice` (migration 11).
+
 ## Lyrics and karaoke (slices 6.3-6.4, ADR 0046)
 - Core (pure): `LRCParser`, `LyricsTimeline` (active line, fill, seek), `LyricsRules`, `HeardPosition`. Services:
   `LyricsProvider` (LRCLIB). Data: `track_lyrics` (migration 10), `LibraryStore+Lyrics`.

@@ -4240,6 +4240,96 @@
           }
         }
       }
+    },
+    "Scegli dalle foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from photos"
+          }
+        }
+      }
+    },
+    "Togli la foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove photo"
+          }
+        }
+      }
+    },
+    "Usa la foto automatica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the automatic photo"
+          }
+        }
+      }
+    },
+    "Foto dell'artista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist photo"
+          }
+        }
+      }
+    },
+    "Non riesco a leggere questa foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This photo can't be read"
+          }
+        }
+      }
+    },
+    "Non sono riuscito a salvare la foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo couldn't be saved"
+          }
+        }
+      }
+    },
+    "Inquadratura della foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo framing"
+          }
+        }
+      }
+    },
+    "Trascina e pizzica per inquadrare il volto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag and pinch to frame the face"
+          }
+        }
+      }
+    },
+    "Usa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

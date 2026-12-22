@@ -519,3 +519,9 @@ device (checklist 5.5): everything about sound and outputs.
   `secondaryAudioShouldBeSilencedHint`, which ignores mixable apps; here the wider one is wanted: our activation is not
   mixable, so it would silence those too. Source: Apple docs, read 2026-12-20. NOT CONFIRMED: its value on the device just
   after another app stops.
+
+## Own artist photo (ADR 0045 #7)
+- PhotosUI: `View.photosPicker(isPresented:selection:matching:preferredItemEncoding:)` and
+  `PhotosPickerItem.loadTransferable(type:)` with `Data` (iOS 16). The picker runs in another process: no photo-library
+  permission and no usage string. NOT CONFIRMED: how long a picture that is only in iCloud takes.
+- SwiftUI: `MagnifyGesture` (iOS 17), `simultaneously(with:)`, `accessibilityAdjustableAction` (iOS 13).

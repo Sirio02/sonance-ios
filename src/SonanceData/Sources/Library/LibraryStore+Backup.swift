@@ -22,7 +22,7 @@ public struct LibrarySnapshotInfo: Sendable, Equatable {
     public let artistCount: Int
     /// One entry per track: "<content_hash>.<file_ext>" with the size recorded at import, sorted by name.
     public let audioFiles: [LibraryFileRef]
-    /// Cover file names the albums point at, sorted, without duplicates.
+    /// Files of `Covers/` in use, sorted, without duplicates: the albums' covers and the user's artist photos.
     public let coverFiles: [String]
 
     public init(
@@ -97,6 +97,6 @@ extension LibraryStore {
         }
         return LibrarySnapshotInfo(
             schemaVersion: version, trackCount: tracks, albumCount: albumCounts.first ?? 0,
-            artistCount: artistCounts.first ?? 0, audioFiles: audio, coverFiles: covers)
+            artistCount: artistCounts.first ?? 0, audioFiles: audio, coverFiles: Set(covers).union(try ownArtistPhotoFiles()).sorted())
     }
 }

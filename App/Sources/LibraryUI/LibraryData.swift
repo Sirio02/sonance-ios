@@ -118,12 +118,23 @@ enum LibraryData {
     /// The artist's photo with its credits, nil without one (or when its file is gone, after a restore).
     static func artistPhoto(artistID: Int64) async throws -> ArtistPhoto? {
         if LibraryDemo.mode != nil { return LibraryDemo.artistPhoto(artistID: artistID) }
-        guard let record: ArtistImageRecord = try await openStore().artistImage(artistID: artistID),
+        let store: LibraryStore = try await openStore()
+        if let choice: ArtistPhotoChoice = try await store.artistPhotoChoice(artistID: artistID) {
+            guard case .own(let fileName) = choice, ArtistCatalog.fileExists(fileName) else { return nil }
+            return ArtistPhoto(fileName: fileName, author: nil, license: nil, page: nil, isOwn: true)
+        }
+        guard let record: ArtistImageRecord = try await store.artistImage(artistID: artistID),
             let fileName: String = record.fileName, ArtistCatalog.fileExists(fileName)
         else { return nil }
         return ArtistPhoto(
             fileName: fileName, author: record.author, license: record.license,
             page: record.pageURL.flatMap { (text: String) -> URL? in URL(string: text) })
+    }
+
+    /// What the user decided about the artist's photo; nil for the automatic one.
+    static func artistPhotoChoice(artistID: Int64) async throws -> ArtistPhotoChoice? {
+        if LibraryDemo.mode != nil { return nil }
+        return try await openStore().artistPhotoChoice(artistID: artistID)
     }
 
     /// Everything the info sheet shows about a track; nil when the library no longer has it.

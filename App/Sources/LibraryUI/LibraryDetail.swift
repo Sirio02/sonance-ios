@@ -1,4 +1,5 @@
 import SonanceCore
+import SonanceData
 import SwiftUI
 
 /// Album page: big cover, title, artist, year, "7/12 in libreria · duration", Riproduci / Casuale, numbered tracks (with
@@ -293,7 +294,7 @@ private struct MissingTrackButton: View {
     }
 }
 
-/// Artist page: photo (or monogram) with its credits, the albums in a horizontal strip, then the tracks. The photo is
+/// Artist page: photo (or monogram; the user's own wins, `ArtistPhotoMenu`) with its credits, the albums in a horizontal strip, then the tracks. The photo is
 /// looked for while the page is open (`ArtistCatalog`, ADR 0045).
 struct ArtistDetailView: View {
     static let trackLimit: Int = 500
@@ -303,6 +304,9 @@ struct ArtistDetailView: View {
     @State private var albums: [AlbumTile] = []
     @State private var tracks: [TrackRow] = []
     @State private var photo: ArtistPhoto? = nil
+    @State private var photoChoice: ArtistPhotoChoice? = nil
+    /// Bumped when the automatic photo is wanted again.
+    @State private var photoRequest: Int = 0
     @State private var failed: Bool = false
     /// Bumped by "Riprova": part of the load task's id, so a retry restarts the one structured load (no race).
     @State private var attempt: Int = 0
@@ -327,7 +331,7 @@ struct ArtistDetailView: View {
             .accessibilityIdentifier("artist.header")
             .listRowSeparator(.hidden)
             .listRowBackground(ArtistBackdrop(file: photo?.fileName))
-            if let photo: ArtistPhoto = photo {
+            if let photo: ArtistPhoto = photo, !photo.isOwn {
                 ArtistPhotoCredit(photo: photo)
                     .listRowSeparator(.hidden)
                     .listRowBackground(theme.background)
@@ -380,9 +384,11 @@ struct ArtistDetailView: View {
         .libraryList(identifier: "artist.detail")
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(ArtistPhotoMenu(
+            artistID: artist.id, hasPhoto: photo != nil, choice: photoChoice, onAutomatic: { photoRequest += 1 }))
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
-        .task(id: artist.id) {
+        .task(id: "\(artist.id).\(photoRequest)") {
             _ = await PageLookup.run { await ArtistCatalog.shared.refresh(artistID: artist.id) }
         }
     }
@@ -392,6 +398,7 @@ struct ArtistDetailView: View {
             let loadedAlbums: [AlbumTile] = try await LibraryData.albums(artistID: artist.id)
             let loadedTracks: [TrackRow] = try await LibraryData.tracks(
                 artistID: artist.id, limit: ArtistDetailView.trackLimit)
+            photoChoice = try await LibraryData.artistPhotoChoice(artistID: artist.id)
             photo = try await LibraryData.artistPhoto(artistID: artist.id)
             albums = loadedAlbums
             tracks = loadedTracks

@@ -15,9 +15,8 @@ enum CoverImage {
             return DemoCover.cgImage(fixture, pixels: pixels)
         }
         guard let layout: LibraryLayout = LibraryLayout.current else { return nil }
-        // An artist's photo goes through the same decoding and cache as a cover (`ArtistCatalog.fileName`).
-        let url: URL = file.hasPrefix(ArtistCatalog.filePrefix)
-            ? layout.artistImageURL(fileName: file) : layout.coverURL(fileName: file)
+        // An artist's photo goes through the same decoding and cache as a cover (`LibraryLayout.pictureURL`).
+        let url: URL = layout.pictureURL(fileName: file)
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source: CGImageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary)
         else { return nil }

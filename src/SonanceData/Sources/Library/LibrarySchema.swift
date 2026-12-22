@@ -19,6 +19,7 @@ public enum LibrarySchema {
         Migration(version: 8, name: "albums: album_tracklist, album_catalog_track", sql: LibrarySchema.migration8),
         Migration(version: 9, name: "artists: artist_image", sql: LibrarySchema.migration9),
         Migration(version: 10, name: "tracks: track_lyrics", sql: LibrarySchema.migration10),
+        Migration(version: 11, name: "artists: artist_photo_choice", sql: LibrarySchema.migration11),
     ]
 
     // Conventions for every table below:
@@ -363,6 +364,17 @@ public enum LibrarySchema {
             plain      TEXT,
             offset_ms  INTEGER NOT NULL DEFAULT 0,
             asked_at   INTEGER NOT NULL
+        ) STRICT;
+        """
+
+    // Migration 11 (ADR 0045 #7): the user's word on an artist's photo; without a row, the automatic one.
+    // - `file_name` is a file of Library/Covers (so the backup carries it), NULL when no photo is wanted.
+    // - Apart from `artist_image`: a new automatic answer never touches it, and taking it back finds that answer again.
+    static let migration11: String = """
+        CREATE TABLE artist_photo_choice (
+            artist_id  INTEGER PRIMARY KEY REFERENCES artist(id) ON DELETE CASCADE,
+            file_name  TEXT,
+            chosen_at  INTEGER NOT NULL
         ) STRICT;
         """
 }

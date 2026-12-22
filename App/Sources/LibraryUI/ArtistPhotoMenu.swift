@@ -1,0 +1,254 @@
+import ImageIO
+import PhotosUI
+import SonanceCore
+import SonanceData
+import SwiftUI
+import UIKit
+
+/// "Foto" in the artist page (ADR 0045 #7): a picture from the phone, no photo at all, or the automatic one again. The
+/// system's picker runs outside the app: Sonance sees only the picture that is chosen and asks for no permission.
+struct ArtistPhotoMenu: ViewModifier {
+    let artistID: Int64
+    let hasPhoto: Bool
+    let choice: ArtistPhotoChoice?
+    /// The automatic photo is wanted again: look for it now.
+    let onAutomatic: () -> Void
+
+    private struct Picked: Identifiable {
+        let id: UUID = UUID()
+        let image: UIImage
+    }
+
+    @State private var picking: Bool = false
+    @State private var item: PhotosPickerItem? = nil
+    @State private var picked: Picked? = nil
+    @State private var unreadable: Bool = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { menu }
+            }
+            .photosPicker(isPresented: $picking, selection: $item, matching: .images)
+            .task(id: item) { await open() }
+            .fullScreenCover(item: $picked) { (picked: Picked) in
+                ArtistPhotoCropView(image: picked.image) { (square: PhotoCrop.Square) in
+                    await ArtistCatalog.shared.choose(picked.image, square: square, artistID: artistID)
+                }
+            }
+            .alert("Non riesco a leggere questa foto", isPresented: $unreadable) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Scegli dalle foto", systemImage: "photo.on.rectangle") { pick() }
+            if hasPhoto {
+                Button("Togli la foto", systemImage: "person.crop.circle.badge.minus") {
+                    Task { await ArtistCatalog.shared.setChoice(.hidden, artistID: artistID) }
+                }
+            }
+            if choice != nil {
+                Button("Usa la foto automatica", systemImage: "arrow.counterclockwise") {
+                    Task {
+                        if await ArtistCatalog.shared.setChoice(nil, artistID: artistID) { onAutomatic() }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "photo")
+        }
+        .accessibilityLabel(Text("Foto dell'artista"))
+        .accessibilityIdentifier("artist.photo.menu")
+    }
+
+    private func pick() {
+        // Demo library (UI tests): straight to the framing, with a picture drawn by code.
+        if LibraryDemo.mode != nil {
+            picked = DemoCover.cgImage(.vivid, pixels: 1_000).map { (image: CGImage) -> Picked in
+                Picked(image: UIImage(cgImage: image))
+            }
+            return
+        }
+        picking = true
+    }
+
+    private func open() async {
+        guard let chosen: PhotosPickerItem = item else { return }
+        let started: ContinuousClock.Instant = ContinuousClock.now
+        let data: Data? = try? await chosen.loadTransferable(type: Data.self)
+        var image: UIImage? = nil
+        if let data: Data = data { image = await ArtistPhotoFile.decode(data) }
+        // The picker is still going down: a second screen over it would be refused.
+        try? await Task.sleep(until: started + .seconds(0.6), clock: .continuous)
+        if Task.isCancelled { return }
+        if let image: UIImage = image { picked = Picked(image: image) } else { unreadable = true }
+        item = nil  // the same picture can be chosen again
+    }
+}
+
+/// Pixels of the user's picture, off the main actor.
+enum ArtistPhotoFile {
+    /// Upright, at most 2048 px on the longest side. Nil when it is not a picture.
+    @concurrent
+    static func decode(_ data: Data) async -> UIImage? {
+        guard let source: CGImageSource = CGImageSourceCreateWithData(data as CFData, nil),
+            let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: 2_048, cacheImmediately: true)
+        else { return nil }
+        return UIImage(cgImage: image)
+    }
+
+    /// The framed square as JPEG, at most 960 px, without the original's metadata (place and time of the shot).
+    static func jpeg(_ image: UIImage, square: PhotoCrop.Square) -> Data? {
+        let area: CGRect = CGRect(x: square.x, y: square.y, width: square.side, height: square.side)
+        guard let cut: CGImage = image.cgImage?.cropping(to: area) else { return nil }
+        let side: Int = min(960, max(cut.width, cut.height))
+        guard let context: CGContext = CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        let whole: CGRect = CGRect(x: 0, y: 0, width: side, height: side)
+        // JPEG has no transparency: a cut-out picture gets a white ground.
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(whole)
+        context.interpolationQuality = .high
+        context.draw(cut, in: whole)
+        return context.makeImage().flatMap { (result: CGImage) -> Data? in ImportCover.encode(result, quality: 0.88) }
+    }
+}
+
+/// The picture under a round frame: drag and pinch, then "Usa".
+struct ArtistPhotoCropView: View {
+    let image: UIImage
+    /// False when the photo could not be saved.
+    let onUse: (PhotoCrop.Square) async -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var zoom: Double = 1
+    @State private var place: CGPoint = .zero
+    @State private var settledZoom: Double = 1
+    @State private var settledPlace: CGPoint = .zero
+    @State private var saving: Bool = false
+    @State private var failed: Bool = false
+
+    private var crop: PhotoCrop? {
+        return PhotoCrop(width: Double(image.size.width * image.scale), height: Double(image.size.height * image.scale))
+    }
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { (proxy: GeometryProxy) in
+                let side: CGFloat = max(min(proxy.size.width, proxy.size.height) - 32, 1)
+                ZStack {
+                    Color.black
+                    if let crop: PhotoCrop = crop {
+                        Image(uiImage: image)
+                            .resizable()
+                            .frame(
+                                width: side * CGFloat(crop.fittedWidth * zoom),
+                                height: side * CGFloat(crop.fittedHeight * zoom))
+                            .offset(x: place.x * side, y: place.y * side)
+                    }
+                    RoundHole(side: side)
+                        .fill(Color.black.opacity(0.65), style: FillStyle(eoFill: true))
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5)
+                        .frame(width: side, height: side)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(drag(side: side).simultaneously(with: pinch))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Inquadratura della foto"))
+                .accessibilityValue(Text(verbatim: "\(Int((zoom * 100).rounded()))%"))
+                .accessibilityAdjustableAction { (direction: AccessibilityAdjustmentDirection) in
+                    magnify(to: direction == .increment ? zoom * 1.25 : zoom / 1.25)
+                    settle()
+                }
+                .accessibilityIdentifier("artist.photo.crop")
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .overlay(alignment: .bottom) {
+                Text("Trascina e pizzica per inquadrare il volto")
+                    .font(.footnote)
+                    .foregroundStyle(Color.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .allowsHitTesting(false)
+            }
+            .background(Color.black)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annulla") { dismiss() }
+                        .accessibilityIdentifier("artist.photo.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Usa") { use() }
+                        .disabled(saving || crop == nil)
+                        .accessibilityIdentifier("artist.photo.use")
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .alert("Non sono riuscito a salvare la foto", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func drag(side: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { (value: DragGesture.Value) in
+                move(
+                    to: CGPoint(
+                        x: settledPlace.x + value.translation.width / side,
+                        y: settledPlace.y + value.translation.height / side))
+            }
+            .onEnded { (_: DragGesture.Value) in settle() }
+    }
+
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .onChanged { (value: MagnifyGesture.Value) in magnify(to: settledZoom * Double(value.magnification)) }
+            .onEnded { (_: MagnifyGesture.Value) in settle() }
+    }
+
+    private func magnify(to wanted: Double) {
+        guard let crop: PhotoCrop = crop else { return }
+        zoom = crop.clamped(zoom: wanted)
+        move(to: place)
+    }
+
+    private func move(to wanted: CGPoint) {
+        guard let crop: PhotoCrop = crop else { return }
+        let inside: (x: Double, y: Double) = crop.clamped(x: Double(wanted.x), y: Double(wanted.y), zoom: zoom)
+        place = CGPoint(x: inside.x, y: inside.y)
+    }
+
+    private func settle() {
+        settledZoom = zoom
+        settledPlace = place
+    }
+
+    private func use() {
+        guard let crop: PhotoCrop = crop, !saving else { return }
+        saving = true
+        Task {
+            let saved: Bool = await onUse(crop.square(x: Double(place.x), y: Double(place.y), zoom: zoom))
+            saving = false
+            if saved { dismiss() } else { failed = true }
+        }
+    }
+}
+
+/// Everything but a circle in the middle (even-odd fill).
+private struct RoundHole: Shape {
+    let side: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path: Path = Path(rect)
+        path.addEllipse(in: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
+        return path
+    }
+}

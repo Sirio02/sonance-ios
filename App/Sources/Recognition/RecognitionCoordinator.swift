@@ -78,10 +78,12 @@ final class RecognitionCoordinator {
         }
         refreshCounts()
         Task { await created.kick() }
-        // Cover files no album points at any more (merged or deleted albums), off the main actor.
+        // Cover files no album or artist points at any more (merged or deleted albums, replaced photos), off the main actor.
         Task.detached(priority: .utility) {
-            guard let kept: Set<String> = try? await store.albumCoverFiles() else { return }
-            let removed: Int = layout.pruneCovers(keeping: kept)
+            guard let covers: Set<String> = try? await store.albumCoverFiles(),
+                let photos: [String] = try? await store.ownArtistPhotoFiles()
+            else { return }
+            let removed: Int = layout.pruneCovers(keeping: covers.union(photos))
             if removed > 0 { DiagLog.log("covers pruned=\(removed)") }
         }
     }

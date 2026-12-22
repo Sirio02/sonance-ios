@@ -85,6 +85,37 @@ final class ArtistImageStoreTests: XCTestCase {
         XCTAssertEqual(read?.fileName, "artist-1.jpg")
     }
 
+    func testTheUsersChoiceWinsAndGoesBackToTheAutomaticPhoto() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await add(store, "a", artists: ["Banda Uno"])
+        let id: Int64 = try await artistID(store, "Banda Uno")
+        _ = try await store.storeArtistImage(artistID: id, photo)
+        for (choice, shown): (ArtistPhotoChoice?, String?) in [
+            (.own(fileName: "own-artist-1.jpg"), "own-artist-1.jpg"), (.hidden, nil), (nil, "artist-1.jpg"),
+        ] {
+            let stored: Bool = try await store.setArtistPhotoChoice(artistID: id, choice, at: 1)
+            XCTAssertTrue(stored)
+            let read: ArtistPhotoChoice? = try await store.artistPhotoChoice(artistID: id)
+            XCTAssertEqual(read, choice)
+            let artist: ArtistRecord? = try await store.artist(id: id)
+            XCTAssertEqual(artist?.imageFile, shown)
+        }
+        let gone: Bool = try await store.setArtistPhotoChoice(artistID: 999, .hidden, at: 1)
+        XCTAssertFalse(gone)
+    }
+
+    func testANewAutomaticAnswerLeavesTheUsersPhoto() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        _ = try await add(store, "a", artists: ["Banda Uno"])
+        let id: Int64 = try await artistID(store, "Banda Uno")
+        _ = try await store.setArtistPhotoChoice(artistID: id, .own(fileName: "own-artist-1.jpg"), at: 1)
+        _ = try await store.storeArtistImage(artistID: id, photo)
+        let artist: ArtistRecord? = try await store.artist(id: id)
+        XCTAssertEqual(artist?.imageFile, "own-artist-1.jpg")
+        let files: [String] = try await store.ownArtistPhotoFiles()
+        XCTAssertEqual(files, ["own-artist-1.jpg"])
+    }
+
     func testADoubtfulMatchIsNoEvidence() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         _ = try await add(

@@ -2,15 +2,18 @@ import Foundation
 import SonanceCore
 import SonanceData
 import SonanceServices
+import UIKit
 
 /// An artist's photo as the page shows it.
 struct ArtistPhoto: Sendable, Equatable {
-    /// File name in `Artists/`.
+    /// File name in `Artists/`, or in `Covers/` for the user's own.
     let fileName: String
     let author: String?
     let license: String?
     /// The photo's page on Wikimedia Commons.
     let page: URL?
+    /// Chosen from the phone: no credits.
+    var isOwn: Bool = false
 }
 
 /// The artist page's door to Wikimedia (slice 6.2, ADR 0045): looks for the photo of one artist while its page is open
@@ -21,6 +24,8 @@ final class ArtistCatalog {
 
     /// Photo files start with this: `CoverImage` tells them from the covers by it.
     nonisolated static let filePrefix: String = "artist-"
+    /// The user's pictures, in `Covers/`.
+    nonisolated static let ownPrefix: String = "own-artist-"
     /// Recordings and albums asked about, at most, to find out who the artist is.
     private static let evidenceLimit: Int = 3
 
@@ -47,7 +52,7 @@ final class ArtistCatalog {
     nonisolated static func fileExists(_ fileName: String) -> Bool {
         guard let layout: LibraryLayout = LibraryLayout.current else { return false }
         return FileManager.default.fileExists(
-            atPath: layout.artistImageURL(fileName: fileName).path(percentEncoded: false))
+            atPath: layout.pictureURL(fileName: fileName).path(percentEncoded: false))
     }
 
     /// Looks for the photo if it is time to; the library screens reload when there is a new one. Cancelled with the
@@ -60,6 +65,9 @@ final class ArtistCatalog {
             let evidence: ArtistEvidence = try? await store.artistEvidence(
                 artistID: artistID, limit: ArtistCatalog.evidenceLimit)
         else { return .nothing }
+        // The user's word is enough: nothing is asked.
+        let chosen: ArtistPhotoChoice? = try? await store.artistPhotoChoice(artistID: artistID)
+        if chosen != nil { return .nothing }
         let known: ArtistImageRecord? = try? await store.artistImage(artistID: artistID)
         let fileExists: Bool = known?.fileName.map(ArtistCatalog.fileExists) ?? false
         if evidence.changedAt == nil {
@@ -109,6 +117,45 @@ final class ArtistCatalog {
         return await keep(record, of: artistID, had: known, fileExists: fileExists)
     }
 
+    // MARK: - The user's choice (ADR 0045 #7)
+
+    /// Saves the framed picture as this artist's photo. False when it could not be saved. The file it replaces goes at
+    /// the next launch (a backup may be copying it now).
+    func choose(_ image: UIImage, square: PhotoCrop.Square, artistID: Int64) async -> Bool {
+        if LibraryDemo.mode != nil { return true }
+        guard let layout: LibraryLayout = layout, !RestoreGate.isPending else { return false }
+        let fileName: String = "\(ArtistCatalog.ownPrefix)\(artistID)-\(LibraryClock.nowMilliseconds()).jpg"
+        guard await ArtistCatalog.write(image, square: square, fileName: fileName, layout: layout) else {
+            DiagLog.log("artist: own photo not written")
+            return false
+        }
+        return await setChoice(.own(fileName: fileName), artistID: artistID)
+    }
+
+    @discardableResult
+    func setChoice(_ choice: ArtistPhotoChoice?, artistID: Int64) async -> Bool {
+        guard let store: LibraryStore = store, !RestoreGate.isPending else { return false }
+        let done: Bool = (try? await store.setArtistPhotoChoice(
+            artistID: artistID, choice, at: LibraryClock.nowMilliseconds())) ?? false
+        DiagLog.log("artist: own photo choice stored=\(done)")
+        if done { LibraryHost.shared.noteChange() }
+        await refreshSummary()
+        return done
+    }
+
+    @concurrent nonisolated private static func write(
+        _ image: UIImage, square: PhotoCrop.Square, fileName: String, layout: LibraryLayout
+    ) async -> Bool {
+        guard let jpeg: Data = ArtistPhotoFile.jpeg(image, square: square) else { return false }
+        layout.prepareCoversDirectory()
+        do {
+            try jpeg.write(to: layout.coverURL(fileName: fileName), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func keep(
         _ record: ArtistImageRecord, of artistID: Int64, had known: ArtistImageRecord?, fileExists: Bool = false
     ) async -> PageAnswer {
@@ -152,7 +199,9 @@ final class ArtistCatalog {
     }
 
     private func refreshSummary() async {
-        guard let counts: ArtistImageCounts = try? await store?.artistImageCounts() else { return }
-        summary = "Foto artisti: \(counts.asked) cercati · \(counts.found) con foto · \(counts.unidentified) non identificati"
+        guard let store: LibraryStore = store, let counts: ArtistImageCounts = try? await store.artistImageCounts()
+        else { return }
+        let own: Int = (try? await store.ownArtistPhotoFiles().count) ?? 0
+        summary = "Foto artisti: \(counts.asked) cercati · \(counts.found) con foto · \(counts.unidentified) non identificati · \(own) dal telefono"
     }
 }

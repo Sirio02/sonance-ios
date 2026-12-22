@@ -208,7 +208,9 @@ extension LibraryStore {
         + (SELECT count(*) FROM track t JOIN album al ON al.id = t.album_id \
            WHERE al.album_artist_id = a.id \
              AND NOT EXISTS (SELECT 1 FROM track_artist c WHERE c.track_id = t.id AND c.artist_id = a.id)), \
-        (SELECT i.file_name FROM artist_image i WHERE i.artist_id = a.id)
+        CASE WHEN EXISTS (SELECT 1 FROM artist_photo_choice p WHERE p.artist_id = a.id) \
+             THEN (SELECT p.file_name FROM artist_photo_choice p WHERE p.artist_id = a.id) \
+             ELSE (SELECT i.file_name FROM artist_image i WHERE i.artist_id = a.id) END
         """
 
     static let artistFrom: String = "FROM artist a"

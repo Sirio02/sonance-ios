@@ -353,6 +353,10 @@ enum ImportCover {
         guard let source: CGImageSource = CGImageSourceCreateWithData(Data(bytes) as CFData, nil) else { return nil }
         guard let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: side, cacheImmediately: false)
         else { return nil }
+        return encode(image, quality: quality)
+    }
+
+    static func encode(_ image: CGImage, quality: Double) -> Data? {
         let output: NSMutableData = NSMutableData()
         guard let destination: CGImageDestination = CGImageDestinationCreateWithData(
             output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)

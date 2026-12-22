@@ -1,6 +1,7 @@
 import Foundation
 import SonanceCore
 import SonanceData
+import UIKit
 import XCTest
 @testable import Sonance
 
@@ -39,6 +40,35 @@ final class ArtistPhotoTests: XCTestCase {
         closed.cancel()
         let stopped: Bool = await closed.value
         XCTAssertFalse(stopped, "the page was closed")
+    }
+
+    /// The framed part is what is saved: the left half of the picture is red, the right half blue.
+    func testTheFramedSquareIsWhatIsSaved() throws {
+        let context: CGContext = try XCTUnwrap(CGContext(
+            data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 200, y: 0, width: 200, height: 200))
+        let image: UIImage = UIImage(cgImage: try XCTUnwrap(context.makeImage()))
+        let crop: PhotoCrop = try XCTUnwrap(PhotoCrop(width: 400, height: 200))
+        for (x, isRed): (Double, Bool) in [(0.5, true), (-0.5, false)] {
+            let data: Data = try XCTUnwrap(ArtistPhotoFile.jpeg(image, square: crop.square(x: x, y: 0, zoom: 1)))
+            let saved: RGBAImage = try XCTUnwrap(ImportCover.thumbnail(from: [UInt8](data), side: 16))
+            XCTAssertEqual(saved.width, saved.height)
+            let middle: Int = (8 * saved.width + 8) * 4
+            XCTAssertEqual(saved.pixels[middle] > 200, isRed)
+            XCTAssertEqual(saved.pixels[middle + 2] > 200, !isRed)
+        }
+    }
+
+    func testAPictureIsFoundInItsFolder() {
+        let layout: LibraryLayout = LibraryLayout(root: URL(filePath: "/library", directoryHint: .isDirectory))
+        XCTAssertEqual(layout.pictureURL(fileName: "artist-a.jpg"), layout.artistImageURL(fileName: "artist-a.jpg"))
+        let own: String = ArtistCatalog.ownPrefix + "1-2.jpg"
+        XCTAssertEqual(layout.pictureURL(fileName: own), layout.coverURL(fileName: own))
+        XCTAssertTrue(BackupValidator.isSafeFileName(own), "the backup would leave it out")
     }
 
     func testWhatAStoredAnswerMeans() {
