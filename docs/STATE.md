@@ -8,16 +8,14 @@ Updated: 2026-12-22 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   reference (the user's repo `sonance` is an unrelated PWA: never modify). Deferred findings: `docs/BACKLOG.md`.
 - **Slices 5.0-5.5** (12-14..20, IPA #43-#53, ADR 0036-0043): queue, `PlayerModel`, product player; disc of the
   track; mini-vinyl, quick actions, Barra classica; likes, lock screen, sleep timer; EQ, limiter, crossfade; in-app
-  self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, 0 lost scratching,
-  first play 73-104 ms (limit 150), a new track on a stopped engine 104.9 ms (limit 100, 5 ms accepted). Reports:
-  `reports/slice-5.0-prova.md` .. `slice-5.5-prova.md`. Motto «Let it spin.» in every language.
+  self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, first play 73-104 ms
+  (limit 150), a new track on a stopped engine 104.9 ms (5 ms over, accepted). `reports/slice-5.0-prova.md`..`5.5`.
 - **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches.
   **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`): paused scratch 1.72 s, wake 15 ms; touch to audio 32.1 ms
   (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
 - **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): Deezer not usable (terms); how a reviewed track was confirmed
   (migration 7, ADR 0035 #5b); album page with the missing tracks from MusicBrainz, «7/12 in libreria» (migration 8).
-  **Device 12-22:** three findings, all in 6.2: an album opened in airplane mode never filled in (cause not proven:
-  one silent try per opening), missing tracks too alike, the playing track not marked.
+  **Device 12-22:** three findings, all solved in 6.2 (album opened in airplane mode: cause not proven).
 - **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
   themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
   namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
@@ -48,11 +46,10 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 - 12-22: yes to an artist photo chosen from the phone (Wikimedia has none for some artists), in the IPA after #57.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
-- 12-21: OK to push / CI / IPA / `main` without asking for the whole of Phase 6. 5.6: by ear passed (no click,
-  flick ok); touch to audio 32.1 ms accepted (limit 32 kept).
+- 12-21: OK to push / CI / IPA / `main` for all of Phase 6; touch to audio 32.1 ms accepted (limit 32 kept).
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
-  tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable.
-- 12-20: first play limit 150 ms (ADR 0043); speed and loudness to Phase 7.
+  tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable; first play
+  limit 150 ms (ADR 0043); speed and loudness to Phase 7.
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
