@@ -11,8 +11,8 @@ final class ListenMeterTests: XCTestCase {
 
     func testThirtySecondsOfALongTrackAreAListenOnce() {
         var meter = started(duration: 240)
-        XCTAssertNil(meter.becameListen(now: 29.9))
         XCTAssertEqual(meter.secondsUntilListen(now: 20) ?? -1, 10, accuracy: 1e-9)
+        XCTAssertNil(meter.becameListen(now: 29.9))
         let listen = meter.becameListen(now: 30)
         XCTAssertEqual(listen?.trackID, 7)
         XCTAssertEqual(listen?.startedAt, 1_000)
