@@ -23,6 +23,7 @@ public enum LibrarySchema {
         Migration(version: 12, name: "lyrics: track_lyrics.song", sql: LibrarySchema.migration12),
         Migration(version: 13, name: "listening: play_event", sql: LibrarySchema.migration13),
         Migration(version: 14, name: "playlists: playlist, playlist_item", sql: LibrarySchema.migration14),
+        Migration(version: 15, name: "loudness: track_loudness; statistics index", sql: LibrarySchema.migration15),
     ]
 
     // Conventions for every table below:
@@ -428,5 +429,23 @@ public enum LibrarySchema {
         ) STRICT, WITHOUT ROWID;
         CREATE INDEX playlist_item_by_position ON playlist_item(playlist_id, position);
         CREATE INDEX playlist_item_by_track ON playlist_item(track_id);
+        """
+
+    // Migration 15 (slices 7.3 and 7.4, ADR 0049 and 0050): the measured loudness, and the time index of the statistics.
+    // - `track_loudness`: one row per measured track. `lufs` NULL = measured with nothing to say (silence, a file that
+    //   cannot be read), so it is not measured again. `peak` is the linear sample peak, 1 = full scale; NULL = unknown.
+    // - The row goes away with the track, and into the backup with the database.
+    // - `play_event_by_start`: the statistics sum the time heard once per bar of their chart. Without the index every
+    //   bar scans the whole table (6 ms each with 50,000 events); with it all the bars together read each event once,
+    //   and a week reads only its own events.
+    static let migration15: String = """
+        CREATE TABLE track_loudness (
+            track_id     INTEGER PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+            lufs         REAL,
+            peak         REAL,
+            measured_at  INTEGER NOT NULL
+        ) STRICT;
+
+        CREATE INDEX play_event_by_start ON play_event(started_at);
         """
 }
