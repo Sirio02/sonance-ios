@@ -9,7 +9,7 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 | I-02 | **Fader di taglio:** con una mano sul disco compare una leva sotto l'altro pollice | lo scratch diventa uno strumento | S/M | gesto a due mani su schermo piccolo | ok · facoltativa, nascosta di default | – | scartata (12-20) |
 | I-03 | **Aptica del solco:** colpi della musica sotto il dito mentre scratchi | tattile (SPEC 4.1 #4) | S | batteria, Taptic Engine saturato | ok · rispetta «Vibrazioni» di sistema | – | scartata (12-20) |
 | I-04 | **Solco chiuso:** a fine coda il disco gira nel solco finale con un «tup» sintetico; dati del brano incisi vicino all'etichetta | rituale, fine dolce | S | nessuno rilevante | ok · testo inciso anche in VoiceOver | 7 | approvata (12-20) |
-| I-05 | **Patina:** micro-segni deterministici a ogni ascolto | i dischi amati si vedono | S | estetica «sporca» | ok · disattivabile | 7 | proposta |
+| I-05 | **Patina:** micro-segni deterministici a ogni ascolto | i dischi amati si vedono | S | estetica «sporca» | ok · disattivabile | 7 | **approvata** (12-23) |
 | I-06, I-07 | Due proposte della review del Gate 0b | — | — | — | — | — | scartate (12-05) |
 | I-11, I-12, I-13 | Lato B, Luce della sera, Solchi delle tracce (`reports/phase-3.md`) | — | — | complessità superflua | — | — | scartate (12-06) |
 | I-14, I-15, I-16 | Prima puntina, Scaffale dei dubbi, Cartella come lato (`reports/phase-4.md`) | — | — | non scelte al gate | — | — | scartate (12-13) |
@@ -19,6 +19,8 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 | I-17 | **Testo sotto la puntina:** nel karaoke il disco resta visibile, piccolo e in alto; niente scratch, più il testo a schermo intero (scelta dell'utente, 12-22) | il testo segue già la posizione del disco | S | – | ok · con Riduci movimento il testo passa di riga senza animazione | 6 | approvata (12-20), rivista (12-22, ADR 0046) |
 | I-18 | **Retro di copertina:** un tocco sulla copertina dell'album la gira e mostra la tracklist, brani mancanti compresi | rituale del disco in mano | S | doppione della lista sotto | ok · lista normale sempre presente | – | scartata per ora (12-20) |
 | I-19 | **Da completare:** filtro in Libreria con gli album a cui mancano uno o due brani | aiuta a finire gli album | S | poche voci in una libreria piccola | ok | – | scartata per ora (12-20) |
+| I-20 | **Cartolina disco:** immagine da condividere con il disco del brano, l'etichetta e una riga di testo (candidato della SPEC 4.3) | il disco esce dall'app | S | copertine di altri dentro un'immagine condivisa: scelta dell'utente | ok · creata sul telefono, testo anche come descrizione | 7 | **approvata** (12-23) |
+| I-21 | **Disco dell'anno:** «Sonance Year» è un vinile con i colori delle copertine più ascoltate e i numeri dell'anno | le statistiche diventano un oggetto | S | pochi dati il primo anno | ok · numeri anche in testo | 7 | **approvata** (12-23) |
 | Era | **Era «Macchina del tempo»** (idea tua, SPEC 4.4) | — | L | — | punti di estensione in ADR 0012 | dopo 7 | principio deciso, non approvata |
 
 ## Idee forti della Fase 3 (descrizione visiva, ≤ 10 righe ciascuna; I-08 e I-09 approvate, I-10 scartata)

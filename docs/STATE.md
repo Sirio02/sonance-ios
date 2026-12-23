@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.6 ·
-**Now: the user tests IPA #59** (`docs/checklist-6.6.md`), then gate 6 with `reports/phase-6.md` (draft; criteria #7 and #8 passed).
+Updated: 2026-12-23 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 6.6 ·
+**Now: block 1** on `wip/slice-7.0`: 7.0 plays, 7.1 automatic playlists, 7.2 manual playlists → IPA #60.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -12,9 +12,8 @@ Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   (limit 150), a new track on a stopped engine 104.9 ms (5 ms over, accepted). `reports/slice-5.0-prova.md`..`5.5`.
 - **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): paused scratch. **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`):
   touch to audio 32.1 ms (limit 32); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
-- **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): Deezer not usable (terms); how a reviewed track was confirmed
-  (migration 7, ADR 0035 #5b); album page with the missing tracks from MusicBrainz, «7/12 in libreria» (migration 8).
-  **Device 12-22:** three findings, all solved in 6.2 (album opened in airplane mode: cause not proven).
+- **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): no Deezer (terms); how a reviewed track was confirmed (migration 7); album
+  page with the missing tracks (migration 8). **Device 12-22:** three findings, solved in 6.2.
 - **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
   themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
   namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
@@ -24,11 +23,11 @@ Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   photo from the phone (ADR 0045 #7), migrations 11-12. CI run 51159214634. **Device 12-22: passed**, self-test 20/20
   (`reports/slice-6.5-prova.md`).
 - **Slice 6.6** (12-22..23, IPA **#59**, build run 51424298615, ADR 0047): "Modifica dati" on any track. CI run 51402420526.
+  **Device 12-23: passed**, self-test 19/21 (`reports/slice-6.6-prova.md`). **Gate 6 passed 12-23.**
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Read the user's tests of IPA #59, the self-test and the report; write them in `reports/slice-6.6-prova.md` and
-   `reports/phase-6.md`, then gate 6 and the Phase 7 plan (proposal in the same report).
+1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
+2. Block 1, then `slice-close` and IPA #60 (the user makes a backup first); block 2 (7.3-7.5) → IPA #61, then gate 7.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -45,18 +44,19 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-23: gate 6 passed, Phase 7 plan approved: two IPAs only; mood = measure first; I-05, I-20, I-21 approved. OK to push / CI / IPA /
+  `main` for all of Phase 7. December: subagents may use higher models / effort (double usage).
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
-- 12-21: OK to push / CI / IPA / `main` for all of Phase 6; touch to audio 32.1 ms accepted (limit 32 kept).
+- 12-21: touch to audio 32.1 ms accepted (limit 32 kept).
 - 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
   tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable; first play
   limit 150 ms (ADR 0043); speed and loudness to Phase 7.
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: after IPA #46: disc movable anywhere without moving the UI (fixed list end space, fixed A–Z leaving the
-  bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. Plan 5.2b approved.
-- 12-16: the motto is always the English «Let it spin.» (ADR 0037 #7). 12-13: Phase 4 gate passed; ADR 0035 accepted; Phase 5 plan approved (5.0-5.4); I-14..I-16 discarded.
+  bottom free); quick actions by press-slide-release; Barra classica ⏮ ⏭. 12-16: motto always «Let it spin.».
 - 12-08: OK to `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = iTunes File Sharing inbox (ADR 0022 #4).
 - 12-06: Phase 3 gate passed. Standing OK: the agent fast-forwards `main` at every slice end; skills on a third repeat.
 - 12-05: no fingerprint for now; library **mostly untagged** → recognition is the main path.

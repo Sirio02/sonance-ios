@@ -1,8 +1,8 @@
 # Fase 6 — Metadati e karaoke (report per il gate)
-Periodo: 2026-12-21 → 12-22 (slice 6.0-6.6, IPA #55-#59, ADR 0045-0047), senza Fable. Uscita richiesta dalla SPEC 15:
+Periodo: 2026-12-21 → 12-23 (slice 6.0-6.6, IPA #55-#59, ADR 0045-0047), senza Fable. Uscita richiesta dalla SPEC 15:
 **«album e artisti ricchi, karaoke che regge»**.
 
-**Stato: bozza.** Manca la prova sull'iPhone della 6.6 (IPA #59, `docs/checklist-6.6.md`).
+**Esito del gate (12-23): fase chiusa.** Tutte le prove sull'iPhone superate, fino alla IPA #59 (`reports/slice-6.6-prova.md`).
 
 ## Cosa c'è
 - **Album** (6.1): elenco completo da MusicBrainz, brani mancanti spenti con il motivo, contatore «7/12 in libreria».
@@ -14,32 +14,39 @@ Periodo: 2026-12-21 → 12-22 (slice 6.0-6.6, IPA #55-#59, ADR 0045-0047), senza
 | # | Prova | Esito |
 |---|---|---|
 | 7 Album | contatore e abbinamento: 15 test; un brano mancante non entra mai in coda: test; il tocco spiega il motivo: test dell'interfaccia; checklist 6.1 e 6.2 | **superato** |
-| 8 Karaoke | riga attiva entro 35,0 ms e salto entro 33,3 ms (autotest #58, limiti 150 e 100); latenza d'uscita compensata: test; correzione che resta e brano strumentale: test e checklist 6.4 | **superato** |
+| 8 Karaoke | riga attiva entro 35,0 ms e salto entro 40,5 ms (peggiori fra #58 e #59, limiti 150 e 100); latenza d'uscita compensata: test; correzione che resta e brano strumentale: test e checklist 6.4 | **superato** |
 
 - **La misura del karaoke** confronta la riga accesa con i tempi scritti nel testo. Se quei tempi sono imprecisi, la riga
   segue l'errore: c'è la correzione di 0,1 s per brano.
-- **Copertura sulla tua libreria** (report #58): 52 brani cercati: 39 con il karaoke, 4 con le sole parole, 2 strumentali, 7 non trovati;
+- **Copertura sulla tua libreria** (report #59): 52 brani cercati: 40 con il karaoke, 4 con le sole parole, 2 strumentali, 6 non trovati;
   foto automatiche per 11 artisti su 16.
-- **Autotest #58:** 20 superati, 0 falliti. Primo play 115 ms, tocco → audio 31,9 ms.
+- **Autotest #59:** 19 superati, 1 non superato: tocco → audio 32,1 ms su 32, valore già accettato il 21/12. Primo play 106 ms.
 
 ## Non fatto o diverso dalla SPEC
 - **Deezer** non usato: i termini non lo permettono (ADR 0045).
 - **Editor dei testi** (sincronizzare a mano) e karaoke in orizzontale: in `docs/BACKLOG.md`.
 - **Modifica dati** cambia un brano per volta: niente album o artista interi, anno e copertina.
-- **Rischi:** tocco → audio a 0,1 ms dal limite; memoria a 175 MB su 200 nell'ultimo report.
+- **Rischi:** tocco → audio oscilla tra 31,9 e 32,1 ms, a cavallo del limite; memoria a 173 MB su 200 nell'ultimo report.
 
-## Decisioni per il gate
-1. **Chiudere la fase?** Proposta: sì, se la prova della 6.6 è a posto.
-2. **Backup:** fatto il 23/12, prima della IPA #59. Conviene rifarlo prima della Fase 7, che aggiunge dati nuovi.
-3. **Editor dei testi:** proposta: no per ora; con la ricerca nuova i testi mancanti sono pochi.
+## Decisioni del gate (12-23)
+1. **Fase 6 chiusa.** Editor dei testi: rimandato, i testi mancanti sono pochi.
+2. **Mood:** prima una misura sulla libreria; le playlist si fanno solo se i gruppi convincono.
+3. **Idee approvate:** I-05 Patina, I-20 Cartolina disco, I-21 Disco dell'anno (oltre a I-04 Solco chiuso).
+4. **Due sole IPA** nella Fase 7. Permesso per push, CI, IPA e `main` rinnovato per tutta la fase.
 
-## Piano proposto per la Fase 7 — Playlist, statistiche, impostazioni («app completa»)
-- **7.0 Ascolti:** conteggio di ascolti e salti (valido da 30 s o dal 50%), sul telefono; base di tutto il resto.
-- **7.1 Playlist manuali:** crea, rinomina, riordina, duplica, copertina scelta o generata.
-- **7.2 Playlist automatiche** (#9): recenti, più ascoltati, preferiti, dell'anno, appena aggiunti, mai ascoltati.
-- **7.3 Statistiche:** brani e artisti più ascoltati, ore, andamento, «Sonance Year».
-- **7.4 Suono e giradischi:** volume uniforme tra i brani, velocità, freno, avviamento, slip mode, «Solco chiuso» (I-04).
-- **7.5 Impostazioni e gate:** lingua, pulizia della cache, crediti delle fonti; criterio #9 sull'iPhone.
-- **Playlist per mood:** prima una misura sulla tua libreria; se non è affidabile, si lascia fuori.
+## Piano della Fase 7 — Playlist, statistiche, suono, impostazioni («app completa»)
+**Primo blocco, IPA #60**
+- **7.0 Ascolti:** tempo davvero suonato; ascolto valido da 30 s o dal 50%, altrimenti salto. Sul telefono, dalla #60 in poi.
+- **7.1 Playlist automatiche** (criterio 9, entro 1 s): recenti, più ascoltati, preferiti, dell'anno, artisti preferiti, appena
+  aggiunti, mai ascoltati. I «non mi piace» in fondo.
+- **7.2 Playlist manuali:** crea, rinomina, riordina, duplica, elimina; copertina generata o dal telefono; comprese nel backup.
 
-Nessuna installazione prevista. Niente Fable (ADR 0010).
+**Secondo blocco, IPA #61**
+- **7.3 Statistiche:** classifiche, ore, andamento; Disco dell'anno; Cartolina disco.
+- **7.4 Suono e giradischi:** volume uniforme, velocità (con il tono, come su un giradischi), freno, avviamento, slip mode, Solco
+  chiuso, Patina.
+- **7.5 Impostazioni:** lingua, pulizia della cache, crediti, avviso di ripristino, ritocchi. Misura del mood. Poi il gate 7.
+
+**Fuori:** editor dei testi, regole combinabili, tono conservato, album interi in «Modifica dati», Era.
+
+Nessuna installazione, nessun servizio online nuovo, niente Fable. Prima della #60 serve un backup: aggiunge tabelle al database.
