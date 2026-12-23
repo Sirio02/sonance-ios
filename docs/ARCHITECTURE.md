@@ -201,6 +201,16 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   `LibraryUI/TrackEditSheet.swift` (`TrackDraft` is the form's pure state). Lists open it through `TrackEditor` and one sheet
   at the root, the player through `PlayerTrackActions`; `RecognitionCoordinator.correct` saves and remembers the choice.
 
+## Listening history and playlists (slices 7.0-7.2, ADR 0048)
+- `ListenMeter` (Core, pure) turns playing time into a listen or a skip; `Player/ListenRecorder` follows the queue entry of
+  `PlayerModel` and stores it (`play_event`, migration 13, `LibraryStore+Plays`). Self-test and demo never count.
+- `AutoPlaylistRules` (Core, pure): the seven automatic lists, computed from facts and events at every read, never stored.
+- Manual playlists: `playlist`, `playlist_item` (migration 14), `LibraryStore+Playlists`. Own covers are files of
+  `Library/Covers/playlist-*.jpg`: in the backup, spared by the launch clean-up (`playlistCoverFiles()`).
+- App: `Playlists/PlaylistLibrary` is the only door for edits; its `revision` reloads the playlist pages without touching the
+  track lists. `PlaylistDemo` stands in for the store in UI tests. The photo picker and crop (`PhotoPickFlow`) are shared
+  with the artist's photo.
+
 ## Lyrics and karaoke (slices 6.3-6.5, ADR 0046)
 - Core (pure): `LRCParser`, `LyricsTimeline` (active line, seek), `LyricsRules`, `HeardPosition`,
   `RecordingKind` (live, remix: one reading for search and store), `LyricsSong`. Services: `LyricsProvider` (LRCLIB).
