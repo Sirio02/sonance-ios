@@ -1841,36 +1841,6 @@
         }
       }
     },
-    "promemoria non programmato": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "reminder not scheduled"
-          }
-        }
-      }
-    },
-    "notifiche non permesse": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notifications not allowed"
-          }
-        }
-      }
-    },
-    "nessun promemoria: scadenza ignota o troppo vicina": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no reminder: expiry unknown or too close"
-          }
-        }
-      }
-    },
     "Sonance: rinnova la firma": {
       "localizations": {
         "en": {
@@ -1887,26 +1857,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The signature expires tomorrow. Connect the iPhone to the PC and reinstall with Sideloadly."
-          }
-        }
-      }
-    },
-    "promemoria: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "reminder: %@"
-          }
-        }
-      }
-    },
-    "promemoria non programmato (errore %lld)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "reminder not scheduled (error %lld)"
           }
         }
       }
@@ -3731,16 +3681,6 @@
         }
       }
     },
-    "Numero": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Number"
-          }
-        }
-      }
-    },
     "Disco": {
       "localizations": {
         "en": {
@@ -4007,16 +3947,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the page of the photo"
-          }
-        }
-      }
-    },
-    "Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons · Testi: LRCLIB": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metadata: MusicBrainz, iTunes Search · Covers: Cover Art Archive · Artist photos: Wikimedia Commons · Lyrics: LRCLIB"
           }
         }
       }
@@ -5527,6 +5457,366 @@
           "stringUnit": {
             "state": "translated",
             "value": "The more you play a track, the more small marks its record gets. They show from 10 plays on."
+          }
+        }
+      }
+    },
+    "Promemoria non programmato (errore %lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder not scheduled (error %lld)"
+          }
+        }
+      }
+    },
+    "Promemoria non programmato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder not scheduled"
+          }
+        }
+      }
+    },
+    "Notifiche non permesse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications not allowed"
+          }
+        }
+      }
+    },
+    "Nessun promemoria: scadenza ignota o troppo vicina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reminder: expiry unknown or too close"
+          }
+        }
+      }
+    },
+    "Promemoria: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder: %@"
+          }
+        }
+      }
+    },
+    "Traccia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track"
+          }
+        }
+      }
+    },
+    "Spazio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        }
+      }
+    },
+    "Copertine e foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers and photos"
+          }
+        }
+      }
+    },
+    "Libreria e testi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library and lyrics"
+          }
+        }
+      }
+    },
+    "Totale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "Elimina i file senza brano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete files without a track"
+          }
+        }
+      }
+    },
+    "Eliminare i file senza brano?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the files without a track?"
+          }
+        }
+      }
+    },
+    "Questi file audio non sono più nella tua libreria. Non si possono recuperare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These audio files are no longer in your library. They cannot be recovered."
+          }
+        }
+      }
+    },
+    "Nessun file audio senza brano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No audio file without a track."
+          }
+        }
+      }
+    },
+    "File audio che nessun brano usa più: %lld (%@). Restano dopo il ripristino di un backup più vecchio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio files no track uses any more: %1$lld (%2$@). They stay after an older backup is restored."
+          }
+        }
+      }
+    },
+    "Dimentica le risposte online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget the online answers"
+          }
+        }
+      }
+    },
+    "Sonance conserva le risposte delle fonti online per non chiederle due volte (%lld). I tuoi brani e i loro dati non cambiano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonance keeps the answers of the online sources so as not to ask twice (%lld). Your tracks and their data do not change."
+          }
+        }
+      }
+    },
+    "Risposte online dimenticate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online answers forgotten."
+          }
+        }
+      }
+    },
+    "Aspetta la fine dell'importazione, poi riprova.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the import to finish, then try again."
+          }
+        }
+      }
+    },
+    "File eliminati: %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files deleted: %lld."
+          }
+        }
+      }
+    },
+    "Fonti e licenze": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources and licences"
+          }
+        }
+      }
+    },
+    "Riconoscimento dei brani ed elenchi degli album. Dati di pubblico dominio (CC0).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track recognition and album track lists. Public domain data (CC0)."
+          }
+        }
+      }
+    },
+    "Copertine degli album. I diritti restano ai loro autori.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album covers. The rights stay with their authors."
+          }
+        }
+      }
+    },
+    "Verifica di titoli e artisti. Servizio di Apple.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check of titles and artists. A service by Apple."
+          }
+        }
+      }
+    },
+    "Foto degli artisti. Autore e licenza di ogni foto sono nella pagina dell'artista.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist photos. The author and licence of each photo are on the artist's page."
+          }
+        }
+      }
+    },
+    "Testi dei brani. I diritti restano ai loro autori.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics. The rights stay with their authors."
+          }
+        }
+      }
+    },
+    "Dati, immagini e testi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data, pictures and lyrics"
+          }
+        }
+      }
+    },
+    "Carattere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typeface"
+          }
+        }
+      }
+    },
+    "Sonance è per uso personale. Non raccoglie dati: libreria, ascolti e playlist restano sul telefono.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonance is for personal use. It collects no data: library, plays and playlists stay on the phone."
+          }
+        }
+      }
+    },
+    "Chiude l'avviso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes the notice"
+          }
+        }
+      }
+    },
+    "Ripristino non riuscito: i dettagli sono in Impostazioni → Backup e ripristino.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore failed: the details are in Settings → Backup and restore."
+          }
+        }
+      }
+    },
+    "Lingua": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "Apre le impostazioni di iOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the iOS settings"
+          }
+        }
+      }
+    },
+    "Si sceglie nelle impostazioni di iOS, alla voce Lingua di Sonance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen in the iOS settings, under Language for Sonance."
+          }
+        }
+      }
+    },
+    "Con le bande alzate un livello troppo alto può far distorcere il suono.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With raised bands, a level that is too high can distort the sound."
+          }
+        }
+      }
+    },
+    "Elimina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
           }
         }
       }

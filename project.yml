@@ -71,6 +71,8 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         # "Salva immagine" in the share sheet of a postcard (ADR 0049 #5): without it iOS closes the app. Add only: the
         # app never reads the photo library. English in App/Resources/InfoPlist.xcstrings.
+        # The Language row of Sonance in iOS Settings, also with one language on the phone (slice 7.5).
+        UIPrefersShowingLanguageSettings: true
         NSPhotoLibraryAddUsageDescription: Per salvare tra le foto le cartoline dei tuoi dischi.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Audio

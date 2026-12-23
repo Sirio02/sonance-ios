@@ -1112,6 +1112,37 @@ final class StatesUITests: XCTestCase {
         keep("172-patina", app)
     }
 
+    // MARK: Slice 7.5: space, sources, language, restore notice
+
+    func testStorageAndCredits() {
+        let app = launch(["theme": "crema"])
+        showSettings(app)
+        let storage = app.descendants(matching: .any)["settings.storage"].firstMatch
+        scroll(app, to: app.buttons["settings.language"].firstMatch)
+        scroll(app, to: storage)
+        storage.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["storage.total"].firstMatch.waitForExistence(timeout: 10),
+                      "the space was not measured")
+        settle(seconds: 0.5)
+        keep("173-spazio", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        let credits = app.descendants(matching: .any)["settings.credits"].firstMatch
+        XCTAssertTrue(credits.waitForExistence(timeout: 5), "missing the sources")
+        scroll(app, to: credits)
+        credits.tap()
+        settle(seconds: 1.0)
+        keep("174-fonti-licenze", app)
+    }
+
+    func testRestoreNotice() {
+        let app = launch(["library.demo": "1", "library.section": "tracks", "restore.demoNotice": "YES"])
+        let notice = app.buttons["restore.notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 8), "the restore says nothing")
+        settle(seconds: 1.0)
+        keep("175-ripristino-completato", app)
+        waitUntilGone(notice)
+    }
+
     /// Scrolls Impostazioni from the left margin: a swipe from the middle could start on a slider and move it.
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
         var drags = 0

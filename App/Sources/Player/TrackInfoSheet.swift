@@ -104,7 +104,7 @@ struct TrackInfoSheet: View {
             line("Dall'album", info.album)
             line("Anno", info.year.map(String.init))
             line("Genere", info.genre)
-            line("Numero", info.trackNumber.map(String.init))
+            line("Traccia", info.trackNumber.map(String.init))
             line("Disco", info.discNumber.map(String.init))
         }
         .listRowBackground(theme.surface)

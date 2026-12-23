@@ -48,6 +48,8 @@ struct ShellRoot: View {
             }
             SelfTestOverlay(shell: shell)
                 .zIndex(3.5)
+            RestoreToast()
+                .zIndex(3.6)
             // Cold launch only, over everything; the shell above is built and loads underneath at once.
             SplashHost()
                 .zIndex(4)

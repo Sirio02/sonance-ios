@@ -1,6 +1,7 @@
 import SonanceCore
 import SonanceDiagnostics
 import SwiftUI
+import UIKit
 
 /// The pages Impostazioni pushes by value. The statistics go on to album and artist pages (`LibraryDestination`), so their
 /// stack must not mix the two kinds of link.
@@ -51,6 +52,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Aspetto").secondaryText()
                 }
+                LanguageSection()
                 TurntableSection(discModel: discModel, player: player)
                 MiniPlayerSection(shell: shell)
                 SoundSection(
@@ -60,10 +62,13 @@ struct SettingsView: View {
                 MetadataSection()
                 BackupSettingsSection()
                 Section {
+                    NavigationLink("Spazio") { StorageView() }
+                        .accessibilityIdentifier("settings.storage")
+                }
+                Section {
                     LabeledContent("Versione", value: "\(DiagnosticsCenter.version) (\(DiagnosticsCenter.build))")
-                    Text("Metadati: MusicBrainz, iTunes Search · Copertine: Cover Art Archive · Foto degli artisti: Wikimedia Commons · Testi: LRCLIB")
-                        .font(.footnote)
-                        .foregroundStyle(themeStore.colors.textSecondary)
+                    NavigationLink("Fonti e licenze") { CreditsView() }
+                        .accessibilityIdentifier("settings.credits")
                 } header: {
                     Text("Informazioni").secondaryText()
                 }
@@ -84,6 +89,31 @@ struct SettingsView: View {
                 }
             }
             .libraryDestinations()
+        }
+    }
+}
+
+/// "Lingua" (slice 7.5): iOS keeps the language of each app in its own settings; the app restarts when it changes.
+private struct LanguageSection: View {
+    @Environment(\.openURL) private var openURL
+
+    private var current: String {
+        let code: String = Bundle.main.preferredLocalizations.first ?? "it"
+        return (Locale.current.localizedString(forLanguageCode: code) ?? code).localizedCapitalized
+    }
+
+    var body: some View {
+        Section {
+            Button {
+                if let url: URL = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: {
+                LabeledContent("Lingua", value: current)
+            }
+            .accessibilityHint(Text("Apre le impostazioni di iOS"))
+            .accessibilityIdentifier("settings.language")
+        } footer: {
+            Text("Si sceglie nelle impostazioni di iOS, alla voce Lingua di Sonance.")
+                .secondaryText()
         }
     }
 }

@@ -23,16 +23,16 @@ enum EQFormat {
         Double(abs(value)).formatted(.number.precision(.fractionLength(0...1)))
     }
 
-    /// "+3,5", "-12", "0": the figure above a band.
+    /// "+3,5", "−12", "0": the figure above a band.
     static func signed(_ value: Float) -> String {
         if value > 0 { return "+" + number(value) }
-        if value < 0 { return "-" + number(value) }
+        if value < 0 { return "−" + number(value) }
         return "0"
     }
 
-    /// "-6,5 dB" for the preamp (0 shows as "0 dB").
+    /// "−6,5 dB" for the preamp (0 shows as "0 dB").
     static func preamp(_ value: Float) -> String {
-        (value < 0 ? "-" : "") + number(value) + " dB"
+        (value < 0 ? "−" : "") + number(value) + " dB"
     }
 
     /// "31", "125", "1k", "16k".
@@ -297,7 +297,9 @@ struct EqualizerView: View {
                     .accessibilityValue(Text(verbatim: EQFormat.preamp(equalizer.preamp)))
                     .accessibilityIdentifier("eq.preamp.value")
             }
-            Text("Con il livello automatico il volume scende quanto serve perché il suono non distorca.")
+            Text(equalizer.isAutomaticPreamp
+                ? "Con il livello automatico il volume scende quanto serve perché il suono non distorca."
+                : "Con le bande alzate un livello troppo alto può far distorcere il suono.")
                 .font(.footnote)
                 .foregroundStyle(theme.textSecondary)
         }

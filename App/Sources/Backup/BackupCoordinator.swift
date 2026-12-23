@@ -29,6 +29,8 @@ final class BackupCoordinator {
     }
 
     private(set) var state: State = .idle
+    /// Said once over the whole app (`RestoreToast`); nil when closed or nothing was restored at this launch.
+    var launchNotice: RestoreNotice? = nil
     /// When the last export finished on this iPhone (nil: never). Persisted.
     private(set) var lastBackupDate: Date? = nil
     /// "Includi l'audio" (default on). Persisted.
@@ -165,8 +167,10 @@ final class BackupCoordinator {
         case .applied(let audioMoved, _, let databaseReplaced, _):
             guard databaseReplaced else { return }
             state = .finished(BackupSummary(kind: .applied, tracks: tracks, files: audioMoved))
+            launchNotice = .applied(tracks: tracks)
         case .failed:
             state = .failed(message: BackupFailure.storage.message)
+            launchNotice = .failed
         case .nothingPending, .discardedIncomplete:
             break
         }

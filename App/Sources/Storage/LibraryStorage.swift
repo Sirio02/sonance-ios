@@ -1,0 +1,87 @@
+import Foundation
+
+/// What Sonance takes on the phone (Impostazioni → Spazio, slice 7.5).
+struct StorageReport: Sendable, Equatable {
+    var audioFiles: Int = 0
+    var audioBytes: Int64 = 0
+    var pictureBytes: Int64 = 0
+    var databaseBytes: Int64 = 0
+    /// Audio files no track points at: they are left when a restore brings back an older library.
+    var orphanFiles: Int = 0
+    var orphanBytes: Int64 = 0
+
+    var totalBytes: Int64 { return audioBytes + pictureBytes + databaseBytes }
+}
+
+/// Reads and cleans the library folder. File work: everything here runs off the main actor.
+enum LibraryStorage {
+    /// A file of the last hour is never an orphan: its track may be on the way (as for the covers).
+    private static let grace: TimeInterval = 3_600
+
+    private struct File {
+        let name: String
+        let url: URL
+        let bytes: Int64
+        let changed: Date
+    }
+
+    @concurrent
+    static func report(_ layout: LibraryLayout, inUse: Set<String>, now: Date = Date()) async -> StorageReport {
+        var report: StorageReport = StorageReport()
+        for file: File in files(in: layout.audioDirectory) {
+            report.audioFiles += 1
+            report.audioBytes += file.bytes
+            if isOrphan(name: file.name, changed: file.changed, inUse: inUse, now: now) {
+                report.orphanFiles += 1
+                report.orphanBytes += file.bytes
+            }
+        }
+        for folder: URL in [layout.coversDirectory, layout.artistsDirectory] {
+            for file: File in files(in: folder) { report.pictureBytes += file.bytes }
+        }
+        let database: String = layout.databaseURL.lastPathComponent
+        for file: File in files(in: layout.root) where file.name.hasPrefix(database) {
+            report.databaseBytes += file.bytes  // with its write-ahead files
+        }
+        return report
+    }
+
+    /// Deletes the orphans. `isInUse` is asked again for each one just before: an import may have taken it back.
+    /// Returns how many went.
+    @concurrent
+    static func removeOrphans(
+        _ layout: LibraryLayout, inUse: Set<String>, now: Date = Date(),
+        isInUse: @Sendable (String) async -> Bool
+    ) async -> Int {
+        var removed: Int = 0
+        for file: File in files(in: layout.audioDirectory)
+        where isOrphan(name: file.name, changed: file.changed, inUse: inUse, now: now) {
+            if await isInUse(file.name) { continue }
+            if (try? FileManager.default.removeItem(at: file.url)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
+    /// Only a file with the name Sonance gives ("<sha256>.<ext>"): anything else is not ours to judge.
+    static func isOrphan(name: String, changed: Date, inUse: Set<String>, now: Date) -> Bool {
+        let parts: [Substring] = name.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].count == 64, !parts[1].isEmpty,
+            parts[0].allSatisfy({ (character: Character) -> Bool in character.isHexDigit })
+        else { return false }
+        return !inUse.contains(name) && now.timeIntervalSince(changed) >= grace
+    }
+
+    private static func files(in folder: URL) -> [File] {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        let found: [URL] = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        return found.compactMap { (url: URL) -> File? in
+            guard let values: URLResourceValues = try? url.resourceValues(forKeys: keys), values.isRegularFile == true
+            else { return nil }
+            // No date: treated as new, so it stays.
+            return File(
+                name: url.lastPathComponent, url: url, bytes: Int64(values.fileSize ?? 0),
+                changed: values.contentModificationDate ?? .distantFuture)
+        }
+    }
+}

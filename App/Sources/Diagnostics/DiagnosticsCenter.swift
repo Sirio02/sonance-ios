@@ -37,7 +37,7 @@ final class DiagnosticsCenter {
     private(set) var markerRecord: ExitMarker.Record?
     private(set) var places: [Place] = []
     private(set) var signing: SigningInfo?
-    private(set) var reminderStatus: String = String(localized: "promemoria non programmato")
+    private(set) var reminderStatus: String = String(localized: "Promemoria non programmato")
 
     private let marker = ExitMarker(
         fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/exit.json")
@@ -141,13 +141,13 @@ final class DiagnosticsCenter {
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else {
             reminderStatus = status == .notDetermined
-                ? String(localized: "promemoria non programmato") : String(localized: "notifiche non permesse")
+                ? String(localized: "Promemoria non programmato") : String(localized: "Notifiche non permesse")
             return
         }
         center.removePendingNotificationRequests(withIdentifiers: [Self.reminderID])
         let now = Date.now
         guard let date = countdown(now: now).reminderDate(now: now) else {
-            reminderStatus = String(localized: "nessun promemoria: scadenza ignota o troppo vicina")
+            reminderStatus = String(localized: "Nessun promemoria: scadenza ignota o troppo vicina")
             return
         }
         let content = UNMutableNotificationContent()
@@ -162,10 +162,10 @@ final class DiagnosticsCenter {
         do {
             try await center.add(request)
             let when: String = date.formatted(date: .abbreviated, time: .shortened)
-            reminderStatus = String(localized: "promemoria: \(when)")
+            reminderStatus = String(localized: "Promemoria: \(when)")
         } catch {
             let code: Int = (error as NSError).code
-            reminderStatus = String(localized: "promemoria non programmato (errore \(code))")
+            reminderStatus = String(localized: "Promemoria non programmato (errore \(code))")
         }
     }
 

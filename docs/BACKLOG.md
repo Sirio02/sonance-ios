@@ -11,8 +11,6 @@ it ships. Source in brackets.
 - Lyrics: no editor (writing or timing a text by tapping along), no landscape karaoke. [6.4, ADR 0046]
 
 ## Phase 5 (player, queue, polish)
-- Brake, start and slip-mode controls in Impostazioni → Giradischi, and I-04 «Solco chiuso»: Phase 7. No tonearm in the
-  player: it would cover the scratch zone. (user, 12-20)
 - UI smoke flakes seen in 5.6: `testAuditDarkTheme` "no queue" (the queue sheet did not open after the tap; passed in
   the run before), launch and screenshot timeouts of the Simulator; `testTabBarNavigates` "not selected" (the recording
   shows Impostazioni open: the Simulator answered the query too late). [5.6 CI]
@@ -49,12 +47,10 @@ it ships. Source in brackets.
   "Brani" and the "A" letter on Home (92). [5.2b QA]
 - Device numbers of IPA #50 without a target, or close to it: launch window 7.9% dropped (max 196 ms), idle 2.1% (max
   135 ms), memory 180 MB after an hour of music (limit 200), touch to audio 31.9 ms (limit 32). [5.4a device]
-- Loudness normalization (SPEC 8: ReplayGain / Sound Check tags, else measured at import): Phase 7 (user, 12-20).
 - 5.3a QA (nits): a quick-action button can touch the screen edge (111, 112: add a few points of margin if the thumb
   misses it); XXXL player title centred beside the heart, not on the screen (72); sleep sheet has a wide gap under its
   title (113, 115); the running timer shows no time left outside its sheet (114); queue sheet "Modifica" and "Fine"
   look alike (71). [5.3a QA]
-- Playback speed (SPEC 7.3): Phase 7, with the settings (user, 12-20). The other player items came in slice 5.5.
 - UI smoke shard "rest" takes ~20 min with the 5.2 states, "heavy" ~17: move a state test to "heavy" if one shard
   nears its 30-min limit. [5.2 CI]
 - 5.3b QA (nits): the preamp note describes the automatic mode also when Manuale is chosen (122); faint slider tracks on
@@ -66,11 +62,11 @@ it ships. Source in brackets.
   attempt, `testClassicBar`, `createdEngine` after "Riproduci"; that code is not in the 5.6 diff). [5.6 CI]
 - The decoder's 20 ms timer runs also on a paused engine, now from the launch on (ADR 0042): suspend it when nothing is
   loaded or everything is decoded, if the battery says so. [5.4b]
-- 5.4a QA (nits): "promemoria non programmato" starts in lower case (02; also in English); Avanzate and Autotest keep the
+- 5.4a QA (nits): Avanzate and Autotest keep the
   system page colours, not the theme (measurement pages, 124). The accessibility audit also lists low contrast on
   text hidden under another layer ("coperto" in 130, 131): read only the lines without it. [5.4a QA]
 - 5.5 QA (nits): "Timer di spegnimento" breaks on two lines in the player menu (132); Track info opens at half height also
-  at accessibility sizes, where two rows fit (138); "Numero" could read "Traccia" (133); shot 136 can be taken before the
+  at accessibility sizes, where two rows fit (138); shot 136 can be taken before the
   share sheet appears: wait for it in the test. [5.5 QA]
 
 ## After C4 closes
@@ -81,6 +77,9 @@ it ships. Source in brackets.
 - Track list: during the first load only the first page (200 rows) shows until every page is in (then the full
   list, A–Z strip and rotor appear at once). Measure the gap with the real library; if it is visible, add a
   "loading more" footer or apply pages again. [review 12-09]
-- After a restore, audio files the restored database does not list stay in `Audio/` (orphans): a cleanup pass.
-  "Ripristino completato" shows only in Settings: an app-level toast could come with the Phase 7 settings polish.
-  [slice 4.5, ADR 0033]
+
+## Phase 7 (from the plan, not in it)
+- Playlists with combinable rules («smart»); mood playlists only if the measure of 7.5 convinces the user. [ADR 0048]
+- Speed that keeps the pitch: it does not go with the scratch. [ADR 0050]
+- After a restore, orphan audio files can only be deleted (Impostazioni → Spazio), not taken back: their names are hashes, so an
+  untagged one could not be recognized. [7.5]
