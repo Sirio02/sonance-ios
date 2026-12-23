@@ -53,6 +53,7 @@ enum DiagnosticsReport {
             BackupCoordinator.shared.reportLine,  // "Backup: ultimo ..." or "Backup: mai" (no names, no paths)
         ]
         lines += RealCorpusStore.shared.reportLines  // counts only, never names
+        lines += MoodMeasurement.reportLines  // counts and means only
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }
         if let result = SelfTestModel.lastResult { lines += ["", result] }  // counts and times only

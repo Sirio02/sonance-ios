@@ -5820,6 +5820,286 @@
           }
         }
       }
+    },
+    "Misura del mood": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mood measurement"
+          }
+        }
+      }
+    },
+    "Calma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calm"
+          }
+        }
+      }
+    },
+    "Lente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow"
+          }
+        }
+      }
+    },
+    "In movimento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the move"
+          }
+        }
+      }
+    },
+    "Energia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Energy"
+          }
+        }
+      }
+    },
+    "Potenza": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power"
+          }
+        }
+      }
+    },
+    "Piano e luminose: voce e chitarra, acustica.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft and bright: voice and guitar, acoustic."
+          }
+        }
+      }
+    },
+    "Piano e scure: per la sera tardi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft and dark: for late evenings."
+          }
+        }
+      }
+    },
+    "A mezza forza, lente o senza un ritmo regolare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium strength, slow or without a regular beat."
+          }
+        }
+      }
+    },
+    "A mezza forza, ma svelte: per camminare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium strength but quick: for walking."
+          }
+        }
+      }
+    },
+    "Forti e brillanti: per ballare o correre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loud and bright: for dancing or running."
+          }
+        }
+      }
+    },
+    "Forti e scure: bassi e suono pieno.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loud and dark: bass and a full sound."
+          }
+        }
+      }
+    },
+    "nessun tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no tempo"
+          }
+        }
+      }
+    },
+    "energia %@ decibel, luminosità %@ chilohertz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "energy %1$@ decibels, brightness %2$@ kilohertz"
+          }
+        }
+      }
+    },
+    "%@ battiti al minuto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ beats per minute"
+          }
+        }
+      }
+    },
+    "Circa %@ s a brano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@ s per track"
+          }
+        }
+      }
+    },
+    "ancora %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min left"
+          }
+        }
+      }
+    },
+    "in media %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on average %@"
+          }
+        }
+      }
+    },
+    "%lld di %lld brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld tracks"
+          }
+        }
+      }
+    },
+    "Ferma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
+    "Avvia la misura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start measuring"
+          }
+        }
+      }
+    },
+    "Continua la misura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue measuring"
+          }
+        }
+      }
+    },
+    "In pausa: riprende da sola appena possibile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: it resumes by itself as soon as possible."
+          }
+        }
+      }
+    },
+    "Nella libreria non ci sono brani.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no tracks in the library."
+          }
+        }
+      }
+    },
+    "Lascia Sonance aperta: se passi a un'altra app la misura si ferma, poi riprende da dove era.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Sonance open: if you switch to another app, measuring stops, then resumes where it was."
+          }
+        }
+      }
+    },
+    "File non leggibili: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable files: %lld"
+          }
+        }
+      }
+    },
+    "Sonance ascolta 75 secondi al centro di ogni brano e misura tre cose: quanto è forte (dB), quanto suona chiaro (kHz) e quanto va veloce (BPM). Poi divide i brani in sei gruppi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonance listens to 75 seconds from the middle of each track and measures three things: how loud it is (dB), how bright it sounds (kHz) and how fast it goes (BPM). Then it sorts the tracks into six groups."
+          }
+        }
+      }
+    },
+    "È una prova, per decidere se fare le playlist per mood: guarda se i gruppi hanno senso. I primi brani di ogni gruppo sono i più tipici, gli ultimi i più incerti.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a trial, to decide whether to build mood playlists: see if the groups make sense. The first tracks of each group are the most typical, the last ones the least certain."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

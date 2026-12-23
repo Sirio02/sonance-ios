@@ -33,13 +33,13 @@ public struct MoodGroupResult: Sendable, Equatable {
 }
 
 public enum MoodGrouping {
-    /// How much the level counts in "how much it pushes"; the rest is the tempo. The level leads, because a tempo can be
-    /// taken for its double or its half, and such a mistake must not move a track from one end to the other.
-    static let levelShare: Double = 0.7
+    /// How much the level counts in "how much it pushes"; the rest is the tempo. The level leads, because a tempo can
+    /// be taken for its double or its half, and such a mistake must not move a track from one end to the other.
+    private static let levelShare: Double = 0.7
 
-    /// Invented tracks, from a quiet piano to a loud fast song, that count beside the library's own. With three tracks in
-    /// the library they decide what "quiet" means; with a few hundred they weigh nothing. Level dB, brightness Hz, BPM.
-    static let reference: [MoodFeatures] = [
+    /// Invented tracks, from a quiet piano to a loud fast song, that count beside the library's own. With three tracks
+    /// in the library they decide what "quiet" means; with a few hundred they weigh little. dB, Hz, BPM.
+    private static let reference: [MoodFeatures] = [
         invented(-27, 900, nil), invented(-24, 1_200, 70), invented(-21, 1_700, 110), invented(-20, 2_300, 82),
         invented(-18, 1_500, 95), invented(-17, 2_600, 120), invented(-16, 1_900, 76), invented(-15, 3_000, 104),
         invented(-14, 2_100, 128), invented(-13, 3_300, 132), invented(-12, 1_800, 90), invented(-10, 3_600, 150),
@@ -98,7 +98,7 @@ public enum MoodGrouping {
     }
 
     /// The group from the three ranks, and how far inside it the track is (0: on a border, 1: as far as it can be).
-    static func place(push: Double, colour: Double, speed: Double?) -> (group: MoodGroup, typical: Double) {
+    private static func place(push: Double, colour: Double, speed: Double?) -> (group: MoodGroup, typical: Double) {
         let third: Double = 1.0 / 3.0
         let colourMargin: Double = abs(colour - 0.5) * 2
         if push < third {

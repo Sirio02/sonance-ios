@@ -1134,6 +1134,24 @@ final class StatesUITests: XCTestCase {
         keep("174-fonti-licenze", app)
     }
 
+    /// Impostazioni → Avanzate → Misura del mood, with the demo's invented numbers.
+    func testMoodMeasurement() {
+        let app = launch(["library.demo": "1", "library.section": "tracks", "theme": "crema"])
+        showSettings(app)
+        let advanced = app.descendants(matching: .any)["settings.advanced"].firstMatch
+        scroll(app, to: advanced)
+        advanced.tap()
+        let link = app.descendants(matching: .any)["mood.link"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "missing the mood page")
+        link.tap()
+        XCTAssertTrue(app.buttons["mood.start"].waitForExistence(timeout: 10), "missing the button")
+        settle(seconds: 1.0)
+        keep("176-misura-mood", app)
+        app.swipeUp()
+        settle(seconds: 0.5)
+        keep("177-misura-mood-gruppi", app)
+    }
+
     func testRestoreNotice() {
         let app = launch(["library.demo": "1", "library.section": "tracks", "restore.demoNotice": "YES"])
         let notice = app.buttons["restore.notice"]

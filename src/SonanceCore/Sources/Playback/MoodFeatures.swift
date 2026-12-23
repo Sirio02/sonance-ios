@@ -11,7 +11,7 @@ public struct MoodFeatures: Sendable, Equatable, Codable {
     public let brightnessHz: Double
     /// Beats per minute; nil without a regular beat.
     public let tempo: Double?
-    /// How regular the onsets are at that beat, 0...1. Kept without a tempo too: it says how far the track was from one.
+    /// How regular the onsets are at that beat, 0...1. Kept without a tempo too: how far the track was from one.
     public let beatStrength: Double
 
     public init(

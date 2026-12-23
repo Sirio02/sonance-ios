@@ -8,6 +8,8 @@ final class KeepAwake {
         case backup
         case selfTest
         case lyrics
+        /// The mood trial (slice 7.5): it stops when the screen locks.
+        case mood
     }
 
     static let shared: KeepAwake = KeepAwake { (on: Bool) in UIApplication.shared.isIdleTimerDisabled = on }

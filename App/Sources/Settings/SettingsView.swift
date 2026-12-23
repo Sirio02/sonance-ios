@@ -514,6 +514,8 @@ struct AdvancedView: View {
                     .accessibilityIdentifier("selftest.link")
                 NavigationLink("Corpus reale (SPEC 19 #5)") { RealCorpusView() }
                     .accessibilityIdentifier("corpus.link")
+                NavigationLink("Misura del mood") { MoodView() }
+                    .accessibilityIdentifier("mood.link")
                 Button("Aggiorna report", systemImage: "arrow.clockwise") { refresh() }
                 ShareLink("Condividi report", item: report)
                 ShareLink("Condividi file di log", item: DiagLog.fileURL)
