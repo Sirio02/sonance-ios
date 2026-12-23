@@ -30,7 +30,7 @@ Periodo: 2026-12-21 → 12-22 (slice 6.0-6.6, IPA #55-#59, ADR 0045-0047), senza
 
 ## Decisioni per il gate
 1. **Chiudere la fase?** Proposta: sì, se la prova della 6.6 è a posto.
-2. **Ultimo backup del 13/12:** prima della Fase 7, che aggiunge dati nuovi, conviene farne uno.
+2. **Backup:** fatto il 23/12, prima della IPA #59. Conviene rifarlo prima della Fase 7, che aggiunge dati nuovi.
 3. **Editor dei testi:** proposta: no per ora; con la ricerca nuova i testi mancanti sono pochi.
 
 ## Piano proposto per la Fase 7 — Playlist, statistiche, impostazioni («app completa»)
