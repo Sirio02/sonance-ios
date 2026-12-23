@@ -12,6 +12,7 @@ final class PlayerTrackActions {
     var edited: TrackRow?
     var playlistRequest: PlaylistPicker.Request?
     var sharedFile: SharedTrackFile?
+    var postcard: DiscPostcardContent?
     var failed: Bool = false
     @ObservationIgnored private var isPreparing: Bool = false
     /// The read before a page opens: it may wait behind an import.
@@ -60,13 +61,14 @@ final class PlayerTrackActions {
     }
 }
 
-/// The track's items of the player's menu. Its own view: a track change re-renders only the menu.
+/// The speed and the track's items of the player's menu. Its own view: a track change re-renders only the menu.
 struct PlayerTrackMenu: View {
     let player: PlayerModel
     let actions: PlayerTrackActions
     let onShowInLibrary: (@MainActor (LibraryDestination) -> Void)?
 
     var body: some View {
+        PlayerSpeedPicker(player: player)
         if let row: TrackRow = player.nowPlaying {
             Section {
                 if let onShowInLibrary {
@@ -97,6 +99,16 @@ struct PlayerTrackMenu: View {
                     .accessibilityIdentifier("player.menu.playlist")
                 Button("Condividi il file", systemImage: "square.and.arrow.up") { actions.share(row) }
                     .accessibilityIdentifier("player.menu.share")
+                Button("Cartolina del disco", systemImage: "photo.artframe") {
+                    actions.cancelOpen()
+                    // The pressing chosen in the settings: the picture is the disc on the screen.
+                    let stored: String? = UserDefaults.standard.string(forKey: DiscModel.modeKey)
+                    let mode: PressingMode? = stored.flatMap { (raw: String) -> PressingMode? in
+                        PressingMode(rawValue: raw)
+                    }
+                    actions.postcard = DiscPostcardContent.track(DiscTrack(row), mode: mode ?? PressingMode.default)
+                }
+                    .accessibilityIdentifier("player.menu.postcard")
             }
         }
     }
@@ -138,6 +150,7 @@ struct PlayerTrackSheets: ViewModifier {
             .sheet(item: $actions.playlistRequest) { (request: PlaylistPicker.Request) in
                 AddToPlaylistSheet(trackIDs: request.trackIDs)
             }
+            .sheet(item: $actions.postcard) { (content: DiscPostcardContent) in DiscPostcardSheet(content: content) }
             .sheet(item: $actions.sharedFile) { (file: SharedTrackFile) in
                 ShareSheet(file: file) { actions.sharedFile = nil }
                     .presentationDetents([.medium, .large])

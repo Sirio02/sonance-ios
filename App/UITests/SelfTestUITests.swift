@@ -23,7 +23,7 @@ final class SelfTestUITests: XCTestCase {
         app.buttons["tab.settings"].tap()
         let advanced = app.descendants(matching: .any)["settings.advanced"]
         var swipes = 0
-        while !(advanced.exists && advanced.isHittable) && swipes < 8 {
+        while !(advanced.exists && advanced.isHittable) && swipes < 12 {
             app.swipeUp()
             swipes += 1
         }

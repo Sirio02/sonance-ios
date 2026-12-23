@@ -2,7 +2,13 @@ import SonanceCore
 import SonanceDiagnostics
 import SwiftUI
 
-/// The Impostazioni tab: signing countdown and reminder, app info, and Avanzate (diagnostics, spike labs).
+/// The pages Impostazioni pushes by value. The statistics go on to album and artist pages (`LibraryDestination`), so their
+/// stack must not mix the two kinds of link.
+enum SettingsPage: Hashable {
+    case statistics
+}
+
+/// The Impostazioni tab: the statistics, signing countdown and reminder, app info, and Avanzate (diagnostics, spike labs).
 struct SettingsView: View {
     let player: PlayerModel
     let vinyl: VinylLab
@@ -14,6 +20,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink(value: SettingsPage.statistics) {
+                        Label("Statistiche", systemImage: "chart.bar.fill")
+                    }
+                    .accessibilityIdentifier("settings.statistics")
+                }
                 Section {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         SigningRow(countdown: diagnostics.countdown(now: context.date))
@@ -39,9 +51,11 @@ struct SettingsView: View {
                 } header: {
                     Text("Aspetto").secondaryText()
                 }
-                TurntableSection(discModel: discModel)
+                TurntableSection(discModel: discModel, player: player)
                 MiniPlayerSection(shell: shell)
-                SoundSection(equalizer: player.equalizer, onCrossfadeChange: { player.applyCrossfade() })
+                SoundSection(
+                    equalizer: player.equalizer, onCrossfadeChange: { player.applyCrossfade() },
+                    onEvenVolumeChange: { player.applyEvenVolume() })
                 LockScreenSection(player: player)
                 MetadataSection()
                 BackupSettingsSection()
@@ -64,6 +78,12 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(themeStore.colors.background)
             .navigationTitle("Impostazioni")
+            .navigationDestination(for: SettingsPage.self) { (page: SettingsPage) in
+                switch page {
+                case .statistics: StatisticsView()
+                }
+            }
+            .libraryDestinations()
         }
     }
 }
@@ -92,9 +112,16 @@ private struct LockScreenSection: View {
 }
 
 /// "Giradischi" (slice 5.1): where the disc takes its pressing from: the album cover (default), classic black, or one
-/// fixed colour. Writes go through `DiscModel.setMode`, which persists the choice.
+/// fixed colour. Writes go through `DiscModel.setMode`, which persists the choice. Then the motor (slice 7.4, ADR 0050):
+/// how long the platter takes to start and to stop, and the slip mode.
 private struct TurntableSection: View {
     let discModel: DiscModel
+    let player: PlayerModel
+    @AppStorage(TurntableSettings.startKey) private var startSeconds: Double = TurntableSettings.defaultStart
+    @AppStorage(TurntableSettings.brakeKey) private var brakeSeconds: Double = TurntableSettings.defaultBrake
+    @AppStorage(TurntableSettings.slipKey) private var slip: Bool = false
+    /// A finger is on one of the two sliders: the engine hears about it when it lifts.
+    @State private var isDragging: Bool = false
     /// The colour offered when the user switches to "Colore fisso" (and kept while another mode is on).
     @State private var lastTint: PressingTint = .terracotta
     private let themeStore = ThemeStore.shared
@@ -168,6 +195,67 @@ private struct TurntableSection: View {
         } footer: {
             Text("Dalla copertina: il disco prende il colore dell'album; senza colore usabile, nero classico.")
                 .secondaryText()
+        }
+        motor
+    }
+
+    private var hasDefaultTimes: Bool {
+        return abs(startSeconds - TurntableSettings.defaultStart) < 0.05
+            && abs(brakeSeconds - TurntableSettings.defaultBrake) < 0.05
+    }
+
+    private var motor: some View {
+        Section {
+            timeSlider("Avvio", seconds: $startSeconds, identifier: "turntable.start")
+            timeSlider("Freno", seconds: $brakeSeconds, identifier: "turntable.brake")
+            Button("Ripristina") {
+                startSeconds = TurntableSettings.defaultStart
+                brakeSeconds = TurntableSettings.defaultBrake
+            }
+            .disabled(hasDefaultTimes)
+            .accessibilityHint(Text("Riporta avvio e freno ai tempi iniziali"))
+            .accessibilityIdentifier("turntable.reset")
+            Toggle(isOn: $slip) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Slip mode")
+                    Text("Mentre muovi il disco il brano va avanti in silenzio: quando lo lasci, riprende da dove sarebbe arrivato.")
+                        .font(.footnote)
+                        .secondaryText()
+                }
+            }
+            .accessibilityIdentifier("turntable.slip")
+        } footer: {
+            Text("Avvio e freno: quanto impiega il piatto a prendere velocità e a fermarsi.")
+                .secondaryText()
+        }
+        // Not during a drag. A VoiceOver swipe and "Ripristina" move the value without one.
+        .onChange(of: startSeconds) { if !isDragging { player.applyTurntable() } }
+        .onChange(of: brakeSeconds) { if !isDragging { player.applyTurntable() } }
+        .onChange(of: slip) { player.applyTurntable() }
+    }
+
+    private func timeSlider(_ title: LocalizedStringKey, seconds: Binding<Double>, identifier: String) -> some View {
+        let amount: String = seconds.wrappedValue.formatted(.number.precision(.fractionLength(1)))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(amount) s")
+                    .monospacedDigit()
+                    .foregroundStyle(themeStore.colors.textSecondary)
+            }
+            .accessibilityHidden(true)
+            Slider(
+                value: seconds, in: 0.0...TurntableSettings.maximumSeconds, step: 0.1,
+                onEditingChanged: { (editing: Bool) in
+                    isDragging = editing
+                    if !editing { player.applyTurntable() }
+                })
+                .tint(themeStore.colors.accent)
+                .frame(minHeight: 44)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text("\(amount) secondi"))
+                .accessibilityIdentifier(identifier)
         }
     }
 

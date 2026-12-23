@@ -5,24 +5,26 @@ import SwiftUI
 /// artist pages and the "Appena aggiunti" strip. `rows` is read at tap time (the list may have changed since the
 /// row was built): the whole list becomes the queue (ADR 0036). A long press offers "Riproduci dopo", "Aggiungi in
 /// coda", "Aggiungi a playlist", "Mi piace", "Non mi piace" and "Modifica dati" (also VoiceOver actions). VoiceOver
-/// reads one button with `LibraryText.spoken(row)`.
+/// reads one button with `LibraryText.spoken(row)`, then `detail` if there is one.
 ///
 /// In a list (`inList`) the row also gets the theme background and separator tint.
 struct PlayableTrackButton<Content: View>: View {
     let row: TrackRow
     let identifier: String
     let inList: Bool
+    let detail: String?
     let rows: @MainActor () -> [TrackRow]
     let content: Content
     @Environment(\.theme) private var theme
 
     init(
-        row: TrackRow, identifier: String, inList: Bool = true, rows: @escaping @MainActor () -> [TrackRow],
-        @ViewBuilder content: () -> Content
+        row: TrackRow, identifier: String, inList: Bool = true, detail: String? = nil,
+        rows: @escaping @MainActor () -> [TrackRow], @ViewBuilder content: () -> Content
     ) {
         self.row = row
         self.identifier = identifier
         self.inList = inList
+        self.detail = detail
         self.rows = rows
         self.content = content()
     }
@@ -35,6 +37,11 @@ struct PlayableTrackButton<Content: View>: View {
         } else {
             button
         }
+    }
+
+    private var spoken: String {
+        let track: String = LibraryText.spoken(row)
+        return detail.map { (text: String) -> String in track + ", " + text } ?? track
     }
 
     private var button: some View {
@@ -61,7 +68,7 @@ struct PlayableTrackButton<Content: View>: View {
                 .accessibilityIdentifier("track.menu.edit")
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LibraryText.spoken(row))
+        .accessibilityLabel(Text(verbatim: spoken))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(identifier)
         .accessibilityAction(named: Text("Riproduci dopo")) { PlayerModel.shared.playNext([row]) }

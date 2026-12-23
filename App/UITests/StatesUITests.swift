@@ -157,7 +157,7 @@ final class StatesUITests: XCTestCase {
         showSettings(settings)
         let toggle = settings.descendants(matching: .any)["metadata.online"]
         var swipes = 0
-        while !(toggle.exists && toggle.isHittable) && swipes < 5 {
+        while !(toggle.exists && toggle.isHittable) && swipes < 12 {
             settings.swipeUp()
             swipes += 1
         }
@@ -257,7 +257,7 @@ final class StatesUITests: XCTestCase {
         showSettings(backup)
         let link = backup.descendants(matching: .any)["backup.link"]
         var swipes = 0
-        while !(link.exists && link.isHittable) && swipes < 6 {
+        while !(link.exists && link.isHittable) && swipes < 12 {
             backup.swipeUp()
             swipes += 1
         }
@@ -273,7 +273,7 @@ final class StatesUITests: XCTestCase {
         showSettings(corpus)
         let advanced = corpus.descendants(matching: .any)["settings.advanced"]
         swipes = 0
-        while !(advanced.exists && advanced.isHittable) && swipes < 6 {
+        while !(advanced.exists && advanced.isHittable) && swipes < 12 {
             corpus.swipeUp()
             swipes += 1
         }
@@ -406,7 +406,7 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["album.header"].waitForExistence(timeout: 10),
                       "the album page did not open")
         var swipes = 0
-        while !(play.waitForExistence(timeout: 2) && play.isHittable) && swipes < 5 {
+        while !(play.waitForExistence(timeout: 2) && play.isHittable) && swipes < 12 {
             app.swipeUp(velocity: .slow)
             swipes += 1
         }
@@ -481,7 +481,7 @@ final class StatesUITests: XCTestCase {
         showSettings(app)
         let picker = app.descendants(matching: .any)["disc.pressing.mode"]
         var swipes = 0
-        while !(picker.exists && picker.isHittable) && swipes < 8 {
+        while !(picker.exists && picker.isHittable) && swipes < 12 {
             app.swipeUp()
             swipes += 1
         }
@@ -663,7 +663,7 @@ final class StatesUITests: XCTestCase {
             showTurntable(app)
             let styleRow = app.descendants(matching: .any)["mini.style"]
             var swipes = 0
-            while !(styleRow.exists && styleRow.isHittable) && swipes < 6 {
+            while !(styleRow.exists && styleRow.isHittable) && swipes < 12 {
                 app.swipeUp()
                 swipes += 1
             }
@@ -1000,13 +1000,141 @@ final class StatesUITests: XCTestCase {
         showSettings(app)
         let picker = app.descendants(matching: .any)["lockscreen.buttons"]
         var swipes = 0
-        while !(picker.exists && picker.isHittable) && swipes < 8 {
+        while !(picker.exists && picker.isHittable) && swipes < 12 {
             app.swipeUp()
             swipes += 1
         }
         XCTAssertTrue(picker.exists, "missing the lock-screen buttons setting")
         settle(seconds: 0.5)
         keep("117-schermata-di-blocco", app)
+    }
+
+    // MARK: Slices 7.3-7.4: the statistics, the even volume, the motor, the speed
+
+    /// Impostazioni → Statistiche, with the demo's invented history.
+    private func launchStatistics(language: String = "it", contentSize: String? = nil) -> XCUIApplication {
+        let app = launch(["library.demo": "1", "library.section": "tracks", "theme": "crema"], language: language,
+                         contentSize: contentSize)
+        showSettings(app)
+        let row = app.descendants(matching: .any)["settings.statistics"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the Statistiche row")
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["statistics.totals"].firstMatch.waitForExistence(timeout: 10),
+                      "the statistics did not open")
+        settle(seconds: 1.0)
+        return app
+    }
+
+    /// Seven days, then the year with its rankings, a whole ranking, and an artist's page from it.
+    func testStatistics() {
+        let app = launchStatistics()
+        XCTAssertTrue(app.descendants(matching: .any)["statistics.chart"].firstMatch.exists, "missing the chart")
+        keep("163-statistiche", app)
+        app.buttons["Anno"].firstMatch.tap()
+        settle(seconds: 1.0)
+        let all = app.buttons["statistics.tracks.all"]
+        for _ in 0..<12 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(all.exists, "the ranking has more than five tracks")
+        settle(seconds: 0.5)
+        keep("164-statistiche-classifiche", app)
+        XCTAssertFalse(app.buttons["statistics.track.60"].exists, "only five before «Mostra tutti»")
+        all.tap()
+        let artist = app.descendants(matching: .any)["statistics.artist.2"].firstMatch
+        for _ in 0..<12 where !(artist.exists && artist.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(artist.exists, "missing the artists' ranking")
+        artist.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["artist.header"].firstMatch.waitForExistence(timeout: 10),
+                      "the artist page did not open")
+    }
+
+    /// The record of the year under the year's chart, and its postcard.
+    func testYearRecordAndPostcard() {
+        let app = launchStatistics()
+        app.buttons["Anno"].firstMatch.tap()
+        settle(seconds: 1.0)
+        let make = app.buttons["year.record.postcard"]
+        for _ in 0..<12 where !(make.exists && make.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(make.exists, "missing the record of the year")
+        settle(seconds: 2.0)  // drawn off the main thread
+        keep("169-disco-dell-anno", app)
+        make.tap()
+        let share = app.buttons["postcard.share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "the postcard did not open")
+        settle(seconds: 2.0)
+        XCTAssertTrue(share.isEnabled, "the postcard was not drawn")
+        keep("170-cartolina-anno", app)
+        app.buttons["postcard.close"].tap()
+        waitUntilGone(share)
+    }
+
+    func testTrackPostcard() {
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()
+        openTrackMenu(app)
+        app.buttons["player.menu.postcard"].tap()
+        let field = app.textFields["postcard.message"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the postcard did not open")
+        settle(seconds: 2.0)
+        field.tap()
+        field.typeText("Ascoltala stasera\n")
+        settle(seconds: 1.0)
+        keep("171-cartolina-brano", app)
+    }
+
+    func testStatisticsLargeText() {
+        let app = launchStatistics(language: "en", contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        keep("165-statistiche-testo-grande", app)
+    }
+
+    /// Impostazioni → Suono with the even volume on (launch argument: this run only).
+    func testEvenVolumeSetting() {
+        let app = launch(["theme": "crema", "sound.evenVolume": "YES"])
+        showSettings(app)
+        scroll(app, to: app.switches["sound.evenVolume"].firstMatch)
+        keep("166-volume-uniforme", app)
+    }
+
+    func testMotorSettings() {
+        let app = launch(["theme": "crema", "disc.pressingMode": "cover"])
+        showSettings(app)
+        scroll(app, to: app.switches["turntable.slip"].firstMatch)
+        XCTAssertTrue(app.sliders["turntable.brake"].exists, "missing the brake")
+        keep("167-giradischi-motore", app)
+    }
+
+    /// Scrolls Impostazioni from the left margin: a swipe from the middle could start on a slider and move it.
+    private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
+        var drags = 0
+        while !(element.exists && element.isHittable) && drags < 16 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            drags += 1
+        }
+        XCTAssertTrue(element.exists, "missing the setting")
+        settle(seconds: 0.8)
+    }
+
+    /// The speed from the player's menu: the sign beside the title, which also takes it back to 1.
+    func testPlayerSpeed() {
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()  // the demo tracks last a few seconds: the track must not change
+        openTrackMenu(app)
+        let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Velocità'")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "missing the speed in the menu")
+        menu.tap()
+        let faster = app.buttons.matching(NSPredicate(format: "label CONTAINS '1,25'")).firstMatch
+        XCTAssertTrue(faster.waitForExistence(timeout: 5), "the speeds did not open")
+        faster.tap()
+        let sign = app.buttons["player.speed"]
+        XCTAssertTrue(sign.waitForExistence(timeout: 5), "nothing shows the speed")
+        XCTAssertEqual(sign.label, "Velocità 1,25")
+        settle(seconds: 1.0)
+        keep("168-player-velocita", app)
+        sign.tap()
+        waitUntilGone(sign)
     }
 
     // MARK: Slice 5.3b: the equalizer and the Suono section
@@ -1022,7 +1150,7 @@ final class StatesUITests: XCTestCase {
         showSettings(app)
         let row = app.descendants(matching: .any)["sound.equalizer"]
         var swipes = 0
-        while !(row.exists && row.isHittable) && swipes < 10 {
+        while !(row.exists && row.isHittable) && swipes < 12 {
             app.swipeUp()
             swipes += 1
         }

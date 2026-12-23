@@ -23,17 +23,27 @@ enum BackupSettings {
     /// `SoundSection`'s crossfade length: one number, carried as a list of one so that the format stays version 1.
     static let crossfadeKey: String = "sound.crossfadeSeconds"
 
+    /// Slice 7.4: even volume, slip mode, patina, locked groove; motor times, each one number like the crossfade.
+    static let evenVolumeKey: String = "sound.evenVolume"
+    static let slipKey: String = "turntable.slip"
+    static let patinaKey: String = "disc.patina"
+    static let lockedGrooveKey: String = "turntable.lockedGroove"
+    static let motorStartKey: String = "turntable.startSeconds"
+    static let motorBrakeKey: String = "turntable.brakeSeconds"
+
     static let boolKeys: Set<String> = [
         RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,
         RecognitionSettings.coverArtKey, RecognitionSettings.wikimediaKey,
-        RecognitionSettings.lyricsKey, equalizerEnabledKey,
+        RecognitionSettings.lyricsKey, equalizerEnabledKey, evenVolumeKey, slipKey, patinaKey, lockedGrooveKey,
     ]
     static let stringKeys: Set<String> = [
         themeKey, discPressingKey, lockScreenButtonsKey, equalizerPresetKey,
     ]
-    static let numberListKeys: Set<String> = [themePressingKey, equalizerCustomKey, equalizerPreampKey, crossfadeKey]
+    static let numberListKeys: Set<String> = [
+        themePressingKey, equalizerCustomKey, equalizerPreampKey, crossfadeKey, motorStartKey, motorBrakeKey,
+    ]
     /// Keys of `numberListKeys` whose preference is a single number.
-    static let singleNumberKeys: Set<String> = [crossfadeKey]
+    static let singleNumberKeys: Set<String> = [crossfadeKey, motorStartKey, motorBrakeKey]
 
     /// The values set now. A preference never set is left out, so the restored app keeps its own default for it.
     static func currentDocument(_ defaults: UserDefaults = .standard) -> BackupSettingsDocument {

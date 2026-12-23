@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// "Suono" (slice 5.3b, ADR 0040): the crossfade length and the way into the equalizer. The crossfade is stored under
-/// `crossfadeKey` (seconds, 0 = off); the player reads it when it creates the engine and when it changes.
+/// "Suono" (slice 5.3b, ADR 0040): the crossfade length, the way into the equalizer and the even volume (slice 7.4, ADR
+/// 0050). The crossfade is stored under `crossfadeKey` (seconds, 0 = off); the player reads it when it creates the engine
+/// and when it changes.
 struct SoundSection: View {
     static let crossfadeKey: String = "sound.crossfadeSeconds"
 
@@ -16,12 +17,19 @@ struct SoundSection: View {
     let equalizer: EqualizerModel
     /// The length changed: the engine must know.
     let onCrossfadeChange: () -> Void
+    /// The even volume went on or off: the current track is loaded again.
+    let onEvenVolumeChange: () -> Void
     @AppStorage(SoundSection.crossfadeKey) private var crossfade: Double = 0
+    @AppStorage(LoudnessCoordinator.key) private var evenVolume: Bool = false
     @Environment(\.theme) private var theme
 
-    init(equalizer: EqualizerModel, onCrossfadeChange: @escaping () -> Void = {}) {
+    init(
+        equalizer: EqualizerModel, onCrossfadeChange: @escaping () -> Void = {},
+        onEvenVolumeChange: @escaping () -> Void = {}
+    ) {
         self.equalizer = equalizer
         self.onCrossfadeChange = onCrossfadeChange
+        self.onEvenVolumeChange = onEvenVolumeChange
     }
 
     private var seconds: Int { Int(min(max(crossfade, 0), 12).rounded()) }
@@ -67,6 +75,15 @@ struct SoundSection: View {
                 .secondaryText()
         }
         .onChange(of: crossfade) { onCrossfadeChange() }
+        Section {
+            Toggle("Volume uniforme", isOn: $evenVolume)
+                .accessibilityIdentifier("sound.evenVolume")
+            if evenVolume { EvenVolumeStatus() }
+        } footer: {
+            Text("Tutti i brani suonano allo stesso volume. Sonance li misura un po' alla volta mentre usi l'app. Spento: il suono originale.")
+                .secondaryText()
+        }
+        .onChange(of: evenVolume) { onEvenVolumeChange() }
     }
 
     private var valueSpoken: Text {
@@ -79,6 +96,29 @@ struct SoundSection: View {
             Text(EQFormat.name(equalizer.choice))
         } else {
             Text("Spento")
+        }
+    }
+}
+
+/// How many tracks are still to be measured. Its own view: the count changes while the measuring goes on.
+private struct EvenVolumeStatus: View {
+    private let coordinator: LoudnessCoordinator = LoudnessCoordinator.shared
+
+    var body: some View {
+        // Nil until the first count, a moment after the switch.
+        if let pending: Int = coordinator.pending {
+            Group {
+                if pending == 0 {
+                    Text("Tutti i brani sono misurati.")
+                } else if coordinator.isMeasuring {
+                    Text("Misuro il volume: mancano \(pending) brani.")
+                } else {
+                    Text("\(pending) brani ancora da misurare.")
+                }
+            }
+            .font(.footnote)
+            .secondaryText()
+            .accessibilityIdentifier("sound.evenVolume.status")
         }
     }
 }

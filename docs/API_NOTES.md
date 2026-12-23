@@ -533,3 +533,13 @@ device (checklist 5.5): everything about sound and outputs.
   `onDelete(perform:)`, nil = not allowed (iOS 13); `@FocusState`, `focused(_:)`, `submitLabel(_:)`, `onSubmit` (iOS 15).
 - SwiftUI: `MutableCollection.move(fromOffsets:toOffset:)`, `remove(atOffsets:)` (iOS 13).
 - UIKit: `UIAccessibility.post(notification: .announcement, argument:)`: VoiceOver reads the text without moving the focus.
+
+## Statistics, postcard, even volume (slices 7.3-7.4, ADR 0049, 0050; from memory, to be proved by the compiler)
+- Swift Charts (iOS 16): `Chart`, `BarMark`, `AxisMarks`, `AxisValueLabel`, `chartXScale(domain:)`; `chartXSelection(value:)` (iOS 17).
+  Accessibility: `AXChartDescriptorRepresentable`, `accessibilityChartDescriptor(_:)` (iOS 15).
+- `NSPhotoLibraryAddUsageDescription`: "Save Image" in the share sheet needs it, the app is closed by iOS without it. NOT CONFIRMED on
+  the device: the question at the first postcard saved.
+- ImageIO: `CGImageDestinationCreateWithURL`, IPTC caption and TIFF description. Core Text: `CTLineGetBoundsWithOptions`, `CTLineDraw`.
+- `UIApplication.significantTimeChangeNotification`: midnight, another time zone, a clock set by hand.
+- `AVAudioFile.read(into:frameCount:)` over a whole file, off the main actor, for the loudness. NOT CONFIRMED: seconds per track on
+  the device.

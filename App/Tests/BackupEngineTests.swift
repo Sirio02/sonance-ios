@@ -338,6 +338,10 @@ final class BackupEngineTests: XCTestCase {
         XCTAssertEqual(BackupSettings.equalizerCustomKey, EqualizerModel.customKey)
         XCTAssertEqual(BackupSettings.equalizerPreampKey, EqualizerModel.preampKey)
         XCTAssertEqual(BackupSettings.crossfadeKey, SoundSection.crossfadeKey)
+        XCTAssertEqual(BackupSettings.evenVolumeKey, LoudnessCoordinator.key)
+        XCTAssertEqual(BackupSettings.slipKey, TurntableSettings.slipKey)
+        XCTAssertEqual(BackupSettings.motorStartKey, TurntableSettings.startKey)
+        XCTAssertEqual(BackupSettings.motorBrakeKey, TurntableSettings.brakeKey)
         XCTAssertFalse(BackupSettings.stringKeys.contains(BackupCoordinator.lastBackupKey))
     }
 
