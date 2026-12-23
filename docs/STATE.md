@@ -45,7 +45,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 
 ## Decided by the user
 - 12-23: gate 6 passed, Phase 7 plan approved: two IPAs only; mood = measure first; I-05, I-20, I-21 approved. OK to push / CI / IPA /
-  `main` for all of Phase 7. December: subagents may use higher models / effort (double usage).
+  `main` for all of Phase 7. December: higher models / effort for subagents; gate 7: did it pay off?
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.

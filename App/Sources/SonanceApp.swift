@@ -71,7 +71,8 @@ struct SonanceApp: App {
                 DiagnosticsCenter.shared.setForeground(true)
                 ImportCoordinator.shared.sceneDidBecomeActive()
                 RecognitionCoordinator.shared.sceneDidBecomeActive()
-            default: break
+            case .inactive: DiagnosticsCenter.shared.becameInactive()
+            @unknown default: break
             }
         }
     }

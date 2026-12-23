@@ -1,0 +1,104 @@
+// What counts as a listen or a skip (SPEC 10, ADR 0048): a pure value type, tested on Linux. It adds up the time the
+// motor is on during one pass of one queue entry; the app owns the clocks, the waiting and the storing.
+
+public struct ListenMeter: Sendable, Equatable {
+    /// A listen from here on, or from half of a shorter track.
+    public static let listenSeconds: Double = 30
+    public static let listenFraction: Double = 0.5
+    /// Less sound than this is searching for a track, not an opinion about it.
+    public static let skipFloorSeconds: Double = 2
+
+    /// One time through a track.
+    public struct Pass: Sendable, Equatable {
+        public let entryID: UInt64
+        public let trackID: Int64
+        /// Seconds; nil while unknown.
+        public fileprivate(set) var duration: Double?
+        /// When its first sound came (milliseconds since 1970); nil: it never sounded.
+        public fileprivate(set) var startedAt: Int64?
+        public fileprivate(set) var heard: Double = 0
+        /// It was reported as a listen.
+        public fileprivate(set) var isListen: Bool = false
+
+        /// Heard seconds that make it a listen.
+        public var threshold: Double {
+            guard let duration, duration.isFinite, duration > 0 else { return ListenMeter.listenSeconds }
+            return min(ListenMeter.listenSeconds, duration * ListenMeter.listenFraction)
+        }
+    }
+
+    public enum Ending: Sendable, Equatable {
+        /// The user chose another track.
+        case left
+        /// It played to its end, or gave way to the next one by itself.
+        case ended
+        /// Neither: the self-test takes the engine, the queue is replaced by a restore.
+        case interrupted
+    }
+
+    public enum Outcome: Sendable, Equatable {
+        case nothing
+        /// Already reported as a listen: its final time.
+        case finalTime(Pass)
+        /// A listen nobody reported yet (the check came late).
+        case listen(Pass)
+        case skip(Pass)
+    }
+
+    public private(set) var pass: Pass?
+    /// The clock when the motor last went on; nil while it is off.
+    private var runningSince: Double?
+
+    public init() {}
+
+    /// A new pass, silent until `setPlaying`. End the one before first: this one takes its place.
+    public mutating func begin(entryID: UInt64, trackID: Int64, duration: Double?) {
+        pass = Pass(entryID: entryID, trackID: trackID, duration: duration)
+        runningSince = nil
+    }
+
+    public mutating func setDuration(_ duration: Double?) {
+        if let duration { pass?.duration = duration }
+    }
+
+    /// `now` is monotonic seconds, `date` milliseconds since 1970. Repeating the same state only brings the time up to date.
+    public mutating func setPlaying(_ playing: Bool, now: Double, date: Int64) {
+        guard pass != nil else { return }
+        addTime(now: now)
+        runningSince = playing ? now : nil
+        if playing && pass?.startedAt == nil { pass?.startedAt = date }
+    }
+
+    /// The pass, the first time it is found to be a listen.
+    public mutating func becameListen(now: Double) -> Pass? {
+        addTime(now: now)
+        guard let current: Pass = pass, !current.isListen, current.heard >= current.threshold else { return nil }
+        pass?.isListen = true
+        return pass
+    }
+
+    /// Seconds to wait before `becameListen` can say yes; nil when it is one already or nothing plays.
+    public func secondsUntilListen(now: Double) -> Double? {
+        guard let current: Pass = pass, !current.isListen, let since: Double = runningSince else { return nil }
+        return max(0, current.threshold - current.heard - max(0, now - since))
+    }
+
+    public mutating func end(_ ending: Ending, now: Double) -> Outcome {
+        addTime(now: now)
+        runningSince = nil
+        guard var last: Pass = pass else { return .nothing }
+        pass = nil
+        if last.isListen { return .finalTime(last) }
+        if last.heard >= last.threshold {
+            last.isListen = true
+            return .listen(last)
+        }
+        return ending == .left && last.heard >= ListenMeter.skipFloorSeconds ? .skip(last) : .nothing
+    }
+
+    private mutating func addTime(now: Double) {
+        guard let since: Double = runningSince, now.isFinite else { return }
+        pass?.heard += max(0, now - since)
+        runningSince = now
+    }
+}

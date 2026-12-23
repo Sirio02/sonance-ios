@@ -57,16 +57,20 @@ final class LibraryStoreTests: XCTestCase {
         try db.configureForLibrary()
         let migrator: Migrator = try Migrator(LibrarySchema.migrations)
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
-        XCTAssertEqual(LibrarySchema.latestVersion, 12)
+        XCTAssertEqual(LibrarySchema.latestVersion, 14)
         let result: MigrationResult = try migrator.migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 12))
-        for table: String in ["artist", "album", "track", "track_artist", "track_search", "artist_photo_choice"] {
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 14))
+        for table: String in [
+            "artist", "album", "track", "track_artist", "track_search", "artist_photo_choice", "play_event", "playlist",
+            "playlist_item",
+        ] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'")
             XCTAssertEqual(found, 1, "missing table \(table)")
         }
         for index: String in [
             "track_by_title", "track_by_added", "track_by_album", "track_by_state", "track_artist_by_artist",
-            "album_by_artist", "track_by_artist", "track_rated",
+            "album_by_artist", "track_by_artist", "track_rated", "play_event_by_track", "playlist_item_by_position",
+            "playlist_item_by_track",
         ] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = '\(index)'")
             XCTAssertEqual(found, 1, "missing index \(index)")

@@ -21,6 +21,8 @@ public enum LibrarySchema {
         Migration(version: 10, name: "tracks: track_lyrics", sql: LibrarySchema.migration10),
         Migration(version: 11, name: "artists: artist_photo_choice", sql: LibrarySchema.migration11),
         Migration(version: 12, name: "lyrics: track_lyrics.song", sql: LibrarySchema.migration12),
+        Migration(version: 13, name: "listening: play_event", sql: LibrarySchema.migration13),
+        Migration(version: 14, name: "playlists: playlist, playlist_item", sql: LibrarySchema.migration14),
     ]
 
     // Conventions for every table below:
@@ -384,5 +386,47 @@ public enum LibrarySchema {
     static let migration12: String = """
         ALTER TABLE track_lyrics ADD COLUMN song TEXT;
         UPDATE track_lyrics SET asked_at = 0 WHERE kind = 0;
+        """
+
+    // Migration 13 (slice 7.0, ADR 0048 #4): one row per listen or skip.
+    // - `is_listen` is 1 for a listen, 0 for a skip. `heard_ms` is the sound really played; it grows until the track is
+    //   left.
+    // - The row goes away with the track, and into the backup with the database.
+    // - The index serves that cascade (without it every deleted track scans the table). None on `started_at`: the
+    //   automatic playlists read every event.
+    static let migration13: String = """
+        CREATE TABLE play_event (
+            id          INTEGER PRIMARY KEY,
+            track_id    INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+            started_at  INTEGER NOT NULL,
+            heard_ms    INTEGER NOT NULL CHECK (heard_ms >= 0),
+            is_listen   INTEGER NOT NULL CHECK (is_listen IN (0, 1))
+        ) STRICT;
+        CREATE INDEX play_event_by_track ON play_event(track_id);
+        """
+
+    // Migration 14 (slice 7.2, ADR 0048 #6 and #7): the user's playlists.
+    // - `playlist.cover_file` is the user's own picture, a file of Library/Covers (so the backup carries it); NULL = the
+    //   collage of the album covers. `updated_at` is the time of the last edit, the order of the list.
+    // - `playlist_item`: a track is in a playlist once (the primary key). `position` gives the order and may have gaps.
+    //   Its index is not UNIQUE, because a reorder passes through equal positions.
+    // - An item goes away with its playlist and with its track; `playlist_item_by_track` serves the second cascade.
+    static let migration14: String = """
+        CREATE TABLE playlist (
+            id          INTEGER PRIMARY KEY,
+            name        TEXT    NOT NULL,
+            cover_file  TEXT,
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL
+        ) STRICT;
+
+        CREATE TABLE playlist_item (
+            playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+            track_id     INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+            position     INTEGER NOT NULL,
+            PRIMARY KEY (playlist_id, track_id)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX playlist_item_by_position ON playlist_item(playlist_id, position);
+        CREATE INDEX playlist_item_by_track ON playlist_item(track_id);
         """
 }

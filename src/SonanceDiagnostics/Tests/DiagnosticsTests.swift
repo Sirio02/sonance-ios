@@ -162,6 +162,21 @@ final class ExitMarkerTests: XCTestCase {
         XCTAssertEqual(next.record.uncleanCount, 0)
     }
 
+    func testClosedFromTheSwitcherIsNotACrash() {
+        let marker = ExitMarker(fileURL: url)
+        marker.launch(build: "60", phase: .foreground, now: t0)
+        marker.setPhase(.inactive, now: t0.addingTimeInterval(10))
+        let next = marker.launch(build: "60", phase: .foreground, now: t0.addingTimeInterval(20))
+        XCTAssertEqual(next.previous, .closedFromSwitcher(since: t0.addingTimeInterval(10), build: "60"))
+        XCTAssertEqual(next.record.uncleanCount, 0)
+        // Back in the app after the switcher: an end there is a crash again.
+        marker.setPhase(.inactive, now: t0.addingTimeInterval(30))
+        marker.setPhase(.foreground, now: t0.addingTimeInterval(31))
+        let crash = marker.launch(build: "60", phase: .foreground, now: t0.addingTimeInterval(40))
+        XCTAssertEqual(crash.previous, .uncleanInForeground(since: t0.addingTimeInterval(31), build: "60"))
+        XCTAssertEqual(crash.record.uncleanCount, 1)
+    }
+
     func testRecordWithoutAudioCountDecodes() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let old = #"{"build":"11","launches":3,"phase":"background","since":2000000,"uncleanCount":1}"#

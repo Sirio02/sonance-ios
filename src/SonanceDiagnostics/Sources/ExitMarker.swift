@@ -5,10 +5,13 @@ import Foundation
 /// the app: a crash, a watchdog kill or a memory kill. iOS also ends suspended apps silently, but only in the
 /// background, so those count as clean. A run that ended while audio played in the background is reported
 /// apart: a crash or memory kill stops the music, but so does the user closing the app from the switcher.
-/// A reinstall (re-sign or new build) while the app was open is not a crash either.
+/// A reinstall (re-sign or new build) while the app was open is not a crash either, nor is a run that ended while the app
+/// was inactive: swiping an open app away from the switcher looked like a crash until slice 7.0.
 public struct ExitMarker: Sendable {
     public enum Phase: String, Codable, Sendable {
         case foreground
+        /// On the way out of the foreground: the app switcher is open, or a call or a system panel covers the app.
+        case inactive
         case background
         /// In the background with audio playing (the process is not suspended).
         case backgroundAudio
@@ -32,6 +35,8 @@ public struct ExitMarker: Sendable {
         case clean
         /// The previous run ended in the foreground. `since` is when it last entered the foreground.
         case uncleanInForeground(since: Date, build: String)
+        /// The previous run ended with the app switcher open: the user swiped the app away.
+        case closedFromSwitcher(since: Date, build: String)
         /// The previous run ended while audio played in the background.
         case endedDuringBackgroundAudio(since: Date, build: String)
         /// The previous run ended in the foreground because the app was reinstalled (new build or re-sign).
@@ -66,10 +71,12 @@ public struct ExitMarker: Sendable {
                 previous = .uncleanInForeground(since: old.since, build: old.build)
                 record.uncleanCount += 1
                 record.lastUnclean = old.since
+            case .inactive where !reinstalled:
+                previous = .closedFromSwitcher(since: old.since, build: old.build)
             case .backgroundAudio where !reinstalled:
                 previous = .endedDuringBackgroundAudio(since: old.since, build: old.build)
                 record.audioEndCount += 1
-            case .backgroundAudio, .background:
+            case .inactive, .backgroundAudio, .background:
                 previous = .clean
             }
         } else {

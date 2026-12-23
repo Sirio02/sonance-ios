@@ -72,8 +72,13 @@ final class DiagnosticsCenter {
         Task { await refreshReminder() }
     }
 
-    /// Scene phase changes (`.inactive` is ignored: it happens on the way in and out). The write is synchronous
-    /// (a few hundred bytes): an asynchronous one could still be pending when iOS suspends the app.
+    /// The app switcher, a call or a system panel: only the marker needs to know (an app swiped away there is no crash).
+    func becameInactive() {
+        if isForeground { marker.setPhase(.inactive, now: .now) }
+    }
+
+    /// Scene phase changes (`.inactive`: `becameInactive`). The write is synchronous (a few hundred bytes): an
+    /// asynchronous one could still be pending when iOS suspends the app.
     func setForeground(_ foreground: Bool) {
         isForeground = foreground
         writePhase()
@@ -199,6 +204,8 @@ final class DiagnosticsCenter {
         case .clean: "pulita"
         case .uncleanInForeground(let since, let build):
             "ANOMALA in primo piano (dal \(since.formatted(date: .abbreviated, time: .standard)), build \(build))"
+        case .closedFromSwitcher(let since, let build):
+            "chiusa dal multitasking (\(since.formatted(date: .abbreviated, time: .standard)), build \(build))"
         case .endedDuringBackgroundAudio(let since, let build):
             "finita durante l'audio in background (dal \(since.formatted(date: .abbreviated, time: .standard)),"
                 + " build \(build); crash, memoria o chiusa dal multitasking)"

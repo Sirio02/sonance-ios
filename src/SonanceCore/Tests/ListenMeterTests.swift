@@ -1,0 +1,104 @@
+import SonanceCore
+import XCTest
+
+final class ListenMeterTests: XCTestCase {
+    private func started(duration: Double?, at now: Double = 0) -> ListenMeter {
+        var meter = ListenMeter()
+        meter.begin(entryID: 1, trackID: 7, duration: duration)
+        meter.setPlaying(true, now: now, date: 1_000)
+        return meter
+    }
+
+    func testThirtySecondsOfALongTrackAreAListenOnce() {
+        var meter = started(duration: 240)
+        XCTAssertNil(meter.becameListen(now: 29.9))
+        XCTAssertEqual(meter.secondsUntilListen(now: 20) ?? -1, 10, accuracy: 1e-9)
+        let listen = meter.becameListen(now: 30)
+        XCTAssertEqual(listen?.trackID, 7)
+        XCTAssertEqual(listen?.startedAt, 1_000)
+        XCTAssertNil(meter.becameListen(now: 31), "reported once")
+        XCTAssertNil(meter.secondsUntilListen(now: 31))
+    }
+
+    func testHalfOfAShortTrackIsAListen() {
+        var meter = started(duration: 40)
+        XCTAssertNil(meter.becameListen(now: 19.9))
+        XCTAssertNotNil(meter.becameListen(now: 20))
+    }
+
+    func testUnknownDurationWaitsForThirtySecondsAndLearnsItLater() {
+        var meter = started(duration: nil)
+        XCTAssertNil(meter.becameListen(now: 25))
+        meter.setDuration(40)
+        XCTAssertNotNil(meter.becameListen(now: 25))
+        var odd = started(duration: 0)
+        XCTAssertNil(odd.becameListen(now: 29))
+        XCTAssertNotNil(odd.becameListen(now: 30))
+    }
+
+    func testPausesDoNotCount() {
+        var meter = started(duration: 240)
+        meter.setPlaying(false, now: 20, date: 2_000)
+        XCTAssertNil(meter.becameListen(now: 500))
+        XCTAssertNil(meter.secondsUntilListen(now: 500))
+        meter.setPlaying(true, now: 500, date: 3_000)
+        XCTAssertNil(meter.becameListen(now: 509))
+        let listen = meter.becameListen(now: 510)
+        XCTAssertEqual(listen?.heard ?? 0, 30, accuracy: 1e-9)
+        XCTAssertEqual(listen?.startedAt, 1_000, "the first sound, not the last play")
+    }
+
+    func testRepeatedPlayingStateDoesNotCountTwice() {
+        var meter = started(duration: 240)
+        meter.setPlaying(true, now: 10, date: 2_000)
+        meter.setPlaying(true, now: 20, date: 3_000)
+        XCTAssertEqual(meter.end(.ended, now: 29), .nothing)
+    }
+
+    func testLeavingEarlyIsASkipButSearchingIsNot() {
+        var meter = started(duration: 240)
+        guard case .skip(let pass) = meter.end(.left, now: 12) else { return XCTFail("a skip was expected") }
+        XCTAssertEqual(pass.heard, 12, accuracy: 1e-9)
+        XCTAssertNil(meter.pass)
+        var searching = started(duration: 240)
+        XCTAssertEqual(searching.end(.left, now: 1.9), .nothing)
+        var silent = ListenMeter()
+        silent.begin(entryID: 1, trackID: 7, duration: 240)
+        XCTAssertEqual(silent.end(.left, now: 100), .nothing)
+    }
+
+    func testAnEndOrAnInterruptionIsNeverASkip() {
+        var ended = started(duration: 240)
+        XCTAssertEqual(ended.end(.ended, now: 12), .nothing)
+        var interrupted = started(duration: 240)
+        XCTAssertEqual(interrupted.end(.interrupted, now: 12), .nothing)
+    }
+
+    func testTheFinalTimeOfAListenComesWithItsEnd() {
+        var meter = started(duration: 200)
+        XCTAssertNotNil(meter.becameListen(now: 30))
+        guard case .finalTime(let pass) = meter.end(.left, now: 150) else { return XCTFail("a final time was expected") }
+        XCTAssertEqual(pass.heard, 150, accuracy: 1e-9)
+    }
+
+    func testALateCheckDoesNotLoseTheListen() {
+        var meter = started(duration: 200)
+        guard case .listen(let pass) = meter.end(.left, now: 45) else { return XCTFail("a listen was expected") }
+        XCTAssertTrue(pass.isListen)
+        XCTAssertEqual(pass.heard, 45, accuracy: 1e-9)
+    }
+
+    func testWithoutAPassNothingHappens() {
+        var meter = ListenMeter()
+        meter.setPlaying(true, now: 0, date: 0)
+        XCTAssertNil(meter.becameListen(now: 100))
+        XCTAssertNil(meter.secondsUntilListen(now: 100))
+        XCTAssertEqual(meter.end(.left, now: 100), .nothing)
+    }
+
+    func testAClockGoingBackAddsNothing() {
+        var meter = started(duration: 200, at: 100)
+        XCTAssertNil(meter.becameListen(now: 50))
+        XCTAssertEqual(meter.pass?.heard, 0)
+    }
+}
