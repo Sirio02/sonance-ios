@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.5 ·
-**Now: slice 6.6** on `wip/slice-6.6` ("Modifica dati" on any track, ADR 0047), then criteria #7 and #8 and gate 6.
+Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/phase-5.md`) · `main` = 6.6 ·
+**Now: the user tests IPA #59** (`docs/checklist-6.6.md`), then gate 6 with `reports/phase-6.md` (draft; criteria #7 and #8 passed).
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -10,9 +10,8 @@ Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
   track; mini-vinyl, quick actions, Barra classica; likes, lock screen, sleep timer; EQ, limiter, crossfade; in-app
   self-test; engine warm-up; 2.5 ms IO buffer, player menu, AirPlay. Device: 0 starved frames, first play 73-104 ms
   (limit 150), a new track on a stopped engine 104.9 ms (5 ms over, accepted). `reports/slice-5.0-prova.md`..`5.5`.
-- **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): a hand on a paused record wakes the engine and scratches.
-  **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`): paused scratch 1.72 s, wake 15 ms; touch to audio 32.1 ms
-  (limit 32, not changed); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
+- **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): paused scratch. **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`):
+  touch to audio 32.1 ms (limit 32); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
 - **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): Deezer not usable (terms); how a reviewed track was confirmed
   (migration 7, ADR 0035 #5b); album page with the missing tracks from MusicBrainz, «7/12 in libreria» (migration 8).
   **Device 12-22:** three findings, all solved in 6.2 (album opened in airplane mode: cause not proven).
@@ -24,11 +23,12 @@ Updated: 2026-12-23 (s32) · Phase: **6 — Discover data** (plan in `reports/ph
 - **Slice 6.5** (12-22, IPA **#58**, build run 51177109321): whole-line karaoke, wider lyrics search (ADR 0046 #2), artist
   photo from the phone (ADR 0045 #7), migrations 11-12. CI run 51159214634. **Device 12-22: passed**, self-test 20/20
   (`reports/slice-6.5-prova.md`).
+- **Slice 6.6** (12-22..23, IPA **#59**, build run 51424298615, ADR 0047): "Modifica dati" on any track. CI run 51402420526.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 6 (12-21).
-2. Close 6.6: code done, 10 review findings fixed. Read full CI run 51195383193 (rerun jobs with 0 steps), look at screenshots
-   154-156, then IPA #59 from `wip/slice-6.6`, `main`, `docs/checklist-6.6.md` to the user. Then finish `reports/phase-6.md` (draft), gate 6.
+2. Read the user's tests of IPA #59, the self-test and the report; write them in `reports/slice-6.6-prova.md` and
+   `reports/phase-6.md`, then gate 6 and the Phase 7 plan (proposal in the same report).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
