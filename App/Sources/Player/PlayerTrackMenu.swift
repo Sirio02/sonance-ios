@@ -10,6 +10,7 @@ import UIKit
 final class PlayerTrackActions {
     var info: TrackRow?
     var edited: TrackRow?
+    var playlistRequest: PlaylistPicker.Request?
     var sharedFile: SharedTrackFile?
     var failed: Bool = false
     @ObservationIgnored private var isPreparing: Bool = false
@@ -89,6 +90,11 @@ struct PlayerTrackMenu: View {
                     actions.edited = row
                 }
                     .accessibilityIdentifier("player.menu.edit")
+                Button("Aggiungi a playlist", systemImage: "text.badge.plus") {
+                    actions.cancelOpen()
+                    actions.playlistRequest = PlaylistPicker.Request(trackIDs: [row.id])
+                }
+                    .accessibilityIdentifier("player.menu.playlist")
                 Button("Condividi il file", systemImage: "square.and.arrow.up") { actions.share(row) }
                     .accessibilityIdentifier("player.menu.share")
             }
@@ -129,6 +135,9 @@ struct PlayerTrackSheets: ViewModifier {
         content
             .sheet(item: $actions.info) { (row: TrackRow) in TrackInfoSheet(row: row) }
             .sheet(item: $actions.edited) { (row: TrackRow) in TrackEditSheet(row: row) }
+            .sheet(item: $actions.playlistRequest) { (request: PlaylistPicker.Request) in
+                AddToPlaylistSheet(trackIDs: request.trackIDs)
+            }
             .sheet(item: $actions.sharedFile) { (file: SharedTrackFile) in
                 ShareSheet(file: file) { actions.sharedFile = nil }
                     .presentationDetents([.medium, .large])

@@ -31,6 +31,8 @@ final class PlayerModel {
     /// The motor is on (or switching on).
     private(set) var isPlaying = false {
         didSet {
+            if isPlaying { followListening() }
+            if countsListening { listening.setPlaying(isPlaying) }
             guard oldValue, !isPlaying else { return }
             playLatency.cancel()
             if !selfTestAllowsPause { onSelfTestStopped?() }
@@ -53,6 +55,8 @@ final class PlayerModel {
     let equalizer: EqualizerModel = EqualizerModel()
     /// "Fine del brano": the entry whose end stops the music. Nil = the current one, taken at the next engine window.
     @ObservationIgnored private var sleepEntryID: UInt64?
+    /// Listens and skips (slice 7.0, ADR 0048).
+    @ObservationIgnored private let listening: ListenRecorder = ListenRecorder()
     /// Lock-screen image of the current track.
     @ObservationIgnored let artwork: NowPlayingArtwork = NowPlayingArtwork()
     /// Refreshes the lock-screen time once the platter is back at speed after a scratch.
@@ -138,7 +142,26 @@ final class PlayerModel {
         equalizer.apply = { [weak self] (gains: [Float], preamp: Float) in
             self?.engine?.setEQ(gains: gains, preamp: preamp)
         }
+        listening.place = { [weak self] in
+            ListenRecorder.Place(
+                position: self?.currentTime ?? 0, duration: self?.currentDuration ?? 0,
+                loops: self?.queue.loopsCurrent ?? false)
+        }
         restoreQueue()
+    }
+
+    // MARK: Listening (ADR 0048)
+
+    /// The self-test and the invented library are not listening.
+    private var countsListening: Bool { selfTestSnapshot == nil && LibraryDemo.mode == nil }
+
+    /// After every change of the current entry. `ended`: the one before gave way by itself, the user did not leave it.
+    private func followListening(ended: Bool = false) {
+        guard countsListening else { return }
+        if ended { listening.ended() }
+        let entry: QueueEntry? = queue.current
+        let known: Int? = entry.flatMap { (entry: QueueEntry) -> Int? in rows[entry.trackID]?.durationMs }
+        listening.follow(entry, duration: known.map { (ms: Int) -> Double in Double(ms) / 1_000 })
     }
 
     // MARK: Reading
@@ -337,6 +360,7 @@ final class PlayerModel {
         }
         engine.seek(toSeconds: seconds)
         entryPosition = 0
+        listening.placeChanged()
         stateChanged()
         saveSoon()
     }
@@ -365,6 +389,7 @@ final class PlayerModel {
             }
             guard let self, !Task.isCancelled else { return }
             self.updateNowPlaying()
+            self.listening.placeChanged()
             self.saveSoon()
         }
     }
@@ -386,6 +411,7 @@ final class PlayerModel {
         queue.repeatMode = queue.repeatMode.next
         // A track that loops starts again from 0, and the engine does not report it.
         if queue.loopsCurrent { entryPosition = 0 }
+        listening.placeChanged()
         DiagLog.log("queue: repeat \(queue.repeatMode.rawValue)")
         queueChanged()
         refreshUpcoming()
@@ -566,6 +592,7 @@ final class PlayerModel {
             }
         }
         engineTrackID = track.id
+        followListening(ended: true)
         // At most half of the longest fade (12 s): a scratch back enters the previous track at its end, not its start.
         entryPosition = min(engine?.currentTime ?? 0, 6)
         DiagLog.log("player: next track (automatic) at \(Int((entryPosition * 1_000).rounded())) ms")
@@ -581,6 +608,7 @@ final class PlayerModel {
     /// entry, paused.
     private func engineReachedQueueEnd() {
         guard loadingTicket == nil else { return }
+        if countsListening { listening.ended() }
         if sleep.stopsAtTrackEnd {
             // The track ended whole: paused at the start of the next entry (repeat one: of the same one).
             sleep.trackEnded()
@@ -794,6 +822,8 @@ final class PlayerModel {
     func beginSelfTest() {
         guard selfTestSnapshot == nil else { return }
         saveNow()
+        listening.interrupt()
+        listening.setPlaying(false)
         selfTestSnapshot = queue.snapshot(position: currentTime)
         engine?.pauseAtOnce()
         isPlaying = false
@@ -863,6 +893,7 @@ final class PlayerModel {
     private func updateNowPlayingRow() {
         let row: TrackRow? = queue.current.flatMap { (entry: QueueEntry) -> TrackRow? in rows[entry.trackID] }
         if row != nowPlaying { nowPlaying = row }
+        followListening()  // also the duration of a row that has just been read
         updateDiscTracks()
         refreshStaleRows()
     }

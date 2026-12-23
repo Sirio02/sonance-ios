@@ -1,4 +1,5 @@
 import ImageIO
+import Observation
 import PhotosUI
 import SonanceCore
 import SonanceData
@@ -14,36 +15,21 @@ struct ArtistPhotoMenu: ViewModifier {
     /// The automatic photo is wanted again: look for it now.
     let onAutomatic: () -> Void
 
-    private struct Picked: Identifiable {
-        let id: UUID = UUID()
-        let image: UIImage
-    }
-
-    @State private var picking: Bool = false
-    @State private var item: PhotosPickerItem? = nil
-    @State private var picked: Picked? = nil
-    @State private var unreadable: Bool = false
+    @State private var pick: PhotoPick = PhotoPick()
 
     func body(content: Content) -> some View {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
-            .photosPicker(isPresented: $picking, selection: $item, matching: .images)
-            .task(id: item) { await open() }
-            .fullScreenCover(item: $picked) { (picked: Picked) in
-                ArtistPhotoCropView(image: picked.image) { (square: PhotoCrop.Square) in
-                    await ArtistCatalog.shared.choose(picked.image, square: square, artistID: artistID)
-                }
-            }
-            .alert("Non riesco a leggere questa foto", isPresented: $unreadable) {
-                Button("OK", role: .cancel) {}
-            }
+            .modifier(PhotoPickFlow(pick: pick) { (image: UIImage, square: PhotoCrop.Square) in
+                await ArtistCatalog.shared.choose(image, square: square, artistID: artistID)
+            })
     }
 
     private var menu: some View {
         Menu {
-            Button("Scegli dalle foto", systemImage: "photo.on.rectangle") { pick() }
+            Button("Scegli dalle foto", systemImage: "photo.on.rectangle") { pick.start() }
             if hasPhoto {
                 Button("Togli la foto", systemImage: "person.crop.circle.badge.minus") {
                     Task { await ArtistCatalog.shared.setChoice(.hidden, artistID: artistID) }
@@ -62,8 +48,24 @@ struct ArtistPhotoMenu: ViewModifier {
         .accessibilityLabel(Text("Foto dell'artista"))
         .accessibilityIdentifier("artist.photo.menu")
     }
+}
 
-    private func pick() {
+/// A picture on its way from the phone: the system's picker, then the framing. Shared by the artist's photo and the
+/// cover of a playlist.
+@MainActor
+@Observable
+final class PhotoPick {
+    struct Picked: Identifiable {
+        let id: UUID = UUID()
+        let image: UIImage
+    }
+
+    var picking: Bool = false
+    var item: PhotosPickerItem? = nil
+    var picked: Picked? = nil
+    var unreadable: Bool = false
+
+    func start() {
         // Demo library (UI tests): straight to the framing, with a picture drawn by code.
         if LibraryDemo.mode != nil {
             picked = DemoCover.cgImage(.vivid, pixels: 1_000).map { (image: CGImage) -> Picked in
@@ -74,7 +76,7 @@ struct ArtistPhotoMenu: ViewModifier {
         picking = true
     }
 
-    private func open() async {
+    func open() async {
         guard let chosen: PhotosPickerItem = item else { return }
         let started: ContinuousClock.Instant = ContinuousClock.now
         let data: Data? = try? await chosen.loadTransferable(type: Data.self)
@@ -88,6 +90,35 @@ struct ArtistPhotoMenu: ViewModifier {
     }
 }
 
+/// The screens of a `PhotoPick`. `onUse` is false when the framed picture could not be saved.
+struct PhotoPickFlow: ViewModifier {
+    @Bindable var pick: PhotoPick
+    var shape: PhotoFrameShape = .round
+    /// Start of the framing's accessibility identifiers.
+    var identifier: String = "artist.photo"
+    let onUse: @MainActor (UIImage, PhotoCrop.Square) async -> Bool
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $pick.picking, selection: $pick.item, matching: .images)
+            .task(id: pick.item) { await pick.open() }
+            .fullScreenCover(item: $pick.picked) { (picked: PhotoPick.Picked) in
+                ArtistPhotoCropView(image: picked.image, shape: shape, identifier: identifier) {
+                    (square: PhotoCrop.Square) in
+                    await onUse(picked.image, square)
+                }
+            }
+            .alert("Non riesco a leggere questa foto", isPresented: $pick.unreadable) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+}
+
+enum PhotoFrameShape {
+    case round
+    case square
+}
+
 /// Pixels of the user's picture, off the main actor.
 enum ArtistPhotoFile {
     /// Upright, at most 2048 px on the longest side. Nil when it is not a picture.
@@ -97,6 +128,21 @@ enum ArtistPhotoFile {
             let image: CGImage = ImageDownsampling.thumbnail(from: source, maxPixelSize: 2_048, cacheImmediately: true)
         else { return nil }
         return UIImage(cgImage: image)
+    }
+
+    /// Saves the framed square in `Covers/`.
+    @concurrent
+    static func write(
+        _ image: UIImage, square: PhotoCrop.Square, fileName: String, layout: LibraryLayout
+    ) async -> Bool {
+        guard let jpeg: Data = ArtistPhotoFile.jpeg(image, square: square) else { return false }
+        layout.prepareCoversDirectory()
+        do {
+            try jpeg.write(to: layout.coverURL(fileName: fileName), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// The framed square as JPEG, at most 960 px, without the original's metadata (place and time of the shot).
@@ -118,9 +164,11 @@ enum ArtistPhotoFile {
     }
 }
 
-/// The picture under a round frame: drag and pinch, then "Usa".
+/// The picture under its frame (round for an artist, square for a playlist): drag and pinch, then "Usa".
 struct ArtistPhotoCropView: View {
     let image: UIImage
+    let shape: PhotoFrameShape
+    let identifier: String
     /// False when the photo could not be saved.
     let onUse: (PhotoCrop.Square) async -> Bool
     @Environment(\.dismiss) private var dismiss
@@ -152,10 +200,9 @@ struct ArtistPhotoCropView: View {
                             .background(Color.white)
                             .offset(x: place.x * side, y: place.y * side)
                     }
-                    RoundHole(side: side)
+                    FrameHole(side: side, shape: shape)
                         .fill(Color.black.opacity(0.65), style: FillStyle(eoFill: true))
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5)
+                    border
                         .frame(width: side, height: side)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -168,11 +215,11 @@ struct ArtistPhotoCropView: View {
                 .accessibilityAdjustableAction { (direction: AccessibilityAdjustmentDirection) in
                     magnify(to: direction == .increment ? zoom * 1.25 : zoom / 1.25)
                 }
-                .accessibilityIdentifier("artist.photo.crop")
+                .accessibilityIdentifier("\(identifier).crop")
             }
             .ignoresSafeArea(edges: .bottom)
             .overlay(alignment: .bottom) {
-                Text("Trascina e pizzica per inquadrare il volto")
+                Text(hint)
                     .font(.footnote)
                     .foregroundStyle(Color.white)
                     .multilineTextAlignment(.center)
@@ -184,18 +231,32 @@ struct ArtistPhotoCropView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annulla") { dismiss() }
-                        .accessibilityIdentifier("artist.photo.cancel")
+                        .accessibilityIdentifier("\(identifier).cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Usa") { use() }
                         .disabled(saving || crop == nil)
-                        .accessibilityIdentifier("artist.photo.use")
+                        .accessibilityIdentifier("\(identifier).use")
                 }
             }
         }
         .environment(\.colorScheme, .dark)
         .alert("Non sono riuscito a salvare la foto", isPresented: $failed) {
             Button("OK", role: .cancel) {}
+        }
+    }
+
+    private var hint: LocalizedStringKey {
+        switch shape {
+        case .round: return "Trascina e pizzica per inquadrare il volto"
+        case .square: return "Trascina e pizzica per inquadrare la foto"
+        }
+    }
+
+    @ViewBuilder private var border: some View {
+        switch shape {
+        case .round: Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5)
+        case .square: Rectangle().strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5)
         }
     }
 
@@ -249,13 +310,18 @@ struct ArtistPhotoCropView: View {
     }
 }
 
-/// Everything but a circle in the middle (even-odd fill).
-private struct RoundHole: Shape {
+/// Everything but the frame in the middle (even-odd fill).
+private struct FrameHole: Shape {
     let side: CGFloat
+    let shape: PhotoFrameShape
 
     func path(in rect: CGRect) -> Path {
         var path: Path = Path(rect)
-        path.addEllipse(in: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
+        let hole: CGRect = CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
+        switch shape {
+        case .round: path.addEllipse(in: hole)
+        case .square: path.addRect(hole)
+        }
         return path
     }
 }

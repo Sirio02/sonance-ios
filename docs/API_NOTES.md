@@ -527,3 +527,9 @@ device (checklist 5.5): everything about sound and outputs.
   `PhotosPickerItem.loadTransferable(type:)` with `Data` (iOS 16). The picker runs in another process: no photo-library
   permission and no usage string. NOT CONFIRMED: how long a picture that is only in iCloud takes.
 - SwiftUI: `MagnifyGesture` (iOS 17), `simultaneously(with:)`, `accessibilityAdjustableAction` (iOS 13).
+
+## Playlists (slices 7.1-7.2, ADR 0048; from memory, to be proved by the compiler and the UI tests)
+- SwiftUI: `EnvironmentValues.editMode: Binding<EditMode>?`, `EditMode.isEditing`; `DynamicViewContent.onMove(perform:)` and
+  `onDelete(perform:)`, nil = not allowed (iOS 13); `@FocusState`, `focused(_:)`, `submitLabel(_:)`, `onSubmit` (iOS 15).
+- SwiftUI: `MutableCollection.move(fromOffsets:toOffset:)`, `remove(atOffsets:)` (iOS 13).
+- UIKit: `UIAccessibility.post(notification: .announcement, argument:)`: VoiceOver reads the text without moving the focus.

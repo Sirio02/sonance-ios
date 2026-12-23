@@ -841,6 +841,111 @@ final class StatesUITests: XCTestCase {
         keep("156-modifica-dati-testo-grande", app)
     }
 
+    // MARK: Slices 7.1-7.2: the playlists
+
+    /// Libreria → Playlist, with the demo's automatic lists and its two manual ones.
+    private func launchPlaylists(language: String = "it", contentSize: String? = nil) -> XCUIApplication {
+        let app = launch(["library.demo": "1", "library.section": "playlists"], language: language,
+                         contentSize: contentSize)
+        app.buttons["tab.library"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["library.auto.recentlyPlayed"].firstMatch
+            .waitForExistence(timeout: 10), "missing the automatic playlists")
+        settle(seconds: 1.0)
+        return app
+    }
+
+    /// The section, then an automatic page.
+    func testAutomaticPlaylists() {
+        let app = launchPlaylists()
+        XCTAssertTrue(app.descendants(matching: .any)["library.auto.favorites"].firstMatch.exists,
+                      "a list without tracks stays visible")
+        keep("157-playlist", app)
+        app.descendants(matching: .any)["library.auto.mostPlayed"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["playlist.header"].firstMatch.waitForExistence(timeout: 10),
+                      "the automatic playlist did not open")
+        settle(seconds: 1.0)
+        XCTAssertFalse(app.buttons["playlist.menu"].exists, "an automatic playlist cannot be edited")
+        keep("158-playlist-automatica", app)
+    }
+
+    /// A manual page: the menu, the edit mode, the deletion.
+    func testManualPlaylist() {
+        let app = launchPlaylists()
+        app.swipeUp()
+        settle(seconds: 1.0)
+        let row = app.descendants(matching: .any)["library.playlist.1"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the demo playlist")
+        row.tap()
+        let menu = app.buttons["playlist.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the playlist did not open")
+        settle(seconds: 1.0)
+        keep("159-playlist-manuale", app)
+        menu.tap()
+        let edit = app.buttons["playlist.menu.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "the playlist's menu did not open")
+        edit.tap()
+        let done = app.buttons["playlist.edit.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "no edit mode")
+        done.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "the edit mode did not end")
+        settle(seconds: 0.8)
+        menu.tap()
+        let delete = app.buttons["playlist.menu.delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "the playlist's menu did not open again")
+        delete.tap()
+        settle(seconds: 1.0)
+        let confirm = app.buttons["Elimina playlist"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation")
+        confirm.tap()
+        waitUntilGone(app.descendants(matching: .any)["playlist.header"].firstMatch)
+        XCTAssertFalse(row.exists, "the playlist is still in the list")
+    }
+
+    /// From a long press on a track to one of the playlists.
+    func testAddToPlaylist() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"])
+        app.buttons["tab.library"].tap()
+        guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
+        row.press(forDuration: 1.2)
+        let item = app.buttons["track.menu.playlist"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the row's menu did not open")
+        settle(seconds: 0.8)
+        item.tap()
+        let playlist = app.buttons["playlist.picker.2"]
+        XCTAssertTrue(playlist.waitForExistence(timeout: 10), "the sheet did not open")
+        settle(seconds: 0.8)
+        keep("160-aggiungi-a-playlist", app)
+        playlist.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["playlist.picker.outcome"].firstMatch
+            .waitForExistence(timeout: 5), "nothing says how it went")
+    }
+
+    func testNewPlaylist() {
+        let app = launchPlaylists()
+        let new = app.buttons["playlist.new"]
+        if !new.isHittable { app.swipeUp() }
+        new.tap()
+        let field = app.textFields["playlist.name.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the name sheet did not open")
+        let save = app.buttons["playlist.name.save"]
+        XCTAssertFalse(save.isEnabled, "a playlist needs a name")
+        field.tap()
+        field.typeText("Pioggia sui vetri")
+        save.tap()
+        waitUntilGone(save)
+        app.swipeUp()
+        let created = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'library.playlist.' AND label CONTAINS 'Pioggia'")).firstMatch
+        XCTAssertTrue(created.waitForExistence(timeout: 10), "the new playlist is not in the list")
+        settle(seconds: 1.0)
+        keep("161-playlist-creata", app)
+    }
+
+    func testPlaylistsLargeText() {
+        let app = launchPlaylists(language: "en", contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        keep("162-playlist-testo-grande", app)
+    }
+
     /// The info sheet at the largest text size, in English.
     func testTrackInfoLargeText() {
         let app = launch(["library.demo": "1", "library.section": "tracks"], language: "en",

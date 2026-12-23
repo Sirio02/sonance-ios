@@ -48,6 +48,7 @@ enum DiagnosticsReport {
             RecognitionCoordinator.shared.summary,  // "Riconoscimento: N auto · N da verificare · ..." (counts only)
             ArtistCatalog.shared.summary,  // "Foto artisti: N cercati · N con foto · N non identificati" (counts only)
             LyricsLibrary.shared.summary,  // counts only
+            ListenRecorder.summary,
             BackupCoordinator.shared.reportLine,  // "Backup: ultimo ..." or "Backup: mai" (no names, no paths)
         ]
         lines += RealCorpusStore.shared.reportLines  // counts only, never names

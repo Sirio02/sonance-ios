@@ -48,6 +48,7 @@ final class LibraryHost {
                 ImportCoordinator.shared.storeOpened(store)  // slice 4.2: resume imports, scan the Documents inbox
                 RecognitionCoordinator.shared.storeOpened(store)  // slice 4.3: recognize pending tracks
                 await TrackRatings.shared.storeOpened(store)  // slice 5.3a: liked and disliked tracks
+                await ListenRecorder.refreshSummary(store)
             } catch {
                 let text: String = LibraryHost.describe(error)
                 if error is RestoreOpenError { BackupCoordinator.shared.restoreApplied(.failed(step: "database"), tracks: 0) }

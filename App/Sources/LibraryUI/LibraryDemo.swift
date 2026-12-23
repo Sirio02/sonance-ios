@@ -101,6 +101,13 @@ enum LibraryDemo {
         return rows
     }
 
+    /// These tracks, in this order.
+    static func rows(ids: [Int64]) -> [TrackRow] {
+        var byID: [Int64: TrackRow] = [:]
+        for row: TrackRow in rows(sort: .recent) { byID[row.id] = row }
+        return ids.compactMap { (id: Int64) -> TrackRow? in byID[id] }
+    }
+
     static func albumTiles() -> [AlbumTile] {
         guard mode == .full else { return [] }
         return albums.map { (album: Album) -> AlbumTile in

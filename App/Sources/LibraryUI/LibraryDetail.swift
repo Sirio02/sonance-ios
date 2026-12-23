@@ -71,6 +71,18 @@ struct AlbumDetailView: View {
         .libraryList(identifier: "album.detail")
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    PlaylistPicker.shared.open(page.tracks.map { (row: TrackRow) -> Int64 in row.id })
+                } label: {
+                    Image(systemName: "text.badge.plus")
+                }
+                .disabled(page.tracks.isEmpty)
+                .accessibilityLabel(Text("Aggiungi a playlist"))
+                .accessibilityIdentifier("album.playlist")
+            }
+        }
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.
         .task(id: "\(page.needsLookup).\(asked).\(isWatched)") { await lookUp() }

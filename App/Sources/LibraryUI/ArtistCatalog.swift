@@ -135,7 +135,7 @@ final class ArtistCatalog {
         if LibraryDemo.mode != nil { return true }
         guard let layout: LibraryLayout = layout, !RestoreGate.isPending else { return false }
         let fileName: String = "\(ArtistCatalog.ownPrefix)\(artistID)-\(LibraryClock.nowMilliseconds()).jpg"
-        guard await ArtistCatalog.write(image, square: square, fileName: fileName, layout: layout) else {
+        guard await ArtistPhotoFile.write(image, square: square, fileName: fileName, layout: layout) else {
             DiagLog.log("artist: own photo not written")
             return false
         }
@@ -151,19 +151,6 @@ final class ArtistCatalog {
         if done { LibraryHost.shared.noteChange() }
         await refreshSummary()
         return done
-    }
-
-    @concurrent nonisolated private static func write(
-        _ image: UIImage, square: PhotoCrop.Square, fileName: String, layout: LibraryLayout
-    ) async -> Bool {
-        guard let jpeg: Data = ArtistPhotoFile.jpeg(image, square: square) else { return false }
-        layout.prepareCoversDirectory()
-        do {
-            try jpeg.write(to: layout.coverURL(fileName: fileName), options: .atomic)
-            return true
-        } catch {
-            return false
-        }
     }
 
     private func keep(

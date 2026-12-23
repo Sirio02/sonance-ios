@@ -1061,16 +1061,6 @@
         }
       }
     },
-    "Le playlist arriveranno più avanti": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playlists are coming later"
-          }
-        }
-      }
-    },
     "Lettere": {
       "localizations": {
         "en": {
@@ -1247,16 +1237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protected (DRM)"
-          }
-        }
-      }
-    },
-    "Qui troverai le tue playlist.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your playlists will live here."
           }
         }
       }
@@ -4407,6 +4387,426 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use"
+          }
+        }
+      }
+    },
+    "Ascoltati di recente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently played"
+          }
+        }
+      }
+    },
+    "Più ascoltati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most played"
+          }
+        }
+      }
+    },
+    "Preferiti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourites"
+          }
+        }
+      }
+    },
+    "Dell'anno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This year"
+          }
+        }
+      }
+    },
+    "Artisti preferiti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourite artists"
+          }
+        }
+      }
+    },
+    "Mai ascoltati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never played"
+          }
+        }
+      }
+    },
+    "Gli ultimi 50 brani che hai ascoltato, dal più recente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last 50 tracks you listened to, newest first."
+          }
+        }
+      }
+    },
+    "I 50 brani che hai ascoltato più volte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 50 tracks you listened to most often."
+          }
+        }
+      }
+    },
+    "I brani con «Mi piace», dal più recente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracks you like, newest first."
+          }
+        }
+      }
+    },
+    "I 50 brani più ascoltati dal 1º gennaio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 50 most played tracks since 1 January."
+          }
+        }
+      }
+    },
+    "Brani dei 5 artisti che ascolti e apprezzi di più.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks by the 5 artists you play and like the most."
+          }
+        }
+      }
+    },
+    "Gli ultimi 50 brani importati.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last 50 tracks you imported."
+          }
+        }
+      }
+    },
+    "I brani che non hai ancora ascoltato, al massimo 100.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks you have not listened to yet, up to 100."
+          }
+        }
+      }
+    },
+    "Ascolta un brano per almeno 30 secondi: comparirà qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen to a track for at least 30 seconds and it will show up here."
+          }
+        }
+      }
+    },
+    "Tocca «Mi piace» su un brano: comparirà qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “Like” on a track and it will show up here."
+          }
+        }
+      }
+    },
+    "Ascolta i tuoi brani e usa «Mi piace»: qui troverai gli artisti che preferisci.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play your tracks and use “Like”: the artists you prefer will show up here."
+          }
+        }
+      }
+    },
+    "Importa dei brani dalla Home: compariranno qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import tracks from Home and they will show up here."
+          }
+        }
+      }
+    },
+    "Qui compaiono i brani che non hai ancora ascoltato.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks you have not listened to yet show up here."
+          }
+        }
+      }
+    },
+    "Le tue playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your playlists"
+          }
+        }
+      }
+    },
+    "Nuova playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New playlist"
+          }
+        }
+      }
+    },
+    "Raccogli i brani che vuoi, nell'ordine che vuoi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gather the tracks you want, in the order you want."
+          }
+        }
+      }
+    },
+    "Nome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "Per esempio Viaggio di notte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example Night drive"
+          }
+        }
+      }
+    },
+    "Aggiungi a playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to playlist"
+          }
+        }
+      }
+    },
+    "Aggiunto a «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to “%@”"
+          }
+        }
+      }
+    },
+    "Aggiunti a «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to “%@”"
+          }
+        }
+      }
+    },
+    "È già in questa playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in this playlist"
+          }
+        }
+      }
+    },
+    "Sono già in questa playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in this playlist"
+          }
+        }
+      }
+    },
+    "Tieni premuto un brano e scegli «Aggiungi a playlist»: comparirà qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold a track, choose “Add to playlist” and it will show up here."
+          }
+        }
+      }
+    },
+    "Riordina o togli brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder or remove tracks"
+          }
+        }
+      }
+    },
+    "Rinomina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "Duplica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        }
+      }
+    },
+    "Copertina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover"
+          }
+        }
+      }
+    },
+    "Usa la copertina automatica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the automatic cover"
+          }
+        }
+      }
+    },
+    "Elimina playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete playlist"
+          }
+        }
+      }
+    },
+    "Eliminare «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "I brani restano nella libreria.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracks stay in your library."
+          }
+        }
+      }
+    },
+    "Opzioni della playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist options"
+          }
+        }
+      }
+    },
+    "Rinomina playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename playlist"
+          }
+        }
+      }
+    },
+    "Duplica playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate playlist"
+          }
+        }
+      }
+    },
+    "%@ (copia)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (copy)"
+          }
+        }
+      }
+    },
+    "Trascina e pizzica per inquadrare la foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag and pinch to frame the photo"
           }
         }
       }

@@ -167,6 +167,64 @@ enum LibraryData {
         return page.rows.map { (record: TrackRecord) -> TrackRow in TrackRow(record, sort: .recentlyAdded) }
     }
 
+    // MARK: Playlists (ADR 0048)
+
+    /// The seven automatic lists, always all of them.
+    static func autoPlaylists() async throws -> [AutoPlaylistTile] {
+        if LibraryDemo.mode != nil {
+            return AutoPlaylist.allCases.map { (playlist: AutoPlaylist) -> AutoPlaylistTile in
+                let rows: [TrackRow] = PlaylistDemo.shared.rows(of: playlist)
+                return AutoPlaylistTile(
+                    playlist: playlist, trackCount: rows.count,
+                    collage: PlaylistCollage.covers(of: rows.map { (row: TrackRow) -> String? in row.coverFile }))
+            }
+        }
+        let now: Int64 = LibraryClock.nowMilliseconds()
+        let summaries: [AutoPlaylistSummary] = try await openStore().autoPlaylistSummaries(
+            now: now, yearStart: PlaylistClock.yearStart(now: now))
+        return summaries.map { (summary: AutoPlaylistSummary) -> AutoPlaylistTile in
+            AutoPlaylistTile(playlist: summary.playlist, trackCount: summary.trackCount, collage: summary.coverFiles)
+        }
+    }
+
+    static func autoPlaylistTracks(_ playlist: AutoPlaylist) async throws -> [TrackRow] {
+        if LibraryDemo.mode != nil { return PlaylistDemo.shared.rows(of: playlist) }
+        let now: Int64 = LibraryClock.nowMilliseconds()
+        let records: [TrackRecord] = try await openStore().autoPlaylistTracks(
+            playlist, now: now, yearStart: PlaylistClock.yearStart(now: now))
+        return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+    }
+
+    /// The user's playlists, newest change first.
+    static func playlists() async throws -> [PlaylistTile] {
+        if LibraryDemo.mode != nil {
+            return PlaylistDemo.shared.entries.map { (entry: PlaylistDemo.Entry) -> PlaylistTile in
+                PlaylistDemo.shared.tile(entry)
+            }
+        }
+        let records: [PlaylistRecord] = try await openStore().playlists()
+        return await PlaylistLoader.tiles(records)
+    }
+
+    /// Nil when it was deleted.
+    static func playlist(id: Int64) async throws -> PlaylistTile? {
+        if LibraryDemo.mode != nil {
+            return PlaylistDemo.shared.entry(id: id).map { (entry: PlaylistDemo.Entry) -> PlaylistTile in
+                PlaylistDemo.shared.tile(entry)
+            }
+        }
+        guard let record: PlaylistRecord = try await openStore().playlist(id: id) else { return nil }
+        return await PlaylistLoader.tiles([record]).first
+    }
+
+    static func playlistTracks(id: Int64) async throws -> [TrackRow] {
+        if LibraryDemo.mode != nil {
+            return LibraryDemo.rows(ids: PlaylistDemo.shared.entry(id: id)?.trackIDs ?? [])
+        }
+        let records: [TrackRecord] = try await openStore().playlistTracks(id: id)
+        return records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+    }
+
     static func search(_ query: String) async throws -> SearchResults {
         if LibraryDemo.mode != nil { return demoSearch(query) }
         let store: LibraryStore = try openStore()
@@ -192,6 +250,16 @@ enum LibraryData {
             SearchKey.make(row.name).contains(folded)
         }
         return SearchResults(tracks: Array(tracks.prefix(50)), albums: albums, artists: artists)
+    }
+}
+
+/// Looks for the playlists' pictures off the main actor.
+enum PlaylistLoader {
+    @concurrent
+    static func tiles(_ records: [PlaylistRecord]) async -> [PlaylistTile] {
+        return records.map { (record: PlaylistRecord) -> PlaylistTile in
+            PlaylistTile(record, coverExists: record.coverFile.map(ArtistCatalog.fileExists) ?? false)
+        }
     }
 }
 

@@ -72,7 +72,10 @@ final class TrackRatings {
         changes[trackID] = change
         set(value, for: trackID)
         onChange?(trackID)
-        guard LibraryDemo.mode == nil else { return }
+        guard LibraryDemo.mode == nil else {
+            PlaylistLibrary.shared.noteChange()
+            return
+        }
         let previous: Task<Void, Never>? = lastWrite
         lastWrite = Task { [weak self] in
             await previous?.value
@@ -81,6 +84,7 @@ final class TrackRatings {
                 guard let writer: Writer = self.writer else { throw CocoaError(.fileNoSuchFile) }
                 try await writer(trackID, value)
                 self.saved[trackID] = value
+                PlaylistLibrary.shared.noteChange()  // «Preferiti» and the lists that are an opinion
             } catch {
                 DiagLog.log("ratings: write FAILED (\((error as NSError).code))")
                 // Only if the user has not changed it again meanwhile (that change has its own write).

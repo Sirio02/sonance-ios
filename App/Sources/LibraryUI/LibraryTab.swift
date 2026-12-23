@@ -23,6 +23,7 @@ struct LibraryTab: View {
     @State private var artists: BrowseModel<ArtistRow> = BrowseModel<ArtistRow>(loader: {
         try await LibraryData.artists()
     })
+    @State private var playlists: PlaylistsModel = PlaylistsModel()
 
     private var section: Section {
         return Section(rawValue: sectionRaw) ?? .tracks
@@ -83,13 +84,7 @@ struct LibraryTab: View {
         case .artists:
             ArtistsListView(model: artists)
         case .playlists:
-            ContentUnavailableView(
-                "Le playlist arriveranno più avanti", systemImage: "music.note.list",
-                description: Text("Qui troverai le tue playlist.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.background)
-            .accessibilityIdentifier("library.playlists")
+            PlaylistsSectionView(model: playlists)
         }
     }
 }
