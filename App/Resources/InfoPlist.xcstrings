@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "it",
+  "strings" : {
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per salvare tra le foto le cartoline dei tuoi dischi."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To save the postcards of your records to Photos."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

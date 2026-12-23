@@ -69,6 +69,9 @@ targets:
         # in place (ADR 0022 #4, ADR 0030). Device check after C4.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # "Salva immagine" in the share sheet of a postcard (ADR 0049 #5): without it iOS closes the app. Add only: the
+        # app never reads the photo library. English in App/Resources/InfoPlist.xcstrings.
+        NSPhotoLibraryAddUsageDescription: Per salvare tra le foto le cartoline dei tuoi dischi.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Audio
             LSHandlerRank: Alternate
