@@ -19,7 +19,7 @@ final class LoudnessProbeTests: XCTestCase {
         return meter
     }
 
-    /// A sine of amplitude 0.5 is -6.02 dBFS: -6.02 LUFS in two channels, -9.03 in one.
+    /// A sine of amplitude 0.5 is -6.02 dBFS: -6.02 LUFS in two channels. A mono file is played by both speakers: the same.
     func testATonesLoudnessInStereoAndMono() async throws {
         let directory = try FixtureDirectory()
         let tone: [Float] = Fixtures.tone(frequency: 997, rate: 48_000, count: 144_000)
@@ -33,7 +33,7 @@ final class LoudnessProbeTests: XCTestCase {
         let slower: [Float] = Fixtures.tone(frequency: 997, rate: 44_100, count: 132_300)
         try Fixtures.writePCM([slower], sampleRate: 44_100, to: mono, bitDepth: 16)
         let one: LoudnessReading = try await LoudnessProbe.measure(url: mono)
-        XCTAssertEqual(try XCTUnwrap(one.lufs), -9.03, accuracy: 0.03)
+        XCTAssertEqual(try XCTUnwrap(one.lufs), -6.02, accuracy: 0.03)
         XCTAssertEqual(one.peak, 0.5, accuracy: 1e-3)
     }
 

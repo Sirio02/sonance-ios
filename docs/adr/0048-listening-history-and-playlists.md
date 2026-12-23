@@ -5,7 +5,7 @@ Status: **Accepted** (slices 7.0-7.2, 2026-12-23; plan approved by the user). Im
 ## Decision
 1. **A listen** is 30 s or 50% of the track, whichever comes first, of sound really played: `ListenMeter` (SonanceCore) adds up the
    time the motor is on. A jump forward adds nothing, a pause stops the count, time heard twice counts twice. An unknown duration
-   uses 30 s only.
+   uses 30 s only. With the speed of ADR 0050 the seconds are of music, not of the clock; the time stored is the clock's.
 2. **A skip** is a track the user left (next, previous, another track) before it was a listen, after at least 2 s of sound. Less than
    2 s is searching, not an opinion: nothing is stored. A pause, a closed app or the end of a short remainder is not a skip.
 3. **Written at once.** A listen is stored when it becomes valid, not when the track ends: a killed app does not lose it, and the

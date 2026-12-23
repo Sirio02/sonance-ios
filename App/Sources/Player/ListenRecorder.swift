@@ -60,6 +60,12 @@ final class ListenRecorder {
         schedule()
     }
 
+    /// The player's speed: a listen is so many seconds of music, whatever time they take.
+    func setSpeed(_ speed: Double) {
+        meter.setSpeed(speed, now: CACurrentMediaTime())
+        schedule()
+    }
+
     /// The position may have moved in a way the clock does not know (a scratch, a seek about to come, another repeat mode).
     func placeChanged() {
         checkLoop()
@@ -93,7 +99,7 @@ final class ListenRecorder {
         guard isPlaying, meter.pass != nil else { return }
         var wait: Double? = meter.secondsUntilListen(now: CACurrentMediaTime())
         if let place: Place = place?(), place.loops, place.duration > 0 {
-            let look: Double = min(1, max(0.1, place.duration / 4))
+            let look: Double = min(1, max(0.1, place.duration / (4 * max(meter.speed, 1))))
             wait = min(wait ?? look, look)
         }
         guard let seconds: Double = wait else { return }

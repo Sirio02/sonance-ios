@@ -39,7 +39,8 @@ public enum LoudnessProbe {
             throw Failure.buffer
         }
         let isStereo: Bool = format.channelCount > 1
-        var meter = LoudnessMeter(sampleRate: format.sampleRate, channels: isStereo ? 2 : 1)
+        // A mono file comes out of both speakers, as loud as the same signal in two channels: measured like that.
+        var meter = LoudnessMeter(sampleRate: format.sampleRate, channels: 2)
         let length: AVAudioFramePosition = file.length
         while file.framePosition < length {
             try Task.checkCancellation()

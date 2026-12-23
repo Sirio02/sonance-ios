@@ -1,5 +1,6 @@
 // What counts as a listen or a skip (SPEC 10, ADR 0048): a pure value type, tested on Linux. It adds up the time the
-// motor is on during one pass of one queue entry; the app owns the clocks, the waiting and the storing.
+// motor is on during one pass of one queue entry, and the music that is at the player's speed; the app owns the clocks,
+// the waiting and the storing.
 
 public struct ListenMeter: Sendable, Equatable {
     /// A listen from here on, or from half of a shorter track.
@@ -16,11 +17,14 @@ public struct ListenMeter: Sendable, Equatable {
         public fileprivate(set) var duration: Double?
         /// When its first sound came (milliseconds since 1970); nil: it never sounded.
         public fileprivate(set) var startedAt: Int64?
+        /// Time spent on it, seconds of the clock: what the statistics add up.
         public fileprivate(set) var heard: Double = 0
+        /// The same in seconds of music: at double speed a track is whole in half its time.
+        public fileprivate(set) var music: Double = 0
         /// It was reported as a listen.
         public fileprivate(set) var isListen: Bool = false
 
-        /// Heard seconds that make it a listen.
+        /// Seconds of music that make it a listen.
         public var threshold: Double {
             guard let duration, duration.isFinite, duration > 0 else { return ListenMeter.listenSeconds }
             return min(ListenMeter.listenSeconds, duration * ListenMeter.listenFraction)
@@ -48,8 +52,15 @@ public struct ListenMeter: Sendable, Equatable {
     public private(set) var pass: Pass?
     /// The clock when the motor last went on; nil while it is off.
     private var runningSince: Double?
+    /// 1 = as recorded. It outlives the passes.
+    public private(set) var speed: Double = 1
 
     public init() {}
+
+    public mutating func setSpeed(_ newSpeed: Double, now: Double) {
+        addTime(now: now)
+        if newSpeed.isFinite && newSpeed > 0 { speed = newSpeed }
+    }
 
     /// A new pass, silent until `setPlaying`. End the one before first: this one takes its place.
     public mutating func begin(entryID: UInt64, trackID: Int64, duration: Double?) {
@@ -72,7 +83,7 @@ public struct ListenMeter: Sendable, Equatable {
     /// The pass, the first time it is found to be a listen.
     public mutating func becameListen(now: Double) -> Pass? {
         addTime(now: now)
-        guard let current: Pass = pass, !current.isListen, current.heard >= current.threshold else { return nil }
+        guard let current: Pass = pass, !current.isListen, current.music >= current.threshold else { return nil }
         pass?.isListen = true
         return pass
     }
@@ -80,7 +91,7 @@ public struct ListenMeter: Sendable, Equatable {
     /// Seconds to wait before `becameListen` can say yes; nil when it is one already or nothing plays.
     public func secondsUntilListen(now: Double) -> Double? {
         guard let current: Pass = pass, !current.isListen, let since: Double = runningSince else { return nil }
-        return max(0, current.threshold - current.heard - max(0, now - since))
+        return max(0, (current.threshold - current.music) / speed - max(0, now - since))
     }
 
     public mutating func end(_ ending: Ending, now: Double) -> Outcome {
@@ -89,7 +100,7 @@ public struct ListenMeter: Sendable, Equatable {
         guard var last: Pass = pass else { return .nothing }
         pass = nil
         if last.isListen { return .finalTime(last) }
-        if last.heard >= last.threshold {
+        if last.music >= last.threshold {
             last.isListen = true
             return .listen(last)
         }
@@ -98,7 +109,9 @@ public struct ListenMeter: Sendable, Equatable {
 
     private mutating func addTime(now: Double) {
         guard let since: Double = runningSince, now.isFinite else { return }
-        pass?.heard += max(0, now - since)
+        let time: Double = max(0, now - since)
+        pass?.heard += time
+        pass?.music += time * speed
         runningSince = now
     }
 }

@@ -57,6 +57,11 @@ enum LibraryStorage {
         for file: File in files(in: layout.audioDirectory)
         where isOrphan(name: file.name, changed: file.changed, inUse: inUse, now: now) {
             if await isInUse(file.name) { continue }
+            // The importer gives a new date to a file it finds here, before its track is stored: read again, now.
+            let path: String = file.url.path(percentEncoded: false)
+            guard let changed: Date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+                Date().timeIntervalSince(changed) >= grace
+            else { continue }
             if (try? FileManager.default.removeItem(at: file.url)) != nil { removed += 1 }
         }
         return removed

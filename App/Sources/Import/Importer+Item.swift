@@ -85,6 +85,8 @@ extension Importer {
         let manager: FileManager = FileManager.default
         let destination: URL = layout.audioURL(contentHash: file.digest, fileExtension: ext)
         var placed: Bool = false
+        // A new date first: the clean-up of the files without a track (`LibraryStorage`) leaves recent ones alone.
+        try? manager.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path(percentEncoded: false))
         if !manager.fileExists(atPath: destination.path(percentEncoded: false)) {
             do {
                 try manager.moveItem(at: stagingURL, to: destination)

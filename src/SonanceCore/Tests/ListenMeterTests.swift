@@ -81,6 +81,19 @@ final class ListenMeterTests: XCTestCase {
         XCTAssertEqual(pass.heard, 150, accuracy: 1e-9)
     }
 
+    /// Double speed: a track is whole in half its time, and that is a listen. The time stored stays the clock's.
+    func testTheSpeedCountsTheMusicNotTheClock() {
+        var meter = started(duration: 50)
+        meter.setSpeed(2, now: 0)
+        XCTAssertEqual(meter.secondsUntilListen(now: 2) ?? -1, 10.5, accuracy: 1e-9)
+        guard case .listen(let pass) = meter.end(.ended, now: 24) else { return XCTFail("a listen was expected") }
+        XCTAssertEqual(pass.heard, 24, accuracy: 1e-9)
+        meter.begin(entryID: 2, trackID: 8, duration: 240)
+        meter.setPlaying(true, now: 100, date: 5)
+        meter.setSpeed(1, now: 105)  // 10 seconds of music so far
+        XCTAssertEqual(meter.secondsUntilListen(now: 105) ?? -1, 20, accuracy: 1e-9)
+    }
+
     func testALateCheckDoesNotLoseTheListen() {
         var meter = started(duration: 200)
         guard case .listen(let pass) = meter.end(.left, now: 45) else { return XCTFail("a listen was expected") }

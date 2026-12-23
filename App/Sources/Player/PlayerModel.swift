@@ -64,6 +64,7 @@ final class PlayerModel {
             if usable != speed { speed = usable }
             guard speed != oldValue else { return }
             applyTurntable()
+            listening.setSpeed(speed)
             updateNowPlaying()
         }
     }
@@ -633,7 +634,7 @@ final class PlayerModel {
             // The track ended whole: paused at the start of the next entry (repeat one: of the same one).
             sleep.trackEnded()
             isPlaying = false
-            engine?.pause()
+            engine?.pauseAtOnce()  // see below
             if !queue.advanceAtTrackEnd() { queue.jump(to: 0) }
             queueChanged()
             startCurrent(at: 0, play: false)
@@ -649,7 +650,7 @@ final class PlayerModel {
         DiagLog.log("player: queue end")
         let wasPlaying: Bool = isPlaying
         isPlaying = false
-        engine?.pause()
+        engine?.pauseAtOnce()  // a brake (up to 3 s) would let the start of the entry loaded next be heard
         queue.jump(to: 0)
         queueChanged()
         startCurrent(at: 0, play: false)

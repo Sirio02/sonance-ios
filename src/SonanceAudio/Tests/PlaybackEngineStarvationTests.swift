@@ -71,6 +71,29 @@ final class PlaybackEngineStarvationTests: XCTestCase {
         }
     }
 
+    /// Slip mode with a hand that stays longer than the decoded window: the place it comes back to is there.
+    func testASlipReturnAfterALongHoldFindsItsAudio() throws {
+        let directory = try FixtureDirectory()
+        let engine = try makeEngine(background: false)
+        try engine.load([try makeTrack(directory, "long", seconds: 20, seed: 9)], startSeconds: 0)
+        engine.controller.setSlip(true)
+        try engine.play()
+        func render(_ seconds: Double) throws {
+            for _ in 0..<Int((seconds * Self.rate / Double(Self.block)).rounded()) {
+                _ = try engine.renderOffline(frameCount: Self.block)
+            }
+        }
+        try render(2)
+        let before: Double = engine.currentTime
+        engine.controller.begin(angle: 0, timestamp: 1_000)
+        try render(8)  // twice the window
+        XCTAssertEqual(engine.currentTime, before, accuracy: 0.1, "the record is held")
+        engine.controller.end(angularVelocity: 0, timestamp: 1_008)
+        try render(1)
+        XCTAssertEqual(engine.currentTime, before + 9, accuracy: 0.2, "as if nobody had touched it")
+        XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
     /// Yields until `condition` holds (at most `seconds`).
     private func waitUntil(seconds: Double = 2, _ condition: () -> Bool) async throws {
         var waited = 0.0

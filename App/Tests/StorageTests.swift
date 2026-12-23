@@ -41,6 +41,13 @@ final class StorageTests: XCTestCase {
             name == takenBack
         }
         XCTAssertEqual(removed, 1)
+        // An import that finds its file here gives it a new date while the clean-up is asking about it.
+        let path: String = layout.audioDirectory.appending(path: takenBack).path(percentEncoded: false)
+        let spared: Int = await LibraryStorage.removeOrphans(layout, inUse: [known]) { (_: String) in
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path)
+            return false
+        }
+        XCTAssertEqual(spared, 0)
         let left: [String] = try FileManager.default.contentsOfDirectory(
             atPath: layout.audioDirectory.path(percentEncoded: false)).sorted()
         XCTAssertEqual(left, [known, takenBack].sorted())

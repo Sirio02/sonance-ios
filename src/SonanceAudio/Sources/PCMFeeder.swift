@@ -1,7 +1,7 @@
 // The decoder: reads `AVAudioFile` into the preallocated slots, off the render thread, and publishes
 // windows addressed by absolute track frame (platter-dsp.md sections 8 and 11). It follows the
 // platter through the mailbox and keeps:
-//  1. a window around the playhead (and around a pending seek / track change target);
+//  1. a window around the playhead (and around a pending seek / track change target, and the slip mode's ghost);
 //  2. the head of the next track when the current window reaches the end of its track
 //     (gapless: both are published together, with guard frames across the boundary);
 //  3. the previous track's tail for a short while after a crossing (scratching back over it).
@@ -519,6 +519,10 @@ final class PCMFeeder: @unchecked Sendable {
         if let ci = currentIndex {
             let frame = min(max(platter.playhead, 0), Double(entries[ci].frameCount))
             targets.append((ci, frame, false))
+            // Slip mode: the hand may stay for minutes, and the platter then lands on the ghost in one step.
+            if platter.ghostActive {
+                targets.append((ci, min(max(platter.ghostPlayhead, 0), Double(entries[ci].frameCount)), false))
+            }
         }
         guard !targets.isEmpty else { return false }
 
