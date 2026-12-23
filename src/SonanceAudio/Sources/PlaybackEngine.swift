@@ -109,6 +109,8 @@ public final class PlaybackEngine {
         public let sampleRate: Double
         public let frameCount: Int
         public let channelCount: Int
+        /// Linear gain of its samples (even volume, ADR 0050), 1 = untouched. Fixed as long as the track is loaded.
+        public let gain: Float
         public var duration: Double { Double(frameCount) / sampleRate }
     }
 
@@ -315,16 +317,21 @@ public final class PlaybackEngine {
     /// the motor already settled; while it runs, the change is a de-clicked jump, sent once the decoder has
     /// published PCM at the target (until then the platter plays on where it is). The reads (`currentTrack`,
     /// `currentTime`, ...) answer with the new target at once, also while the engine is stopped.
+    ///
+    /// `gains` (even volume, ADR 0050): the linear gain of each of `urls`, by position. A missing, non-finite or
+    /// non-positive one is 1, which leaves the samples bit-identical. It belongs to the loaded track and never changes
+    /// while that is loaded. No limiter watches it: the caller keeps the peaks below full scale (`LoudnessRules`).
     public func load(
-        _ urls: [URL], startIndex: Int = 0, startSeconds: Double = 0, repeatAll: Bool = false, playing: Bool = false
+        _ urls: [URL], startIndex: Int = 0, startSeconds: Double = 0, repeatAll: Bool = false, playing: Bool = false,
+        gains: [Float] = []
     ) throws {
         var newTracks: [Track] = []
-        for url in urls {
+        for (index, url) in urls.enumerated() {
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
             let format = file.processingFormat
             newTracks.append(Track(
                 id: nextTrackID, url: url, sampleRate: format.sampleRate, frameCount: Int(file.length),
-                channelCount: Int(format.channelCount)))
+                channelCount: Int(format.channelCount), gain: Self.usableGain(gains, at: index)))
             nextTrackID += 1
         }
         guard !newTracks.isEmpty else { throw EngineError.emptyQueue }
@@ -369,10 +376,14 @@ public final class PlaybackEngine {
     /// Replaces the tracks after `trackID` without touching the platter: `trackID` keeps its id, its position, its
     /// PCM window and its open reader (no jump, no gate change, nothing audible), and so does the track before it
     /// (scratching back over the start). The tracks that already follow `trackID` with the same files as the first
-    /// `urls`, in order, are kept too (same ids, their decoded PCM is not decoded again); every other track is
-    /// replaced by new tracks for the rest of `urls`, in order, with new ids. A later natural crossing into them is
+    /// `urls` and the same gains, in order, are kept too (same ids, their PCM is not decoded again); every other track
+    /// is replaced by new tracks for the rest of `urls`, in order, with new ids. A later natural crossing into them is
     /// gapless, as inside a loaded queue. The app wraps a repeat-all queue itself, by passing the first entries
     /// again; `repeatAll` becomes `loopCurrent`.
+    ///
+    /// `gains`: as in `load`, for `urls`. A following track whose gain differs from the one asked for now is replaced
+    /// like one with another file (during a crossfade into it the fade is then given up, ADR 0040 #9). `trackID` and
+    /// the track before it keep the gain they were loaded with.
     ///
     /// `loopCurrent` (repeat one): `trackID` alone stays and loops by itself, gaplessly and with the same id (no
     /// `onTrackChange`); `urls` is ignored; scratching back over its start plays its own tail. `false` ends it.
@@ -386,7 +397,9 @@ public final class PlaybackEngine {
     /// empty with `loopCurrent`); `tracks` is the previous and current track followed by them. The files are
     /// opened here, on the main actor: pass only the few the window needs.
     @discardableResult
-    public func setUpcoming(after trackID: UInt64, urls: [URL], loopCurrent: Bool) throws -> [Track] {
+    public func setUpcoming(
+        after trackID: UInt64, urls: [URL], loopCurrent: Bool, gains: [Float] = []
+    ) throws -> [Track] {
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { throw EngineError.staleTrack }
         var kept: [Track] = []
         if !loopCurrent {
@@ -395,12 +408,13 @@ public final class PlaybackEngine {
             if let previous { kept.append(tracks[previous]) }
         }
         kept.append(tracks[index])
-        // The following tracks that are already right (same files, in order) stay as they are.
+        // The following tracks that are already right (same files and gains, in order) stay as they are.
         var following: [Track] = []
         if !loopCurrent {
             var k = index + 1
             while following.count < urls.count, k < tracks.count,
                 tracks[k].url.standardizedFileURL == urls[following.count].standardizedFileURL,
+                tracks[k].gain == Self.usableGain(gains, at: following.count),
                 !kept.contains(where: { $0.id == tracks[k].id }) {
                 following.append(tracks[k])
                 k += 1
@@ -417,12 +431,13 @@ public final class PlaybackEngine {
         var added: [Track] = []
         var id = nextTrackID
         if !loopCurrent {
-            for url in urls.dropFirst(following.count) {
+            for k in following.count..<urls.count {
+                let url: URL = urls[k]
                 let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
                 let format = file.processingFormat
                 added.append(Track(
                     id: id, url: url, sampleRate: format.sampleRate, frameCount: Int(file.length),
-                    channelCount: Int(format.channelCount)))
+                    channelCount: Int(format.channelCount), gain: Self.usableGain(gains, at: k)))
                 id += 1
             }
         }
@@ -436,6 +451,13 @@ public final class PlaybackEngine {
             keeping: kept.map { $0.feederEntry }, upcoming: added.map { $0.feederEntry }, repeatAll: loopCurrent)
         feeder.serviceIfSynchronous()
         return following + added
+    }
+
+    /// The gain of position `index`: 1 when it is missing, not finite or not positive.
+    private static func usableGain(_ gains: [Float], at index: Int) -> Float {
+        guard gains.indices.contains(index) else { return 1 }
+        let gain: Float = gains[index]
+        return gain.isFinite && gain > 0 ? gain : 1
     }
 
     /// The track the platter is in, from the latest render quantum; right after `load`, `skip(to:)` or
@@ -1336,6 +1358,7 @@ public final class PlaybackEngine {
 extension PlaybackEngine.Track {
     /// The decoder's view of the track.
     fileprivate var feederEntry: PCMFeeder.Entry {
-        PCMFeeder.Entry(id: id, url: url, sampleRate: sampleRate, frameCount: frameCount, channels: channelCount)
+        PCMFeeder.Entry(
+            id: id, url: url, sampleRate: sampleRate, frameCount: frameCount, channels: channelCount, gain: gain)
     }
 }

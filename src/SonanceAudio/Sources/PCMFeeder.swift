@@ -22,6 +22,10 @@
 // platter is in it, or just past it, its two windows are never dropped. A track removed from the queue is dropped at
 // once, also during a fade: the render thread then lets it fade out with the table it still has.
 //
+// Even volume (ADR 0050). Each entry has a gain, applied to the samples as they are read from its file (`read`), so
+// everything decoded from a track carries that track's gain, also its frames in a neighbour's guards. It never changes
+// for an entry: another gain is another entry.
+//
 // Threading: in `.background` mode every method runs on a private serial queue (a timer polls
 // every 20 ms); in `.synchronous` mode (tests, manual rendering) the caller calls `service()`
 // before every render block, which makes offline rendering deterministic. The background timer also
@@ -91,6 +95,8 @@ final class PCMFeeder: @unchecked Sendable {
         let sampleRate: Double
         var frameCount: Int
         let channels: Int
+        /// Linear gain of every sample read from this entry's file; 1 leaves them untouched.
+        let gain: Float
     }
 
     /// A window to decode.
@@ -106,10 +112,17 @@ final class PCMFeeder: @unchecked Sendable {
         case decode(Spec)
     }
 
-    /// The previous track as a head guard depends on it: its last frames (same file, same length).
+    /// The previous track as a head guard depends on it: its last frames (same file, same length, same gain).
     private struct PreviousKey: Equatable {
         let url: URL
         let frameCount: Int
+        let gain: Float
+    }
+
+    /// The next track as a tail guard depends on it: its first frames (same file, same gain).
+    private struct NextKey: Equatable {
+        let url: URL
+        let gain: Float
     }
 
     /// What the guard frames of the window in a slot were made from (`nil`: no neighbour on that side, or the
@@ -117,8 +130,7 @@ final class PCMFeeder: @unchecked Sendable {
     /// it is published without that guard and decoded again.
     private struct GuardSource {
         var previous: PreviousKey? = nil
-        /// The next track's file (a tail guard holds its first frames).
-        var next: URL? = nil
+        var next: NextKey? = nil
     }
 
     private let exchange: FeedExchange
@@ -435,7 +447,7 @@ final class PCMFeeder: @unchecked Sendable {
         guard let i = index(of: w.entry), w.slot >= 0, w.slot < guardSources.count else { return true }
         let source = guardSources[w.slot]
         if w.startFrame <= 0 && source.previous != previousKey(i) { return false }
-        if w.endFrame >= entries[i].frameCount && source.next != nextURL(i) { return false }
+        if w.endFrame >= entries[i].frameCount && source.next != nextKey(i) { return false }
         return true
     }
 
@@ -445,18 +457,18 @@ final class PCMFeeder: @unchecked Sendable {
         let source = guardSources[w.slot]
         var result = w
         if w.startFrame <= 0 && source.previous != previousKey(i) { result.headGuard = 0 }
-        if w.endFrame >= entries[i].frameCount && source.next != nextURL(i) { result.tailGuard = 0 }
+        if w.endFrame >= entries[i].frameCount && source.next != nextKey(i) { result.tailGuard = 0 }
         return result
     }
 
     private func previousKey(_ i: Int) -> PreviousKey? {
         guard let pi = previousIndex(i) else { return nil }
-        return PreviousKey(url: entries[pi].url, frameCount: entries[pi].frameCount)
+        return PreviousKey(url: entries[pi].url, frameCount: entries[pi].frameCount, gain: entries[pi].gain)
     }
 
-    private func nextURL(_ i: Int) -> URL? {
+    private func nextKey(_ i: Int) -> NextKey? {
         guard let ni = nextIndex(i) else { return nil }
-        return entries[ni].url
+        return NextKey(url: entries[ni].url, gain: entries[ni].gain)
     }
 
     /// Whether `w` holds `frame` with at least `ahead` / `behind` frames around it (track ends need none).
@@ -809,7 +821,8 @@ final class PCMFeeder: @unchecked Sendable {
     }
 
     /// Reads frames `[start, start + count)` of entry `i`, calling `sink(channels, offset, frames)`
-    /// for every chunk. Returns the number of frames read (less at the end of the file).
+    /// for every chunk, with the entry's gain already applied (the one place that does it). Returns the number of
+    /// frames read (less at the end of the file).
     private func read(
         entry i: Int, start: Int, count: Int, guardRead: Bool = false,
         sink: (UnsafePointer<UnsafeMutablePointer<Float>>, Int, Int, Int) -> Void
@@ -818,6 +831,7 @@ final class PCMFeeder: @unchecked Sendable {
             return 0
         }
         file.framePosition = AVAudioFramePosition(start)
+        let gain: Float = entries[i].gain
         var done = 0
         while done < count {
             let want = min(settings.chunkFrames, count - done)
@@ -829,7 +843,14 @@ final class PCMFeeder: @unchecked Sendable {
             }
             let got = Int(buffer.frameLength)
             guard got > 0, let data = buffer.floatChannelData else { break }
-            sink(UnsafePointer(data), Int(buffer.format.channelCount), done, got)
+            let channels = Int(buffer.format.channelCount)
+            if gain != 1 {
+                for channel in 0..<channels {
+                    let samples: UnsafeMutablePointer<Float> = data[channel]
+                    for k in 0..<got { samples[k] *= gain }
+                }
+            }
+            sink(UnsafePointer(data), channels, done, got)
             done += got
         }
         return done
@@ -863,7 +884,7 @@ final class PCMFeeder: @unchecked Sendable {
         // What the guards were made from (also when a guard read failed: that is not retried as a stale guard).
         guardSources[slot] = GuardSource(
             previous: spec.start == 0 ? previousKey(i) : nil,
-            next: window.endFrame >= entries[i].frameCount ? nextURL(i) : nil)
+            next: window.endFrame >= entries[i].frameCount ? nextKey(i) : nil)
         return window
     }
 
