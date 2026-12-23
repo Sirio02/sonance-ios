@@ -102,3 +102,38 @@ public struct ListenMeter: Sendable, Equatable {
         runningSince = now
     }
 }
+
+/// Tells when a track that repeats itself has started again: the engine loops it without a word, so the position is
+/// looked at now and then (about once a second, and around every action).
+public struct LoopWatch: Sendable, Equatable {
+    /// The position at the last look; nil: nothing to compare with.
+    private var last: Double?
+    /// Starts crossed backwards by a scratch: crossing them forward again is no new pass.
+    private var rewound: Int = 0
+
+    public init() {}
+
+    /// The position was moved on purpose (a seek), or another pass began: the next look compares with nothing.
+    public mutating func jumped() {
+        last = nil
+        rewound = 0
+    }
+
+    /// True when the end was passed since the last look. More than half a track in one look is never plain playing.
+    public mutating func moved(to position: Double, duration: Double) -> Bool {
+        guard position.isFinite, duration.isFinite, duration > 0 else {
+            jumped()
+            return false
+        }
+        let before: Double? = last
+        last = position
+        guard let before else { return false }
+        if position - before > duration / 2 { rewound += 1 }
+        guard before - position > duration / 2 else { return false }
+        if rewound > 0 {
+            rewound -= 1
+            return false
+        }
+        return true
+    }
+}

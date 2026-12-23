@@ -28,8 +28,7 @@ final class ListenRecorder {
     private var isPlaying: Bool = false
     private var event: StoredEvent = StoredEvent()
     private var waiting: Task<Void, Never>?
-    /// The monotonic time by which a looping track has started again.
-    private var loopDue: Double?
+    private var loop: LoopWatch = LoopWatch()
     /// One write after the other: a final time never overtakes its listen.
     private var writes: Task<Void, Never>?
 
@@ -53,15 +52,25 @@ final class ListenRecorder {
     func interrupt() { finish(.interrupted) }
 
     func setPlaying(_ playing: Bool) {
+        checkLoop()
         isPlaying = playing
         meter.setPlaying(playing, now: CACurrentMediaTime(), date: LibraryClock.nowMilliseconds())
-        // The app may be closed while paused.
-        if !playing, let pass: ListenMeter.Pass = meter.pass, pass.isListen { storeTime(of: pass) }
+        // The app may be closed while paused, and the check that was due is cancelled below.
+        if !playing, !storeIfListen(), let pass: ListenMeter.Pass = meter.pass, pass.isListen { storeTime(of: pass) }
         schedule()
     }
 
-    /// A seek, a scratch or another repeat mode: a loop is due at another time.
-    func placeChanged() { schedule() }
+    /// The position may have moved in a way the clock does not know (a scratch, a seek about to come, another repeat mode).
+    func placeChanged() {
+        checkLoop()
+        schedule()
+    }
+
+    /// The user moved the position (a seek): going back is not a new pass.
+    func jumped() {
+        loop.jumped()
+        schedule()
+    }
 
     private func finish(_ ending: ListenMeter.Ending) {
         switch meter.end(ending, now: CACurrentMediaTime()) {
@@ -71,6 +80,7 @@ final class ListenRecorder {
         case .skip(let pass): store(pass, isListen: false)
         }
         event = StoredEvent()
+        loop.jumped()
         waiting?.cancel()
         waiting = nil
     }
@@ -80,34 +90,40 @@ final class ListenRecorder {
     private func schedule() {
         waiting?.cancel()
         waiting = nil
-        loopDue = nil
         guard isPlaying, meter.pass != nil else { return }
-        let now: Double = CACurrentMediaTime()
-        var wait: Double? = meter.secondsUntilListen(now: now)
+        var wait: Double? = meter.secondsUntilListen(now: CACurrentMediaTime())
         if let place: Place = place?(), place.loops, place.duration > 0 {
-            let left: Double = max(0, place.duration - place.position) + 0.3
-            loopDue = now + left
-            wait = min(wait ?? left, left)
+            let look: Double = min(1, max(0.1, place.duration / 4))
+            wait = min(wait ?? look, look)
         }
         guard let seconds: Double = wait else { return }
         waiting = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds + 0.02))
             guard let self, !Task.isCancelled else { return }
-            self.look()
+            self.checkLoop()
+            self.storeIfListen()
+            self.schedule()
         }
     }
 
-    private func look() {
-        let now: Double = CACurrentMediaTime()
-        if let pass: ListenMeter.Pass = meter.becameListen(now: now) { store(pass, isListen: true) }
-        if let due: Double = loopDue, now >= due, let place: Place = place?(), place.loops,
-            place.position < min(3, place.duration / 2), let pass: ListenMeter.Pass = meter.pass
-        {
-            finish(.ended)
-            meter.begin(entryID: pass.entryID, trackID: pass.trackID, duration: pass.duration)
-            meter.setPlaying(true, now: now, date: LibraryClock.nowMilliseconds())
+    /// Stores the pass the first time it is a listen; true then.
+    @discardableResult
+    private func storeIfListen() -> Bool {
+        guard let pass: ListenMeter.Pass = meter.becameListen(now: CACurrentMediaTime()) else { return false }
+        store(pass, isListen: true)
+        return true
+    }
+
+    /// A track that repeats itself and has started again: the pass before is over, a new one begins.
+    private func checkLoop() {
+        guard let pass: ListenMeter.Pass = meter.pass, let place: Place = place?(), place.loops else {
+            loop.jumped()
+            return
         }
-        schedule()
+        guard loop.moved(to: place.position, duration: place.duration) else { return }
+        finish(.ended)
+        meter.begin(entryID: pass.entryID, trackID: pass.trackID, duration: pass.duration)
+        meter.setPlaying(isPlaying, now: CACurrentMediaTime(), date: LibraryClock.nowMilliseconds())
     }
 
     // MARK: Storing

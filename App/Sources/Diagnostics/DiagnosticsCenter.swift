@@ -44,6 +44,8 @@ final class DiagnosticsCenter {
     )
     private var started = false
     private var isForeground = true
+    /// Between the foreground and what comes next: playback that starts or stops then must not hide it.
+    private var isInactive = false
     private var audioPlaying = false
     /// The sentinels wait for protected data (a background launch before the first unlock cannot read them).
     private var sentinelsDone = false
@@ -74,13 +76,16 @@ final class DiagnosticsCenter {
 
     /// The app switcher, a call or a system panel: only the marker needs to know (an app swiped away there is no crash).
     func becameInactive() {
-        if isForeground { marker.setPhase(.inactive, now: .now) }
+        guard isForeground else { return }
+        isInactive = true
+        writePhase()
     }
 
     /// Scene phase changes (`.inactive`: `becameInactive`). The write is synchronous (a few hundred bytes): an
     /// asynchronous one could still be pending when iOS suspends the app.
     func setForeground(_ foreground: Bool) {
         isForeground = foreground
+        isInactive = false
         writePhase()
         if foreground {
             touchSentinelsIfPossible()
@@ -96,7 +101,12 @@ final class DiagnosticsCenter {
     }
 
     private func writePhase() {
-        let phase: ExitMarker.Phase = isForeground ? .foreground : (audioPlaying ? .backgroundAudio : .background)
+        let phase: ExitMarker.Phase
+        if isForeground {
+            phase = isInactive ? .inactive : .foreground
+        } else {
+            phase = audioPlaying ? .backgroundAudio : .background
+        }
         marker.setPhase(phase, now: .now)
     }
 

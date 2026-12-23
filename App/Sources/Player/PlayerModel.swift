@@ -358,9 +358,10 @@ final class PlayerModel {
             stateChanged()
             return
         }
+        listening.placeChanged()
         engine.seek(toSeconds: seconds)
         entryPosition = 0
-        listening.placeChanged()
+        listening.jumped()
         stateChanged()
         saveSoon()
     }

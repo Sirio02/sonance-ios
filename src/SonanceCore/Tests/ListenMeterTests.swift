@@ -101,4 +101,41 @@ final class ListenMeterTests: XCTestCase {
         XCTAssertNil(meter.becameListen(now: 50))
         XCTAssertEqual(meter.pass?.heard, 0)
     }
+
+    // MARK: A track that repeats itself
+
+    func testAPositionBackAtTheStartIsANewPass() {
+        var watch = LoopWatch()
+        XCTAssertFalse(watch.moved(to: 238.5, duration: 240), "nothing to compare with")
+        XCTAssertFalse(watch.moved(to: 239.5, duration: 240))
+        XCTAssertTrue(watch.moved(to: 0.5, duration: 240))
+        XCTAssertFalse(watch.moved(to: 1.5, duration: 240), "said once")
+    }
+
+    func testASeekBackAndAHeldRecordAreNotANewPass() {
+        var watch = LoopWatch()
+        XCTAssertFalse(watch.moved(to: 200, duration: 240))
+        watch.jumped()
+        XCTAssertFalse(watch.moved(to: 0, duration: 240))
+        for _ in 0..<300 { XCTAssertFalse(watch.moved(to: 10, duration: 240)) }
+    }
+
+    func testAScratchBackOverTheStartAndForwardIsTheSamePass() {
+        var watch = LoopWatch()
+        XCTAssertFalse(watch.moved(to: 2, duration: 240))
+        XCTAssertFalse(watch.moved(to: 239, duration: 240))
+        XCTAssertFalse(watch.moved(to: 1, duration: 240), "the start it had already crossed")
+        XCTAssertFalse(watch.moved(to: 239, duration: 240))
+        XCTAssertFalse(watch.moved(to: 1, duration: 240))
+        XCTAssertFalse(watch.moved(to: 120, duration: 240))
+        XCTAssertFalse(watch.moved(to: 239, duration: 240))
+        XCTAssertTrue(watch.moved(to: 1, duration: 240))
+    }
+
+    func testAnUnknownLengthNeverLoops() {
+        var watch = LoopWatch()
+        XCTAssertFalse(watch.moved(to: 30, duration: 0))
+        XCTAssertFalse(watch.moved(to: 0, duration: 0))
+        XCTAssertFalse(watch.moved(to: 0, duration: .nan))
+    }
 }
