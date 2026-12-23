@@ -57,6 +57,17 @@ final class PlayerModel {
     @ObservationIgnored private var sleepEntryID: UInt64?
     /// Listens and skips (slice 7.0, ADR 0048).
     @ObservationIgnored private let listening: ListenRecorder = ListenRecorder()
+    /// 1 = as recorded; the tone follows (ADR 0050 #6). For this launch only.
+    var speed: Double = 1 {
+        didSet {
+            let usable: Double = PlaybackSpeed.usable(speed)
+            if usable != speed { speed = usable }
+            guard speed != oldValue else { return }
+            applyTurntable()
+            updateNowPlaying()
+        }
+    }
+
     /// Lock-screen image of the current track.
     @ObservationIgnored let artwork: NowPlayingArtwork = NowPlayingArtwork()
     /// Refreshes the lock-screen time once the platter is back at speed after a scratch.
@@ -509,9 +520,11 @@ final class PlayerModel {
             guard ticket == generation else { return }
         }
         var skipped: Int = 0
+        var gain: Float = 1
         while let current: QueueEntry = queue.current {
             let window: [QueueEntry] = queue.window(count: Self.windowSize)
             let readable: Bool = await fetchRows(window.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            gain = await evenGains(of: [current]).first ?? 1
             guard ticket == generation else { return }  // a newer action took over
             // The queue moved during the read (the launch prune removed this entry): judge the new current one.
             if queue.current?.entryID != current.entryID { continue }
@@ -549,7 +562,8 @@ final class PlayerModel {
         let loops: Bool = queue.loopsCurrent && !sleep.stopsAtTrackEnd
         do {
             let began: Double = CACurrentMediaTime()
-            try engine.load([url], startIndex: 0, startSeconds: start, repeatAll: loops, playing: false)
+            try engine.load(
+                [url], startIndex: 0, startSeconds: start, repeatAll: loops, playing: false, gains: [gain])
             logSlow("apertura del file", since: began)
         } catch {
             DiagLog.log("engine: load FAILED (\((error as NSError).code))")
@@ -659,6 +673,7 @@ final class PlayerModel {
         Task { [weak self] in
             guard let self else { return }
             let readable: Bool = await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+            let wantedGains: [Float] = await self.evenGains(of: upcoming)
             // Superseded by a newer extension, or the platter is no longer in that track (a crossing or a user move
             // since): replacing the tracks after it would drop the one playing.
             guard ticket == self.upcomingTicket, self.engineTrackID == currentTrackID, let engine = self.engine
@@ -667,11 +682,13 @@ final class PlayerModel {
             let unknown: (QueueEntry) -> Bool = { (entry: QueueEntry) -> Bool in !readable && self.rows[entry.trackID] == nil }
             var entries: [QueueEntry] = []
             var urls: [URL] = []
-            for entry: QueueEntry in upcoming {
+            var gains: [Float] = []
+            for (place, entry) in upcoming.enumerated() {
                 if unknown(entry) { break }  // unreadable: only the known part before it
                 guard let url: URL = self.fileURL(for: entry) else { continue }
                 entries.append(entry)
                 urls.append(url)
+                gains.append(self.loadedGain(of: entry) ?? (wantedGains.indices.contains(place) ? wantedGains[place] : 1))
             }
             // Already right: the engine's following tracks are the queue's next playable (or not yet readable)
             // entries, at least as many as the window wants. After a scratch back into the previous track they are
@@ -695,13 +712,48 @@ final class PlayerModel {
             }
             do {
                 let added: [PlaybackEngine.Track] = try engine.setUpcoming(
-                    after: currentTrackID, urls: loops ? [] : urls, loopCurrent: loops)
+                    after: currentTrackID, urls: loops ? [] : urls, loopCurrent: loops, gains: loops ? [] : gains)
                 self.mapEngineTracks(added, to: loops ? [] : entries)
             } catch {
                 // The platter already moved on (its own crossing will extend the window) or a file failed to open.
                 DiagLog.log("engine: upcoming FAILED (\((error as NSError).code))")
             }
         }
+    }
+
+    // MARK: Even volume, speed, motor (slice 7.4, ADR 0050)
+
+    /// The gain of each entry, in order; empty with even volume off. The self-test plays its own files as they are.
+    private func evenGains(of entries: [QueueEntry]) async -> [Float] {
+        guard LoudnessCoordinator.isOn(), !isSelfTesting, LibraryDemo.mode == nil else { return [] }
+        let known: [Int64: Float] = await LoudnessCoordinator.shared.gains(
+            for: entries.map { (entry: QueueEntry) -> Int64 in entry.trackID })
+        return entries.map { (entry: QueueEntry) -> Float in known[entry.trackID] ?? 1 }
+    }
+
+    /// A track that is loaded keeps its gain: a value measured since would replace it, in the middle of a fade too.
+    private func loadedGain(of entry: QueueEntry) -> Float? {
+        engine?.tracks.first(where: { (track: PlaybackEngine.Track) -> Bool in
+            engineEntries[track.id] == entry.entryID
+        })?.gain
+    }
+
+    /// The switch changed: the current track is loaded again where it is, with its new gain.
+    func applyEvenVolume() {
+        LoudnessCoordinator.shared.kick()
+        guard !isSelfTesting, engine != nil, engineHasCurrentEntry else { return }
+        startCurrent(at: currentTime, play: isPlaying)
+    }
+
+    /// Speed, motor times and slip to the engine: at its creation and at every change. The self-test measures the deck
+    /// as it comes out of the box.
+    func applyTurntable() {
+        guard let engine else { return }
+        engine.controller.setPitch(isSelfTesting ? 1 : speed)
+        engine.controller.setSlip(isSelfTesting ? false : TurntableSettings.slip())
+        engine.setMotorTimes(
+            start: isSelfTesting ? TurntableSettings.defaultStart : TurntableSettings.start(),
+            brake: isSelfTesting ? TurntableSettings.defaultBrake : TurntableSettings.brake())
     }
 
     private func mapEngineTracks(_ tracks: [PlaybackEngine.Track], to entries: [QueueEntry]) {
@@ -751,6 +803,7 @@ final class PlayerModel {
         applyIOBuffer()  // before the first start: the first play does not wait for the system's longer buffer
         equalizer.applyNow()
         applyCrossfade()
+        applyTurntable()
         onEngineCreated?(created)
     }
 
@@ -828,6 +881,8 @@ final class PlayerModel {
         selfTestSnapshot = queue.snapshot(position: currentTime)
         engine?.pauseAtOnce()
         isPlaying = false
+        applyTurntable()
+        LoudnessCoordinator.shared.hold(true)
     }
 
     /// The user's queue, position and sound settings again, paused.
@@ -847,6 +902,8 @@ final class PlayerModel {
             stopEngine()
         }
         selfTestSnapshot = nil
+        applyTurntable()
+        LoudnessCoordinator.shared.hold(false)
         queueChanged()
         stateChanged()
     }
@@ -1104,7 +1161,9 @@ final class PlayerModel {
     /// Equalizer, limiter and crossfade for the Diagnostics report.
     var soundSummary: String {
         let setting: String = "equalizzatore \(equalizer.summary)"
-            + " · dissolvenza \(Int(SoundSection.storedCrossfade())) s"
+            + " · dissolvenza \(Int(SoundSection.storedCrossfade())) s · velocità \(speed)x"
+            + " · avvio \(TurntableSettings.start()) s, freno \(TurntableSettings.brake()) s"
+            + (TurntableSettings.slip() ? " · slip" : "")
         guard let stats: RenderStatistics = engine?.statistics else { return setting }
         let reduction: String = String(format: "%.1f", stats.maximumReductionDB)
         return setting + " · limitatore \(stats.limitedFrames) frame, max \(reduction) dB"

@@ -66,11 +66,13 @@ struct SonanceApp: App {
                 DiagnosticsCenter.shared.setForeground(false)
                 ImportCoordinator.shared.sceneDidEnterBackground()
                 RecognitionCoordinator.shared.sceneDidEnterBackground()
+                LoudnessCoordinator.shared.sceneChanged(inFront: false)
             case .active:
                 player.scenePhaseChanged(toBackground: false)
                 DiagnosticsCenter.shared.setForeground(true)
                 ImportCoordinator.shared.sceneDidBecomeActive()
                 RecognitionCoordinator.shared.sceneDidBecomeActive()
+                LoudnessCoordinator.shared.sceneChanged(inFront: true)
             case .inactive: DiagnosticsCenter.shared.becameInactive()
             @unknown default: break
             }

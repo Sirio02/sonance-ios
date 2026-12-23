@@ -28,7 +28,7 @@ extension PlayerModel {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: row.title,
             MPMediaItemPropertyArtist: row.artist ?? "",
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? speed : 0.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
         ]
         if let album: String = row.albumTitle { info[MPMediaItemPropertyAlbumTitle] = album }
