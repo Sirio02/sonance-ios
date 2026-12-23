@@ -358,13 +358,7 @@ final class StatesUITests: XCTestCase {
     func testPlayingMark() {
         let app = launch(["library.demo": "1", "library.section": "tracks"])
         app.buttons["tab.library"].tap()
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
-        settle(seconds: 1.0)
-        // Home lists the same tracks, and its hidden rows are found too.
-        guard let row = rows.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
-            return XCTFail("no track row can be tapped")
-        }
+        guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
         row.tap()
         let marked = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'library.track.' AND value CONTAINS 'In riproduzione'"))
@@ -793,9 +787,8 @@ final class StatesUITests: XCTestCase {
         let app = launch(["library.demo": "1", "library.section": "tracks"])
         let shuffle = app.descendants(matching: .any)["home.shuffle"]
         XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
-        // Home's own list: every tab stays alive, and its rows come first.
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "missing the track rows")
+        app.buttons["tab.library"].tap()
+        guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
         row.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["track.menu.edit"].waitForExistence(timeout: 5), "the row's menu did not open")
         settle(seconds: 0.8)
@@ -816,6 +809,7 @@ final class StatesUITests: XCTestCase {
         save.tap()
         waitUntilGone(save)
 
+        app.buttons["tab.home"].tap()
         shuffle.tap()
         openPlayer(app)
         settle(seconds: 1.0)
@@ -868,6 +862,15 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["track.info.done"].waitForExistence(timeout: 10), "the info sheet did not open")
         settle(seconds: 1.0)
         keep("138-info-brano-testo-grande", app)
+    }
+
+    /// Home and Library list the same tracks and both stay alive: `firstMatch` is a row of the hidden tab, because the
+    /// visible one comes last in the tree (`zIndex`).
+    private func firstTappableTrackRow(_ app: XCUIApplication) -> XCUIElement? {
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")
+        settle(seconds: 1.0)
+        return rows.allElementsBoundByIndex.first(where: { $0.isHittable })
     }
 
     private func openTrackMenu(_ app: XCUIApplication) {
