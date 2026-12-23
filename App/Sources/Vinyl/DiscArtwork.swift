@@ -49,6 +49,8 @@ struct DiscRenderRequest: Equatable, Sendable {
     /// Laboratory fixture (Strumenti di misura → Taratura): a code-generated cover and its palette.
     let labFixture: PressingFixture?
     let label: DiscLabelText
+    /// The marks of the listens (I-05); nil = a clean disc. Part of the cache key: few levels, not one per listen.
+    var patina: DiscPatina? = nil
 }
 
 /// The disc texture (SPEC 7.2), drawn ONCE per pressing and size, then only rotated by the GPU.
@@ -78,7 +80,8 @@ enum DiscArtwork {
             cover = CoverImage.cgImage(file: file, pixels: coverPixels)
         }
         let coverMissing: Bool = request.coverFile != nil && cover == nil
-        let skinRequest = DiscSkinRequest(pixels: pixels, palette: palette, cover: cover, label: request.label, seed: seed)
+        let skinRequest = DiscSkinRequest(
+            pixels: pixels, palette: palette, cover: cover, label: request.label, seed: seed, patina: request.patina)
         let image: CGImage? = skin.render(skinRequest)
         return RenderedArtwork(
             image: image, palette: palette, milliseconds: (CACurrentMediaTime() - started) * 1_000,
@@ -112,7 +115,7 @@ enum DiscArtwork {
     /// Square image `pixels` wide: disc in the pressing colour, the label drawn by `label` (context, centre,
     /// label radius; y-down), spindle hole and rim on top. 8-bit sRGB, premultiplied BGRA (the layer's native
     /// format: no conversion when Core Animation uploads it).
-    static func discImage(pixels: Int, palette: PressingPalette, seed: UInt64,
+    static func discImage(pixels: Int, palette: PressingPalette, seed: UInt64, patina: DiscPatina? = nil,
                           label: (CGContext, CGPoint, CGFloat) -> Void) -> CGImage? {
         guard pixels > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
@@ -128,6 +131,7 @@ enum DiscArtwork {
         let center = CGPoint(x: side / 2, y: side / 2)
         let radius = side / 2 - 1
         drawVinyl(in: cg, side: side, palette: palette, seed: seed)
+        if let patina { drawPatina(patina, in: cg, center: center, radius: radius) }
         cg.saveGState()
         label(cg, center, radius * labelFraction)
         cg.restoreGState()
@@ -243,6 +247,40 @@ enum DiscArtwork {
             cg.strokePath()
         }
         cg.restoreGState()
+    }
+
+    /// The marks of the listens (I-05), on the vinyl and under the label. Only light: they never darken the disc.
+    private static func drawPatina(_ patina: DiscPatina, in cg: CGContext, center: CGPoint, radius: CGFloat) {
+        cg.saveGState()
+        cg.setLineCap(.butt)
+        cg.setLineJoin(.round)
+        for mark: PatinaMark in patina.marks {
+            cg.setLineWidth(max(0.6, CGFloat(mark.width) * radius))
+            // Shorter and shorter strokes over each other: the ends fade instead of being cut.
+            let layers: Int = mark.kind == .wear ? 6 : 3
+            cg.setStrokeColor(white(CGFloat(mark.strength) / CGFloat(layers)))
+            for layer: Int in 0..<layers {
+                let trim: Double = 0.42 * Double(layer) / Double(layers)
+                cg.addPath(markPath(mark, from: trim, to: 1 - trim, center: center, radius: radius))
+                cg.strokePath()
+            }
+        }
+        cg.restoreGState()
+    }
+
+    /// The part `from`...`to` (fractions of its length) of a mark, a point every 3 degrees at most.
+    private static func markPath(
+        _ mark: PatinaMark, from: Double, to: Double, center: CGPoint, radius: CGFloat
+    ) -> CGPath {
+        let path: CGMutablePath = CGMutablePath()
+        let steps: Int = max(2, Int((mark.sweep * (to - from) / 0.052).rounded(.up)))
+        for step: Int in 0...steps {
+            let part: Double = from + (to - from) * Double(step) / Double(steps)
+            let place: CGPoint = point(
+                center, radius * CGFloat(mark.radius + mark.drift * part), CGFloat(mark.angle + mark.sweep * part))
+            if step == 0 { path.move(to: place) } else { path.addLine(to: place) }
+        }
+        return path
     }
 
     /// Spindle hole and rim, drawn over the label.

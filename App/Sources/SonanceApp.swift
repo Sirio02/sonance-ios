@@ -18,6 +18,7 @@ struct SonanceApp: App {
         let playerModel: PlayerModel = PlayerModel.shared
         let lab = VinylLab()
         let discModel = DiscModel(lab: lab)
+        LockedGroove.shared.disc = discModel  // turns by itself at the end of the queue (I-04)
         // The disc follows the track (slice 5.1): the current one is shown, the next one's texture is prepared.
         playerModel.onDiscTracks = { [weak discModel] (current: DiscTrack?, next: DiscTrack?) in
             discModel?.setTrack(current)

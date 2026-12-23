@@ -5490,6 +5490,46 @@
           }
         }
       }
+    },
+    "Solco finale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run-out groove"
+          }
+        }
+      }
+    },
+    "Finita la coda, il disco continua a girare per un minuto con il tocco leggero della puntina a ogni giro.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the queue ends, the record goes on turning for a minute, with the soft tap of the needle at every turn."
+          }
+        }
+      }
+    },
+    "Segni del tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signs of wear"
+          }
+        }
+      }
+    },
+    "Più ascolti un brano, più il suo disco prende piccoli segni. Si vedono da 10 ascolti in poi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The more you play a track, the more small marks its record gets. They show from 10 plays on."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

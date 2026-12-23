@@ -120,6 +120,8 @@ private struct TurntableSection: View {
     @AppStorage(TurntableSettings.startKey) private var startSeconds: Double = TurntableSettings.defaultStart
     @AppStorage(TurntableSettings.brakeKey) private var brakeSeconds: Double = TurntableSettings.defaultBrake
     @AppStorage(TurntableSettings.slipKey) private var slip: Bool = false
+    @AppStorage(LockedGroove.key) private var lockedGroove: Bool = true
+    @AppStorage(PatinaSource.key) private var patina: Bool = true
     /// A finger is on one of the two sliders: the engine hears about it when it lifts.
     @State private var isDragging: Bool = false
     /// The colour offered when the user switches to "Colore fisso" (and kept while another mode is on).
@@ -224,6 +226,24 @@ private struct TurntableSection: View {
                 }
             }
             .accessibilityIdentifier("turntable.slip")
+            Toggle(isOn: $lockedGroove) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Solco finale")
+                    Text("Finita la coda, il disco continua a girare per un minuto con il tocco leggero della puntina a ogni giro.")
+                        .font(.footnote)
+                        .secondaryText()
+                }
+            }
+            .accessibilityIdentifier("turntable.lockedGroove")
+            Toggle(isOn: $patina) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Segni del tempo")
+                    Text("Più ascolti un brano, più il suo disco prende piccoli segni. Si vedono da 10 ascolti in poi.")
+                        .font(.footnote)
+                        .secondaryText()
+                }
+            }
+            .accessibilityIdentifier("turntable.patina")
         } footer: {
             Text("Avvio e freno: quanto impiega il piatto a prendere velocità e a fermarsi.")
                 .secondaryText()
@@ -232,6 +252,7 @@ private struct TurntableSection: View {
         .onChange(of: startSeconds) { if !isDragging { player.applyTurntable() } }
         .onChange(of: brakeSeconds) { if !isDragging { player.applyTurntable() } }
         .onChange(of: slip) { player.applyTurntable() }
+        .onChange(of: patina) { discModel.patinaSettingChanged() }
     }
 
     private func timeSlider(_ title: LocalizedStringKey, seconds: Binding<Double>, identifier: String) -> some View {

@@ -97,7 +97,7 @@ final class YearRecordTests: XCTestCase {
     }
 
     func testTimeSurvivesOddValues() {
-        for hours in [Double.nan, -.infinity, -2, 0, 0.2, 1e300] {
+        for hours: Double in [Double.nan, -Double.infinity, -2, 0, 0.2, 1e300] {
             let record: YearRecord = YearRecord(
                 year: 2026, slices: [], listens: 0, hours: hours, topTrack: nil, topArtist: "  ")
             XCTAssertFalse(YearRecordText.time(record).isEmpty)

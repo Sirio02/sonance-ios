@@ -1103,6 +1103,15 @@ final class StatesUITests: XCTestCase {
         keep("167-giradischi-motore", app)
     }
 
+    /// A record played 200 times (I-05), against the clean one of the other screenshots.
+    func testPatina() {
+        let app = launch(["library.demo": "1", "library.section": "albums", "disc.patinaDemoListens": "200"])
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()
+        settle(seconds: 1.5)
+        keep("172-patina", app)
+    }
+
     /// Scrolls Impostazioni from the left margin: a swipe from the middle could start on a slider and move it.
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
         var drags = 0

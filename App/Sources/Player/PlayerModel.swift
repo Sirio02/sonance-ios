@@ -305,6 +305,7 @@ final class PlayerModel {
     /// Starts the sound: the user's play, or the player going on by itself after a window load.
     private func resume() {
         guard hasQueue else { return }
+        LockedGroove.shared.stop()
         measurePlay()
         guard let engine, engineHasCurrentEntry else {
             startCurrent(at: pendingPosition, play: true)
@@ -474,6 +475,7 @@ final class PlayerModel {
 
     /// The queue's current entry changed by a user action: inside the engine window = `skip(to:)`, else a reload.
     private func moveToCurrent() {
+        LockedGroove.shared.stop()
         queueChanged()
         guard let engine, let current: QueueEntry = queue.current,
             let index: Int = engine.tracks.firstIndex(where: { (track: PlaybackEngine.Track) -> Bool in
@@ -503,7 +505,10 @@ final class PlayerModel {
         loadingTicket = ticket
         pendingPosition = max(position, 0)
         entryPosition = 0
-        if play { measurePlay() }
+        if play {
+            LockedGroove.shared.stop()
+            measurePlay()
+        }
         updateNowPlayingRow()
         // The position belongs to this entry only (a restored place): any other entry starts at 0.
         let positionEntry: UInt64? = queue.current?.entryID
@@ -642,11 +647,14 @@ final class PlayerModel {
             return
         }
         DiagLog.log("player: queue end")
+        let wasPlaying: Bool = isPlaying
         isPlaying = false
         engine?.pause()
         queue.jump(to: 0)
         queueChanged()
         startCurrent(at: 0, play: false)
+        // The record goes on turning in its run-out groove (I-04); not for somebody who is falling asleep.
+        if wasPlaying, !isSelfTesting, !sleep.isActive { LockedGroove.shared.queueFinished() }
     }
 
     /// The entries the engine should hold: the current one and the next ones. With the sleep timer at "Fine del brano"
@@ -765,6 +773,7 @@ final class PlayerModel {
     }
 
     private func stopEngine() {
+        LockedGroove.shared.stop()
         generation &+= 1
         playLatency.cancel()
         engine?.pause()
@@ -875,6 +884,7 @@ final class PlayerModel {
     /// Puts the user's queue aside: from now on the self-test plays.
     func beginSelfTest() {
         guard selfTestSnapshot == nil else { return }
+        LockedGroove.shared.stop()
         saveNow()
         listening.interrupt()
         listening.setPlaying(false)
@@ -882,6 +892,7 @@ final class PlayerModel {
         engine?.pauseAtOnce()
         isPlaying = false
         applyTurntable()
+        LockedGroove.shared.disc?.suspendPatina(true)  // the measures want the same disc every time
         LoudnessCoordinator.shared.hold(true)
     }
 
@@ -904,6 +915,7 @@ final class PlayerModel {
         selfTestSnapshot = nil
         applyTurntable()
         LoudnessCoordinator.shared.hold(false)
+        LockedGroove.shared.disc?.suspendPatina(false)
         queueChanged()
         stateChanged()
     }

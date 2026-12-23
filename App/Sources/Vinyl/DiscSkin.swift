@@ -30,6 +30,8 @@ struct DiscSkinRequest: @unchecked Sendable {
     var cover: CGImage?
     var label: DiscLabelText
     var seed: UInt64
+    /// The marks of the listens (I-05), under the label; nil = a clean disc.
+    var patina: DiscPatina? = nil
 }
 
 /// Texture provider for `DiscModel` (ADR 0012): draws the whole disc ONCE per pressing and size; the GPU only
@@ -46,7 +48,9 @@ struct StandardDiscSkin: DiscSkin {
     let identifier = "standard-v1"
 
     func render(_ request: DiscSkinRequest) -> CGImage? {
-        DiscArtwork.discImage(pixels: request.pixels, palette: request.palette, seed: request.seed) { cg, center, labelRadius in
+        DiscArtwork.discImage(
+            pixels: request.pixels, palette: request.palette, seed: request.seed, patina: request.patina
+        ) { cg, center, labelRadius in
             DiscLabelRenderer.draw(in: cg, center: center, radius: labelRadius, cover: request.cover,
                                    colors: DiscLabelColors.make(for: request.palette), text: request.label)
         }

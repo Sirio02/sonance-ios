@@ -53,6 +53,17 @@ extension LibraryStore {
         return rows.first ?? (listens: 0, skips: 0)
     }
 
+    /// The listens of one track, skips left out; 0 for an unknown track.
+    public func listenCount(trackID: Int64) throws -> Int {
+        let rows: [Int] = try query(
+            "SELECT count(*) FROM play_event WHERE track_id = ? AND is_listen = 1", [.integer(trackID)]
+        ) { (row: SQLiteStatement) -> Int in
+            var reader: RowReader = RowReader(statement: row)
+            return Int(clamping: reader.integer())
+        }
+        return rows.first ?? 0
+    }
+
     // MARK: - Automatic playlists (slice 7.1, ADR 0048 #5)
 
     /// The tracks of an automatic playlist as it is now. `yearStart` is 1 January in the user's time zone.

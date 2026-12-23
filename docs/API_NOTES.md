@@ -543,3 +543,5 @@ device (checklist 5.5): everything about sound and outputs.
 - `UIApplication.significantTimeChangeNotification`: midnight, another time zone, a clock set by hand.
 - `AVAudioFile.read(into:frameCount:)` over a whole file, off the main actor, for the loudness. NOT CONFIRMED: seconds per track on
   the device.
+- `AVAudioPlayer(data:)` with `numberOfLoops = -1` and `setVolume(_:fadeDuration:)` for the run-out groove, beside the paused engine. NOT
+  CONFIRMED on the device: no click at its start, no delay of the next play.

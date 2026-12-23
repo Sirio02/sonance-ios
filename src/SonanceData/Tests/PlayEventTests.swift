@@ -68,6 +68,23 @@ final class PlayEventTests: XCTestCase {
         XCTAssertEqual(after.skips, 1)
     }
 
+    func testListensOfOneTrackLeaveOutSkipsAndOtherTracks() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let one: Int64 = try await insert(store, 1)
+        let two: Int64 = try await insert(store, 2)
+        for start: Int64 in 1...3 {
+            _ = try await store.recordPlay(trackID: one, startedAt: start, heardMs: 30_000, isListen: true)
+        }
+        _ = try await store.recordPlay(trackID: one, startedAt: 9, heardMs: 2_000, isListen: false)
+        _ = try await store.recordPlay(trackID: two, startedAt: 10, heardMs: 30_000, isListen: true)
+        let first: Int = try await store.listenCount(trackID: one)
+        let second: Int = try await store.listenCount(trackID: two)
+        let unknown: Int = try await store.listenCount(trackID: 999)
+        XCTAssertEqual(first, 3)
+        XCTAssertEqual(second, 1)
+        XCTAssertEqual(unknown, 0)
+    }
+
     func testAnUnknownTrackThrowsNotFoundAndWritesNothing() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         do {
@@ -231,6 +248,7 @@ final class PlayEventTests: XCTestCase {
         try Migrator(LibrarySchema.migrations).migrate(db)
         for (sql, index): (String, String) in [
             ("SELECT id FROM play_event WHERE track_id = 1", "play_event_by_track"),
+            ("SELECT count(*) FROM play_event WHERE track_id = 1 AND is_listen = 1", "play_event_by_track"),
             ("SELECT position FROM playlist_item WHERE track_id = 1", "playlist_item_by_track"),
             (
                 "SELECT track_id FROM playlist_item WHERE playlist_id = 1 ORDER BY position, track_id",

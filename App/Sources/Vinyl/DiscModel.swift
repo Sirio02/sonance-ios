@@ -27,6 +27,10 @@ import UIKit
 ///   `drawnAngle` is the angle the scratch view last drew (it follows the finger and, with Reduce
 ///   Motion, does not rotate on its own), the starting point of any other disc.
 ///
+/// - Patina (I-05): the marks of the listens. The level is read when the disc takes the track and stays for as long as
+///   the track is on it; the next track's is read ahead. A take waits for the library at most `patinaPatience`.
+/// - Locked groove (I-04): while it turns by itself (`beginRunOut`) the angle comes from `RunOutSpin`, not from the engine.
+///
 /// Texture observers are plain closures, called on the main actor: UIViews get the new image
 /// without going through SwiftUI. Only `mode` and `labFixture` are observable (they change rarely).
 @MainActor
@@ -53,6 +57,29 @@ final class DiscModel {
     /// Tilt sheen pose the player's disc last drew (I-08): the disc that flies out of the player
     /// starts from it, so the highlight does not jump at the hand-off. Written per frame: not observed.
     @ObservationIgnored var drawnSheen = SheenPose.rest
+
+    /// Marks of the track on the disc (0 = clean), fixed when it was taken.
+    @ObservationIgnored private var patinaLevel: Int = 0
+    /// The library has been asked for `patinaLevel` a moment ago: the render waits for the answer, briefly.
+    @ObservationIgnored private var patinaAwaited = false
+    /// Incremented at every take: an answer for an earlier one is dropped.
+    @ObservationIgnored private var patinaTicket = 0
+    /// The level of `nextTrack`, once read.
+    @ObservationIgnored private var nextPatina: (trackID: Int64, level: Int)?
+    /// The self-test measures the disc as it comes out of the sleeve.
+    @ObservationIgnored private(set) var isPatinaSuspended = false
+    /// How many times a track was listened to; nil = unknown. Tests pass their own.
+    @ObservationIgnored private let listens: @MainActor (Int64) async -> Int?
+    /// Longest wait for the library when the disc takes a track, milliseconds: it usually answers in a few. Then the
+    /// disc is drawn clean.
+    static let patinaPatience = 30
+
+    /// The locked groove (I-04).
+    @ObservationIgnored private var runOut = RunOutSpin()
+    /// Latest time an angle was asked for (the display links ask for the next frame's).
+    @ObservationIgnored private var angleAskedFor: Double = 0
+    /// A hand landed on the disc while it turned by itself (`LockedGroove`: silence).
+    @ObservationIgnored var onRunOutTouched: (() -> Void)?
 
     private let lab: VinylLab
     private let defaults: UserDefaults
@@ -120,9 +147,15 @@ final class DiscModel {
 
     /// `lab` gives the engine (for the angle), the output latency and receives the pressing
     /// summary for the Diagnostics report. `defaults` holds the pressing mode (tests pass their own suite).
-    init(lab: VinylLab, defaults: UserDefaults = .standard) {
+    init(
+        lab: VinylLab, defaults: UserDefaults = .standard,
+        listens: @escaping @MainActor (Int64) async -> Int? = { (trackID: Int64) in
+            await PatinaSource.listens(of: trackID)
+        }
+    ) {
         self.lab = lab
         self.defaults = defaults
+        self.listens = listens
         let stored: String? = defaults.string(forKey: Self.modeKey)
         mode = stored.flatMap { (raw: String) -> PressingMode? in PressingMode(rawValue: raw) } ?? .default
     }
@@ -132,15 +165,19 @@ final class DiscModel {
     /// The current track (nil = empty queue: the brand disc «Sonance · Let it spin.»).
     func setTrack(_ track: DiscTrack?) {
         guard track != self.track else { return }
+        let isTaken: Bool = track?.trackID != self.track?.trackID
         self.track = track
-        renderIfNeeded()
+        if isTaken { takePatina() }
+        renderIfNeeded()  // waits for the patina, if it is being read
     }
 
     /// The next track of the queue: its texture is rendered into the cache without being applied, after the
     /// current one, so the crossing finds it ready. Nil = nothing to prepare.
     func prepare(_ track: DiscTrack?) {
         guard track != nextTrack else { return }
+        let isAnother: Bool = track?.trackID != nextTrack?.trackID
         nextTrack = track
+        if isAnother { readNextPatina() }
         prepareIfNeeded()
     }
 
@@ -168,12 +205,14 @@ final class DiscModel {
                 source: .lab, palette: fixture == nil ? PressingPalette.classicBlack() : nil, coverFile: nil,
                 labFixture: fixture, label: choice.labelText(side: side))
         }
-        return Self.request(mode: mode, track: track, side: side)
+        return Self.request(mode: mode, track: track, side: side, patinaLevel: patinaLevel)
     }
 
     /// The request for `track` in `mode` (`PressingResolver`): brand label for an empty queue, else title and
-    /// artist around the cover (or the brand mark without one).
-    nonisolated static func request(mode: PressingMode, track: DiscTrack?, side: String) -> DiscRenderRequest {
+    /// artist around the cover (or the brand mark without one). `patinaLevel` 0: a clean disc (lock screen, postcard).
+    nonisolated static func request(
+        mode: PressingMode, track: DiscTrack?, side: String, patinaLevel: Int = 0
+    ) -> DiscRenderRequest {
         let decision: PressingDecision = PressingResolver.resolve(mode: mode, track: track?.pressingInput)
         let label: DiscLabelText
         if decision.brandLabel || track == nil {
@@ -183,7 +222,80 @@ final class DiscModel {
         }
         return DiscRenderRequest(
             source: decision.source, palette: decision.palette,
-            coverFile: decision.showsCover ? track?.coverFile : nil, labFixture: nil, label: label)
+            coverFile: decision.showsCover ? track?.coverFile : nil, labFixture: nil, label: label,
+            patina: track.flatMap { (t: DiscTrack) -> DiscPatina? in
+                DiscPatina(trackID: t.trackID, level: patinaLevel)
+            })
+    }
+
+    // MARK: Patina
+
+    /// The switch in the settings changed (`PatinaSource.key`): the disc is drawn again now.
+    func patinaSettingChanged() {
+        nextPatina = nil
+        takePatina(asked: true)
+        readNextPatina()
+        renderIfNeeded()
+    }
+
+    /// Clean discs until it is put back (the self-test).
+    func suspendPatina(_ suspended: Bool) {
+        guard suspended != isPatinaSuspended else { return }
+        isPatinaSuspended = suspended
+        patinaSettingChanged()
+    }
+
+    private var showsPatina: Bool { !isPatinaSuspended && PatinaSource.isOn(defaults) }
+
+    /// The disc takes `track`: its level is the one read ahead, else it is asked for now. `asked`: by the user, who
+    /// expects to see it also while the music plays.
+    private func takePatina(asked: Bool = false) {
+        patinaTicket &+= 1
+        patinaAwaited = false
+        patinaLevel = 0
+        guard showsPatina, let id: Int64 = track?.trackID else { return }
+        if let ready = nextPatina, ready.trackID == id {
+            patinaLevel = ready.level
+            return
+        }
+        let ticket: Int = patinaTicket
+        patinaAwaited = true
+        let listens = self.listens
+        Task { [weak self] in
+            let count: Int? = await listens(id)
+            self?.patinaRead(DiscPatina.level(listens: count ?? 0), ticket: ticket, asked: asked)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(Self.patinaPatience))
+            guard let self, self.patinaTicket == ticket, self.patinaAwaited else { return }
+            self.patinaAwaited = false
+            self.renderIfNeeded()
+        }
+    }
+
+    private func patinaRead(_ level: Int, ticket: Int, asked: Bool) {
+        guard ticket == patinaTicket else { return }
+        if patinaAwaited {
+            patinaAwaited = false
+            patinaLevel = level
+            renderIfNeeded()
+        } else if level != patinaLevel, asked || !(engine?.isPlaying ?? false) {
+            // A late answer (at launch the library is still opening): never in the middle of the music.
+            patinaLevel = level
+            renderIfNeeded()
+        }
+    }
+
+    private func readNextPatina() {
+        guard showsPatina, let id: Int64 = nextTrack?.trackID else { return }
+        nextPatina = nil
+        let listens = self.listens
+        Task { [weak self] in
+            let count: Int? = await listens(id)
+            guard let self, self.nextTrack?.trackID == id else { return }
+            self.nextPatina = (trackID: id, level: DiscPatina.level(listens: count ?? 0))
+            self.prepareIfNeeded()
+        }
     }
 
     // MARK: Texture
@@ -219,7 +331,10 @@ final class DiscModel {
     func setGestureActive(_ active: Bool, for owner: AnyObject) {
         let key = ObjectIdentifier(owner)
         if active {
-            if gestureOwners.isEmpty { onHandLanded?() }
+            if gestureOwners.isEmpty {
+                stopRunOutUnderHand()
+                onHandLanded?()
+            }
             gestureOwners.insert(key)
         } else {
             gestureOwners.remove(key)
@@ -267,7 +382,7 @@ final class DiscModel {
     /// newer request (track, mode or size changed again) is not applied.
     private func renderIfNeeded() {
         let pixels = texturePixels
-        guard pixels > 0 else { return }
+        guard pixels > 0, !patinaAwaited || labFixture != nil else { return }
         // The render keeps a CPU core busy for tens of ms: not started in the middle of a gesture.
         guard gestureOwners.isEmpty else {
             renderDeferred = true
@@ -321,12 +436,18 @@ final class DiscModel {
     /// during a gesture or with a laboratory fixture on the disc.
     private func prepareIfNeeded() {
         let pixels = texturePixels
-        guard pixels > 0, labFixture == nil, !renderInFlight, preparingKey == nil, gestureOwners.isEmpty,
-            let next: DiscTrack = nextTrack
+        guard pixels > 0, labFixture == nil, !patinaAwaited, !renderInFlight, preparingKey == nil,
+            gestureOwners.isEmpty, let next: DiscTrack = nextTrack
         else { return }
+        var level: Int = 0
+        if showsPatina {
+            guard let ready = nextPatina, ready.trackID == next.trackID else { return }  // being read: it comes back here
+            level = ready.level
+        }
         let side: String = String(localized: "Lato A · 33⅓")
-        let key = TextureKey(skin: skin.identifier, request: Self.request(mode: mode, track: next, side: side),
-                             pixels: pixels)
+        let key = TextureKey(
+            skin: skin.identifier,
+            request: Self.request(mode: mode, track: next, side: side, patinaLevel: level), pixels: pixels)
         guard key != requestedKey, !cache.contains(where: { $0.key == key }) else { return }
         preparingKey = key
         lab.pressingCounters.preparedRenders += 1
@@ -418,8 +539,16 @@ final class DiscModel {
 
     /// Angle of the audio playhead heard at `time` (host clock, seconds): the published platter
     /// state extrapolated with its rate, minus the output latency (what reaches the ear). It goes on over a track
-    /// change, whatever the playheads of the two tracks say (`DiscRotation`).
+    /// change, whatever the playheads of the two tracks say (`DiscRotation`), and over a locked groove (`RunOutSpin`),
+    /// during which the disc turns without the audio.
     func audioAngle(engine: PlaybackEngine?, at time: Double) -> Double? {
+        angleAskedFor = max(angleAskedFor, time)
+        if let turning: Double = runOut.angle(at: time) { return turning }
+        guard let platter: Double = platterAngle(engine: engine, at: time) else { return nil }
+        return platter + runOut.offset(at: time)
+    }
+
+    private func platterAngle(engine: PlaybackEngine?, at time: Double) -> Double? {
         guard let engine else { return nil }
         let state = engine.platterState
         guard state.generation > 0 else { return nil }
@@ -433,6 +562,33 @@ final class DiscModel {
             hostTime: state.hostTime)
         let degrees: Double = rotation.degrees(sample, at: time - lab.outputLatency(now: time))
         return degrees * Double.pi / 180
+    }
+
+    // MARK: Locked groove (I-04)
+
+    /// The disc turns by itself from the angle and at the speed it has now. Returns that speed (1 = 33 1/3 rpm).
+    func beginRunOut() -> Double {
+        let now: Double = CACurrentMediaTime()
+        let rate: Double = LockedGrooveRules.rate(platter: engine?.platterState.platter.rate ?? 1)
+        runOut.begin(angle: audioAngle(engine: engine, at: now) ?? drawnAngle, at: now, rate: rate)
+        return rate
+    }
+
+    /// The angle is the audio's again, without a jump; `coast`: how slowly the turn runs down (`LockedGrooveRules`).
+    func endRunOut(coast: Double) {
+        guard runOut.isTurning else { return }
+        // Not before the frame already drawn: the disc would step back.
+        let time: Double = max(CACurrentMediaTime(), angleAskedFor)
+        runOut.end(at: time, audio: platterAngle(engine: engine, at: time) ?? 0, coast: coast)
+    }
+
+    private func stopRunOutUnderHand() {
+        if runOut.isTurning {
+            endRunOut(coast: 0)
+            onRunOutTouched?()
+        } else {
+            runOut.halt(at: max(CACurrentMediaTime(), angleAskedFor))
+        }
     }
 
     /// Seconds the sound takes to come out of the current output.
