@@ -233,6 +233,21 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 - `PlayLatencyMeter` (play to sound, starts of a stopped engine), `BackgroundPlayback` (pure: longest uninterrupted
   background run), `VinylLab.scratchPacing` (frames with the hand on the disc).
 
+## Statistics, sound, turntable, settings (slices 7.3-7.5, ADR 0049, 0050)
+- Statistics: `ListeningPeriodRules` (Core, pure: bounds and buckets in the user's calendar), `LibraryStore+Stats`,
+  `Statistics/StatisticsView` (Swift Charts). `YearRecord`, `StillDisc` and `DiscPostcard` draw off the main actor with Core
+  Graphics; the postcard is a JPEG in the temporary folder, shared by the system sheet.
+- Even volume: `LoudnessMeter` (DSP, pure, BS.1770) and `LoudnessProbe` (Audio) measure whole files; `LoudnessRules` (Core)
+  chooses the gain from tags or measure (`track_loudness`, migration 15). `LoudnessCoordinator` measures one track at a time with
+  the switch on and the app in front. The gain goes into the samples in `PCMFeeder.read`, never on the render thread.
+- Turntable: `TurntableSettings` (start, brake, slip) and `PlayerModel.speed` through `applyTurntable()`. With slip on the
+  feeder keeps a window around the platter's ghost playhead too. `ListenMeter` counts seconds of music, so speed counts.
+- Run-out groove: `LockedGroove` (App), outside engine and queue: `RunOutSpin` turns the disc, an `AVAudioPlayer` makes the "tup".
+  Patina: `DiscPatina` (Core, pure) from the listens, drawn into the disc texture; off during the self-test.
+- Settings: `Storage/LibraryStorage` (space, audio without a track), `CreditsView`, `RestoreToast`, language in iOS settings.
+- Mood trial: `MoodAnalyzer` (DSP), `MoodProbe` (Audio), `MoodGrouping` (Core), `Mood/` (App). Measures live in a file in Caches,
+  not in the database: nothing depends on them until the user has judged the groups.
+
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
   `ScratchTouchView`, `ShellModel`; it follows `PlayerModel.onEngineCreated`) and the measurement bench of the
