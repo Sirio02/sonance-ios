@@ -108,6 +108,7 @@ final class SelfTestModel {
         cancelled = false
         checks = []
         measures = SelfTestMeasures()
+        measures.launchPeakAtStart = DiagnosticsCenter.physFootprintPeak()
         state = .automatic(.play)
         blocksTouches = true
         task = Task { [weak self] in await self?.run(shell: shell, tracks: tracks) }
@@ -175,7 +176,7 @@ final class SelfTestModel {
             case .miniVinyl: await miniVinylStep(shell)
             case .scroll: await scrollStep(shell)
             }
-            noteMemory()
+            noteMemory("\(step)")
         }
         noteAudio(player)
         let record: ShellMeasurementRecord = shell.lab.takeIsolated()
@@ -261,9 +262,13 @@ final class SelfTestModel {
         }
     }
 
-    private func noteMemory() {
+    /// The value at the end of a step, and the peak iOS kept: one reading a step misses what happens inside it.
+    private func noteMemory(_ step: String) {
         guard let now: UInt64 = DiagnosticsCenter.physFootprint() else { return }
-        measures.peakMemory = max(measures.peakMemory ?? 0, now)
+        let peak: UInt64? = DiagnosticsCenter.physFootprintPeak()
+        measures.noteMemory(now: now, launchPeak: peak)
+        let peakText: String = peak.map { (bytes: UInt64) -> String in "\(bytes / 1_048_576)" } ?? "?"
+        DiagLog.log("selftest: memory \(step) now=\(now / 1_048_576) MB peak=\(peakText) MB")
     }
 
     private func noteAudio(_ player: PlayerModel) {
@@ -621,7 +626,7 @@ final class SelfTestModel {
             guaranteedRoute: route.latencyGuaranteed, falsePositives: counts.reductions + counts.trackChanges,
             frames: SelfTestFrames(
                 expected: pacing.expectedFrames, dropped: pacing.droppedFrames, longest: pacing.longestInterval ?? 0))
-        noteMemory()
+        noteMemory("fingerScratch")
     }
 
     private func fingerDrags(_ shell: ShellModel) async {

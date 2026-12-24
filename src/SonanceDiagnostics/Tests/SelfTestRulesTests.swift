@@ -165,6 +165,23 @@ final class SelfTestRulesTests: XCTestCase {
         measures.peakMemory = 201 * 1_048_576
         XCTAssertEqual(try verdict("memory", measures), .fail)
     }
+
+    func testThePeakSinceTheLaunchCountsOnlyWhenTheTestRaisedIt() {
+        var measures = SelfTestMeasures()
+        measures.launchPeakAtStart = 190
+        measures.noteMemory(now: 140, launchPeak: 190)
+        XCTAssertEqual(measures.peakMemory, 140, "an import before the test set that peak")
+        measures.noteMemory(now: 150, launchPeak: 195)
+        XCTAssertEqual(measures.peakMemory, 195, "between two readings the memory rose to 195")
+        measures.noteMemory(now: 120, launchPeak: nil)
+        XCTAssertEqual(measures.peakMemory, 195)
+    }
+
+    func testWithoutTheStartingPeakOnlyTheReadingsCount() {
+        var measures = SelfTestMeasures()
+        measures.noteMemory(now: 140, launchPeak: 190)
+        XCTAssertEqual(measures.peakMemory, 140)
+    }
 }
 
 final class BackgroundPlaybackTests: XCTestCase {

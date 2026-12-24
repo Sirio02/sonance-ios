@@ -251,6 +251,8 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
 ## Slice 2.2 diagnostics (checked 2026-12-06 by the CI build, Xcode 26.6 / Swift 6 strict, target iOS 26.0)
 - `task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), …)` → `task_vm_info_data_t.phys_footprint` (bytes, what
   Jetsam counts). `mach_task_self_` compiles in Swift 6 language mode without an isolation error (CI 12-06).
+- `task_vm_info_data_t.ledger_phys_footprint_peak` (`Int64`, bytes): highest footprint since the launch. In the SDK header `mach/task_info.h`;
+  NOT CONFIRMED until the CI build of slice 8.0.
 - `CADisplayLink(target:selector:)` + `timestamp` / `targetTimestamp` (`DiagnosticsHUD.FrameSampler`): a frame is
   dropped when its interval exceeds 1.5 × (`targetTimestamp` − `timestamp`). The link retains its target until
   `invalidate()`.
@@ -568,8 +570,21 @@ device (checklist 5.5): everything about sound and outputs.
   `Range`. About 10 MB for a 4-minute VBR MP3. Cover: the original JPEG/PNG of the item (names vary: front, cover, `__ia_thumb.jpg`);
   thumbnail `https://archive.org/services/img/<identifier>` NOT CONFIRMED (not tried).
 - Manners (`archive.org/developers/bots.html`): a descriptive User-Agent; honour 429 and `Retry-After`. No number published: 1 request/s.
-- Terms: `archive.org/about/terms` needs JavaScript. A 2018 copy of the text of 31 Dec 2014 says access is "granted for scholarship and
-  research purposes only"; `help.archive.org/help/rights/`: use must be "non-infringing". **To be read in a browser before any code.**
+- Terms (`archive.org/about/terms`, read in a browser on 12-24): still the text of 31 Dec 2014. Access is "granted for scholarship and
+  research purposes only", and also: "If a Creative Commons or other license has been declared for particular material on the Archive,
+  to the extent you trust the declaration and declarer [...], you may use the content according to the terms and conditions of the
+  applicable license". It forbids "to collect or store personal data about anyone": the item's `uploader` (an email) and `reviews`
+  are never decoded nor cached, and the `fav-<user>` collections are skipped.
+- **Tried for slice 8.0 (12-24, 400 items of 8 years, 31 opened):**
+  - No random order (`__random` answers `{"error": "[UNSUPPORTED_SORT] ..."}` with status **200**). A sorted search past place 10,000 answers
+    507. `publicdate` exists on every item and no year has more than 5,128 records, so year + page reaches all of them. `rows=0` counts.
+  - `format:("VBR MP3" OR ...)` works: 58,408 records. With `item_size` up to 1 GB: hip-hop 1,550 · jazz 1,352 · house 2,197 · ambient
+    13,369 · reggae or dub 1,309 · classical or piano 847 · funk or soul 547 · world 536. Words: accents are ignored; a bare `NOT` is an error.
+  - 13% have no `creator`: the title says it ("[ABC012] Artist - Title"); after `DiscoverNames` 2% are left without. Some titles are
+    UTF-8 read as Latin-1. 5 of 31 have only WAV or FLAC, with an MP3 made by the site (`source: derivative`, `original: <file>`).
+  - A missing item answers `{}` with 200. An item answer is 3-55 KB. `services/img/<id>`: a JPEG of 12-24 KB in 0.7-2 s.
+  - **Speed (one evening, from the PC at home):** a search 0.7-11 s, an item 0.7-4 s (median 1.1), a whole track of 5-12 MB **5-25 s (median 14),
+    once 65 s**; the server alone takes 2-13 s to begin.
 
 **YouTube** (not used; `developers.google.com/youtube/terms/developer-policies`, `.../required-minimum-functionality`)
 - No "background player, meaning a player that is not displayed in the page, tab, or screen that the user is viewing"; no separated audio,

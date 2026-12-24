@@ -167,11 +167,23 @@ public struct SelfTestMeasures: Sendable, Equatable {
     public var scrollFrames: SelfTestFrames?
     /// Highest memory seen, bytes.
     public var peakMemory: UInt64?
+    /// The process peak when the test started, bytes: an import before the test may have set it.
+    public var launchPeakAtStart: UInt64?
     public var fingerScratch: Scratch?
     public var fingerDrags: Int = 0
     public var fingerDragFrames: SelfTestFrames?
 
     public init() {}
+
+    /// One reading. The peak since the launch counts only once it has risen during the test: before that it belongs to
+    /// something else.
+    public mutating func noteMemory(now: UInt64, launchPeak: UInt64?) {
+        var highest: UInt64 = max(peakMemory ?? 0, now)
+        if let launchPeak: UInt64 = launchPeak, let before: UInt64 = launchPeakAtStart, launchPeak > before {
+            highest = max(highest, launchPeak)
+        }
+        peakMemory = highest
+    }
 }
 
 /// Thresholds of SPEC 12 / SPEC 19 and the verdicts (pure: tested on Linux).

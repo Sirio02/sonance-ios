@@ -17,11 +17,11 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 
 | Module | Platform | Role | Depends on |
 |---|---|---|---|
-| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); disc pressing source (`PressingResolver`, `PressingMode`, `PressingTint`, ADR 0037); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031) | none (libm only) |
+| `SonanceCore` | pure, Linux | platter physics, touch → rotation, gestures, mini-vinyl layout, palette, design tokens + contrast, tag parsers, ReplayGain, library helpers (`SearchKey`, `RecognitionState`, `FTSQuery`, `PaletteCodec`); disc pressing source (`PressingResolver`, `PressingMode`, `PressingTint`, ADR 0037); playback queue (`PlaybackQueue`, `QueueSnapshot`, ADR 0036); recognition (`NameFold`, `NameParser`, `RecognitionScorer`, ADR 0031); `Discover/` (ADR 0051) | none (libm only) |
 | `SonanceDSP` | pure, Linux | render-thread kernel, variable-rate reader, crossfade geometry and deck, output stage (10-band equalizer, peak limiter; ADR 0040), command ring, state mailbox, latency histograms | Core |
 | `SonanceDiagnostics` | pure, Linux | log ring, unclean-exit marker, persistence sentinels, signing countdown | none |
 | `SonanceData` | pure, Linux | SQLite wrapper, migrator, engine probe (ADR 0029); library schema + `LibraryStore` actor (one writer, FTS5 search, keyset paging; files by area: core, `+Browse`, `+Write`, `+Statements`, `+Import`, `+Recognition`); import queue (migration 2: `import_batch`, `import_item`, `track.partial_key`), Inbox, compilation grouping; recognition (migration 3: `metadata_cache`, `recognition_candidate`, `name_alias`, `track.source_folder`/`rec_attempts`/`rec_next_at`, `album.cover_file`); browsing (migration 4: `track.artist_key`; album/artist reads, ADR 0032) | `CSQLite`, Core |
-| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `AlbumCatalogProvider` (album editions) and `ArtistImageProvider` (artist photos, ADR 0045), `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031) | Core |
+| `SonanceServices` | pure, Linux | HTTP transport, per-host `ProviderQueue` (spacing, Retry-After, back-off, User-Agent), MusicBrainz / iTunes / Cover Art Archive providers, `AlbumCatalogProvider` (album editions) and `ArtistImageProvider` (artist photos, ADR 0045), `RecognitionEngine`, `RecognitionRules` (per-track retry delay, version text) (ADR 0031), `DiscoverProvider` (ADR 0051) | Core |
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers; extendable track window with `onTrackChange` / `onQueueEnd` (ADR 0036) | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, player and queue (`App/Sources/Player`), library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
@@ -245,6 +245,13 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 - Run-out groove: `LockedGroove` (App), outside engine and queue: `RunOutSpin` turns the disc, an `AVAudioPlayer` makes the "tup".
   Patina: `DiscPatina` (Core, pure) from the listens, drawn into the disc texture; off during the self-test.
 - Settings: `Storage/LibraryStorage` (space, audio without a track), `CreditsView`, `RestoreToast`, language in iOS settings.
+
+## Discover (phase 8, ADR 0051; no UI yet)
+- `SonanceCore/Sources/Discover/`, pure: `DiscoverRules` (what is shown: licence, no podcasts or huge collections, one MP3 per track, order,
+  cover), `DiscoverNames` (artist and title out of the labels' titles), `CreativeCommonsLicense`, `DiscoverDraw` (random year or
+  page, a shelf that mixes artists and labels; downloads are never asked for), `DiscoverGenre` (the shelves).
+- `DiscoverProvider` (SonanceServices): `draw`, `search`, `record` and the addresses of files, thumbnails and pages, through the shared
+  `ProviderQueue`. The cache keeps the size of a genre and the finished `DiscoverRecord`, never the site's answer (it holds an email).
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,

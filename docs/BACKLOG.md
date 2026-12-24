@@ -80,10 +80,9 @@ it ships. Source in brackets.
   "loading more" footer or apply pages again. [review 12-09]
 
 ## Phase 8, first IPA
-- Self-test memory: `noteMemory` reads `phys_footprint` once per step, so the maximum misses peaks (142-146 MB in #58-#60, with
-  163-175 MB read right after). Read the peak iOS keeps for the process (`ledger_phys_footprint_peak` in `task_vm_info`: check that
-  Swift exposes it) and log the value of every step; then see what the 30-40 MB swing is (first suspect: the three PCM slots of
-  the engine, about 21 MB each at 44.1 kHz). Margin today: 17 MB. [7.6 device]
+- Self-test memory: since 8.0 the maximum is the peak iOS keeps, when the test raised it, and the log has the value of every step
+  ("selftest: memory"). With the first report see what the 30-40 MB swing is (first suspect: the three PCM slots of the engine, about
+  21 MB each at 44.1 kHz). The number will read higher than before for the same memory. Margin in #62: 17 MB. [7.6 device, 8.0]
 
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]

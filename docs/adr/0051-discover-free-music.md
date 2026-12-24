@@ -27,9 +27,12 @@ Official rules read on 2026-12-24 (`docs/API_NOTES.md`, "Discover").
    cellular network an album download asks first and says its size.
 
 ## Consequences
-- **Uncertainty accepted by the user:** the site's terms, read only in a 2014 copy, grant access "for scholarship and research purposes
-  only"; the Creative Commons licence of each item allows non-commercial listening and copying. The current terms are read in a
-  browser before any code: if they forbid this use, the work stops and the user decides.
+- **Uncertainty accepted by the user:** the site's terms grant access "for scholarship and research purposes only". Read in a browser on
+  12-24 (slice 8.0): the text of 2014 is still the current one, and it adds that material with a declared Creative Commons licence may be
+  used "according to the terms and conditions of the applicable license". It does not forbid this use: the work went on.
 - No-derivatives licences: scratching and EQ are private and never published. 4.0 allows unshared adaptations; 3.0 NOT CONFIRMED.
-- The first sound waits for the whole track (about 10 MB). The limit is set after measuring it (slice 8.0).
+- The first sound waits for the whole track. Measured (slice 8.0): 5-25 s, median 14, once 65: too long after a tap. So slice 8.2 starts
+  downloading the first track when the record's page opens, shows the progress on the disc, and offers another record when a
+  download has not begun within 20 s. Target: from the tap on "Ascolta", with the page open for 15 s, sound within 1 s on half of the records.
+- Where the author uploaded only WAV or FLAC, the MP3 made by the site is used.
 - Audius stays in the backlog.

@@ -235,7 +235,15 @@ final class DiagnosticsCenter {
     }
 
     /// Memory charged to the app, as Jetsam counts it (`task_vm_info.phys_footprint`).
-    nonisolated static func physFootprint() -> UInt64? {
+    nonisolated static func physFootprint() -> UInt64? { memoryInfo()?.phys_footprint }
+
+    /// The highest footprint since the launch, as iOS keeps it (`task_vm_info.ledger_phys_footprint_peak`).
+    nonisolated static func physFootprintPeak() -> UInt64? {
+        guard let peak: Int64 = memoryInfo()?.ledger_phys_footprint_peak, peak > 0 else { return nil }
+        return UInt64(peak)
+    }
+
+    private nonisolated static func memoryInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
@@ -243,7 +251,7 @@ final class DiagnosticsCenter {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        return result == KERN_SUCCESS ? info.phys_footprint : nil
+        return result == KERN_SUCCESS ? info : nil
     }
 
     private func publish(_ probed: [Place]) {
