@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-24 (s32) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 7.6 ·
-**Now: slice 8.0**, not started. Branch `wip/slice-8.0`. No code yet.
+Updated: 2026-12-24 (s33) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
+**Now: slice 8.1** (the pages of Discover), not started. Branch `wip/slice-8.1`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -12,22 +12,20 @@ Updated: 2026-12-24 (s32) · Phase: **8 — Discover** (plan approved 12-24: `re
 - **Slice 5.6** (IPA #54, ADR 0044): paused scratch; touch to audio 32.1 ms accepted; a play over another app blocks the main actor 0.8 s
   (`docs/BACKLOG.md`). **Phase 6** (12-21..23, IPA #55-#59, ADR 0045-0047, `reports/phase-6.md`, `slice-6.4-prova.md`..`6.6`): missing tracks
   of an album, artist photos from Wikimedia or the phone, lyrics and karaoke, "Modifica dati" (migrations 7-12). **Gate 6 passed 12-23.**
-- **Slices 7.0-7.2** (12-23..24, IPA **#60**, build run 51565332131, ADR 0048): listening history (migration 13), seven automatic
-  playlists, the user's playlists with covers (migration 14, in the backup). Review: 3 findings fixed. CI run 51456094384.
-  **Device 12-24: passed**, self-test 19/21, none failed (`reports/slice-7.2-prova.md`).
-- **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
-  volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
-  fixed. CI run 51592851350. **Device 12-24: passed**, self-test 20/21, none failed (`reports/slice-7.5-prova.md`).
-- **Slice 7.6** (12-24, IPA **#62**, build run 51649261801): mood trial removed. CI run 51633316168.
-  **Device 12-24: passed**, self-test 20/21; memory 183 MB: not growth, the earlier maxima were read too rarely (`reports/slice-7.6-prova.md`).
+- **Phase 7** (12-23..24, IPA **#60-#62**, ADR 0048-0050, `reports/slice-7.2-prova.md`, `7.5`, `7.6`): listening history (migration 13), automatic
+  and own playlists (14), statistics, Disco dell'anno, postcard, even volume (15), motor, speed, run-out groove, patina, space, credits; mood
+  trial removed. **Device 12-24: passed**, self-test 20/21, none failed; memory 183 MB: not growth, the earlier maxima were read too rarely.
+- **Slice 8.0** (12-24, no IPA): Discover without UI: rules, names, draw, `DiscoverProvider`; the self-test reads the memory peak iOS keeps. Terms of
+  the site read: they do not forbid this use (ADR 0051). Review: 15 findings fixed. CI run 51672552523.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
-2. Work in the main checkout on `wip/slice-8.0`. The worktree `agent-ad4cdce1db7bc8740` is no longer needed. `.claude/settings.json` has a
-   local change made by the user on purpose (12-24: no question for curl and push): leave it, do not commit it.
-3. **Before any code:** read the current terms of `archive.org/about/terms` in a browser (JavaScript page). If they forbid this use, stop, tell the user.
-4. Slice 8.0 as in the plan: rules in `SonanceCore/Sources/Discover/`, provider in `SonanceServices`, memory reading in the self-test
-   (`docs/BACKLOG.md`). Facts and queries of the source: `docs/API_NOTES.md`, "Discover". Then 8.1 pages, 8.2 guests, 8.3 adding, one IPA (#63).
+2. Main checkout. The worktree `agent-ad4cdce1db7bc8740` is no longer needed. `.claude/settings.json` has a local change made by the user on
+   purpose (12-24): leave it, do not commit it.
+3. Slice 8.1 as in the plan: `App/Sources/Discover/` instead of `PlaceholderTab`, written by Sonnet, reviewed by Opus (count the defects for gate
+   8). Modules: `docs/ARCHITECTURE.md`, "Discover". A switch turns the source off; no request before the tab is opened.
+4. The site is slow (`docs/API_NOTES.md`): a search 1-11 s, a whole track 5-25 s, once 65. Slice 8.2 starts the first track when the record's page
+   opens (ADR 0051). Then 8.3 adding, one IPA (#63).
 5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` reruns only the jobs that never got a Mac, `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -76,4 +74,4 @@ Seconds per track of the loudness measure · Wikimedia numeric limits · free-si
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
   tries; amber 70%, red 90%. Session starts (session/Fable %): s14 40/20 · s16 6/9 · s19 5/17 · s21 14/17 · s22 0/–.
-- s23-s32 (12-14..22, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 · s32 0/5.
+- s23-s33 (12-14..24, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 · s32 0/5.
