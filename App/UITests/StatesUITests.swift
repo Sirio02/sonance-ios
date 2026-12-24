@@ -909,8 +909,12 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 0.8)
         keep("160-aggiungi-a-playlist", app)
         playlist.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["playlist.picker.outcome"].firstMatch
-            .waitForExistence(timeout: 5), "nothing says how it went")
+        // The words stay for 1.5 s, then the sheet closes by itself, which it does only once the track was added. A slow
+        // Simulator looks when they are gone already (run 51612264260: the recording shows them). A lost tap leaves it open.
+        let outcome = app.descendants(matching: .any)["playlist.picker.outcome"].firstMatch
+        if !outcome.waitForExistence(timeout: 5) {
+            XCTAssertFalse(playlist.exists, "the track was not added")
+        }
     }
 
     func testNewPlaylist() {
