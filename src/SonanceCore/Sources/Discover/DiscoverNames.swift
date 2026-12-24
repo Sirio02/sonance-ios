@@ -11,7 +11,7 @@ public enum DiscoverNames {
     public static func record(title: String, creators: [String], id: String) -> (title: String, artist: String?) {
         let known: [String] = creators.map(clean).filter(hasLetterOrDigit)
         let creator: String? = known.isEmpty ? nil : artistName(known.joined(separator: ", "))
-        let cleaned: String = withoutCodes(clean(title), id: id)
+        let cleaned: String = withoutCodes(clean(title), creator: creator, id: id)
         guard let (first, rest) = splitAtDash(cleaned), hasLetter(rest) else { return (cleaned, creator) }
         guard let creator: String = creator else { return (rest, artistName(first)) }
         let same: Bool = nameKey(artistName(first)) == nameKey(creator)
@@ -25,9 +25,14 @@ public enum DiscoverNames {
         if let dot: String.Index = text.lastIndex(of: "."), dot > text.startIndex { text = String(text[..<dot]) }
         text = clean(text.replacingOccurrences(of: "_", with: " "))
         let artistKey: String = nameKey(artist)
+        // One number only: "03 - 7 Days" is "7 Days".
+        var isNumbered: Bool = false
         for _ in 0..<3 {
             let before: String = text
-            text = withoutLeadingNumber(text)
+            if !isNumbered {
+                text = withoutLeadingNumber(text)
+                isNumbered = text != before
+            }
             if let (first, rest) = splitAtDash(text), nameKey(first) == artistKey { text = rest }
             if text == before { break }
         }
@@ -43,16 +48,9 @@ public enum DiscoverNames {
 
     /// Entities decoded, a broken encoding repaired, spaces collapsed.
     public static func clean(_ text: String) -> String {
-        var result: String = repaired(text)
-        if result.contains("&") {
-            for (entity, character): (String, String) in [
-                ("&quot;", "\""), ("&#34;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"),
-                ("&nbsp;", " "), ("&amp;", "&"),
-            ] {
-                result = result.replacingOccurrences(of: entity, with: character)
-            }
-        }
-        return result.split(whereSeparator: { (character: Character) -> Bool in character.isWhitespace })
+        // Twice: "&amp;ntilde;" exists too.
+        let decoded: String = HTMLEntities.decoded(HTMLEntities.decoded(repaired(text)))
+        return decoded.split(whereSeparator: { (character: Character) -> Bool in character.isWhitespace })
             .joined(separator: " ")
     }
 
@@ -74,14 +72,14 @@ public enum DiscoverNames {
 
     /// Without the label's catalogue numbers: "[ABC012]", "(ABC 012)" in front, "ABC012 - " in front, "(abc012)" at the
     /// end when it is the item's own ID. A bracket without digits is part of the title, like "(Vol. 2)" at the end.
-    static func withoutCodes(_ title: String, id: String) -> String {
+    static func withoutCodes(_ title: String, creator: String?, id: String) -> String {
         let idKey: String = squeezed(id)
         var text: String = title.contains(" ") ? title : clean(title.replacingOccurrences(of: "_", with: " "))
         for _ in 0..<3 {
             let before: String = text
-            text = withoutLeadingBracket(text)
+            text = withoutLeadingBracket(text, idKey: idKey)
             text = withoutTrailingBracket(text, idKey: idKey)
-            text = withoutLeadingCode(text, idKey: idKey)
+            text = withoutLeadingCode(text, creator: creator, idKey: idKey)
             if text == before { break }
         }
         return text
@@ -89,12 +87,12 @@ public enum DiscoverNames {
 
     private static let brackets: [(Character, Character)] = [("[", "]"), ("(", ")"), ("{", "}")]
 
-    private static func withoutLeadingBracket(_ text: String) -> String {
+    private static func withoutLeadingBracket(_ text: String, idKey: String) -> String {
         for (opening, closing): (Character, Character) in brackets where text.first == opening {
             guard let end: String.Index = text.firstIndex(of: closing) else { continue }
             let inner: Substring = text[text.index(after: text.startIndex)..<end]
             let rest: String = trimmed(String(text[text.index(after: end)...]))
-            if isCode(inner), hasLetterOrDigit(rest) { return rest }
+            if isCode(inner, idKey: idKey), hasLetterOrDigit(rest) { return rest }
         }
         return text
     }
@@ -104,27 +102,49 @@ public enum DiscoverNames {
             guard let start: String.Index = text.lastIndex(of: opening) else { continue }
             let inner: Substring = text[text.index(after: start)..<text.index(before: text.endIndex)]
             let rest: String = trimmedEnd(String(text[..<start]))
-            guard isCode(inner), hasLetterOrDigit(rest) else { continue }
+            guard isCode(inner, idKey: idKey), hasLetter(String(inner)), hasLetterOrDigit(rest) else { continue }
             if opening == "[" { return rest }
             let key: String = squeezed(String(inner))
-            if !inner.contains(" "), key.count >= 4, Int(key) == nil, idKey.contains(key) { return rest }
+            if !inner.contains(" "), key.count >= 4, idKey.contains(key) { return rest }
         }
         return text
     }
 
-    private static func withoutLeadingCode(_ text: String, idKey: String) -> String {
+    /// "ABC012" or "abc012" in front. IDs start with the artist's name just as often ("blink182-live"), so a code is all
+    /// capitals or has a zero after its letters, is not the artist, and does not take the artist's place.
+    private static func withoutLeadingCode(_ text: String, creator: String?, idKey: String) -> String {
         guard let end: String.Index = text.firstIndex(where: { (character: Character) -> Bool in
             character.isWhitespace || character == ":" || character == "-"
         }) else { return text }
-        let key: String = squeezed(String(text[..<end]))
+        let word: String = String(text[..<end])
+        let key: String = squeezed(word)
         let digits: Int = key.filter { (character: Character) -> Bool in character.isNumber }.count
         let rest: String = trimmed(String(text[end...]))
         guard digits >= 2, key.count - digits >= 2, idKey.hasPrefix(key), hasLetterOrDigit(rest) else { return text }
-        return rest
+        let isCapital: Bool = !word.contains { (character: Character) -> Bool in character.isLowercase }
+        let firstDigit: Character? = key.first { (character: Character) -> Bool in character.isNumber }
+        guard isCapital || firstDigit == "0" else { return text }
+        if let creator: String = creator {
+            return squeezed(creator) == key ? text : rest
+        }
+        return splitAtDash(rest) == nil ? text : rest
     }
 
-    private static func isCode(_ inner: Substring) -> Bool {
-        return inner.count <= longestCode && inner.contains { (character: Character) -> Bool in character.isNumber }
+    private static let editionWords: Set<String> = [
+        "vol", "volume", "part", "pt", "parte", "remaster", "remastered", "edition", "version", "remix", "mix", "live",
+        "disc", "disk", "cd", "bonus", "track", "tracks", "demo", "ep", "lp", "deluxe", "reissue", "side", "chapter", "bpm",
+    ]
+
+    /// A bracket with digits that is a catalogue number, not a volume, an edition or a year.
+    private static func isCode(_ inner: Substring, idKey: String) -> Bool {
+        let text: String = String(inner)
+        guard text.count <= longestCode,
+              text.contains(where: { (character: Character) -> Bool in character.isNumber }) else { return false }
+        if hasLetter(text), idKey.hasPrefix(squeezed(text)) { return true }
+        if pieces(text).contains(where: { (piece: String) -> Bool in editionWords.contains(piece) }) { return false }
+        return !NameFold.tokens(text).contains { (word: String) -> Bool in
+            word.count == 4 && (1900...2100).contains(Int(word) ?? 0)
+        }
     }
 
     // MARK: - Pieces
@@ -141,7 +161,7 @@ public enum DiscoverNames {
         return (first, rest)
     }
 
-    private static func withoutLeadingNumber(_ text: String) -> String {
+    static func withoutLeadingNumber(_ text: String) -> String {
         let digits: Substring = text.prefix { (character: Character) -> Bool in character.isASCII && character.isNumber }
         guard (1...3).contains(digits.count) else { return text }
         let after: Substring = text.dropFirst(digits.count)
@@ -179,6 +199,31 @@ public enum DiscoverNames {
             end = end.dropLast()
         }
         return String(end)
+    }
+
+    /// The words of a file name or a code: cut at signs, between letters and digits, and at a capital after a small letter
+    /// ("AB012_FrontCover" is ab, 012, front, cover). In small letters.
+    static func pieces(_ text: String) -> [String] {
+        var result: [String] = []
+        var current: String = ""
+        var previous: Character? = nil
+        for character: Character in text {
+            guard character.isLetter || character.isNumber else {
+                if !current.isEmpty { result.append(current) }
+                current = ""
+                previous = nil
+                continue
+            }
+            if let previous: Character = previous,
+               previous.isNumber != character.isNumber || (previous.isLowercase && character.isUppercase) {
+                result.append(current)
+                current = ""
+            }
+            current += character.lowercased()
+            previous = character
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
     }
 
     static func hasLetter(_ text: String) -> Bool {

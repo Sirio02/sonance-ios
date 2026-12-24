@@ -108,7 +108,8 @@ public enum DiscoverRules {
 
         var tracks: [DiscoverTrack] = []
         var unnamed: Int = 0
-        for file: DiscoverSourceFile in inOrder(chosen) {
+        let ordered: [DiscoverSourceFile] = withoutNumbersInTitles(inOrder(chosen))
+        for file: DiscoverSourceFile in ordered {
             let bytes: Int64 = file.bytes ?? 0
             let seconds: Double? = self.seconds(file.length)
             guard bytes > 0, bytes <= maximumTrackBytes, (seconds ?? 0) <= maximumTrackSeconds else {
@@ -127,6 +128,22 @@ public enum DiscoverRules {
         let record: DiscoverRecord = DiscoverRecord(summary: summary, tracks: tracks, coverFileName: cover(files))
         guard record.totalBytes <= maximumRecordBytes else { return .failure(.tooLarge) }
         return .success(record)
+    }
+
+    /// "01 - Alba", "02 - Sera" in the tags of tracks 1 and 2: the number goes when most of the record is written so. One
+    /// title alone ("7 Days", track 7) keeps it.
+    private static func withoutNumbersInTitles(_ files: [DiscoverSourceFile]) -> [DiscoverSourceFile] {
+        var result: [DiscoverSourceFile] = files
+        var changed: Int = 0
+        for (index, file): (Int, DiscoverSourceFile) in files.enumerated() {
+            guard let title: String = named(file.title), let number: Int = trackNumber(title),
+                  number == trackNumber(file.track) || number == index + 1 else { continue }
+            let rest: String = DiscoverNames.withoutLeadingNumber(title)
+            guard rest != title else { continue }
+            result[index].title = rest
+            changed += 1
+        }
+        return changed >= 2 && changed * 2 > files.count ? result : files
     }
 
     private static func named(_ text: String?) -> String? {
@@ -148,10 +165,10 @@ public enum DiscoverRules {
 
     // MARK: - One file per track
 
-    /// The author's MP3s; without them, the ones the site made from the author's lossless files. When the same track is
-    /// there twice (two bit rates), the bigger file.
+    /// The author's MP3s, and the ones the site made from the lossless files of the tracks that have none. When the same
+    /// track is there twice (two bit rates), the bigger file.
     static func onePerTrack(_ files: [DiscoverSourceFile]) -> [DiscoverSourceFile] {
-        let playable: [DiscoverSourceFile] = files.filter(isGoodMP3)
+        let playable: [DiscoverSourceFile] = withDataOfTheirSource(files).filter(isGoodMP3)
         let mp3Names: Set<String> = Set(files.filter { (file: DiscoverSourceFile) -> Bool in
             file.isOriginal && isMP3Name(file.name)
         }.map { (file: DiscoverSourceFile) -> String in file.name })
@@ -162,8 +179,38 @@ public enum DiscoverRules {
             guard !file.isOriginal, let source: String = file.madeFrom else { return false }
             return !mp3Names.contains(source)
         })
-        // An album in FLAC beside one MP3 (a single, a continuous mix) is the album.
-        return made.count > originals.count ? made : originals
+        let missing: [DiscoverSourceFile] = made.filter { (file: DiscoverSourceFile) -> Bool in
+            !originals.contains { (other: DiscoverSourceFile) -> Bool in isSameTrack(file, other) }
+        }
+        // One file that holds the whole record (a continuous mix) beside the record: the tracks.
+        if originals.count == 1, isWhole(originals[0], of: made) { return made }
+        if missing.count == 1, isWhole(missing[0], of: originals) { return originals }
+        return originals + missing
+    }
+
+    /// The site's copies often lack the tags, and the length of the "_vbr" ones is a guess: the author's file knows better.
+    private static func withDataOfTheirSource(_ files: [DiscoverSourceFile]) -> [DiscoverSourceFile] {
+        var sources: [String: DiscoverSourceFile] = [:]
+        for file: DiscoverSourceFile in files where file.isOriginal { sources[file.name] = file }
+        return files.map { (file: DiscoverSourceFile) -> DiscoverSourceFile in
+            guard !file.isOriginal, let source: DiscoverSourceFile = sources[file.madeFrom ?? ""] else { return file }
+            var filled: DiscoverSourceFile = file
+            if seconds(source.length) != nil { filled.length = source.length }
+            filled.title = named(file.title) ?? source.title
+            filled.artist = named(file.artist) ?? source.artist
+            filled.track = named(file.track) ?? source.track
+            return filled
+        }
+    }
+
+    /// As long as all the others together, within 15%.
+    private static func isWhole(_ file: DiscoverSourceFile, of others: [DiscoverSourceFile]) -> Bool {
+        let lengths: [Double] = others.compactMap { (other: DiscoverSourceFile) -> Double? in seconds(other.length) }
+        guard others.count >= 2, lengths.count == others.count, let length: Double = seconds(file.length) else {
+            return false
+        }
+        let total: Double = lengths.reduce(0, +)
+        return abs(length - total) <= total * 0.15
     }
 
     private static func isMP3Name(_ name: String) -> Bool {
@@ -196,13 +243,29 @@ public enum DiscoverRules {
         return kept
     }
 
+    /// Same length, and the same title or, when a tag is missing, the same file name.
     private static func isSameTrack(_ a: DiscoverSourceFile, _ b: DiscoverSourceFile) -> Bool {
-        if !a.isOriginal, let source: String = a.madeFrom, source == b.madeFrom { return true }
-        let first: String = NameFold.fold(a.title ?? "")
-        guard !first.isEmpty, first == NameFold.fold(b.title ?? "") else { return false }
+        if !a.isOriginal, !b.isOriginal, let source: String = a.madeFrom, source == b.madeFrom { return true }
         if let one: Int = trackNumber(a.track), let other: Int = trackNumber(b.track), one != other { return false }
-        guard let one: Double = seconds(a.length), let other: Double = seconds(b.length) else { return false }
-        return abs(one - other) <= 2
+        guard let one: Double = seconds(a.length), let other: Double = seconds(b.length), abs(one - other) <= 2 else {
+            return false
+        }
+        let first: String = NameFold.fold(a.title ?? "")
+        let second: String = NameFold.fold(b.title ?? "")
+        if !first.isEmpty, !second.isEmpty { return first == second }
+        let place: (folder: String, base: String) = split(a.madeFrom ?? a.name)
+        let otherPlace: (folder: String, base: String) = split(b.madeFrom ?? b.name)
+        // "01" in two folders may be the first track of two discs.
+        return place.base == otherPlace.base
+            && (place.folder == otherPlace.folder || DiscoverNames.hasLetter(place.base))
+    }
+
+    /// "CD1/01 Alba.mp3" is "CD1" and "01 alba".
+    private static func split(_ path: String) -> (folder: String, base: String) {
+        let parts: [Substring] = path.split(separator: "/")
+        var base: Substring = parts.last ?? ""
+        if let dot: Substring.Index = base.lastIndex(of: ".") { base = base[..<dot] }
+        return (parts.dropLast().joined(separator: "/"), base.lowercased())
     }
 
     // MARK: - Order
@@ -245,8 +308,8 @@ public enum DiscoverRules {
 
     // MARK: - Cover
 
-    /// The author's picture that looks most like the front: by name, then the first one that is not a back or a label.
-    /// The site's own tile is the last resort.
+    /// The author's picture that looks most like the front, by the words of its name. The site's own tile is the last
+    /// resort.
     static func cover(_ files: [DiscoverSourceFile]) -> String? {
         typealias Picture = (name: String, rank: Int)
         let pictures: [Picture] = files.compactMap { (file: DiscoverSourceFile) -> Picture? in
@@ -254,23 +317,34 @@ public enum DiscoverRules {
             guard file.isOriginal, [".jpg", ".jpeg", ".png"].contains(where: { (suffix: String) -> Bool in
                 name.hasSuffix(suffix)
             }), let bytes: Int64 = file.bytes, coverBytes.contains(bytes) else { return nil }
-            return (file.name, coverRank(name))
+            return (file.name, coverRank(file.name, bytes: bytes))
         }
         return pictures.min { (a: Picture, b: Picture) -> Bool in
             a.rank == b.rank ? comesBefore(a.name, b.name) : a.rank < b.rank
         }?.name
     }
 
-    private static func coverRank(_ lowercasedName: String) -> Int {
-        let name: String = String(lowercasedName.split(separator: "/").last ?? "")
-        if name.hasPrefix("__ia_thumb") { return 4 }
-        func has(_ parts: [String]) -> Bool {
-            return parts.contains { (part: String) -> Bool in name.contains(part) }
-        }
-        if has(["back", "rear", "inlay", "inside", "tray", "booklet", "poster", "flyer", "logo", "thumb", "spectrogram"]) {
-            return 3
-        }
-        if has(["front"]) { return 0 }
-        return has(["cover", "folder", "artwork"]) ? 1 : 2
+    private static let smallPictures: Set<String> = [
+        "thumb", "thumbnail", "icon", "logo", "banner", "spectrogram", "avatar",
+    ]
+    private static let frontWords: Set<String> = ["front", "frontcover", "coverfront", "cdfront"]
+    private static let backWords: Set<String> = [
+        "back", "backcover", "coverback", "cdback", "rear", "inlay", "inside", "tray", "booklet", "poster", "flyer",
+    ]
+    private static let coverWords: Set<String> = ["cover", "folder", "artwork", "albumart", "copertina", "portada", "capa"]
+    /// A picture without a telling name and smaller than this is more often a badge than a cover.
+    private static let badgeBytes: Int64 = 40_000
+
+    /// Whole words: "feedback_front" is a front.
+    private static func coverRank(_ path: String, bytes: Int64) -> Int {
+        var name: Substring = path.split(separator: "/").last ?? ""
+        if name.hasPrefix("__ia_thumb") { return 5 }
+        if let dot: Substring.Index = name.lastIndex(of: ".") { name = name[..<dot] }
+        let words: Set<String> = Set(DiscoverNames.pieces(String(name)))
+        if !words.isDisjoint(with: smallPictures) { return 4 }
+        if !words.isDisjoint(with: frontWords) { return 0 }
+        if !words.isDisjoint(with: backWords) { return 4 }
+        if !words.isDisjoint(with: coverWords) { return 1 }
+        return bytes < badgeBytes ? 3 : 2
     }
 }

@@ -123,7 +123,8 @@ final class DiscoverProviderTests: XCTestCase {
     }
 
     func testABusyOrOddAnswerIsNotAMiss() async {
-        for reply: FakeReply in [.code(503), .code(500), .failure(.offline), .json("<html>"), .json("[]")] {
+        for reply: FakeReply in [.code(503), .code(500), .failure(.offline), .json("<html>"), .json("[]"),
+                                 .json("{\"error\":\"fault\"}"), .json("{\"created\":1}")] {
             let fake: FakeTransport = FakeTransport()
             await fake.stub("archive.org", [reply])
             let cache: MemoryCache = MemoryCache()
@@ -166,9 +167,20 @@ final class DiscoverProviderTests: XCTestCase {
             query.hasSuffix(
                 " AND (title:(porto) OR creator:(porto) OR subject:(porto))"
                     + " AND (title:(not) OR creator:(not) OR subject:(not))"
-                    + " AND (title:(caffe) OR creator:(caffe) OR subject:(caffe))"), query)
+                    + " AND (title:(caffè) OR creator:(caffè) OR subject:(caffè))"), query)
         XCTAssertNil(TestSupport.queryValue("sort[]", in: urls[0]), "the best matches first")
         XCTAssertFalse(urls[0].contains("downloads"))
+    }
+
+    func testTheWordsOfASearch() {
+        XCTAssertEqual(
+            DiscoverProvider.searchWords("L\u{2019}Amore don't 'Rock'n'roll' ''"), ["l'amore", "don't", "rock'n'roll"])
+        XCTAssertEqual(DiscoverProvider.searchWords("AC/DC hip-hop NOT(a:b)"), ["ac", "dc", "hip", "hop", "not", "a", "b"])
+        // Decomposed on the way in, whole on the way out.
+        XCTAssertEqual(
+            DiscoverProvider.searchWords("\u{43D}\u{43E}\u{432}\u{44B}\u{438}\u{306} \u{30C8}\u{3099}\u{30E9}\u{30E0}"),
+            ["\u{43D}\u{43E}\u{432}\u{44B}\u{439}", "\u{30C9}\u{30E9}\u{30E0}"])
+        XCTAssertFalse(DiscoverProvider.baseQuery.contains("\"MP3\""), "it would match the 64 kbps previews")
     }
 
     func testTheLastPageOfASearch() async {
@@ -211,6 +223,27 @@ final class DiscoverProviderTests: XCTestCase {
         let page: Int = try XCTUnwrap(TestSupport.queryValue("page", in: urls[1]).flatMap(Int.init))
         XCTAssertTrue((1...28).contains(page))
         XCTAssertFalse(urls.contains { (url: String) -> Bool in url.contains("downloads") })
+    }
+
+    /// On 1 January the new year is empty: that must not last.
+    func testAZeroAndTheSizeOfTheCurrentYearAreNotKept() async {
+        for (year, total): (Int, Int) in [(2003, 0), (2003, 700)] {
+            let fake: FakeTransport = FakeTransport()
+            await fake.stub("rows=0", [answer([], total: total)])
+            await fake.stub("rows=50", [answer([doc("a")], total: total)])
+            let cache: MemoryCache = MemoryCache()
+            _ = await provider(fake, cache: cache).draw(genre: nil, limit: 1, currentYear: year)
+            let kept: Int = await cache.entries.count
+            XCTAssertEqual(kept, 0)
+        }
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("rows=0", [answer([], total: 0)])
+        let cache: MemoryCache = MemoryCache()
+        let outcome: DiscoverOutcome<[DiscoverSummary]> = await provider(fake, cache: cache).draw(
+            genre: .jazz, limit: 1, currentYear: 2026)
+        XCTAssertEqual(outcome, .notFound)
+        let kept: Int = await cache.entries.count
+        XCTAssertEqual(kept, 0)
     }
 
     func testADrawWithoutAGenreTakesOneYear() async throws {

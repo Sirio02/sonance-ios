@@ -37,9 +37,13 @@ public struct DiscoverProvider: Sendable {
     static let pageBase: String = "https://archive.org/details/"
     static let maximumWords: Int = 8
 
+    /// "MP3" alone would match the 64 kbps previews too.
+    private static let formats: [String] = ["VBR", "320Kbps", "256Kbps", "224Kbps", "192Kbps", "160Kbps", "128Kbps"]
+        .map { (rate: String) -> String in "\"\(rate) MP3\"" }
+
     /// Netlabel records with a Creative Commons licence and an MP3, not huge. `DiscoverRules` checks each one again.
     static let baseQuery: String = "mediatype:audio AND collection:netlabels AND licenseurl:*creativecommons.org*"
-        + " AND format:(\"VBR MP3\" OR \"320Kbps MP3\" OR \"256Kbps MP3\" OR \"192Kbps MP3\" OR \"128Kbps MP3\" OR \"MP3\")"
+        + " AND format:(\(formats.joined(separator: " OR ")))"
         + " AND item_size:[1 TO \(DiscoverRules.maximumItemBytes)]"
     static let fields: [String] = [
         "identifier", "title", "creator", "licenseurl", "date", "subject", "collection", "item_size",
@@ -66,7 +70,10 @@ public struct DiscoverProvider: Sendable {
         // A year with nothing, or a page of records already seen or refused: another try, not an empty shelf.
         for _ in 0..<3 {
             let scope: DiscoverScope = DiscoverDraw.scope(genre: genre, currentYear: currentYear, using: &random)
-            guard let count: Int = await self.count(of: scope, priority: priority) else { return .retryLater }
+            let isGrowing: Bool = (scope.year ?? 0) >= currentYear
+            guard let count: Int = await self.count(of: scope, isGrowing: isGrowing, priority: priority) else {
+                return .retryLater
+            }
             guard let slice: DiscoverSlice = DiscoverDraw.slice(of: scope, count: count, using: &random) else { continue }
             let query: String = DiscoverProvider.query(scope: scope)
             guard let url: URL = DiscoverProvider.searchURL(
@@ -79,7 +86,10 @@ public struct DiscoverProvider: Sendable {
         return .notFound
     }
 
-    private func count(of scope: DiscoverScope, priority: ProviderQueue.Priority) async -> Int? {
+    /// - Parameter isGrowing: the current year: asked again every time. A zero is not kept either: it may be a fault.
+    private func count(
+        of scope: DiscoverScope, isGrowing: Bool, priority: ProviderQueue.Priority
+    ) async -> Int? {
         guard let url: URL = DiscoverProvider.searchURL(
             query: DiscoverProvider.query(scope: scope), sort: nil, page: 1, rows: 0) else { return nil }
         if let cached: CachedBody = await cache?.cachedBody(provider: DiscoverProvider.name, url: url),
@@ -90,7 +100,9 @@ public struct DiscoverProvider: Sendable {
               response.status == 200, let answer: SearchAnswer = DiscoverProvider.decodeSearch(response.body) else {
             return nil
         }
-        await cache?.save(provider: DiscoverProvider.name, url: url, body: response.body, isMiss: false)
+        if answer.total > 0, !isGrowing {
+            await cache?.save(provider: DiscoverProvider.name, url: url, body: response.body, isMiss: false)
+        }
         return answer.total
     }
 
@@ -138,6 +150,9 @@ public struct DiscoverProvider: Sendable {
                   let item: ItemBody = try? JSONDecoder().decode(ItemBody.self, from: response.body) else {
                 return .retryLater
             }
+            // A missing item is `{}`; an error, or an answer without its main part, is a fault of the moment.
+            if item.error != nil { return .retryLater }
+            if item.metadata == nil, item.isDark != true, response.body.count > 4 { return .retryLater }
             found = DiscoverProvider.record(id: id, item: item)
         }
         guard let record: DiscoverRecord = found else {
@@ -201,14 +216,26 @@ public struct DiscoverProvider: Sendable {
         return query
     }
 
-    /// Every word in the title, the author or the subjects. Folded to small letters and digits, so no sign and no "NOT"
-    /// of the query language gets through; the site ignores accents too. nil when no word is left.
+    /// Every word in the title, the author or the subjects. nil when no word is left.
     static func wordsQuery(_ text: String) -> String? {
-        let words: ArraySlice<String> = NameFold.tokens(text).prefix(maximumWords)
+        let words: ArraySlice<String> = searchWords(text).prefix(maximumWords)
         guard !words.isEmpty else { return nil }
         return words.map { (word: String) -> String in
             " AND (title:(\(word)) OR creator:(\(word)) OR subject:(\(word)))"
         }.joined()
+    }
+
+    /// Letters and digits in small letters, with the apostrophe inside a word ("l'amore" is one word for the site): no
+    /// sign and no "NOT" of the query language gets through. The marks stay: the site ignores Latin accents, but a
+    /// Cyrillic or Japanese letter with its mark is another letter.
+    static func searchWords(_ text: String) -> [String] {
+        let plain: String = text.precomposedStringWithCanonicalMapping.lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+        return plain.split(whereSeparator: { (character: Character) -> Bool in
+            !character.isLetter && !character.isNumber && character != "'"
+        }).map { (word: Substring) -> String in
+            word.trimmingCharacters(in: CharacterSet(charactersIn: "'"))
+        }.filter { (word: String) -> Bool in !word.isEmpty }
     }
 
     // MARK: - Answers
@@ -260,9 +287,10 @@ public struct DiscoverProvider: Sendable {
         var metadata: ItemFields?
         var files: [FileFields]?
         var isDark: Bool?
+        var error: LooseText?
 
         enum CodingKeys: String, CodingKey {
-            case metadata, files
+            case metadata, files, error
             case isDark = "is_dark"
         }
     }

@@ -126,6 +126,60 @@ final class DiscoverRulesTests: XCTestCase {
             ]), ["1.mp3", "2.mp3"])
     }
 
+    func testATrackThatIsOnlyLosslessCompletesTheRecord() throws {
+        let files: [DiscoverSourceFile] = [
+            mp3("01 Alba.mp3", "Alba", length: "200"), mp3("02 Sera.mp3", "Sera", length: "300"),
+            // The site's copies of the same two in FLAC, and of a third one in WAV.
+            mp3("01 Alba_vbr.mp3", "Alba", length: "201", madeFrom: "01 Alba.flac"),
+            mp3("02 Sera_vbr.mp3", length: "300", madeFrom: "02 Sera.flac"),
+            mp3("03 Notte_vbr.mp3", length: "250", madeFrom: "03 Notte.wav"),
+        ]
+        XCTAssertEqual(try names(files), ["01 Alba.mp3", "02 Sera.mp3", "03 Notte_vbr.mp3"])
+        // A mix of the whole record in WAV adds nothing.
+        XCTAssertEqual(
+            try names(Array(files.prefix(2)) + [mp3("mix.mp3", "Mix", length: "495", madeFrom: "mix.wav")]).count, 2)
+    }
+
+    func testTwoRatesWithoutTags() throws {
+        XCTAssertEqual(
+            try names([
+                mp3("vbr/01 Alba.mp3"), mp3("320/01 Alba.mp3", bytes: 9_000_000), mp3("vbr/02 Sera.mp3", length: "90"),
+                mp3("320/02 Sera.mp3", length: "91", bytes: 9_000_000),
+            ]), ["320/01 Alba.mp3", "320/02 Sera.mp3"])
+        XCTAssertEqual(
+            try names([mp3("CD1/01.mp3", "Alba"), mp3("CD2/01.mp3", "Sera"), mp3("CD3/01.mp3")]).count, 3,
+            "the first tracks of three discs")
+    }
+
+    func testACopyTakesLengthAndTagsFromItsSource() throws {
+        let flac = DiscoverSourceFile(
+            name: "02.flac", format: "Flac", title: "Sera", artist: "Banda Due", track: "2", length: "428.45",
+            bytes: 30_000_000)
+        let record: DiscoverRecord = try DiscoverRules.record(
+            of: entry, files: [flac, mp3("02_vbr.mp3", length: "39:40", madeFrom: "02.flac")]).get()
+        XCTAssertEqual(record.tracks.map(\.seconds), [428.45])
+        XCTAssertEqual(record.tracks.map(\.title), ["Sera"])
+        XCTAssertEqual(record.tracks.map(\.artist), ["Banda Due"])
+    }
+
+    func testNumbersWrittenInTheTitles() throws {
+        func titles(_ files: [DiscoverSourceFile]) throws -> [String] {
+            return try DiscoverRules.record(of: entry, files: files).get().tracks.map(\.title)
+        }
+        XCTAssertEqual(
+            try titles([
+                mp3("a.mp3", "01 - Alba", track: "1"), mp3("b.mp3", "02. Sera", track: "2"),
+                mp3("c.mp3", "Notte", track: "3"),
+            ]),
+            ["Alba", "Sera", "Notte"])
+        XCTAssertEqual(
+            try titles([
+                mp3("a.mp3", "1 Giorno", track: "1"), mp3("b.mp3", "Sera", track: "2"),
+                mp3("c.mp3", "99 Rose", track: "3"),
+            ]),
+            ["1 Giorno", "Sera", "99 Rose"])
+    }
+
     func testTracksWithoutAFileToPlayOrTooBig() {
         XCTAssertEqual(recordRejection([]), .noMP3)
         XCTAssertEqual(recordRejection([mp3("1.ogg", "Alba", format: "Ogg Vorbis")]), .noMP3)
@@ -173,6 +227,12 @@ final class DiscoverRulesTests: XCTestCase {
         XCTAssertEqual(DiscoverRules.cover([tile, back, picture("ab012b.jpg"), picture("ab012a.jpg")]), "ab012a.jpg")
         XCTAssertEqual(DiscoverRules.cover([tile, back]), "ab012_back.jpg")
         XCTAssertEqual(DiscoverRules.cover([tile]), "__ia_thumb.jpg")
+        XCTAssertEqual(
+            DiscoverRules.cover([picture("feedback_back.jpg"), picture("feedback_front.jpg")]), "feedback_front.jpg")
+        XCTAssertEqual(DiscoverRules.cover([picture("a.jpg"), picture("feedback_cover.jpg")]), "feedback_cover.jpg")
+        XCTAssertEqual(
+            DiscoverRules.cover([picture("Archive.org_icon.jpg"), picture("badge.jpg", bytes: 22_000), picture("z.jpg")]),
+            "z.jpg")
         XCTAssertNil(DiscoverRules.cover([
             picture("front.jpg", bytes: 90_000_000), picture("front.jpg", bytes: 900),
             picture("front_thumb.jpg", isOriginal: false), picture("front.pdf"),

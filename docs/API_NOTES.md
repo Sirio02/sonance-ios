@@ -579,7 +579,9 @@ device (checklist 5.5): everything about sound and outputs.
   - No random order (`__random` answers `{"error": "[UNSUPPORTED_SORT] ..."}` with status **200**). A sorted search past place 10,000 answers
     507. `publicdate` exists on every item and no year has more than 5,128 records, so year + page reaches all of them. `rows=0` counts.
   - `format:("VBR MP3" OR ...)` works: 58,408 records. With `item_size` up to 1 GB: hip-hop 1,550 · jazz 1,352 · house 2,197 · ambient
-    13,369 · reggae or dub 1,309 · classical or piano 847 · funk or soul 547 · world 536. Words: accents are ignored; a bare `NOT` is an error.
+    13,369 · reggae or dub 1,309 · classical or piano 847 · funk or soul 547 · world 536. Words: Latin
+    accents are ignored, Cyrillic and Japanese marks are not; "don't" is one word; a bare `NOT` is an error. `"MP3"` alone also matches
+    "64Kbps MP3".
   - 13% have no `creator`: the title says it ("[ABC012] Artist - Title"); after `DiscoverNames` 2% are left without. Some titles are
     UTF-8 read as Latin-1. 5 of 31 have only WAV or FLAC, with an MP3 made by the site (`source: derivative`, `original: <file>`).
   - A missing item answers `{}` with 200. An item answer is 3-55 KB. `services/img/<id>`: a JPEG of 12-24 KB in 0.7-2 s.
