@@ -79,6 +79,8 @@ it ships. Source in brackets.
   "loading more" footer or apply pages again. [review 12-09]
 
 ## Phase 7 (from the plan, not in it)
+- Screens of 7.3-7.5: the period «Sempre» is "Always" in English, better "All time"; the speed sign beside the title starts 16 pt left of
+  the progress bar. [7.5 QA]
 - Playlists with combinable rules («smart»); mood playlists only if the measure of 7.5 convinces the user. [ADR 0048]
 - Speed that keeps the pitch: it does not go with the scratch. [ADR 0050]
 - After a restore, orphan audio files can only be deleted (Impostazioni → Spazio), not taken back: their names are hashes, so an

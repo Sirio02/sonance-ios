@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.2 ·
-**Now: block 2** on `wip/slice-7.3`: statistics, sound, turntable, settings, mood measure → IPA #61.
+Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.5 ·
+**Now: device tests** of IPA #60 and #61, then gate 7.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -12,24 +12,24 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   (limit 150), a new track on a stopped engine 104.9 ms (5 ms over, accepted). `reports/slice-5.0-prova.md`..`5.5`.
 - **Slice 5.6** (12-20..21, IPA **#54**, ADR 0044): paused scratch. **Device 12-21: 17/19** (`reports/slice-5.6-prova.md`):
   touch to audio 32.1 ms (limit 32, accepted); a play over another app blocks the main actor 0.8 s (`docs/BACKLOG.md`).
-- **Slices 6.0-6.1** (12-21, IPA #55, ADR 0045): no Deezer (terms); album page with the missing tracks (migrations 7-8).
-- **Slice 6.2** (12-22, IPA **#56**): artist photos from Wikimedia with credits (migration 9), open pages ask again by
-  themselves, "Manca" label, playing mark in the lists. CI run 51020564096. **Device 12-22: passed**, no
-  namesakes, 11 photos of 16 artists; first play 167 ms (limit 150, one sample): look again in the next self-test.
-- **Slices 6.3-6.4** (12-22, IPA **#57**, ADR 0046): lyrics from LRCLIB (migration 10), karaoke with the small disc,
-  full screen, mark in the lists, self-test step. **Device 12-22: passed**, self-test 20/20 (`reports/slice-6.4-prova.md`).
-- **Slice 6.5** (12-22, IPA **#58**, build run 51177109321): whole-line karaoke, wider lyrics search (ADR 0046 #2), artist
-  photo from the phone (ADR 0045 #7), migrations 11-12. CI run 51159214634. **Device 12-22: passed**, self-test 20/20
-  (`reports/slice-6.5-prova.md`).
+- **Slices 6.0-6.4** (12-21..22, IPA #55-#57, ADR 0045, 0046): no Deezer (terms); how a reviewed track was confirmed; album page with
+  the missing tracks; artist photos from Wikimedia with credits; lyrics from LRCLIB, karaoke (migrations 7-10). **Device 12-22:
+  passed**, 11 photos of 16 artists, self-test 20/20 (`reports/slice-6.4-prova.md`).
+- **Slice 6.5** (12-22, IPA **#58**, ADR 0045 #7, 0046 #2): whole-line karaoke, wider lyrics search, artist photo from the phone,
+  migrations 11-12. **Device 12-22: passed**, self-test 20/20 (`reports/slice-6.5-prova.md`).
 - **Slice 6.6** (12-22..23, IPA **#59**, build run 51424298615, ADR 0047): "Modifica dati" on any track. CI run 51402420526.
   **Device 12-23: passed**, self-test 19/21 (`reports/slice-6.6-prova.md`). **Gate 6 passed 12-23.**
 - **Slices 7.0-7.2** (12-23..24, IPA **#60**, build run 51565332131, ADR 0048): listening history (migration 13), seven automatic
   playlists, the user's playlists with covers (migration 14, in the backup). Review: 3 findings fixed. CI run 51456094384.
   **Device: to do**, `docs/checklist-7.2.md` (backup first; plays before #60 were never counted).
+- **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
+  volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
+  fixed. CI run 51592851350. **Device: to do**, `docs/checklist-7.5.md`.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. Read the answers to `docs/checklist-7.2.md`; finish block 2 (7.3-7.5, `slice-close`) → IPA #61, then gate 7.
+2. Read the answers to `docs/checklist-7.2.md` and `docs/checklist-7.5.md`, write the trial reports, fix what they find.
+3. Gate 7: mood playlists or not; did higher models / effort for subagents pay off (numbers); plan of Phase 8.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -39,7 +39,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
 0044 paused hand · 0045 artist images, tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track ·
-0048 plays, playlists
+0048 plays, playlists · 0049 statistics, year record, postcard · 0050 loudness, speed, turntable
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -52,9 +52,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
-- 12-20: gate 5 proposals confirmed: 5.6 first; 5 ms over for a new track accepted (limit kept); no
-  tonearm; brake/start/slip and I-04 in Phase 7; I-17 in Phase 6; I-01 in Phase 9; no report over the cable; first play
-  limit 150 ms (ADR 0043); speed and loudness to Phase 7.
+- 12-20: gate 5 proposals confirmed: 5 ms over for a new track accepted (limit kept); no tonearm;
+  I-01 in Phase 9; no report over the cable; first play limit 150 ms (ADR 0043).
 - 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
   user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
 - 12-17: disc movable anywhere without moving the UI; quick actions by press-slide-release. 12-16: motto always «Let it spin.».
@@ -72,7 +71,8 @@ Recognition: exact end-to-end count (estimate ≥ 80%, trials 3-4) and enrichmen
 checked on Picard's source only); wake-up timer only in the foreground ·
 Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
 copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
-Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
+Language row in iOS Settings (`UIPrefersShowingLanguageSettings`), run-out sound beside the paused engine, seconds per track of
+loudness and mood measures: first seen on the device with #61 · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
