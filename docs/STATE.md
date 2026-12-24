@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.6 ·
-**Now: gate 7**, after the user's self-test of IPA #62 (memory).
+**Now: gate 7**, waiting for the user's decisions.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -24,14 +24,14 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   **Device 12-24: passed**, self-test 19/21, none failed (`reports/slice-7.2-prova.md`).
 - **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
   volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
-  fixed. CI run 51592851350. **Device 12-24: passed**, self-test 20/21, none failed
-  (`reports/slice-7.5-prova.md`); peak memory 184 MB (limit 200): look again with #62.
-- **Slice 7.6** (12-24, IPA **#62**, build run 51649261801): mood trial removed. CI run 51633316168. Device: self-test awaited.
+  fixed. CI run 51592851350. **Device 12-24: passed**, self-test 20/21, none failed (`reports/slice-7.5-prova.md`).
+- **Slice 7.6** (12-24, IPA **#62**, build run 51649261801): mood trial removed. CI run 51633316168.
+  **Device 12-24: passed**, self-test 20/21; memory 183 MB: not growth, the earlier maxima were read too rarely (`reports/slice-7.6-prova.md`).
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. Report of IPA #62 (`Sonance-b62.ipa`, self-test right after opening the app): peak memory under 200 MB? Else find the cause.
-3. Gate 7 (`reports/phase-7.md`, draft): did higher models / effort for subagents pay off (numbers); plan of Phase 8.
+2. Gate 7 (`reports/phase-7.md`): the user closes the phase, answers on subagent models, starts Phase 8 (plan of its own, S8.0 first;
+   memory reading in its first IPA, `docs/BACKLOG.md`).
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage

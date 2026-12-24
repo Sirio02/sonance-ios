@@ -16,7 +16,7 @@ iPhone 15, iOS 26.2.1, 112 brani. **Superata**, tranne la misura del mood, che l
 
 - **Memoria:** entro il limite, ma 42 MB sopra la #60. Causa probabile, non dimostrata: l'autotest della #61 è partito dopo un paio di
   minuti d'uso, quello della #60 subito dopo l'apertura. Nel codice nuovo non ci sono cache senza limite e i buffer audio sono gli
-  stessi. Da rifare con la #62, subito dopo aver riaperto l'app.
+  stessi. **Smentita dalla #62** (183 MB a freddo): vedi `reports/slice-7.6-prova.md`.
 - **Database:** schema 15, 112 brani: migrazione a buon fine.
 - **Uscite anomale:** 24, nessuna in più.
 - **Mood:** 112 brani misurati, 0,31 s a brano, 9 senza tempo, sei gruppi da 12 a 28 brani. La misura funziona, i gruppi non convincono:

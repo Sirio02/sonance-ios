@@ -24,6 +24,7 @@ it ships. Source in brackets.
   `AURemoteIO::Initialize`, from `AVAudioEngine.mainMixerNode`): the Simulator's audio service did not answer in time. Not our
   code; seen twice (also run 51189119423, `testAuditDarkTheme`: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
 - Memory in the self-test: 141, 169, 176, 169 MB (IPA #50, #52, #53, #54; limit 200): no steady growth. [5.6 device]
+  See Phase 8 below: that maximum is read too rarely.
 - A play that takes the sound from another app blocks the main actor for 784-820 ms (session activation 776; other
   plays at most 69): activate the session off the main actor, keeping "only a play activates it" (ADR 0042 #2).
   [5.6 device]
@@ -77,6 +78,12 @@ it ships. Source in brackets.
 - Track list: during the first load only the first page (200 rows) shows until every page is in (then the full
   list, A–Z strip and rotor appear at once). Measure the gap with the real library; if it is visible, add a
   "loading more" footer or apply pages again. [review 12-09]
+
+## Phase 8, first IPA
+- Self-test memory: `noteMemory` reads `phys_footprint` once per step, so the maximum misses peaks (142-146 MB in #58-#60, with
+  163-175 MB read right after). Read the peak iOS keeps for the process (`ledger_phys_footprint_peak` in `task_vm_info`: check that
+  Swift exposes it) and log the value of every step; then see what the 30-40 MB swing is (first suspect: the three PCM slots of
+  the engine, about 21 MB each at 44.1 kHz). Margin today: 17 MB, before any web player. [7.6 device]
 
 ## Phase 7 (from the plan, not in it)
 - Playlists with combinable rules («smart»). [ADR 0048]
