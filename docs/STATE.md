@@ -24,7 +24,7 @@ Updated: 2026-12-24 (s32) · Phase: **8 — Discover** (plan approved 12-24: `re
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
 2. Work in the main checkout on `wip/slice-8.0`. The worktree `agent-ad4cdce1db7bc8740` is no longer needed. `.claude/settings.json` has a
-   local change that is not ours: leave it, do not commit it.
+   local change made by the user on purpose (12-24: no question for curl and push): leave it, do not commit it.
 3. **Before any code:** read the current terms of `archive.org/about/terms` in a browser (JavaScript page). If they forbid this use, stop, tell the user.
 4. Slice 8.0 as in the plan: rules in `SonanceCore/Sources/Discover/`, provider in `SonanceServices`, memory reading in the self-test
    (`docs/BACKLOG.md`). Facts and queries of the source: `docs/API_NOTES.md`, "Discover". Then 8.1 pages, 8.2 guests, 8.3 adding, one IPA (#63).
