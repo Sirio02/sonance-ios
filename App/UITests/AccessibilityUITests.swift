@@ -84,12 +84,26 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(undescribed.isEmpty, undescribed.joined(separator: " | "))
     }
 
+    /// The CI Simulator sometimes loses the first tap after an audit (run 51566647942: the recording shows the button never
+    /// pressed, and the queue was missing two minutes later). One more tap, written in the report; two lost taps fail.
+    private func startMusic(_ shuffle: XCUIElement, _ app: XCUIApplication) {
+        let mini = app.descendants(matching: .any)["miniVinyl"]
+        for attempt in 1...2 {
+            shuffle.tap()
+            let playing = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value BEGINSWITH %@", "in riproduzione"), object: mini)
+            if XCTWaiter().wait(for: [playing], timeout: 10) == .completed { return }
+            findings.append("home · riproduzione non partita al tocco \(attempt)")
+        }
+        XCTFail("the music did not start")
+    }
+
     private func auditScreens(theme: String) {
         let app = launch(theme: theme)
         let shuffle = app.descendants(matching: .any)["home.shuffle"]
         XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
         audit("home", app)
-        shuffle.tap()
+        startMusic(shuffle, app)
         app.buttons["tab.library"].tap()
         audit("libreria", app)
         app.buttons["tab.settings"].tap()

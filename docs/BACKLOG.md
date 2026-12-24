@@ -11,8 +11,8 @@ it ships. Source in brackets.
 - Lyrics: no editor (writing or timing a text by tapping along), no landscape karaoke. [6.4, ADR 0046]
 
 ## Phase 5 (player, queue, polish)
-- UI smoke flakes seen in 5.6: `testAuditDarkTheme` "no queue" (the queue sheet did not open after the tap; passed in
-  the run before), launch and screenshot timeouts of the Simulator; `testTabBarNavigates` "not selected" (the recording
+- UI smoke flakes seen in 5.6: `testAuditDarkTheme` "no queue" (cause seen 12-24: the Simulator lost the tap on the
+  Home shuffle, so there was no queue; the test now checks that the music starts and taps once more), launch and screenshot timeouts of the Simulator; `testTabBarNavigates` "not selected" (the recording
   shows Impostazioni open: the Simulator answered the query too late). [5.6 CI]
 - `testLikeAndSleepTimer` "the player did not reduce", cause found: when it fails, the accessibility frame of "Riduci"
   is the whole top bar (0, 62, 402 x 59; runs 50550036122 and 50690123009), so the test taps its centre, the text
