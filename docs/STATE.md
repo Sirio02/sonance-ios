@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-24 (s33) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
-**Now: slice 8.1** (the pages of Discover), not started. Branch `wip/slice-8.1`.
+Updated: 2026-12-25 (s33) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
+**Now: slice 8.1** (the pages of Discover), written and reviewed, **CI not read yet**. Branch `wip/slice-8.1` (pushed, code `b8e1b04`).
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -22,9 +22,12 @@ Updated: 2026-12-24 (s33) · Phase: **8 — Discover** (plan approved 12-24: `re
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
 2. Main checkout. The worktree `agent-ad4cdce1db7bc8740` is no longer needed. `.claude/settings.json` has a local change made by the user on
    purpose (12-24): leave it, do not commit it.
-3. Slice 8.1 as in the plan: `App/Sources/Discover/` instead of `PlaceholderTab`, written by Sonnet, reviewed by Opus (count the defects for gate
-   8). Modules: `docs/ARCHITECTURE.md`, "Discover". A switch turns the source off; no request before the tab is opened.
-4. The site is slow (`docs/API_NOTES.md`): a search 1-11 s, a whole track 5-25 s, once 65. Slice 8.2 starts the first track when the record's page
+3. **Close 8.1:** read the full CI run **51688178787** (code `b8e1b04`): it is the first time these pages are compiled. Jobs cancelled with 0 steps
+   never got a Mac: `bash tmp/rerun-until.sh 51688178787`. Then fix, look at the screenshots 140-153 and 176-179 (`testDiscover*`, shard phase7)
+   and the audit "scopri", and finish `slice-close` (docs, `main`). The accessibility audit has one more screen: watch the shard's time.
+   **Defects for gate 8** in the pages written by Sonnet: 13 (6 read by Opus, 7 by `/code-review`), of which at least 3 come from the brief or
+   from older code (preparation blocking the queue, 50 MB cache, VPN on demand); all fixed. Add those that CI and QA find.
+4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. Slice 8.2 (Opus) starts the first track when the record's page
    opens (ADR 0051). Then 8.3 adding, one IPA (#63).
 5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` reruns only the jobs that never got a Mac, `first-failure.sh <run>`.
 
