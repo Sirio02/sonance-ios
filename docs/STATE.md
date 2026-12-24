@@ -23,14 +23,13 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   (`reports/slice-6.5-prova.md`).
 - **Slice 6.6** (12-22..23, IPA **#59**, build run 51424298615, ADR 0047): "Modifica dati" on any track. CI run 51402420526.
   **Device 12-23: passed**, self-test 19/21 (`reports/slice-6.6-prova.md`). **Gate 6 passed 12-23.**
-- **Slices 7.0-7.2** (12-23..24, IPA **#60**, build run pending, ADR 0048): listening history (migration 13), seven automatic
+- **Slices 7.0-7.2** (12-23..24, IPA **#60**, build run 51565332131, ADR 0048): listening history (migration 13), seven automatic
   playlists, the user's playlists with covers (migration 14, in the backup). Review: 3 findings fixed. CI run 51456094384.
   **Device: to do**, `docs/checklist-7.2.md` (backup first; plays before #60 were never counted).
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. If #60 is not built: CI run 51456094384 green (rerun jobs without a runner), IPA from `wip/slice-7.0`, `main`. Block 2: CI run 51466428378.
-   Read the answers to `docs/checklist-7.2.md`; finish block 2 (7.3-7.5, `slice-close`) → IPA #61, then gate 7.
+2. Read the answers to `docs/checklist-7.2.md`; finish block 2 (7.3-7.5, `slice-close`) → IPA #61, then gate 7.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
