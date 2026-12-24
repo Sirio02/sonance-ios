@@ -251,8 +251,8 @@ Common rules from the S0.4 section apply (generic User-Agent with the repo URL, 
 ## Slice 2.2 diagnostics (checked 2026-12-06 by the CI build, Xcode 26.6 / Swift 6 strict, target iOS 26.0)
 - `task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), …)` → `task_vm_info_data_t.phys_footprint` (bytes, what
   Jetsam counts). `mach_task_self_` compiles in Swift 6 language mode without an isolation error (CI 12-06).
-- `task_vm_info_data_t.ledger_phys_footprint_peak` (`Int64`, bytes): highest footprint since the launch. In the SDK header `mach/task_info.h`;
-  NOT CONFIRMED until the CI build of slice 8.0.
+- `task_vm_info_data_t.ledger_phys_footprint_peak` (`Int64`, bytes): highest footprint since the launch. Compiles
+  in Swift 6 (CI run 51665680539).
 - `CADisplayLink(target:selector:)` + `timestamp` / `targetTimestamp` (`DiagnosticsHUD.FrameSampler`): a frame is
   dropped when its interval exceeds 1.5 × (`targetTimestamp` − `timestamp`). The link retains its target until
   `invalidate()`.

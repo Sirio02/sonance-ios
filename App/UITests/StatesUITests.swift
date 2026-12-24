@@ -1095,8 +1095,9 @@ final class StatesUITests: XCTestCase {
     func testMotorSettings() {
         let app = launch(["theme": "crema", "disc.pressingMode": "cover"])
         showSettings(app)
-        scroll(app, to: app.switches["turntable.slip"].firstMatch)
-        XCTAssertTrue(app.sliders["turntable.brake"].exists, "missing the brake")
+        // The upper of the two: looking for the switch could push the brake, above it, out of the screen.
+        scroll(app, to: app.sliders["turntable.brake"].firstMatch)
+        XCTAssertTrue(app.switches["turntable.slip"].exists, "missing the slip mode")
         keep("167-giradischi-motore", app)
     }
 
