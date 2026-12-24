@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.6 ·
-**Now: gate 7**, waiting for the user's decisions.
+Updated: 2026-12-24 (s32) · Phase: **8 — Discover** (gate 7 passed 12-24, `reports/phase-7.md`) · `main` = 7.6 ·
+**Now: S8.0**, the official rules read again, then the Phase 8 plan for the user's approval.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -29,9 +29,8 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   **Device 12-24: passed**, self-test 20/21; memory 183 MB: not growth, the earlier maxima were read too rarely (`reports/slice-7.6-prova.md`).
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
-1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. Gate 7 (`reports/phase-7.md`): the user closes the phase, answers on subagent models, starts Phase 8 (plan of its own, S8.0 first;
-   memory reading in its first IPA, `docs/BACKLOG.md`).
+1. Ask for `/usage`; the OK to push / CI / IPA / `main` was for Phase 7: ask again with the Phase 8 plan.
+2. Phase 8 plan (SPEC 11, S8.0 first; memory reading in its first IPA, `docs/BACKLOG.md`). No code before the user approves it.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -49,8 +48,9 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-24: no mood playlists, the trial goes away: too complex and subjective (ADR 0048). 12-23: gate 6 passed, Phase 7 plan approved; OK to
-  push / CI / IPA / `main` for all of it. December: higher models / effort for subagents; gate 7: did it pay off?
+- 12-24: gate 7 passed. Subagents: Opus for audio, data, disc and reviews, smaller models for searches, documents, logs; the same analysis
+  and proposal at every later gate. Phase 8: Fable where the architect finds it worth it (ADR 0010).
+- 12-24: no mood playlists, the trial goes away: too complex and subjective (ADR 0048). 12-23: gate 6 passed, Phase 7 plan approved.
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.

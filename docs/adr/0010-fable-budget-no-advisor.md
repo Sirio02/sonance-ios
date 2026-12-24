@@ -18,6 +18,7 @@ subagents inherit it. Baseline on 2026-11-30: 1% of the weekly Fable bar.
 | 6, 7, 8 | no | reviews on opus |
 | 9 | 1 | final review |
 
+- 2026-12-24, by the user: in Phase 8 Fable may be used where the architect finds it worth it. The limits below still hold.
 - At most one Fable activity per 5-hour window and two per week.
 - Amber at 70% of the Fable bar (Gates, phase reviews and blocking bugs only); red at 90% (no Fable).
 - `model: fable` in frontmatter only for `principal-engineer`; elsewhere a per-invocation override.

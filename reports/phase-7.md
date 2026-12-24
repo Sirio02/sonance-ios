@@ -2,7 +2,7 @@
 Periodo: 2026-12-23 → 12-24 (slice 7.0-7.6, IPA #60-#62, ADR 0048-0050), senza Fable. Uscita richiesta dalla SPEC 15:
 **«app completa»**.
 
-**Esito del gate: da decidere.** #60, #61 e #62 superate sull'iPhone.
+**Esito del gate: superato il 24/12/2026.** #60, #61 e #62 superate sull'iPhone.
 
 ## Cosa c'è
 - **Ascolti e playlist** (7.0-7.2): ascolti valutati sul tempo davvero suonato, sette playlist automatiche, playlist tue con copertina,
@@ -46,4 +46,8 @@ Periodo: 2026-12-23 → 12-24 (slice 7.0-7.6, IPA #60-#62, ADR 0048-0050), senza
 dei log. Da rivedere quando finisce l'usage doppio, il 31/12.
 
 ## Decisioni del gate
-Da prendere: chiusura della fase, proposta sui sottoagenti, avvio della Fase 8 (Scopri / YouTube).
+Confermate dall'utente il 24/12:
+- Fase 7 chiusa.
+- Sottoagenti: proposta accettata. La stessa analisi, con numeri e proposta, si rifà al gate di ogni fase successiva.
+- Fase 8 avviata: prima la rilettura delle regole di YouTube, poi il piano. Nella Fase 8 Fable è ammesso dove l'architetto lo ritiene
+  utile (eccezione all'ADR 0010; ogni uso resta annotato in `docs/STATE.md`).
