@@ -143,8 +143,7 @@ final class MoodMeasurement {
     func start() {
         guard canStart, work == nil else { return }
         DiagLog.log("mood: start pending=\(pending.count)")
-        phase = mayWork ? .running : .paused
-        KeepAwake.shared.set(true, for: .mood)
+        enter(mayWork ? .running : .paused)
         work = Task(priority: .utility) { [weak self] in
             await self?.measureAll()
             // A task that was stopped has already been replaced, or nobody wants one.
@@ -161,10 +160,16 @@ final class MoodMeasurement {
         Task { await refreshDigest() }
     }
 
+    /// The screen stays on only while something is being measured: a pause may last for days (a restore that waits for
+    /// the app to be opened again).
+    private func enter(_ next: Phase) {
+        if phase != next { phase = next }
+        KeepAwake.shared.set(next == .running, for: .mood)
+    }
+
     private func finish() {
-        KeepAwake.shared.set(false, for: .mood)
         work = nil
-        phase = .idle
+        enter(.idle)
         DiagLog.log("mood: stop done=\(doneCount) pending=\(pending.count) unreadable=\(unreadable.count)")
     }
 
@@ -179,11 +184,11 @@ final class MoodMeasurement {
         guard let layout: LibraryLayout = LibraryLayout.current else { return }
         while !Task.isCancelled, let row: TrackRow = pending.last {
             guard mayWork else {
-                phase = .paused
+                enter(.paused)
                 try? await Task.sleep(for: .seconds(1))
                 continue
             }
-            phase = .running
+            enter(.running)
             await measure(row, at: layout.audioURL(contentHash: row.contentHash, fileExtension: row.fileExtension))
         }
     }
