@@ -70,4 +70,6 @@ playlistCoverFiles() throws -> [String]                                         
 - The collage and the counts are read with the list: no extra table to keep in step.
 - The rules read every event: 10,000 tracks and 50,000 events are a few MB inside the store's actor. If the list ever takes longer
   than the 1 s of the criterion, daily totals come first.
-- Combinable rules («smart») and mood playlists are not part of this: the first is in the backlog, the second waits for a measure.
+- Combinable rules («smart») are not part of this: they are in the backlog.
+- No mood playlists (SPEC 10 "Per mood"), decided by the user on 12-24. IPA #61 measured level, brightness and tempo and sorted the
+  library in six groups to judge by ear: too complex and subjective. The trial was removed after #61 (code in git: `8f08b4c`).

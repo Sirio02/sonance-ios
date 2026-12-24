@@ -140,7 +140,6 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testMotorSettings
               -only-testing:SonanceUITests/StatesUITests/testPatina
               -only-testing:SonanceUITests/StatesUITests/testStorageAndCredits
-              -only-testing:SonanceUITests/StatesUITests/testMoodMeasurement
               -only-testing:SonanceUITests/StatesUITests/testRestoreNotice
               -only-testing:SonanceUITests/StatesUITests/testPlayerSpeed
           - shard: rest
@@ -166,7 +165,6 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testMotorSettings
               -skip-testing:SonanceUITests/StatesUITests/testPatina
               -skip-testing:SonanceUITests/StatesUITests/testStorageAndCredits
-              -skip-testing:SonanceUITests/StatesUITests/testMoodMeasurement
               -skip-testing:SonanceUITests/StatesUITests/testRestoreNotice
               -skip-testing:SonanceUITests/StatesUITests/testPlayerSpeed
     steps:

@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.5 ·
-**Now: device tests** of IPA #60 and #61, then gate 7.
+**Now: IPA #62** (mood trial removed) after the self-test report of #61, then gate 7.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -21,15 +21,15 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   **Device 12-23: passed**, self-test 19/21 (`reports/slice-6.6-prova.md`). **Gate 6 passed 12-23.**
 - **Slices 7.0-7.2** (12-23..24, IPA **#60**, build run 51565332131, ADR 0048): listening history (migration 13), seven automatic
   playlists, the user's playlists with covers (migration 14, in the backup). Review: 3 findings fixed. CI run 51456094384.
-  **Device: to do**, `docs/checklist-7.2.md` (backup first; plays before #60 were never counted).
+  **Device 12-24: passed**, self-test 19/21, none failed (`reports/slice-7.2-prova.md`).
 - **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
   volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
-  fixed. CI run 51592851350. **Device: to do**, `docs/checklist-7.5.md`.
+  fixed. CI run 51592851350. **Device 12-24: tests passed** (user), report to come. Mood trial removed after #61.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. Read the answers to `docs/checklist-7.2.md` and `docs/checklist-7.5.md`, write the trial reports, fix what they find.
-3. Gate 7: mood playlists or not; did higher models / effort for subagents pay off (numbers); plan of Phase 8.
+2. Read the self-test and report of #61, write `reports/slice-7.5-prova.md`; CI, IPA #62 from `wip/slice-7.6`, `main`.
+3. Gate 7: did higher models / effort for subagents pay off (numbers); plan of Phase 8.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -47,8 +47,8 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-23: gate 6 passed, Phase 7 plan approved: two IPAs only; mood = measure first; I-05, I-20, I-21 approved. OK to push / CI / IPA /
-  `main` for all of Phase 7. December: higher models / effort for subagents; gate 7: did it pay off?
+- 12-24: no mood playlists, the trial goes away: too complex and subjective (ADR 0048). 12-23: gate 6 passed, Phase 7 plan approved; OK to
+  push / CI / IPA / `main` for all of it. December: higher models / effort for subagents; gate 7: did it pay off?
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
@@ -72,7 +72,7 @@ checked on Picard's source only); wake-up timer only in the foreground ·
 Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
 copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
 Language row in iOS Settings (`UIPrefersShowingLanguageSettings`), run-out sound beside the paused engine, seconds per track of
-loudness and mood measures: first seen on the device with #61 · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
+the loudness measure: numbers in the report of #61 · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed

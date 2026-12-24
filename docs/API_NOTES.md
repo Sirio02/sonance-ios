@@ -546,9 +546,7 @@ device (checklist 5.5): everything about sound and outputs.
 - `AVAudioPlayer(data:)` with `numberOfLoops = -1` and `setVolume(_:fadeDuration:)` for the run-out groove, beside the paused engine. NOT
   CONFIRMED on the device: no click at its start, no delay of the next play.
 
-## Settings and mood trial (slice 7.5)
+## Settings (slice 7.5)
 - `UIPrefersShowingLanguageSettings` (Info.plist, Boolean): the Language row of the app in iOS Settings even with one language on the
   phone. Source: Apple Developer Forums thread 721302 only, not in the reference. NOT CONFIRMED until the device check.
 - `UIApplication.openSettingsURLString` (iOS 8): opens Sonance's own page in iOS Settings.
-- `AVAudioFile.framePosition` set to the middle of a file before `read(into:frameCount:)`, for the mood measure. NOT CONFIRMED: seconds
-  per track on the device.

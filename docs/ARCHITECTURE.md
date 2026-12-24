@@ -245,8 +245,6 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 - Run-out groove: `LockedGroove` (App), outside engine and queue: `RunOutSpin` turns the disc, an `AVAudioPlayer` makes the "tup".
   Patina: `DiscPatina` (Core, pure) from the listens, drawn into the disc texture; off during the self-test.
 - Settings: `Storage/LibraryStorage` (space, audio without a track), `CreditsView`, `RestoreToast`, language in iOS settings.
-- Mood trial: `MoodAnalyzer` (DSP), `MoodProbe` (Audio), `MoodGrouping` (Core), `Mood/` (App). Measures live in a file in Caches,
-  not in the database: nothing depends on them until the user has judged the groups.
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,

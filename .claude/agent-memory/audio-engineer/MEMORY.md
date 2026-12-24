@@ -4,4 +4,3 @@
 - [S5.3b EQ + limiter](project_s53b_eq_limiter.md) — one atomic box, weighted limiter ramp, CI suspects, crossfade caveat
 - [S5.3b crossfade](project_s53b_crossfade.md) — held table for a lost partner, eager arming, jumps near the middle, CI suspects
 - [S7.4 even volume](project_s74_even_volume.md) — gain in the guard keys, meter at any rate, no refresh mid-fade, CI suspects
-- [S7.5 mood trial](project_s75_mood_measurement.md) — tempo constants tuned on synthetic rhythms, onset floor, no numpy here

@@ -30,7 +30,7 @@
 17. «Spazio»: le dimensioni sono credibili? Se ci sono file senza brano, eliminali e controlla che la musica suoni ancora.
 18. «Fonti e licenze»: i testi sono chiari?
 
-## F. Misura del mood
+## F. Misura del mood (**tolta dopo la #61**, decisione del 24/12)
 19. Impostazioni → Avanzate → «Misura del mood»: avviala e lascia l'app aperta. Quanto ci mette?
 20. Apri i gruppi: i brani dentro si somigliano davvero? Dimmi quali gruppi ti convincono e quali no.
 
