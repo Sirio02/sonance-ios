@@ -550,3 +550,37 @@ device (checklist 5.5): everything about sound and outputs.
 - `UIPrefersShowingLanguageSettings` (Info.plist, Boolean): the Language row of the app in iOS Settings even with one language on the
   phone. Source: Apple Developer Forums thread 721302 only, not in the reference. Confirmed on the device (IPA #61, 12-24).
 - `UIApplication.openSettingsURLString` (iOS 8): opens Sonance's own page in iOS Settings.
+
+## Discover (Phase 8, ADR 0051; read and tried on 2026-12-24)
+**Internet Archive** (no key; tried with plain GET requests)
+- Search: `https://archive.org/advancedsearch.php?q=<Lucene>&fl[]=<field>&sort[]=downloads desc&rows=<n>&page=<n>&output=json` →
+  `response.numFound`, `response.docs[]`. Fields used: identifier, title, creator, licenseurl, date, downloads, item_size, subject. `creator`
+  and `subject` are a string or an array, or missing. Sorted paging stops at 10,000 results.
+- Query that works: `mediatype:audio AND licenseurl:*creativecommons.org* AND collection:netlabels AND (subject:jazz)`. Counts: all
+  61,667 · without ND 25,764 · hip-hop 1,461 · ambient 14,604 · jazz 1,510 · techno 5,020 · rock 3,812 · folk 1,512 · lo-fi 1,422 ·
+  electronic 11,341 · punk 1,481 · classical 450 · reggae or dub 1,445 · experimental 15,707 · funk 456 · soul 170 · indie 1,438 · world 423.
+- `licenseurl` is `http://` or `https://`, 1.0 to 4.0, and can be `publicdomain/mark/1.0/`.
+- Item: `https://archive.org/metadata/<identifier>` → `metadata`, `files[]` (name, format, size, length as "04:29" or "264.71", title, artist,
+  track, source = original | derivative). 0.7-3.1 s each. Of 20 popular items 18 have original MP3 ("VBR MP3", "320Kbps MP3",
+  "192Kbps MP3"), 17 with title and artist on every file; one has no audio, one only derivatives. Some hold the same track in
+  FLAC and MP3; some are collections of 48-94 tracks, up to 1.5 GB. Take one format per track.
+- Files: `https://archive.org/download/<identifier>/<file name, percent-encoded>`: a redirect to a data server, then 200, or 206 with
+  `Range`. About 10 MB for a 4-minute VBR MP3. Cover: the original JPEG/PNG of the item (names vary: front, cover, `__ia_thumb.jpg`);
+  thumbnail `https://archive.org/services/img/<identifier>` NOT CONFIRMED (not tried).
+- Manners (`archive.org/developers/bots.html`): a descriptive User-Agent; honour 429 and `Retry-After`. No number published: 1 request/s.
+- Terms: `archive.org/about/terms` needs JavaScript. A 2018 copy of the text of 31 Dec 2014 says access is "granted for scholarship and
+  research purposes only"; `help.archive.org/help/rights/`: use must be "non-infringing". **To be read in a browser before any code.**
+
+**YouTube** (not used; `developers.google.com/youtube/terms/developer-policies`, `.../required-minimum-functionality`)
+- No "background player, meaning a player that is not displayed in the page, tab, or screen that the user is viewing"; no separated audio,
+  no download, nothing in front of the player; at least 200 x 200 px; `Referer: https://<bundle id>`.
+- Exactly one API project per API client; no credentials in open source projects; each embedded video's Made for Kids status must be looked
+  up; stored data at most 30 days. Quota since 2026-06-01: 100 `search.list` calls a day in a bucket of their own, 10,000 units for the
+  rest (SPEC 11 says 100 units a search: outdated).
+
+**Audius** (backlog; `audius.co/documents/ApiTerms.pdf`, 2 July 2025): "you may only use session-based caching [...] any cached content [...]
+must become inaccessible and unavailable upon termination of the respective session". `api.audius.co/v1/tracks/search?query=` and
+`/v1/tracks/<id>/stream` answer without a key (MP3, about 320 kbps, ranges).
+
+**Jamendo** (not used; `devportal.jamendo.com/api_terms_of_use`, 17 Sept 2013): "Applications must not be specifically designed to cache the
+content nor offering an offline access to the content". Quote read through a summary, not verbatim.

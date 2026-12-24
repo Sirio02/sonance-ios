@@ -6,7 +6,7 @@ terms checked, before its first call (ADR 0012). API details and verification da
 ## Rules for every source
 - **Zero cost:** no paid API and no paid tier. Keys are free and of two kinds:
   - **app key** (e.g. AcoustID): a CI secret injected at build time, never in the repo or logs;
-  - **user key** (e.g. AcoustID from 2027, YouTube): typed into Settings and kept in the Keychain. It goes only
+  - **user key** (e.g. AcoustID from 2027): typed into Settings and kept in the Keychain. It goes only
     to its own source.
 - **Minimal queries:**
   - send only artist, title, album, duration, an ID, or the search text the user typed (Discover);
@@ -30,7 +30,7 @@ terms checked, before its first call (ADR 0012). API details and verification da
 - **Busy is not "not found":** an import never fails because a provider sheds load; a busy track stays
   `pending` with a retry time (`track.rec_next_at`).
 - **Cache:** on disk per provider, with a TTL and negative caching. Starting values: hits 90 days, misses 7 days,
-  YouTube metadata at most 30 days. A recognition the user accepted is a library fact and never expires.
+  A recognition the user accepted is a library fact and never expires.
   Stored in the library database (`metadata_cache`, keyed by provider + SHA-256 of the URL). iTunes responses are
   cached for matching only and never shown.
 - **Kill-switch:** Settings has a global "metadati online" off switch and one switch per source (4.3:
@@ -51,5 +51,7 @@ terms checked, before its first call (ADR 0012). API details and verification da
 | LRCLIB | synced and plain lyrics | 6 | none, User-Agent | none published, stay polite | lyrics are copyrighted → personal use, local cache | no lyrics (an instrumental is not an error) | verified (S0.4) |
 | AcoustID (+ Chromaprint port) | audio fingerprint for nameless files | 4 decision | app key + **per-user key from 2027-01-01** | 3 req/s | non-commercial; data licence NOT CONFIRMED; Chromaprint LGPL obligations NOT CONFIRMED | Inbox | deferred (ADR 0021) |
 | ShazamKit | catalog matching | — | App Service | — | error 202 on free signing | — | **not usable** (ADR 0021) |
-| YouTube Data API + IFrame Player | Discover Y1: search, visible foreground player | 8 | per-user API key | 10,000 units/day; search costs 100 | store video IDs only, metadata TTL ≤ 30 days, `Referer` header, credits link YouTube ToS and Google Privacy Policy; no background playback, no audio extraction | remove the feature (SPEC 11) | S8.0 decides |
-| Audius, Jamendo, Internet Archive | Discover Y2: full legal audio | 8 | some need a free key | to check | per-track licences (CC) | — | not approved |
+| YouTube | — | — | — | — | official player only: visible, foreground, no audio on its own | — | **not used** (ADR 0051) |
+| Internet Archive (netlabels) | Discover: search, records, MP3 files, covers | 8 | none, User-Agent | none published, 429 with `Retry-After`: 1 request/s | only items with a Creative Commons licence: author, licence and link always shown, kept with the track | no Discover (own switch) | tried 12-24 (ADR 0051); current site terms to be read before any code |
+| Audius | — | backlog | none | 10 req/s | cache for the session only | — | not used (ADR 0051) |
+| Jamendo | — | — | client_id | — | no offline use, no changes to the content | — | **not usable** (ADR 0051) |

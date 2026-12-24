@@ -83,7 +83,13 @@ it ships. Source in brackets.
 - Self-test memory: `noteMemory` reads `phys_footprint` once per step, so the maximum misses peaks (142-146 MB in #58-#60, with
   163-175 MB read right after). Read the peak iOS keeps for the process (`ledger_phys_footprint_peak` in `task_vm_info`: check that
   Swift exposes it) and log the value of every step; then see what the 30-40 MB swing is (first suspect: the three PCM slots of
-  the engine, about 21 MB each at 44.1 kHz). Margin today: 17 MB, before any web player. [7.6 device]
+  the engine, about 21 MB each at 44.1 kHz). Margin today: 17 MB. [7.6 device]
+
+## Phase 9
+- First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]
+
+## Discover, later
+- Audius as a second source, for the session only (its terms), after seeing whether Discover is used. [ADR 0051]
 
 ## Phase 7 (from the plan, not in it)
 - Playlists with combinable rules («smart»). [ADR 0048]
