@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.5 ·
-**Now: IPA #62** (mood trial removed), then gate 7.
+Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.6 ·
+**Now: gate 7**, after the user's self-test of IPA #62 (memory).
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -25,12 +25,13 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
 - **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
   volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
   fixed. CI run 51592851350. **Device 12-24: passed**, self-test 20/21, none failed
-  (`reports/slice-7.5-prova.md`); peak memory 184 MB (limit 200): look again with #62. Mood trial removed after #61.
+  (`reports/slice-7.5-prova.md`); peak memory 184 MB (limit 200): look again with #62.
+- **Slice 7.6** (12-24, IPA **#62**, build run 51649261801): mood trial removed. CI run 51633316168. Device: self-test awaited.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. CI run 51612264260, IPA #62 from `wip/slice-7.6`, `main`; self-test right after opening the app (memory).
-3. Gate 7: did higher models / effort for subagents pay off (numbers); plan of Phase 8.
+2. Report of IPA #62 (`Sonance-b62.ipa`, self-test right after opening the app): peak memory under 200 MB? Else find the cause.
+3. Gate 7 (`reports/phase-7.md`, draft): did higher models / effort for subagents pay off (numbers); plan of Phase 8.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -53,10 +54,9 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 - 12-22: edit title and artists of any track (ADR 0047). Karaoke lights the whole line, no progressive fill. Yes to an artist photo chosen from the phone.
 - 12-22: karaoke = small disc on top, text below, no scratch meanwhile, full-screen text; lyrics looked for only when
   opened (and for the next queued track); a small mark on the tracks with downloaded lyrics.
-- 12-20: gate 5 proposals confirmed: 5 ms over for a new track accepted (limit kept); no tonearm;
-  I-01 in Phase 9; no report over the cable; first play limit 150 ms (ADR 0043).
-- 12-19: 5.2b, 5.3a, 5.3b passed. Headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
-  user's Downloads as `Sonance-b<N>.ipa`. 5.3b: the crossfade applies to every automatic change, albums too.
+- 12-20: gate 5 proposals confirmed: 5 ms over for a new track accepted; no tonearm; I-01 in Phase 9; no report over the cable; first play limit 150 ms.
+- 12-19: headphones' double press changes track with «±10 s» too: keep. New IPAs go to the
+  user's Downloads as `Sonance-b<N>.ipa`. The crossfade applies to every automatic change, albums too.
 - 12-17: disc movable anywhere without moving the UI; quick actions by press-slide-release. 12-16: motto always «Let it spin.».
 - 12-08: OK to `libsqlite3-dev` on the Linux CI runner (ADR 0029). Cable import = iTunes File Sharing inbox (ADR 0022 #4).
 - 12-06: Standing OK: the agent fast-forwards `main` at every slice end; skills on a third repeat.
