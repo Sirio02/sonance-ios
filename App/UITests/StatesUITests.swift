@@ -476,17 +476,10 @@ final class StatesUITests: XCTestCase {
         }
     }
 
-    /// Scrolls Impostazioni until the Giradischi picker is hittable.
+    /// Impostazioni with the Giradischi section in the middle of the screen.
     private func showTurntable(_ app: XCUIApplication) {
         showSettings(app)
-        let picker = app.descendants(matching: .any)["disc.pressing.mode"]
-        var swipes = 0
-        while !(picker.exists && picker.isHittable) && swipes < 12 {
-            app.swipeUp()
-            swipes += 1
-        }
-        XCTAssertTrue(picker.exists, "missing the Giradischi picker")
-        settle(seconds: 0.5)
+        scroll(app, to: app.descendants(matching: .any)["disc.pressing.mode"].firstMatch)
     }
 
     /// Impostazioni → Giradischi: cover mode (picker and footer), fixed colour (swatches), and at XXXL.
@@ -1163,14 +1156,19 @@ final class StatesUITests: XCTestCase {
 
     /// Scrolls Impostazioni from the left margin: a swipe from the middle could start on a slider and move it.
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
-        var drags = 0
-        while !(element.exists && element.isHittable) && drags < 16 {
+        func drag() {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35))
             from.press(forDuration: 0.05, thenDragTo: to)
+        }
+        var drags = 0
+        while !(element.exists && element.isHittable) && drags < 16 {
+            drag()
             drags += 1
         }
         XCTAssertTrue(element.exists, "missing the setting")
+        // At the bottom edge it counts as hittable, but what comes after it is not on screen (nor made by the list) yet.
+        if element.frame.midY > app.frame.height * 0.6 { drag() }
         settle(seconds: 0.8)
     }
 
