@@ -103,14 +103,14 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Two parallel shards (BACKLOG Phase 5: one job took ~20 min and timed out once). Shard "heavy" is an explicit
-  # list; shard "rest" is the whole UI bundle minus that list, so a NEW test method lands in "rest" on its own.
+  # Three parallel shards (one job took ~20 min in Phase 5 and timed out once). "heavy" and "phase7" are explicit lists;
+  # "rest" is the whole UI bundle minus those lists, so a NEW test method lands in "rest" on its own.
   # Each shard builds on its own (build-for-testing + xctestrun upload judged not worth the extra job and artifact).
   ui-smoke:
     name: UI smoke test (Simulator, shard ${{ matrix.shard }})
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    # 12-21: heavy 28 min, rest 26 min of test. A third shard when one of them passes ~35.
+    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7". Another shard when one passes ~35.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -125,6 +125,24 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testImport
               -only-testing:SonanceUITests/SelfTestUITests
               -only-testing:SonanceUITests/AccessibilityUITests
+          - shard: phase7
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testAutomaticPlaylists
+              -only-testing:SonanceUITests/StatesUITests/testManualPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testAddToPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testNewPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testPlaylistsLargeText
+              -only-testing:SonanceUITests/StatesUITests/testStatistics
+              -only-testing:SonanceUITests/StatesUITests/testYearRecordAndPostcard
+              -only-testing:SonanceUITests/StatesUITests/testTrackPostcard
+              -only-testing:SonanceUITests/StatesUITests/testStatisticsLargeText
+              -only-testing:SonanceUITests/StatesUITests/testEvenVolumeSetting
+              -only-testing:SonanceUITests/StatesUITests/testMotorSettings
+              -only-testing:SonanceUITests/StatesUITests/testPatina
+              -only-testing:SonanceUITests/StatesUITests/testStorageAndCredits
+              -only-testing:SonanceUITests/StatesUITests/testMoodMeasurement
+              -only-testing:SonanceUITests/StatesUITests/testRestoreNotice
+              -only-testing:SonanceUITests/StatesUITests/testPlayerSpeed
           - shard: rest
             tests: >-
               -only-testing:SonanceUITests
@@ -135,6 +153,22 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testImport
               -skip-testing:SonanceUITests/SelfTestUITests
               -skip-testing:SonanceUITests/AccessibilityUITests
+              -skip-testing:SonanceUITests/StatesUITests/testAutomaticPlaylists
+              -skip-testing:SonanceUITests/StatesUITests/testManualPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testAddToPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testNewPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testPlaylistsLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testStatistics
+              -skip-testing:SonanceUITests/StatesUITests/testYearRecordAndPostcard
+              -skip-testing:SonanceUITests/StatesUITests/testTrackPostcard
+              -skip-testing:SonanceUITests/StatesUITests/testStatisticsLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testEvenVolumeSetting
+              -skip-testing:SonanceUITests/StatesUITests/testMotorSettings
+              -skip-testing:SonanceUITests/StatesUITests/testPatina
+              -skip-testing:SonanceUITests/StatesUITests/testStorageAndCredits
+              -skip-testing:SonanceUITests/StatesUITests/testMoodMeasurement
+              -skip-testing:SonanceUITests/StatesUITests/testRestoreNotice
+              -skip-testing:SonanceUITests/StatesUITests/testPlayerSpeed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
