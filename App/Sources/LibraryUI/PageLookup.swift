@@ -1,9 +1,11 @@
 import Foundation
 import Network
+import Observation
 
 /// Whether the device has a network, as the system tells it. Only a hint of when to try again: a request is what
 /// says if a source answers.
 @MainActor
+@Observable
 final class Connectivity {
     static let shared: Connectivity = Connectivity(monitoring: true)
 

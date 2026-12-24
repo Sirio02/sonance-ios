@@ -34,7 +34,8 @@ enum BackupSettings {
     static let boolKeys: Set<String> = [
         RecognitionSettings.onlineKey, RecognitionSettings.musicBrainzKey, RecognitionSettings.iTunesKey,
         RecognitionSettings.coverArtKey, RecognitionSettings.wikimediaKey,
-        RecognitionSettings.lyricsKey, equalizerEnabledKey, evenVolumeKey, slipKey, patinaKey, lockedGrooveKey,
+        RecognitionSettings.lyricsKey, RecognitionSettings.archiveKey, equalizerEnabledKey, evenVolumeKey, slipKey,
+        patinaKey, lockedGrooveKey,
     ]
     static let stringKeys: Set<String> = [
         themeKey, discPressingKey, lockScreenButtonsKey, equalizerPresetKey,

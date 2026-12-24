@@ -25,6 +25,9 @@ struct CreditsView: View {
         Source(
             name: "LRCLIB", address: "https://lrclib.net",
             text: "Testi dei brani. I diritti restano ai loro autori."),
+        Source(
+            name: "Internet Archive", address: "https://archive.org",
+            text: "Dischi della sezione Scopri. Autore e licenza Creative Commons sono nella pagina di ogni disco."),
     ]
 
     @Environment(\.theme) private var theme

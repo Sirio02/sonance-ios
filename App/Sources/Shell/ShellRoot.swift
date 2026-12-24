@@ -91,7 +91,7 @@ struct ShellRoot: View {
                 LibraryTab(shell: shell)
             }
             tabPage(.discover) {
-                PlaceholderTab(title: "Scopri", symbol: "safari", message: "Scopri arriverà in una fase successiva.")
+                DiscoverTab()
             }
             tabPage(.settings) {
                 SettingsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
@@ -140,23 +140,6 @@ private struct PlayerLayer: View {
             .opacity(shell.chromeOpacity)
             .allowsHitTesting(shell.phase == .expanded)
             .accessibilityHidden(!shell.playerHooks.isActive)
-    }
-}
-
-/// Scopri for now.
-struct PlaceholderTab: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let message: LocalizedStringKey
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(title, systemImage: symbol, description: Text(message))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.background)
-                .navigationTitle(title)
-        }
     }
 }
 

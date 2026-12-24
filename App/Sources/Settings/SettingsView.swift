@@ -409,6 +409,7 @@ private struct MetadataSection: View {
     @AppStorage(RecognitionSettings.coverArtKey) private var coverArt: Bool = true
     @AppStorage(RecognitionSettings.wikimediaKey) private var wikimedia: Bool = true
     @AppStorage(RecognitionSettings.lyricsKey) private var lyrics: Bool = true
+    @AppStorage(RecognitionSettings.archiveKey) private var archive: Bool = true
 
     var body: some View {
         Section {
@@ -429,11 +430,17 @@ private struct MetadataSection: View {
             Toggle("LRCLIB (testi dei brani)", isOn: $lyrics)
                 .disabled(!online)
                 .accessibilityIdentifier("metadata.lrclib")
+            Toggle("Internet Archive (dischi di Scopri)", isOn: $archive)
+                .disabled(!online)
+                .accessibilityIdentifier("metadata.archive")
         } header: {
             Text("Metadati online")
                 .secondaryText()
         } footer: {
-            Text("Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi.")
+            Text("""
+                Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi. A Internet Archive \
+                arrivano solo le parole che cerchi, il genere e il disco che apri.
+                """)
                 .secondaryText()
         }
         .onChange(of: online) { (_: Bool, isOn: Bool) in if isOn { RecognitionCoordinator.shared.kick() } }

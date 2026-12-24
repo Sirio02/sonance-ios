@@ -110,7 +110,8 @@ jobs:
     name: UI smoke test (Simulator, shard ${{ matrix.shard }})
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7". Another shard when one passes ~35.
+    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7",
+    # with the Discover tests of 8.1. Another shard when one passes ~35.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -142,6 +143,10 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testStorageAndCredits
               -only-testing:SonanceUITests/StatesUITests/testRestoreNotice
               -only-testing:SonanceUITests/StatesUITests/testPlayerSpeed
+              -only-testing:SonanceUITests/StatesUITests/testDiscover
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverStates
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
           - shard: rest
             tests: >-
               -only-testing:SonanceUITests
@@ -167,6 +172,10 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testStorageAndCredits
               -skip-testing:SonanceUITests/StatesUITests/testRestoreNotice
               -skip-testing:SonanceUITests/StatesUITests/testPlayerSpeed
+              -skip-testing:SonanceUITests/StatesUITests/testDiscover
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverStates
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

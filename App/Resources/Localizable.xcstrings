@@ -1341,16 +1341,6 @@
         }
       }
     },
-    "Scopri arriverà in una fase successiva.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discover comes in a later phase."
-          }
-        }
-      }
-    },
     "Scorri qui in orizzontale per cambiare brano": {
       "localizations": {
         "en": {
@@ -1371,12 +1361,12 @@
         }
       }
     },
-    "Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi.": {
+    "Sonance invia solo artista, titolo e durata, mai nomi di file o dati tuoi. A Internet Archive arrivano solo le parole che cerchi, il genere e il disco che apri.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonance only sends artist, title and duration, never file names or personal data."
+            "value": "Sonance only sends artist, title and duration, never file names or personal data. Internet Archive only receives the words you search for, the genre and the record you open."
           }
         }
       }
@@ -5817,6 +5807,406 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+          }
+        }
+      }
+    },
+    "Internet Archive (dischi di Scopri)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internet Archive (Discover records)"
+          }
+        }
+      }
+    },
+    "Dischi della sezione Scopri. Autore e licenza Creative Commons sono nella pagina di ogni disco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records of the Discover section. Each record's page names its author and Creative Commons licence."
+          }
+        }
+      }
+    },
+    "Artista, titolo o genere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist, title or genre"
+          }
+        }
+      }
+    },
+    "Scaffali": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelves"
+          }
+        }
+      }
+    },
+    "Pesca un disco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw a record"
+          }
+        }
+      }
+    },
+    "Pescane un altro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw another"
+          }
+        }
+      }
+    },
+    "Un disco a caso tra quelli liberi di Internet Archive.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A random record from the free ones on Internet Archive."
+          }
+        }
+      }
+    },
+    "Sto pescando un disco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing a record"
+          }
+        }
+      }
+    },
+    "L'archivio a volte è lento: ci vuole un momento.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive can be slow: it takes a moment."
+          }
+        }
+      }
+    },
+    "Hai pescato %@ di %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You drew %1$@ by %2$@"
+          }
+        }
+      }
+    },
+    "Tutti i generi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All genres"
+          }
+        }
+      }
+    },
+    "Hip hop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hip hop"
+          }
+        }
+      }
+    },
+    "Jazz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jazz"
+          }
+        }
+      }
+    },
+    "Funk e soul": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funk and soul"
+          }
+        }
+      }
+    },
+    "Reggae e dub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reggae and dub"
+          }
+        }
+      }
+    },
+    "Ambient": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambient"
+          }
+        }
+      }
+    },
+    "Elettronica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electronic"
+          }
+        }
+      }
+    },
+    "Techno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Techno"
+          }
+        }
+      }
+    },
+    "House": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House"
+          }
+        }
+      }
+    },
+    "Rock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rock"
+          }
+        }
+      }
+    },
+    "Indie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indie"
+          }
+        }
+      }
+    },
+    "Punk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punk"
+          }
+        }
+      }
+    },
+    "Folk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folk"
+          }
+        }
+      }
+    },
+    "Lo-fi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo-fi"
+          }
+        }
+      }
+    },
+    "Musiche dal mondo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World music"
+          }
+        }
+      }
+    },
+    "Classica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classical"
+          }
+        }
+      }
+    },
+    "Sperimentale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental"
+          }
+        }
+      }
+    },
+    "Nessun disco trovato.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No records found."
+          }
+        }
+      }
+    },
+    "L'archivio è occupato o troppo lento.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive is busy or too slow."
+          }
+        }
+      }
+    },
+    "Sei offline. Scopri torna quando c'è la rete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are offline. Discover comes back with the network."
+          }
+        }
+      }
+    },
+    "La ricerca online è spenta. Il pulsante accende «Cerca online» e Internet Archive.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online search is off. The button turns on “Search online” and Internet Archive."
+          }
+        }
+      }
+    },
+    "Internet Archive è spento nelle impostazioni.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internet Archive is turned off in Settings."
+          }
+        }
+      }
+    },
+    "Accendi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        }
+      }
+    },
+    "Accendi entrambi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on both"
+          }
+        }
+      }
+    },
+    "Cerco nell'archivio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching the archive"
+          }
+        }
+      }
+    },
+    "Continua a cercare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep searching"
+          }
+        }
+      }
+    },
+    "Altri dischi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More records"
+          }
+        }
+      }
+    },
+    "Licenza": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licence"
+          }
+        }
+      }
+    },
+    "Apri su Internet Archive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on Internet Archive"
+          }
+        }
+      }
+    },
+    "Questo disco non è più disponibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This record is no longer available"
           }
         }
       }

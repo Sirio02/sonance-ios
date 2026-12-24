@@ -115,6 +115,8 @@ targets:
         # SonanceData: never pass SonanceData objects between app code and test code (casts would fail).
         product: SonanceData
       - package: SonanceKit
+        product: SonanceServices  # DiscoverModelTests answer with its outcome types
+      - package: SonanceKit
         product: SonanceFixtures  # ImporterTests write synthetic tagged files (no real music in the repo)
     settings:
       base:

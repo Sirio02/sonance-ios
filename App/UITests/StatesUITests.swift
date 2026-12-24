@@ -1257,4 +1257,110 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 0.5)
         keep("123-suono-impostazioni", app)
     }
+
+    // MARK: Slice 8.1: Scopri (invented records, no network)
+
+    private func launchDiscover(_ demo: String = "1", theme: String = "notte", language: String = "it",
+                                contentSize: String? = nil) -> XCUIApplication {
+        let app = launch(["discover.demo": demo, "theme": theme, "shell.mini.x": "0", "shell.mini.y": "0"],
+                         language: language, contentSize: contentSize)
+        let tab = app.buttons["tab.discover"]
+        tab.tap()
+        settle(seconds: 1.0)
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Scrolls until the element can be tapped, then taps it.
+    private func reach(_ app: XCUIApplication, _ identifier: String) {
+        let target = element(app, identifier)
+        _ = target.waitForExistence(timeout: 5)
+        for _ in 0..<12 where !(target.exists && target.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(target.exists, "missing \(identifier)")
+        settle(seconds: 0.5)
+        target.tap()
+    }
+
+    private func drawOne(_ app: XCUIApplication) {
+        reach(app, "discover.draw")
+        XCTAssertTrue(element(app, "discover.drawn").waitForExistence(timeout: 10), "nothing was drawn")
+        settle(seconds: 1.0)
+    }
+
+    func testDiscover() {
+        for (first, theme) in [(140, "notte"), (145, "crema")] {
+            let app = launchDiscover(theme: theme)
+            XCTAssertTrue(element(app, "discover.draw").waitForExistence(timeout: 10), "missing the draw button")
+            keep("\(first)-scopri-\(theme)", app)
+            drawOne(app)
+            keep("\(first + 1)-scopri-pescato-\(theme)", app)
+            reach(app, "discover.shelf.jazz")
+            XCTAssertTrue(element(app, "discover.record.demo-record-01").waitForExistence(timeout: 10),
+                          "the shelf is empty")
+            settle(seconds: 1.0)
+            keep("\(first + 2)-scopri-scaffale-\(theme)", app)
+            reach(app, "discover.record.demo-record-01")
+            XCTAssertTrue(element(app, "discover.license").waitForExistence(timeout: 10), "missing the licence")
+            settle(seconds: 1.0)
+            keep("\(first + 3)-scopri-disco-\(theme)", app)
+            app.terminate()
+
+            let search = launchDiscover(theme: theme)
+            let field = search.searchFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "missing the search field")
+            field.tap()
+            let focused = search.searchFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+            XCTAssertTrue(focused.waitForExistence(timeout: 10), "the search field did not take the focus")
+            focused.typeText("faro\n")
+            XCTAssertTrue(element(search, "discover.record.demo-record-01").waitForExistence(timeout: 10),
+                          "missing the results")
+            settle(seconds: 1.0)
+            keep("\(first + 4)-scopri-risultati-\(theme)", search)
+            search.terminate()
+        }
+    }
+
+    func testDiscoverStates() {
+        let offline = launchDiscover("offline")
+        XCTAssertTrue(element(offline, "discover.offline").waitForExistence(timeout: 10), "missing the offline text")
+        keep("150-scopri-offline", offline)
+        offline.terminate()
+
+        for (name, demo, identifier) in [("151-scopri-occupato", "busy", "discover.retry"),
+                                         ("152-scopri-niente", "empty", "discover.empty")] {
+            let app = launchDiscover(demo)
+            reach(app, "discover.draw")
+            XCTAssertTrue(element(app, identifier).waitForExistence(timeout: 10), "missing \(identifier)")
+            settle(seconds: 0.5)
+            keep(name, app)
+            app.terminate()
+        }
+
+        let off = launchDiscover("off")
+        XCTAssertTrue(element(off, "discover.enable").waitForExistence(timeout: 10), "missing the switch-on button")
+        keep("153-scopri-spento", off)
+    }
+
+    func testDiscoverLargeText() {
+        let app = launchDiscover(contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        drawOne(app)
+        keep("176-scopri-testo-grande", app)
+        reach(app, "discover.drawn")
+        XCTAssertTrue(element(app, "discover.page").waitForExistence(timeout: 10), "the record did not open")
+        settle(seconds: 1.0)
+        keep("177-scopri-disco-testo-grande", app)
+    }
+
+    func testDiscoverEnglish() {
+        let app = launchDiscover(theme: "crema", language: "en")
+        drawOne(app)
+        keep("178-scopri-inglese", app)
+        reach(app, "discover.drawn")
+        XCTAssertTrue(element(app, "discover.page").waitForExistence(timeout: 10), "the record did not open")
+        settle(seconds: 1.0)
+        keep("179-scopri-disco-inglese", app)
+    }
 }

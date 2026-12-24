@@ -568,7 +568,7 @@ device (checklist 5.5): everything about sound and outputs.
   FLAC and MP3; some are collections of 48-94 tracks, up to 1.5 GB. Take one format per track.
 - Files: `https://archive.org/download/<identifier>/<file name, percent-encoded>`: a redirect to a data server, then 200, or 206 with
   `Range`. About 10 MB for a 4-minute VBR MP3. Cover: the original JPEG/PNG of the item (names vary: front, cover, `__ia_thumb.jpg`);
-  thumbnail `https://archive.org/services/img/<identifier>` NOT CONFIRMED (not tried).
+  thumbnail `https://archive.org/services/img/<identifier>` (below).
 - Manners (`archive.org/developers/bots.html`): a descriptive User-Agent; honour 429 and `Retry-After`. No number published: 1 request/s.
 - Terms (`archive.org/about/terms`, read in a browser on 12-24): still the text of 31 Dec 2014. Access is "granted for scholarship and
   research purposes only", and also: "If a Creative Commons or other license has been declared for particular material on the Archive,
@@ -584,9 +584,15 @@ device (checklist 5.5): everything about sound and outputs.
     "64Kbps MP3".
   - 13% have no `creator`: the title says it ("[ABC012] Artist - Title"); after `DiscoverNames` 2% are left without. Some titles are
     UTF-8 read as Latin-1. 5 of 31 have only WAV or FLAC, with an MP3 made by the site (`source: derivative`, `original: <file>`).
-  - A missing item answers `{}` with 200. An item answer is 3-55 KB. `services/img/<id>`: a JPEG of 12-24 KB in 0.7-2 s.
+  - A missing item answers `{}` with 200. An item answer is 3-55 KB. `services/img/<id>`: a JPEG of 12-24 KB in 0.7-2 s. At most 180 px wide, not always
+    square, `Cache-Control: max-age=300` (12-25): the app reuses its copy without asking.
   - **Speed (one evening, from the PC at home):** a search 0.7-11 s, an item 0.7-4 s (median 1.1), a whole track of 5-12 MB **5-25 s (median 14),
     once 65 s**; the server alone takes 2-13 s to begin.
+
+**Apple APIs of the pages** (slice 8.1; from memory, to be proved by the compiler and the UI tests)
+- `URLSessionDataDelegate` with a session-wide delegate: `didReceive data` counts the bytes, `didCompleteWithError` always comes, also after
+  `cancel()`. `URLRequest(url:cachePolicy: .returnCacheDataElseLoad)` with `URLCache(memoryCapacity:diskCapacity:directory:)`.
+- `UIImage.preparingThumbnail(of:)`, `AnyLayout`, `.refreshable`, `.onSubmit(of: .search)`, `DynamicProperty` with `@AppStorage` inside.
 
 **YouTube** (not used; `developers.google.com/youtube/terms/developer-policies`, `.../required-minimum-functionality`)
 - No "background player, meaning a player that is not displayed in the page, tab, or screen that the user is viewing"; no separated audio,

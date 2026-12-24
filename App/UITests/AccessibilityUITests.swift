@@ -106,6 +106,8 @@ final class AccessibilityUITests: XCTestCase {
         startMusic(shuffle, app)
         app.buttons["tab.library"].tap()
         audit("libreria", app)
+        app.buttons["tab.discover"].tap()
+        audit("scopri", app)
         app.buttons["tab.settings"].tap()
         audit("impostazioni", app)
         let mini = app.descendants(matching: .any)["miniVinyl"]

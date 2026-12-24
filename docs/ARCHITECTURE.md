@@ -246,12 +246,17 @@ crash payloads. Measurements for SPEC 12/19 come from here.
   Patina: `DiscPatina` (Core, pure) from the listens, drawn into the disc texture; off during the self-test.
 - Settings: `Storage/LibraryStorage` (space, audio without a track), `CreditsView`, `RestoreToast`, language in iOS settings.
 
-## Discover (phase 8, ADR 0051; no UI yet)
+## Discover (phase 8, ADR 0051)
 - `SonanceCore/Sources/Discover/`, pure: `DiscoverRules` (what is shown: licence, no podcasts or huge collections, one MP3 per track, order,
   cover), `DiscoverNames` (artist and title out of the labels' titles), `CreativeCommonsLicense`, `DiscoverDraw` (random year or
   page, a shelf that mixes artists and labels; downloads are never asked for), `DiscoverGenre` (the shelves).
 - `DiscoverProvider` (SonanceServices): `draw`, `search`, `record` and the addresses of files, thumbnails and pages, through the shared
   `ProviderQueue`. The cache keeps the size of a genre and the finished `DiscoverRecord`, never the site's answer (it holds an email).
+- `App/Sources/Discover/` (slice 8.1): `DiscoverCatalog` is the only door to the provider (behind `DiscoverSource`: tests and demo answer
+  without a network); `DiscoverModel.swift` holds draw, search, shelf and record; `DiscoverPicture` loads the pictures with a session of
+  its own, not the queue. Nothing is asked before a tap. The queue sends one request at a time to a site, so what nobody waits for (the
+  preparation of the next draws, a shelf or a search page left behind) is cancelled when a page asks. Switch: `metadata.archive`, under
+  "Cerca online". `-discover.demo 1|offline|busy|empty|off` shows invented records.
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
