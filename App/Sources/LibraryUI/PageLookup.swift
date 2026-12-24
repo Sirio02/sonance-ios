@@ -18,7 +18,8 @@ final class Connectivity {
     init(monitoring: Bool) {
         monitor = monitoring ? NWPathMonitor() : nil
         monitor?.pathUpdateHandler = { [weak self] (path: NWPath) in
-            let online: Bool = path.status == .satisfied
+            // `requiresConnection` (a VPN on demand): the first request is what brings the network up.
+            let online: Bool = path.status != .unsatisfied
             Task { @MainActor [weak self] in self?.isOnline = online }
         }
         monitor?.start(queue: DispatchQueue(label: "sonance.connectivity"))

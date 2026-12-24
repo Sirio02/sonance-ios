@@ -305,6 +305,8 @@ final class DiscoverShelfModel {
     @ObservationIgnored private let environment: DiscoverEnvironment
     @ObservationIgnored private var generation: Int = 0
     @ObservationIgnored private var task: Task<Void, Never>? = nil
+    /// The last request was for a new shelf, not for more records: "Riprova" repeats it.
+    @ObservationIgnored private var isReplacing: Bool = true
 
     init(genre: DiscoverGenre, environment: DiscoverEnvironment) {
         self.genre = genre
@@ -335,7 +337,7 @@ final class DiscoverShelfModel {
 
     func retry() {
         guard !isLoading else { return }
-        start(replacing: records.isEmpty)
+        start(replacing: records.isEmpty || isReplacing)
     }
 
     /// Pull to refresh. The request is a task of its own: the gesture's cancellation does not cut it.
@@ -345,6 +347,7 @@ final class DiscoverShelfModel {
     }
 
     private func start(replacing: Bool) {
+        isReplacing = replacing
         switch environment.availability() {
         case .ready: break
         case .offline:

@@ -259,9 +259,9 @@ private struct DiscoverDrawCard: View {
     }
 
     private var genreMenu: some View {
-        let name: LocalizedStringKey = model.genre.map { (genre: DiscoverGenre) -> LocalizedStringKey in
+        let name: String = model.genre.map { (genre: DiscoverGenre) -> String in
             DiscoverText.genre(genre)
-        } ?? "Tutti i generi"
+        } ?? String(localized: "Tutti i generi")
         return Menu {
             Picker("Genere", selection: Binding<DiscoverGenre?>(
                 get: { model.genre }, set: { (value: DiscoverGenre?) in model.choose(value) })) {

@@ -312,7 +312,43 @@ final class DiscoverModelTests: XCTestCase {
         XCTAssertEqual(model.records.map(\.id), ["a", "b", "c"])
     }
 
+    func testRiprovaAfterAFailedRefreshDrawsANewShelf() async throws {
+        let model: DiscoverShelfModel = DiscoverShelfModel(genre: .ambient, environment: environment)
+        model.appear()
+        await until { source.draws.count == 1 }
+        source.answerDraw(0, .found(try records(["a", "b"])))
+        await until { !model.isLoading }
+        let refresh: Task<Void, Never> = Task { await model.refresh() }
+        await until { source.draws.count == 2 }
+        source.answerDraw(1, .retryLater)
+        await refresh.value
+        XCTAssertEqual(model.problem, .busy)
+        XCTAssertEqual(model.records.map(\.id), ["a", "b"], "the old shelf stays meanwhile")
+        model.retry()
+        await until { source.draws.count == 3 }
+        source.answerDraw(2, .found(try records(["c"])))
+        await until { !model.isLoading }
+        XCTAssertEqual(model.records.map(\.id), ["c"])
+    }
+
     // MARK: - Switch and pictures
+
+    /// The tests run in Italian or English: the names come from the app.
+    func testAShelfNameTypedInTheSearchIsAGenre() {
+        XCTAssertEqual(DiscoverText.genre(named: DiscoverText.genre(.reggaeDub).uppercased()), .reggaeDub)
+        XCTAssertEqual(DiscoverText.genre(named: " " + DiscoverText.genre(.funkSoul)), .funkSoul)
+        XCTAssertNil(DiscoverText.genre(named: DiscoverText.genre(.jazz)), "the site's own word: titles and authors too")
+        XCTAssertNil(DiscoverText.genre(named: "faro"))
+        XCTAssertNil(DiscoverText.genre(named: " "))
+    }
+
+    func testWhichPicturesAreAskedAgain() {
+        for status: Int? in [nil, 200, 429, 500, 503] {
+            XCTAssertTrue(DiscoverPictureLoader.isWorthAnotherTry(status: status, isTooBig: false))
+        }
+        XCTAssertFalse(DiscoverPictureLoader.isWorthAnotherTry(status: 404, isTooBig: false))
+        XCTAssertFalse(DiscoverPictureLoader.isWorthAnotherTry(status: 200, isTooBig: true))
+    }
 
     func testTheArchiveSwitchNeedsTheOnlineOne() {
         XCTAssertTrue(RecognitionSettings.current(defaults).useDiscover, "on by default")

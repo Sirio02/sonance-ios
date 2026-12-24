@@ -204,6 +204,15 @@ final class DiscoverProviderTests: XCTestCase {
         XCTAssertEqual(nothing, .notFound)
     }
 
+    func testAGenreNeedsNoWords() async {
+        let fake: FakeTransport = FakeTransport()
+        await fake.stub("experimental", [answer([doc("a")], total: 1)])
+        guard case .found(let page) = await provider(fake).search(text: "", genre: .experimental) else {
+            return XCTFail("nothing found")
+        }
+        XCTAssertEqual(page.records.map { (record: DiscoverSummary) -> String in record.id }, ["a"])
+    }
+
     // MARK: Draw
 
     func testADrawAsksTheSizeOnceThenOnePage() async throws {

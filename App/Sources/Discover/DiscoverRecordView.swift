@@ -79,7 +79,9 @@ struct DiscoverRecordView: View {
             }
             links(record.summary.license)
         } else if model.isGone {
-            DiscoverNotice(text: "Questo disco non è più disponibile", identifier: "discover.empty")
+            // Gone from the site, or its files are not ones the app can play: the item's page says which.
+            DiscoverNotice(text: "Sonance non può mostrare i brani di questo disco.", identifier: "discover.empty")
+            links(summary.license)
         } else {
             pending(availability)
             links(summary.license)

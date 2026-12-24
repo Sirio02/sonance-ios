@@ -32,6 +32,7 @@ private struct DiscoverDownload: Sendable {
     /// nil unless the whole picture arrived with status 200.
     let data: Data?
     let status: Int?
+    var isTooBig: Bool = false
 }
 
 /// The session's delegate. `@unchecked Sendable`: `pending` is only touched under `lock`.
@@ -81,7 +82,9 @@ private final class DiscoverPictureReceiver: NSObject, URLSessionDataDelegate, @
         let status: Int? = (dataTask.response as? HTTPURLResponse)?.statusCode
         var keep: Bool = false
         lock.lock()
-        if var entry: Pending = pending[dataTask.taskIdentifier], status == 200 {
+        // The size the site declares, -1 when it says none: a picture too big is refused at its first bytes.
+        if var entry: Pending = pending[dataTask.taskIdentifier], status == 200,
+           dataTask.countOfBytesExpectedToReceive <= Int64(entry.buffer.limit) {
             keep = entry.buffer.append(data)
             pending[dataTask.taskIdentifier] = entry
         }
@@ -96,16 +99,30 @@ private final class DiscoverPictureReceiver: NSObject, URLSessionDataDelegate, @
         lock.unlock()
         guard let entry: Pending = entry else { return }
         let isWhole: Bool = error == nil && status == 200 && !entry.buffer.isOver
-        entry.continuation.resume(returning: DiscoverDownload(data: isWhole ? entry.buffer.data : nil, status: status))
+        entry.continuation.resume(
+            returning: DiscoverDownload(
+                data: isWhole ? entry.buffer.data : nil, status: status,
+                isTooBig: entry.buffer.isOver || task.countOfBytesExpectedToReceive > Int64(entry.buffer.limit)))
     }
 }
 
-/// Downloads the pictures of "Scopri", apart from the provider queue: three at a time, 50 MB of disk cache, a limit on
-/// the bytes accepted, and a minute of rest when the site says it is busy.
+/// How the request of a picture ended.
+enum DiscoverPictureAnswer<Value: Sendable>: Sendable {
+    case found(Value)
+    /// Missing, too big or not a picture: not asked again.
+    case nothing
+    /// No network, a busy site, or the minute of rest: worth another try while the picture is on screen.
+    case later
+}
+
+/// Downloads the pictures of "Scopri", apart from the provider queue: three at a time, a disk cache, a limit on the
+/// bytes accepted, and a minute of rest when the site says it is busy.
 actor DiscoverPictureLoader {
     static let shared: DiscoverPictureLoader = DiscoverPictureLoader()
     static let thumbnailLimit: Int = 2 * 1024 * 1024
-    static let coverLimit: Int = 6 * 1024 * 1024
+    static let coverLimit: Int = Int(DiscoverRules.maximumCoverBytes)
+    /// `URLCache` keeps no answer larger than a twentieth of its size.
+    private static let diskCapacity: Int = coverLimit * 21
     private static let slots: Int = 3
     private static let rest: Duration = .seconds(60)
 
@@ -131,7 +148,7 @@ actor DiscoverPictureLoader {
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
         configuration.urlCache = URLCache(
-            memoryCapacity: 0, diskCapacity: 50 * 1024 * 1024,
+            memoryCapacity: 0, diskCapacity: DiscoverPictureLoader.diskCapacity,
             directory: URL.cachesDirectory.appending(path: "DiscoverPictures", directoryHint: .isDirectory))
         let receiver: DiscoverPictureReceiver = DiscoverPictureReceiver()
         self.receiver = receiver
@@ -140,11 +157,10 @@ actor DiscoverPictureLoader {
         self.userAgent = ProviderQueue.userAgent(version: version)
     }
 
-    /// nil when the picture is missing, too big, not wanted any more, or the site asked for a rest.
-    func data(url: URL, limit: Int) async -> Data? {
-        guard !isResting, await acquire() else { return nil }
+    func data(url: URL, limit: Int) async -> DiscoverPictureAnswer<Data> {
+        guard !isResting, await acquire() else { return .later }
         defer { release() }
-        guard !isResting, !Task.isCancelled else { return nil }
+        guard !isResting, !Task.isCancelled else { return .later }
         // The site gives a picture five minutes; a record's cover does not change.
         var request: URLRequest = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -152,7 +168,16 @@ actor DiscoverPictureLoader {
         if answer.status == 429 || answer.status == 503 {
             restUntil = ContinuousClock.now.advanced(by: DiscoverPictureLoader.rest)
         }
-        return answer.data
+        if let data: Data = answer.data { return .found(data) }
+        return DiscoverPictureLoader.isWorthAnotherTry(status: answer.status, isTooBig: answer.isTooBig)
+            ? .later : .nothing
+    }
+
+    /// No answer, a busy site (429, 5xx), or an answer 200 that broke off.
+    static func isWorthAnotherTry(status: Int?, isTooBig: Bool) -> Bool {
+        guard !isTooBig else { return false }
+        guard let status: Int = status else { return true }
+        return status == 200 || status == 429 || status >= 500
     }
 
     private var isResting: Bool {
@@ -227,11 +252,25 @@ enum DiscoverPictures {
         return DiscoverPictureCache.shared.image(key(id, nil, thumbnailPixels))
     }
 
-    /// nil when there is none, it cannot be read, or it may not be asked for now.
+    /// The picture, asked again (`Connectivity.delays`, once each) while the view that wants it is there.
     @MainActor
     static func image(id: String, coverFile: String?, pixels: Int) async -> UIImage? {
+        for attempt: Int in 0...Connectivity.delays.count {
+            switch await answer(id: id, coverFile: coverFile, pixels: pixels) {
+            case .found(let image): return image
+            case .nothing: return nil
+            case .later:
+                guard attempt < Connectivity.delays.count,
+                    await Connectivity.shared.waitToRetry(attempt: attempt) else { return nil }
+            }
+        }
+        return nil
+    }
+
+    @MainActor
+    private static func answer(id: String, coverFile: String?, pixels: Int) async -> DiscoverPictureAnswer<UIImage> {
         let name: String = key(id, coverFile, pixels)
-        if let hit: UIImage = DiscoverPictureCache.shared.image(name) { return hit }
+        if let hit: UIImage = DiscoverPictureCache.shared.image(name) { return .found(hit) }
         let image: UIImage?
         if let fixture: PressingFixture = DiscoverDemo.fixture(id: id) {
             image = await Task.detached(priority: .utility) { () -> UIImage? in
@@ -239,18 +278,25 @@ enum DiscoverPictures {
             }.value
         } else {
             // The demo never opens a connection.
-            guard DiscoverDemo.mode == nil, DiscoverEnvironment.app.availability() == .ready else { return nil }
+            // Switched off or offline: the view asks again when that changes.
+            guard DiscoverDemo.mode == nil, DiscoverEnvironment.app.availability() == .ready else { return .nothing }
             let url: URL? = coverFile.map { (file: String) -> URL? in DiscoverProvider.fileURL(id: id, fileName: file) }
                 ?? DiscoverProvider.thumbnailURL(id: id)
             let limit: Int = coverFile == nil ? DiscoverPictureLoader.thumbnailLimit : DiscoverPictureLoader.coverLimit
-            guard let url: URL = url, let data: Data = await DiscoverPictureLoader.shared.data(url: url, limit: limit)
-            else { return nil }
+            guard let url: URL = url else { return .nothing }
+            let data: Data
+            switch await DiscoverPictureLoader.shared.data(url: url, limit: limit) {
+            case .found(let bytes): data = bytes
+            case .nothing: return .nothing
+            case .later: return .later
+            }
             image = await Task.detached(priority: .utility) { () -> UIImage? in
                 return DiscoverPictures.decode(data, pixels: pixels)
             }.value
         }
-        if let image: UIImage = image { DiscoverPictureCache.shared.store(image, key: name) }
-        return image
+        guard let image: UIImage = image else { return .nothing }
+        DiscoverPictureCache.shared.store(image, key: name)
+        return .found(image)
     }
 
     private static func decode(_ data: Data, pixels: Int) -> UIImage? {
@@ -324,7 +370,7 @@ struct DiscoverPicture: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: max(points * 0.06, 3), style: .continuous))
             .accessibilityHidden(true)
-            .task(id: LoadKey(id: id, coverFile: coverFile, pixels: pixels, isReady: access.availability == .ready)) {
+            .task(id: LoadKey(id: id, coverFile: nil, pixels: 0, isReady: access.availability == .ready)) {
                 let small: UIImage? = await DiscoverPictures.image(
                     id: id, coverFile: nil, pixels: DiscoverPictures.thumbnailPixels)
                 if Task.isCancelled { return }
@@ -332,6 +378,9 @@ struct DiscoverPicture: View {
                     thumbnail = small
                     onThumbnail(small)
                 }
+            }
+            // On its own: a thumbnail that is asked again must not hold the cover back.
+            .task(id: LoadKey(id: id, coverFile: coverFile, pixels: pixels, isReady: access.availability == .ready)) {
                 guard let file: String = coverFile else { return }
                 let large: UIImage? = await DiscoverPictures.image(id: id, coverFile: file, pixels: pixels)
                 if !Task.isCancelled, let large: UIImage = large { cover = large }

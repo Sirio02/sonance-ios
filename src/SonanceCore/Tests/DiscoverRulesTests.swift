@@ -233,6 +233,9 @@ final class DiscoverRulesTests: XCTestCase {
         XCTAssertEqual(
             DiscoverRules.cover([picture("Archive.org_icon.jpg"), picture("badge.jpg", bytes: 22_000), picture("z.jpg")]),
             "z.jpg")
+        XCTAssertEqual(
+            DiscoverRules.cover([picture("front.png", bytes: 9_000_000), picture("cover.jpg")]), "cover.jpg",
+            "more than the app downloads for a picture")
         XCTAssertNil(DiscoverRules.cover([
             picture("front.jpg", bytes: 90_000_000), picture("front.jpg", bytes: 900),
             picture("front_thumb.jpg", isOriginal: false), picture("front.pdf"),

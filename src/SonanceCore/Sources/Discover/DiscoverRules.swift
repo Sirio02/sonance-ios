@@ -11,7 +11,9 @@ public enum DiscoverRules {
     /// A longer file is a mix or a broadcast, and the first sound waits for the whole of it.
     static let maximumTrackSeconds: Double = 30 * 60
     static let maximumTrackBytes: Int64 = 80_000_000
-    static let coverBytes: ClosedRange<Int64> = 5_000...15_000_000
+    /// A larger picture is never chosen, and the app stops a download that passes it.
+    public static let maximumCoverBytes: Int64 = 6_000_000
+    static let coverBytes: ClosedRange<Int64> = 5_000...maximumCoverBytes
     static let maximumIDLength: Int = 200
 
     private static let notRecordSubjects: Set<String> = [

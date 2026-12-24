@@ -108,15 +108,17 @@ public struct DiscoverProvider: Sendable {
 
     // MARK: - Search
 
-    /// Records whose title, author or subjects hold every word, the site's best matches first.
+    /// Records whose title, author or subjects hold every word, the site's best matches first. With a genre the text may be
+    /// empty: every record of the genre.
     /// - Parameter page: 1-based, from `DiscoverResults.nextPage`.
     public func search(
         text: String, genre: DiscoverGenre? = nil, page: Int = 1, priority: ProviderQueue.Priority = .visible
     ) async -> DiscoverOutcome<DiscoverResults> {
-        guard let words: String = DiscoverProvider.wordsQuery(text) else { return .notFound }
+        let words: String? = DiscoverProvider.wordsQuery(text)
+        if words == nil && genre == nil { return .notFound }
         let size: Int = DiscoverDraw.pageSize
         guard page >= 1, page * size <= DiscoverDraw.reachable else { return .notFound }
-        let query: String = DiscoverProvider.query(scope: DiscoverScope(genre: genre)) + words
+        let query: String = DiscoverProvider.query(scope: DiscoverScope(genre: genre)) + (words ?? "")
         guard let url: URL = DiscoverProvider.searchURL(query: query, sort: nil, page: page, rows: size),
               let answer: SearchAnswer = await search(url, priority: priority) else { return .retryLater }
         let hasMore: Bool = page * size < answer.total && (page + 1) * size <= DiscoverDraw.reachable

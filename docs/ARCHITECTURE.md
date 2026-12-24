@@ -254,7 +254,7 @@ crash payloads. Measurements for SPEC 12/19 come from here.
   `ProviderQueue`. The cache keeps the size of a genre and the finished `DiscoverRecord`, never the site's answer (it holds an email).
 - `App/Sources/Discover/` (slice 8.1): `DiscoverCatalog` is the only door to the provider (behind `DiscoverSource`: tests and demo answer
   without a network); `DiscoverModel.swift` holds draw, search, shelf and record; `DiscoverPicture` loads the pictures with a session of
-  its own, not the queue. Nothing is asked before a tap. The queue sends one request at a time to a site, so what nobody waits for (the
+  its own, not the queue, and asks again while it is on screen. Nothing is asked before a tap. The queue sends one request at a time to a site, so what nobody waits for (the
   preparation of the next draws, a shelf or a search page left behind) is cancelled when a page asks. Switch: `metadata.archive`, under
   "Cerca online". `-discover.demo 1|offline|busy|empty|off` shows invented records.
 

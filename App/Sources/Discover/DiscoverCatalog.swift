@@ -64,13 +64,23 @@ final class DiscoverCatalog: DiscoverSource {
     func search(text: String, page: Int) async -> DiscoverOutcome<DiscoverResults> {
         preparation?.cancel()
         guard let provider: DiscoverProvider = allowed else { return .retryLater }
-        let outcome: DiscoverOutcome<DiscoverResults> = await provider.search(text: text, page: page)
+        let outcome: DiscoverOutcome<DiscoverResults> = await DiscoverCatalog.search(text, page: page, with: provider)
         switch outcome {
         case .found(let results): DiagLog.log("discover: search page=\(page) found=\(results.records.count)")
         case .notFound: DiagLog.log("discover: search nothing")
         case .retryLater: DiagLog.log("discover: search later")
         }
         return outcome
+    }
+
+    /// The Italian name of a shelf ("Sperimentale") means the genre: the labels write "experimental".
+    private static func search(
+        _ text: String, page: Int, with provider: DiscoverProvider
+    ) async -> DiscoverOutcome<DiscoverResults> {
+        if let genre: DiscoverGenre = DiscoverText.genre(named: text) {
+            return await provider.search(text: "", genre: genre, page: page)
+        }
+        return await provider.search(text: text, page: page)
     }
 
     func record(id: String) async -> DiscoverOutcome<DiscoverRecord> {

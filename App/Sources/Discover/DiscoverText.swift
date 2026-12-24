@@ -5,24 +5,35 @@ import SwiftUI
 /// The words of "Scopri". Titles and artists are data and are never looked up in the string catalog.
 @MainActor
 enum DiscoverText {
-    static func genre(_ genre: DiscoverGenre) -> LocalizedStringKey {
+    static func genre(_ genre: DiscoverGenre) -> String {
         switch genre {
-        case .hipHop: return "Hip hop"
-        case .jazz: return "Jazz"
-        case .funkSoul: return "Funk e soul"
-        case .reggaeDub: return "Reggae e dub"
-        case .ambient: return "Ambient"
-        case .electronic: return "Elettronica"
-        case .techno: return "Techno"
-        case .house: return "House"
-        case .rock: return "Rock"
-        case .indie: return "Indie"
-        case .punk: return "Punk"
-        case .folk: return "Folk"
-        case .loFi: return "Lo-fi"
-        case .world: return "Musiche dal mondo"
-        case .classical: return "Classica"
-        case .experimental: return "Sperimentale"
+        case .hipHop: return String(localized: "Hip hop")
+        case .jazz: return String(localized: "Jazz")
+        case .funkSoul: return String(localized: "Funk e soul")
+        case .reggaeDub: return String(localized: "Reggae e dub")
+        case .ambient: return String(localized: "Ambient")
+        case .electronic: return String(localized: "Elettronica")
+        case .techno: return String(localized: "Techno")
+        case .house: return String(localized: "House")
+        case .rock: return String(localized: "Rock")
+        case .indie: return String(localized: "Indie")
+        case .punk: return String(localized: "Punk")
+        case .folk: return String(localized: "Folk")
+        case .loFi: return String(localized: "Lo-fi")
+        case .world: return String(localized: "Musiche dal mondo")
+        case .classical: return String(localized: "Classica")
+        case .experimental: return String(localized: "Sperimentale")
+        }
+    }
+
+    /// The genre whose shelf has this name, when the site's own words for it are others: "Jazz" is searched as it is, in
+    /// titles and authors too.
+    static func genre(named text: String) -> DiscoverGenre? {
+        let wanted: String = NameFold.fold(text)
+        guard !wanted.isEmpty else { return nil }
+        return DiscoverGenre.allCases.first { (each: DiscoverGenre) -> Bool in
+            NameFold.fold(genre(each)) == wanted
+                && !each.subjects.contains { (subject: String) -> Bool in NameFold.fold(subject) == wanted }
         }
     }
 

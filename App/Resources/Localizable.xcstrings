@@ -6201,12 +6201,12 @@
         }
       }
     },
-    "Questo disco non è più disponibile": {
+    "Sonance non può mostrare i brani di questo disco.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This record is no longer available"
+            "value": "Sonance can't show the tracks of this record."
           }
         }
       }
