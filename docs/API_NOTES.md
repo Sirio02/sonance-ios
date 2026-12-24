@@ -537,16 +537,16 @@ device (checklist 5.5): everything about sound and outputs.
 ## Statistics, postcard, even volume (slices 7.3-7.4, ADR 0049, 0050; from memory, to be proved by the compiler)
 - Swift Charts (iOS 16): `Chart`, `BarMark`, `AxisMarks`, `AxisValueLabel`, `chartXScale(domain:)`; `chartXSelection(value:)` (iOS 17).
   Accessibility: `AXChartDescriptorRepresentable`, `accessibilityChartDescriptor(_:)` (iOS 15).
-- `NSPhotoLibraryAddUsageDescription`: "Save Image" in the share sheet needs it, the app is closed by iOS without it. NOT CONFIRMED on
-  the device: the question at the first postcard saved.
+- `NSPhotoLibraryAddUsageDescription`: "Save Image" in the share sheet needs it, the app is closed by iOS without it. Confirmed on the
+  device (IPA #61, 12-24).
 - ImageIO: `CGImageDestinationCreateWithURL`, IPTC caption and TIFF description. Core Text: `CTLineGetBoundsWithOptions`, `CTLineDraw`.
 - `UIApplication.significantTimeChangeNotification`: midnight, another time zone, a clock set by hand.
 - `AVAudioFile.read(into:frameCount:)` over a whole file, off the main actor, for the loudness. NOT CONFIRMED: seconds per track on
   the device.
-- `AVAudioPlayer(data:)` with `numberOfLoops = -1` and `setVolume(_:fadeDuration:)` for the run-out groove, beside the paused engine. NOT
-  CONFIRMED on the device: no click at its start, no delay of the next play.
+- `AVAudioPlayer(data:)` with `numberOfLoops = -1` and `setVolume(_:fadeDuration:)` for the run-out groove, beside the paused engine. Confirmed
+  by ear on the device (IPA #61, 12-24).
 
 ## Settings (slice 7.5)
 - `UIPrefersShowingLanguageSettings` (Info.plist, Boolean): the Language row of the app in iOS Settings even with one language on the
-  phone. Source: Apple Developer Forums thread 721302 only, not in the reference. NOT CONFIRMED until the device check.
+  phone. Source: Apple Developer Forums thread 721302 only, not in the reference. Confirmed on the device (IPA #61, 12-24).
 - `UIApplication.openSettingsURLString` (iOS 8): opens Sonance's own page in iOS Settings.

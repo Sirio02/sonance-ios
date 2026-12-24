@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settings** (plan in `reports/phase-6.md`) · `main` = 7.5 ·
-**Now: IPA #62** (mood trial removed) after the self-test report of #61, then gate 7.
+**Now: IPA #62** (mood trial removed), then gate 7.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`; gate 4 passed
@@ -24,11 +24,12 @@ Updated: 2026-12-24 (s32) · Phase: **7 — Playlists, statistics, sound, settin
   **Device 12-24: passed**, self-test 19/21, none failed (`reports/slice-7.2-prova.md`).
 - **Slices 7.3-7.5** (12-23..24, IPA **#61**, build run 51604635385, ADR 0049, 0050): statistics, Disco dell'anno, postcard; even
   volume (migration 15), motor, speed, run-out groove, patina; language, space, credits; mood trial. Reviews: 7 findings
-  fixed. CI run 51592851350. **Device 12-24: tests passed** (user), report to come. Mood trial removed after #61.
+  fixed. CI run 51592851350. **Device 12-24: passed**, self-test 20/21, none failed
+  (`reports/slice-7.5-prova.md`); peak memory 184 MB (limit 200): look again with #62. Mood trial removed after #61.
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable per ADR 0010 table)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` holds for all of Phase 7 (12-23).
-2. Read the self-test and report of #61, write `reports/slice-7.5-prova.md`; CI, IPA #62 from `wip/slice-7.6`, `main`.
+2. CI run 51612264260, IPA #62 from `wip/slice-7.6`, `main`; self-test right after opening the app (memory).
 3. Gate 7: did higher models / effort for subagents pay off (numbers); plan of Phase 8.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -71,8 +72,7 @@ Recognition: exact end-to-end count (estimate ≥ 80%, trials 3-4) and enrichmen
 checked on Picard's source only); wake-up timer only in the foreground ·
 Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
 copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
-Language row in iOS Settings (`UIPrefersShowingLanguageSettings`), run-out sound beside the paused engine, seconds per track of
-the loudness measure: numbers in the report of #61 · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
+Seconds per track of the loudness measure · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
