@@ -820,7 +820,7 @@ final class PlayerModel {
             updateGuestDemand()
             return
         }
-        if isPlaying, !isSelfTesting, guests.fileURL(of: id) == nil {
+        if isPlaying, !isSelfTesting, !isHere(list[index]) {
             sleep.userActed()
             guestRequest = GuestRequest(list: list, index: index)
             retryGuest(id)
@@ -839,6 +839,11 @@ final class PlayerModel {
     /// The first track from `index` on that the site still has.
     private func firstOnSite(_ list: [TrackRow], from index: Int) -> Int? {
         return list.indices.first { (place: Int) -> Bool in place >= index && !guests.isGone(list[place].id) }
+    }
+
+    /// It can play at once: a track of the library (a record that is partly in it), or a guest with its file.
+    private func isHere(_ row: TrackRow) -> Bool {
+        return !row.isGuest || guests.fileURL(of: row.id) != nil
     }
 
     /// A guest without its file, unlike a library track, is not gone: it is on its way.
@@ -927,7 +932,7 @@ final class PlayerModel {
                 updateGuestDemand()
                 return
             }
-            if guests.fileURL(of: request.list[index].id) != nil {
+            if isHere(request.list[index]) {
                 start(request.list, at: index)
             } else {
                 guestRequest = GuestRequest(list: request.list, index: index)

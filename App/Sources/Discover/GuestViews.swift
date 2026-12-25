@@ -133,33 +133,30 @@ enum GuestListening {
     /// The track on the disc: play or pause. The one asked for: give it up. Any other: the record from there.
     static func tap(_ record: DiscoverRecord, at index: Int) {
         let player: PlayerModel = PlayerModel.shared
-        let rows: [TrackRow] = player.guests.rows(of: record)
-        guard rows.indices.contains(index) else { return }
-        // A record that is in the library plays from there, with its listens and likes; what is already on the disc goes on.
-        let own: [TrackRow] = libraryRows(of: record)
-        if !own.isEmpty, !isOnDisc(rows[index].id) {
-            if player.nowPlaying?.id == own[index].id { player.toggle() } else { player.play(own, startAt: index) }
-            return
-        }
+        let shown: [TrackRow] = shownRows(record)
+        guard shown.indices.contains(index) else { return }
         player.guests.prepareLook(of: record)  // the folder may have been emptied since the page opened
-        if player.guestRequest?.trackID != rows[index].id, player.nowPlaying?.id == rows[index].id {
+        // The place that was tapped, or the next one there is.
+        let places: [Int] = shown.indices.filter { (place: Int) -> Bool in !player.guests.isGone(shown[place].id) }
+        guard let start: Int = places.firstIndex(where: { (place: Int) -> Bool in place >= index }) else { return }
+        let list: [TrackRow] = places.map { (place: Int) -> TrackRow in shown[place] }
+        if player.guestRequest?.trackID != list[start].id, player.nowPlaying?.id == list[start].id {
             player.toggle()
+        } else if list[start].isGuest {
+            player.playGuests(list, startAt: start)
         } else {
-            player.playGuests(rows, startAt: index)
+            player.play(list, startAt: start)
         }
     }
 
-    /// The library's tracks of a record, when it has them all; empty otherwise.
-    static func libraryRows(of record: DiscoverRecord) -> [TrackRow] {
-        let rows: [TrackRow] = DiscoverKeeper.shared.libraryRows(of: record).compactMap { (row: TrackRow?) -> TrackRow? in row }
-        return rows.count == record.tracks.count ? rows : []
-    }
-
-    /// The IDs the page goes by, a place each: the library's track, or the guest while it is the one on the disc.
-    static func shownIDs(_ record: DiscoverRecord, guests: [Int64]) -> [Int64] {
-        let own: [TrackRow] = libraryRows(of: record)
-        guard own.count == guests.count else { return guests }
-        return zip(guests, own).map { (guest: Int64, row: TrackRow) -> Int64 in isOnDisc(guest) ? guest : row.id }
+    /// The record as the page plays it, a row for each place: the library's track where there is one, with its listens and
+    /// likes, else the guest. A guest that is on the disc is not taken off it by a copy that has just come in.
+    static func shownRows(_ record: DiscoverRecord) -> [TrackRow] {
+        let guests: [TrackRow] = GuestShelf.shared.rows(of: record)
+        return zip(guests, DiscoverKeeper.shared.libraryRows(of: record)).map { (guest: TrackRow, own: TrackRow?) -> TrackRow in
+            guard let own: TrackRow = own, !isOnDisc(guest.id) else { return guest }
+            return own
+        }
     }
 
     private static func isOnDisc(_ id: Int64) -> Bool {

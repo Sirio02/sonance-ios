@@ -10,7 +10,7 @@ extension DiscoverLibrary {
 
     static let demo: DiscoverLibrary = DiscoverLibrary(
         owned: { (record: DiscoverRecord) async -> [String: TrackRow]? in demoOwned[record.summary.id] ?? [:] },
-        savePicture: { (_: DiscoverRecord, _: URL) async in },
+        savePicture: { (_: DiscoverRecord, _: URL) async -> Bool in true },
         importRecord: { (kept: KeptRecord, folder: URL) async in
             try? await Task.sleep(for: .milliseconds(600))
             var rows: [TrackRow] = LibraryDemo.albumTiles().flatMap { (tile: AlbumTile) -> [TrackRow] in

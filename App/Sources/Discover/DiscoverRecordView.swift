@@ -66,7 +66,8 @@ struct DiscoverRecordView: View {
         let connectivity: Connectivity = Connectivity.shared
         guard isShown, isTabVisible, scenePhase != .background, connectivity.isOnline, !connectivity.isMetered,
             access.availability == .ready, let record: DiscoverRecord = model.record,
-            DiscoverKeeper.shared.isKnown(record), GuestListening.libraryRows(of: record).isEmpty else { return nil }
+            DiscoverKeeper.shared.isKnown(record), trackIDs.count == record.tracks.count,
+            DiscoverKeeper.shared.libraryRows(of: record).first == .some(nil) else { return nil }
         return trackIDs.first
     }
 
@@ -104,7 +105,7 @@ struct DiscoverRecordView: View {
     private func content(_ availability: DiscoverAvailability) -> some View {
         if let record: DiscoverRecord = model.record {
             if trackIDs.count == record.tracks.count {
-                let shown: [Int64] = GuestListening.shownIDs(record, guests: trackIDs)
+                let shown: [Int64] = GuestListening.shownRows(record).map(\.id)
                 GuestListenCard(record: record, trackIDs: shown)
                 DiscoverKeepCard(record: record)
                 ForEach(Array(record.tracks.enumerated()), id: \.offset) { (index: Int, track: DiscoverTrack) in

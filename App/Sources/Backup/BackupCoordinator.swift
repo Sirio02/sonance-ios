@@ -186,6 +186,7 @@ final class BackupCoordinator {
         }
         ImportCoordinator.shared.sceneDidBecomeActive()
         RecognitionCoordinator.shared.sceneDidBecomeActive()
+        DiscoverKeeper.shared.sceneDidBecomeActive()
     }
 
     private func beginRun() -> Int {

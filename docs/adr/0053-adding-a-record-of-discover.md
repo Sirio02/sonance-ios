@@ -13,7 +13,7 @@ the music. A Creative Commons licence asks that author, licence and link stay wi
    The file comes through the temporary folder and is copied, so a track already listened to is not downloaded again.
 3. **Off Wi-Fi** the app says the size and asks: now, or when Wi-Fi is back. The yes is stored with the record; without it a Wi-Fi that
    drops stops the work between two states, and its return resumes it.
-4. **Space:** twice what is missing plus 200 MB must be free, since the import copies.
+4. **Space:** twice what is missing, once what is here (the import copies it) and 200 MB must be free, checked again before the import.
 5. **No background `URLSession`:** with the app closed the work stops and goes on at the next opening. With music playing it goes on anyway.
 6. **The one import pipeline** takes the folder (`ImportSourceKind.discover`): duplicates, hash, validation and resume are the ones of any
    file. Title, artist, album, number and year come from the page, not from the tags; genre, gain and picture stay the file's. The record's
@@ -22,7 +22,9 @@ the music. A Creative Commons licence asks that author, licence and link stay wi
    already keeps its data and only gains the origin.
 8. **No lookup online** for these tracks (`enriched_at` is set at once) nor for their album: a namesake would bring a wrong cover or a list
    of tracks the record never had.
-9. **A record that is all in the library plays from there**, with listens and likes; the guest that is on the disc is not cut short.
+   The cover has one chance only, so the import waits for it once; at the second try the record goes in without it.
+9. **A track that is in the library plays from there**, with its listens and likes, the others of the record as guests; the guest that is
+   on the disc is not cut short.
 
 ## Consequences
 - A batch found in a backup without its folder is dropped in silence.

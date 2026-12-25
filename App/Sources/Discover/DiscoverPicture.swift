@@ -257,16 +257,24 @@ enum DiscoverPictures {
     /// The picture, asked again (`Connectivity.delays`, once each) while the view that wants it is there.
     @MainActor
     static func image(id: String, coverFile: String?, pixels: Int) async -> UIImage? {
+        guard case .found(let image) = await fetch(id: id, coverFile: coverFile, pixels: pixels) else { return nil }
+        return image
+    }
+
+    /// The same, telling "there is none" from "not now".
+    @MainActor
+    static func fetch(id: String, coverFile: String?, pixels: Int) async -> DiscoverPictureAnswer<UIImage> {
         for attempt: Int in 0...Connectivity.delays.count {
             switch await answer(id: id, coverFile: coverFile, pixels: pixels) {
-            case .found(let image): return image
-            case .nothing: return nil
+            case .found(let image): return .found(image)
+            // Offline or switched off, nothing was asked.
+            case .nothing: return DiscoverEnvironment.app.availability() == .ready ? .nothing : .later
             case .later:
                 guard attempt < Connectivity.delays.count,
-                    await Connectivity.shared.waitToRetry(attempt: attempt) else { return nil }
+                    await Connectivity.shared.waitToRetry(attempt: attempt) else { return .later }
             }
         }
-        return nil
+        return .later
     }
 
     @MainActor

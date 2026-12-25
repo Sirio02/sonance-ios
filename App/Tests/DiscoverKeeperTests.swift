@@ -11,11 +11,12 @@ private final class LibraryFake {
     var imports: [[Int]] = []
     /// false: the import stops half way and leaves the folder.
     var finishes: Bool = true
+    var hasPicture: Bool = true
 
     var library: DiscoverLibrary {
         return DiscoverLibrary(
             owned: { (_: DiscoverRecord) async -> [String: TrackRow]? in self.owned },
-            savePicture: { (_: DiscoverRecord, _: URL) async in },
+            savePicture: { (_: DiscoverRecord, _: URL) async -> Bool in self.hasPicture },
             importRecord: { (kept: KeptRecord, folder: URL) async in
                 self.imports.append(kept.places.filter { (place: Int) -> Bool in kept.hasTrack(place, in: folder) })
                 guard self.finishes else { return }
@@ -35,6 +36,8 @@ final class DiscoverKeeperTests: XCTestCase {
     private var root: URL { return base.appending(path: "library/Discover", directoryHint: .isDirectory) }
     private var isMetered: Bool = false
     private var free: Int64? = nil
+    private var isInFront: Bool = false
+    private var isAllowed: Bool = true
 
     override func setUp() async throws {
         base = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -63,7 +66,7 @@ final class DiscoverKeeperTests: XCTestCase {
             isAllowed: { () -> Bool in true }, waitToRetry: { (_: Int) async -> Bool in !Task.isCancelled })
         return DiscoverKeeper(
             shelf: shelf, root: root, library: fake.library, isMetered: { () -> Bool in self.isMetered },
-            isAllowed: { () -> Bool in true }, freeBytes: { (_: URL) -> Int64? in self.free })
+            isAllowed: { () -> Bool in self.isAllowed }, freeBytes: { (_: URL) -> Int64? in self.free }, isInFront: { () -> Bool in self.isInFront })
     }
 
     private func eventually(
@@ -191,6 +194,67 @@ final class DiscoverKeeperTests: XCTestCase {
         XCTAssertEqual(keeper.jobs.first?.phase, .noSpace)
         let asked: [String] = await fetcher.asked
         XCTAssertEqual(asked, [])
+        // Three tracks of 4 bytes, two of them here: room for the import too.
+        free = DiscoverKeeper.spareBytes + 24
+        await fetcher.answer("1.mp3", .done)
+        keeper.retry("porto")
+        await eventually("not here") { keeper.jobs.first?.arrived == [0] }
+        XCTAssertEqual(keeper.jobs.first?.phase, .downloading)
+        free = DiscoverKeeper.spareBytes + 15
+        await fetcher.answer("2.mp3", .done)
+        await eventually("not said") { keeper.jobs.first?.phase == .noSpace }
+        keeper.cancel("porto")
+    }
+
+    func testARecordThatWaitsSurvivesARelaunch() async throws {
+        isMetered = true
+        let before: DiscoverKeeper = makeKeeper(GuestFetcherFake(), LibraryFake())
+        before.add(try record(), allowsMetered: false)
+        before.add(try record("faro"), allowsMetered: false)
+        XCTAssertEqual(before.jobs.map(\.phase), [.waitingForWiFi, .waitingForWiFi])
+        let after: DiscoverKeeper = makeKeeper(GuestFetcherFake(), LibraryFake(), cache: "other")
+        await after.start()
+        XCTAssertEqual(Set(after.jobs.map(\.id)), ["porto", "faro"])
+    }
+
+    func testTheCoverIsWaitedForOnce() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .done)
+        let fake: LibraryFake = LibraryFake()
+        fake.hasPicture = false
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        keeper.add(try record(tracks: 1), allowsMetered: false)
+        await eventually("not held") { keeper.jobs.first?.phase == .refused }
+        XCTAssertEqual(fake.imports, [])
+        keeper.retry("porto")
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports, [[0]])
+    }
+
+    func testTheSourceSwitchedOffAndOnGoesOn() async throws {
+        let keeper: DiscoverKeeper = makeKeeper(GuestFetcherFake(), LibraryFake())
+        await keeper.start()
+        keeper.add(try record(), allowsMetered: false)
+        isAllowed = false
+        UserDefaults.standard.set(true, forKey: "keeper.tests")
+        await eventually("still downloading") { keeper.jobs.first?.phase == .waiting }
+        isAllowed = true
+        UserDefaults.standard.removeObject(forKey: "keeper.tests")
+        await eventually("not going on") { keeper.jobs.first?.phase == .downloading }
+        keeper.cancel("porto")
+    }
+
+    func testAnImportCutShortIsAskedAgainAtOnceInFront() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .done)
+        let fake: LibraryFake = LibraryFake()
+        fake.finishes = false
+        isInFront = true
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        keeper.add(try record(tracks: 1), allowsMetered: false)
+        await eventually("not suspended") { keeper.jobs.first?.phase == .suspended }
+        XCTAssertEqual(fake.imports.count, 2)
+        keeper.cancel("porto")
         XCTAssertEqual(folders(), [])
     }
 

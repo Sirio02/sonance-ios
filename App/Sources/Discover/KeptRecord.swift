@@ -14,6 +14,16 @@ struct KeptRecord: Codable, Sendable, Equatable {
     /// The user said yes to a cellular network.
     var allowsMetered: Bool
 
+    /// The folder is that of a record still on its way.
+    static func exists(in folder: URL) -> Bool {
+        return FileManager.default.fileExists(
+            atPath: folder.appending(path: fileName, directoryHint: .notDirectory).path(percentEncoded: false))
+    }
+
+    static func hasCover(in folder: URL) -> Bool {
+        return FileManager.default.fileExists(atPath: coverURL(in: folder).path(percentEncoded: false))
+    }
+
     static func folderName(recordID: String) -> String {
         return String(GuestFiles.hash(recordID).prefix(32))
     }

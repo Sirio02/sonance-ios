@@ -86,7 +86,7 @@ struct DiscoverKeepCard: View {
             case .waiting, .downloading, .importing, .suspended:
                 EmptyView()
             }
-            if job.phase != .importing && job.phase != .suspended {
+            if job.phase != .importing {
                 CardButton(title: "Annulla") { keeper.cancel(job.id) }
                     .accessibilityLabel(Text("Annulla: non aggiungere il disco"))
                     .accessibilityIdentifier("discover.keep.cancel")
@@ -102,7 +102,9 @@ struct DiscoverKeepCard: View {
             if keeper.isLate { return String(localized: "L'archivio è lento: brano \(job.current) di \(job.total)") }
             return String(localized: "Scarico il brano \(job.current) di \(job.total)")
         case .waitingForWiFi: return String(localized: "Aspetto il Wi-Fi: \(job.done) di \(job.total) scaricati")
-        case .refused: return String(localized: "L'archivio non risponde.")
+        case .refused:
+            if !Connectivity.shared.isOnline { return String(localized: "Sei offline: riprende quando torna la rete.") }
+            return String(localized: "L'archivio non risponde.")
         case .noSpace: return String(localized: "Non c'è abbastanza spazio sull'iPhone per questo disco.")
         case .importing: return String(localized: "Metto il disco in libreria…")
         case .suspended: return String(localized: "Non sono riuscito a finire: riprovo quando riapri Sonance.")
