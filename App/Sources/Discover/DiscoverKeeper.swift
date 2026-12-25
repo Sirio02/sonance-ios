@@ -71,7 +71,7 @@ final class DiscoverKeeper {
     }
 
     /// Left free beyond the record itself.
-    static let spareBytes: Int64 = 200_000_000
+    nonisolated static let spareBytes: Int64 = 200_000_000
 
     private(set) var jobs: [Job] = []
     /// By record, then by file name in the item: the tracks that are in the library with their audio.
