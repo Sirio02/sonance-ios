@@ -41,6 +41,8 @@ Evidence: `reports/slice-2.3.md`, `reports/ci-budget.md`, runs cited below.
    - `SonanceUITests` (smoke, 3 screenshots, artifact kept 7 days) run on manual dispatch only.
    - Elements are found by `accessibilityIdentifier`.
    - Setup lives in `.github/actions/xcode-project`.
+   - 12-25 (slice 8.3): the UI shards build first, boot the Simulator, wait until the machine is idle (at most 6 min), then test.
+     No automatic retry of a failed test: it would hide a defect that shows only sometimes.
 9. **No caches yet.** Median push-to-green is 6.4 min, driven by the app unit tests at about 7 min. If it nears
    ~15 min (ADR 0020), first try `build-for-testing` with a DerivedData cache.
 

@@ -84,6 +84,9 @@ it ships. Source in brackets.
 - Self-test memory: since 8.0 the maximum is the peak iOS keeps, when the test raised it, and the log has the value of every step
   ("selftest: memory"). With the first report see what the 30-40 MB swing is (first suspect: the three PCM slots of the engine, about
   21 MB each at 44.1 kHz). The number will read higher than before for the same memory. Margin in #62: 17 MB. [7.6 device, 8.0]
+- 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
+  prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
+  nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]
 
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]
@@ -101,6 +104,3 @@ it ships. Source in brackets.
 - Speed that keeps the pitch: it does not go with the scratch. [ADR 0050]
 - After a restore, orphan audio files can only be deleted (Impostazioni → Spazio), not taken back: their names are hashes, so an
   untagged one could not be recognized. [7.5]
-- 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
-  prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
-  nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]
