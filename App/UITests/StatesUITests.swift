@@ -785,7 +785,7 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
         app.buttons["tab.library"].tap()
         guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
-        row.press(forDuration: 1.2)
+        row.press(forDuration: Self.menuPress)
         XCTAssertTrue(app.buttons["track.menu.edit"].waitForExistence(timeout: 5), "the row's menu did not open")
         settle(seconds: 0.8)
         keep("154-menu-brano", app)
@@ -902,7 +902,7 @@ final class StatesUITests: XCTestCase {
         let app = launch(["library.demo": "1", "library.section": "tracks"])
         app.buttons["tab.library"].tap()
         guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
-        row.press(forDuration: 1.2)
+        row.press(forDuration: Self.menuPress)
         let item = app.buttons["track.menu.playlist"]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "the row's menu did not open")
         settle(seconds: 0.8)
@@ -971,6 +971,10 @@ final class StatesUITests: XCTestCase {
 
     /// Home and Library list the same tracks and both stay alive: `firstMatch` is a row of the hidden tab, because the
     /// visible one comes last in the tree (`zIndex`).
+    /// Long enough for the first menu after the boot of a loaded Simulator: with 1.2 s the finger was up before the menu
+    /// came, and the row took it as a tap (runs 51843615520 and 51849245766).
+    private static let menuPress: TimeInterval = 4
+
     private func firstTappableTrackRow(_ app: XCUIApplication) -> XCUIElement? {
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.track.'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "missing the track list")

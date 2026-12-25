@@ -223,18 +223,20 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
-      # A Simulator just booted is busy for minutes: on 12-25 all nine UI failures fell in the first 7 minutes
-      # of tests (lost taps, time-outs, no audio service). At most 6 minutes, then the tests start anyway.
+      # A Simulator just booted is busy for minutes: on 12-25 all ten UI failures fell in the first 7 minutes of
+      # tests (lost taps, time-outs, no audio service). At most 6 minutes, then the tests start anyway: the first runs
+      # never reached the idle machine, so the processes that hold it are printed.
       - name: Boot the Simulator and let it settle
         run: |
           xcrun simctl bootstatus "$SIM_ID" -b
-          calm=0
-          for i in $(seq 1 36); do
+          SECONDS=0; calm=0
+          while [ $SECONDS -lt 360 ]; do
             idle=$(top -l 2 -s 9 -n 0 | grep "CPU usage" | tail -1 | sed -E 's/.* ([0-9]+)(\.[0-9]+)?% idle.*/\1/')
-            echo "$i: idle ${idle}%"
+            echo "${SECONDS} s: idle ${idle}%"
             if [ "${idle:-0}" -ge 70 ]; then calm=$((calm + 1)); else calm=0; fi
             if [ "$calm" -ge 3 ]; then break; fi
           done
+          ps -Acro %cpu,comm | sed -n 1,9p
 
       - name: UI smoke test (shard ${{ matrix.shard }})
         env:
