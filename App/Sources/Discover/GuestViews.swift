@@ -127,6 +127,7 @@ enum GuestListening {
         let player: PlayerModel = PlayerModel.shared
         let rows: [TrackRow] = player.guests.rows(of: record)
         guard rows.indices.contains(index) else { return }
+        player.guests.prepareLook(of: record)  // the folder may have been emptied since the page opened
         if player.guestRequest?.trackID != rows[index].id, player.nowPlaying?.id == rows[index].id {
             player.toggle()
         } else {
@@ -163,8 +164,11 @@ struct GuestListenCard: View {
     /// The place of the record the button plays: the track on the disc, else the first.
     private var index: Int {
         let player: PlayerModel = PlayerModel.shared
-        let current: Int64? = player.guestRequest?.trackID ?? player.nowPlaying?.id
-        return current.flatMap { (id: Int64) -> Int? in trackIDs.firstIndex(of: id) } ?? 0
+        let candidates: [Int64] = [player.guestRequest?.trackID, player.nowPlaying?.id].compactMap { (id: Int64?) -> Int64? in id }
+        for id: Int64 in candidates {
+            if let index: Int = trackIDs.firstIndex(of: id) { return index }
+        }
+        return 0
     }
 
     private var isRequested: Bool {
@@ -200,6 +204,7 @@ struct GuestListenCard: View {
         }
         .buttonStyle(.bordered)
         .tint(theme.accent)
+        .disabled(trackIDs.allSatisfy { (id: Int64) -> Bool in GuestShelf.shared.isGone(id) })
         .accessibilityIdentifier("discover.listen")
     }
 
@@ -220,7 +225,7 @@ struct GuestListenCard: View {
                 .multilineTextAlignment(.center)
         }
         if state == .refused {
-            CardButton(title: "Riprova") { GuestShelf.shared.retry(id) }
+            CardButton(title: "Riprova") { PlayerModel.shared.retryGuest(id) }
                 .accessibilityIdentifier("discover.listen.retry")
         }
         if isSlow(state) {

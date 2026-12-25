@@ -271,6 +271,37 @@ final class GuestTests: XCTestCase {
         player.pause()
     }
 
+    func testARefusedTrackShowsPlayAndPlayAsksAgain() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .later(after: nil))
+        let shelf: GuestShelf = makeShelf(fetcher)
+        let player: PlayerModel = PlayerModel(guests: shelf)
+        let rows: [TrackRow] = shelf.rows(of: try record())
+        player.playGuests(rows, startAt: 0)
+        await eventually("not refused") { shelf.state(of: rows[0].id) == .refused }
+        XCTAssertEqual(player.awaitedGuestID, rows[0].id)
+        XCTAssertFalse(player.wantsSound, "the button shows play")
+        XCTAssertNil(shelf.demand.wanted, "a refused track does not hold back the others")
+        await fetcher.answer("1.mp3", nil)
+        player.toggle()
+        XCTAssertTrue(player.wantsSound)
+        await eventually("not asked again") { shelf.running == rows[0].id }
+        player.pause()
+    }
+
+    func testARecordStartsFromTheFirstTrackTheSiteStillHas() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .gone)
+        let shelf: GuestShelf = makeShelf(fetcher)
+        let player: PlayerModel = PlayerModel(guests: shelf)
+        let rows: [TrackRow] = shelf.rows(of: try record())
+        shelf.preload(rows[0].id)
+        await eventually("not gone") { shelf.isGone(rows[0].id) }
+        player.playGuests(rows, startAt: 0)
+        await eventually("not awaited") { player.awaitedGuestID == rows[1].id }
+        player.pause()
+    }
+
     // MARK: No trace
 
     func testAGuestLeavesNoTrace() async throws {

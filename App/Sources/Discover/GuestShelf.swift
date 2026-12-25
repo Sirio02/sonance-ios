@@ -60,6 +60,8 @@ final class GuestShelf {
     @ObservationIgnored var onArrived: ((Int64) -> Void)?
     /// The site has no such file: the queue goes on without it.
     @ObservationIgnored var onGone: ((Int64) -> Void)?
+    /// The track the user waits for was refused.
+    @ObservationIgnored var onRefused: (() -> Void)?
     /// The rows of a record changed: its picture arrived.
     @ObservationIgnored var onRows: (([TrackRow]) -> Void)?
     /// Tracks the engine holds or is about to: their files stay.
@@ -220,7 +222,9 @@ final class GuestShelf {
     private func update() {
         guard isAllowed() else {
             stop()
-            if let wanted: Int64 = demand.wanted, !ready.contains(wanted) { refused.insert(wanted) }
+            if let wanted: Int64 = demand.wanted, !ready.contains(wanted), refused.insert(wanted).inserted {
+                onRefused?()
+            }
             return
         }
         let target: Int64? = demand.next(running: running) { (id: Int64) -> Bool in
@@ -243,7 +247,8 @@ final class GuestShelf {
         }
     }
 
-    private func stop() {
+    /// `keepsAwake`: the player is about to use what has come, see `releaseBackgroundSoon`.
+    private func stop(keepsAwake: Bool = false) {
         ticket &+= 1
         task?.cancel()
         task = nil
@@ -251,7 +256,7 @@ final class GuestShelf {
         fraction = nil
         isLate = false
         hasBytes = false
-        releaseBackground()
+        if !keepsAwake { releaseBackground() }
     }
 
     private func bring(_ id: Int64, from url: URL, to destination: URL, ticket current: Int) async {
@@ -276,18 +281,20 @@ final class GuestShelf {
             case .done:
                 let seconds: Double = GuestShelf.seconds(since: began)
                 DiagLog.log("discover: track in \(Int(seconds.rounded())) s, tries \(attempt + 1)")
-                stop()
+                stop(keepsAwake: true)
                 ready.insert(id)
                 onArrived?(id)
                 update()
+                releaseBackgroundSoon()
                 await trim()
                 return
             case .gone:
                 DiagLog.log("discover: track gone")
-                stop()
+                stop(keepsAwake: true)
                 gone.insert(id)
                 onGone?(id)
                 update()
+                releaseBackgroundSoon()
                 return
             case .later(let after):
                 if let after: Double = after { restUntil = ContinuousClock.now + .seconds(after) }
@@ -303,6 +310,7 @@ final class GuestShelf {
         DiagLog.log("discover: track later")
         stop()
         refused.insert(id)
+        onRefused?()
         update()
     }
 
@@ -335,6 +343,15 @@ final class GuestShelf {
         guard backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "sonance-discover") { [weak self] in
             MainActor.assumeIsolated { self?.releaseBackground() }
+        }
+    }
+
+    /// With the screen locked the player must still open the file and start the sound, or ask for the next one: until then
+    /// nothing else keeps the app awake.
+    private func releaseBackgroundSoon() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if let self, self.running == nil { self.releaseBackground() }
         }
     }
 
@@ -407,11 +424,11 @@ final class GuestShelf {
     }
 
     private func take(_ image: UIImage, isLarge: Bool, palette: PressingPalette?, record: DiscoverRecord) async {
-        guard let picture: CGImage = image.cgImage else { return }
         let name: String = GuestFiles.coverName(recordID: record.summary.id, isLarge: isLarge)
         let root: URL = self.root
         let isWritten: Bool = await Task.detached(priority: .utility) { () -> Bool in
-            GuestFiles.write(picture, name: name, in: root)
+            guard let picture: CGImage = image.cgImage else { return false }
+            return GuestFiles.write(picture, name: name, in: root)
         }.value
         guard isWritten else { return }
         looks[record.summary.id] = Look(coverFile: name, palette: palette)

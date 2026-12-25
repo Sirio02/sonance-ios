@@ -201,6 +201,11 @@ private struct DiscoverTrackRow: View {
                         .font(.caption)
                         .foregroundStyle(theme.textSecondary)
                 }
+                if GuestShelf.shared.isGone(trackID) {
+                    Text("Questo brano non è più nell'archivio.")
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let seconds: Double = track.seconds {

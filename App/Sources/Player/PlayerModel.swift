@@ -166,6 +166,7 @@ final class PlayerModel {
         observeSession()
         guests.onArrived = { [weak self] (id: Int64) in self?.guestArrived(id) }
         guests.onGone = { [weak self] (id: Int64) in self?.guestIsGone(id) }
+        guests.onRefused = { [weak self] in self?.updateGuestDemand() }
         guests.onRows = { [weak self] (rows: [TrackRow]) in self?.guestRowsChanged(rows) }
         guests.inUse = { [weak self] () -> Set<Int64> in self?.guestsInUse ?? [] }
         sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
@@ -204,8 +205,13 @@ final class PlayerModel {
 
     var hasQueue: Bool { !queue.isEmpty }
 
-    /// The music plays, or will as soon as the guest's file is here: the play button shows a pause.
-    var wantsSound: Bool { isPlaying || (guestWait?.play ?? false) }
+    /// The music plays, or will as soon as the guest's file is here: the play button shows a pause. After a refusal it shows
+    /// play again: a tap asks for the file once more.
+    var wantsSound: Bool {
+        if isPlaying { return true }
+        guard let wait: GuestWait = guestWait, wait.play else { return false }
+        return guests.state(of: wait.trackID) != .refused
+    }
 
     /// The current track when it is one of the library: a guest cannot be liked, listed or edited.
     var libraryTrackID: Int64? {
@@ -252,6 +258,11 @@ final class PlayerModel {
     func play(_ list: [TrackRow], startAt index: Int) {
         guard list.indices.contains(index) else { return }
         sleep.userActed()
+        start(list, at: index)
+    }
+
+    /// The same without a hand on the player: a record that was asked for before, now here.
+    private func start(_ list: [TrackRow], at index: Int) {
         guestRequest = nil
         // A queue with guests is never stored: the one of before is what the next launch finds.
         if list.contains(where: { (row: TrackRow) -> Bool in row.isGuest }) { saveNow() }
@@ -525,7 +536,7 @@ final class PlayerModel {
                 engineEntries[track.id] == current.entryID
             })
         else {
-            startCurrent(at: 0, play: wantsSound)
+            startCurrent(at: 0, play: isPlaying || (guestWait?.play ?? false))
             return
         }
         // Back from a guest that was awaited to a track the engine still holds, paused.
@@ -693,6 +704,7 @@ final class PlayerModel {
         guard loadingTicket == nil, guestWait == nil else { return }
         if countsListening { listening.ended() }
         if sleep.stopsAtTrackEnd {
+            holdGuests()
             // The track ended whole: paused at the start of the next entry (repeat one: of the same one).
             sleep.trackEnded()
             isPlaying = false
@@ -741,9 +753,10 @@ final class PlayerModel {
         let stops: Bool = sleep.stopsAtTrackEnd
         let upcoming: [QueueEntry] = Array(engineWindow().dropFirst())
         let loops: Bool = queue.loopsCurrent && !stops
-        guests.expect(upcoming.first.flatMap { (entry: QueueEntry) -> Int64? in
-            GuestTrack.isGuest(entry.trackID) ? entry.trackID : nil
-        })
+        // The next one that will play: a guest the site no longer has is skipped.
+        let following: Int64? = upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID }
+            .first { (id: Int64) -> Bool in !(GuestTrack.isGuest(id) && guests.isGone(id)) }
+        guests.expect(following.flatMap { (id: Int64) -> Int64? in GuestTrack.isGuest(id) ? id : nil })
         Task { [weak self] in
             guard let self else { return }
             let readable: Bool = await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
@@ -801,21 +814,32 @@ final class PlayerModel {
 
     /// "Ascolta" and a tap on a track of a record of "Scopri". With other music playing and the file not here yet, that
     /// music goes on meanwhile (the user's choice, 12-25); the same tap again gives it up.
-    func playGuests(_ list: [TrackRow], startAt index: Int) {
-        guard list.indices.contains(index) else { return }
+    func playGuests(_ list: [TrackRow], startAt asked: Int) {
+        guard let index: Int = firstOnSite(list, from: asked) else { return }
         let id: Int64 = list[index].id
         if guestRequest?.trackID == id {
             guestRequest = nil
             updateGuestDemand()
             return
         }
-        if isPlaying, !isSelfTesting, guests.fileURL(of: id) == nil, !guests.isGone(id) {
+        if isPlaying, !isSelfTesting, guests.fileURL(of: id) == nil {
+            sleep.userActed()
             guestRequest = GuestRequest(list: list, index: index)
-            updateGuestDemand()
-            guests.retry(id)
+            retryGuest(id)
             return
         }
         play(list, startAt: index)
+    }
+
+    /// "Riprova": the file of a track that is awaited is asked for again.
+    func retryGuest(_ id: Int64) {
+        guests.retry(id)
+        updateGuestDemand()
+    }
+
+    /// The first track from `index` on that the site still has.
+    private func firstOnSite(_ list: [TrackRow], from index: Int) -> Int? {
+        return list.indices.first { (place: Int) -> Bool in place >= index && !guests.isGone(list[place].id) }
     }
 
     /// A guest without its file, unlike a library track, is not gone: it is on its way.
@@ -840,6 +864,8 @@ final class PlayerModel {
         playLatency.cancel()
         engine?.pause()
         engineTrackID = nil
+        // Its turn has come: refused while it was only the next one, it is asked for again.
+        if guestWait?.entryID != entry.entryID { guests.retry(entry.trackID) }
         guestWait = GuestWait(entryID: entry.entryID, trackID: entry.trackID, play: play)
         isPlaying = false
         DiagLog.log("player: waiting for a guest play=\(play)")
@@ -857,12 +883,13 @@ final class PlayerModel {
     }
 
     /// The track the user waits for comes before every other download. A paused one is only brought ahead, so that it
-    /// does not hold back the record whose page is open.
+    /// does not hold back the record whose page is open. A refused one neither: it waits for a "Riprova".
     private func updateGuestDemand() {
-        var wanted: Int64? = guestRequest?.trackID
+        let open: (Int64) -> Int64? = { (id: Int64) -> Int64? in self.guests.state(of: id) == .refused ? nil : id }
+        var wanted: Int64? = guestRequest.flatMap { (request: GuestRequest) -> Int64? in open(request.trackID) }
         if let wait: GuestWait = guestWait {
             if wait.play {
-                wanted = wanted ?? wait.trackID
+                wanted = wanted ?? open(wait.trackID)
             } else {
                 guests.expect(wait.trackID)
             }
@@ -874,7 +901,7 @@ final class PlayerModel {
         if let request: GuestRequest = guestRequest, request.trackID == id {
             // The rows of now: the picture may have arrived meanwhile.
             let list: [TrackRow] = request.list.map { (row: TrackRow) -> TrackRow in guestLooks[row.id] ?? row }
-            play(list, startAt: request.index)
+            start(list, at: request.index)
         } else if let wait: GuestWait = guestWait, awaitedGuestID == id {
             startCurrent(at: pendingPosition, play: wait.play)
         } else {
@@ -883,8 +910,11 @@ final class PlayerModel {
     }
 
     private func guestIsGone(_ id: Int64) {
-        if guestRequest?.trackID == id {
-            guestRequest = nil
+        if let request: GuestRequest = guestRequest, request.trackID == id {
+            // The record goes on from its next track; the page says which ones are gone.
+            guestRequest = firstOnSite(request.list, from: request.index).map { (index: Int) -> GuestRequest in
+                GuestRequest(list: request.list, index: index)
+            }
             updateGuestDemand()
         } else if let wait: GuestWait = guestWait, awaitedGuestID == id {
             startCurrent(at: 0, play: wait.play)  // skips it, as a library track whose file is gone

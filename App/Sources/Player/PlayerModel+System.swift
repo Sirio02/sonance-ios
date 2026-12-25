@@ -137,6 +137,11 @@ extension PlayerModel {
                 guard let self else { return }
                 self.routeChanges += 1
                 DiagLog.log("session: route change reason=\(reason)")
+                // The headphones were pulled out: a track still on its way must not start aloud later.
+                if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                    self.holdGuests()
+                    self.stateChanged()
+                }
             }
         })
     }
