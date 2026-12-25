@@ -1306,6 +1306,10 @@ final class StatesUITests: XCTestCase {
             XCTAssertTrue(element(app, "discover.license").waitForExistence(timeout: 10), "missing the licence")
             settle(seconds: 1.0)
             keep("\(first + 3)-scopri-disco-\(theme)", app)
+            let source = element(app, "discover.source")
+            for _ in 0..<8 where !(source.exists && source.isHittable) { app.swipeUp() }
+            XCTAssertTrue(source.exists, "missing the link to the item")
+            keep("\(first == 140 ? 181 : 182)-scopri-licenza-\(theme)", app)
             app.terminate()
 
             let search = launchDiscover(theme: theme)
@@ -1329,7 +1333,7 @@ final class StatesUITests: XCTestCase {
         keep("150-scopri-offline", offline)
         offline.terminate()
 
-        for (name, demo, identifier) in [("151-scopri-occupato", "busy", "discover.retry"),
+        for (name, demo, identifier) in [("151-scopri-occupato", "busy", "discover.busy"),
                                          ("152-scopri-niente", "empty", "discover.empty")] {
             let app = launchDiscover(demo)
             reach(app, "discover.draw")
@@ -1352,6 +1356,10 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(element(app, "discover.page").waitForExistence(timeout: 10), "the record did not open")
         settle(seconds: 1.0)
         keep("177-scopri-disco-testo-grande", app)
+        let source = element(app, "discover.source")
+        for _ in 0..<20 where !(source.exists && source.isHittable) { app.swipeUp() }
+        XCTAssertTrue(source.exists, "missing the link to the item")
+        keep("180-scopri-licenza-testo-grande", app)
     }
 
     func testDiscoverEnglish() {

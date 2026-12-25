@@ -6091,6 +6091,16 @@
         }
       }
     },
+    "Nessun disco trovato. Riprova o cambia genere.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No record found. Try again or change genre."
+          }
+        }
+      }
+    },
     "L'archivio è occupato o troppo lento.": {
       "localizations": {
         "en": {

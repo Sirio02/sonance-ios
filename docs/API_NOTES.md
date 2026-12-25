@@ -589,7 +589,7 @@ device (checklist 5.5): everything about sound and outputs.
   - **Speed (one evening, from the PC at home):** a search 0.7-11 s, an item 0.7-4 s (median 1.1), a whole track of 5-12 MB **5-25 s (median 14),
     once 65 s**; the server alone takes 2-13 s to begin.
 
-**Apple APIs of the pages** (slice 8.1; from memory, to be proved by the compiler and the UI tests)
+**Apple APIs of the pages** (slice 8.1; compiled for iOS 26 and exercised by the UI tests, run 51688178787)
 - `URLSessionDataDelegate` with a session-wide delegate: `didReceive data` counts the bytes, `didCompleteWithError` always comes, also after
   `cancel()`. `URLRequest(url:cachePolicy: .returnCacheDataElseLoad)` with `URLCache(memoryCapacity:diskCapacity:directory:)`.
 - `UIImage.preparingThumbnail(of:)`, `AnyLayout`, `.refreshable`, `.onSubmit(of: .search)`, `DynamicProperty` with `@AppStorage` inside.

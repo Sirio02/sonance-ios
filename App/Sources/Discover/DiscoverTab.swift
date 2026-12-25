@@ -37,13 +37,6 @@ struct DiscoverTab: View {
                     case .record(let summary): DiscoverRecordView(summary: summary).id(summary.id)
                     }
                 }
-                .searchable(
-                    text: Binding<String>(get: { search.text }, set: { (value: String) in search.text = value }),
-                    prompt: Text("Artista, titolo o genere"))
-                .onSubmit(of: .search) { search.submit() }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .scrollDismissesKeyboard(.immediately)
         }
     }
 
@@ -63,13 +56,21 @@ struct DiscoverTab: View {
                     DiscoverResultsView(model: search, isOffline: availability == .offline)
                 }
             }
+            // Here and not on the stack: with the source off there is nothing to search.
+            .searchable(
+                text: Binding<String>(get: { search.text }, set: { (value: String) in search.text = value }),
+                prompt: Text("Artista, titolo o genere"))
+            .onSubmit(of: .search) { search.submit() }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .scrollDismissesKeyboard(.immediately)
         }
     }
 
     @ViewBuilder
     private func page(isOffline: Bool) -> some View {
         if isOffline && draw.shown == nil {
-            DiscoverFullNotice {
+            DiscoverFullNotice(symbol: "wifi.slash") {
                 DiscoverNotice(text: DiscoverText.problem(.offline), identifier: "discover.offline")
             }
         } else {
@@ -114,19 +115,32 @@ struct DiscoverNotice: View {
     }
 }
 
-/// A notice that fills a page, scrollable at the largest text sizes.
+/// A notice in the middle of a page, scrollable when the largest text sizes make it taller than the screen.
 struct DiscoverFullNotice<Content: View>: View {
+    let symbol: String
     @ViewBuilder let content: Content
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ScrollView {
-            content
-                .padding(24)
-                .padding(.top, 40)
+        ViewThatFits(in: .vertical) {
+            notice
+                .frame(maxHeight: .infinity)
+            ScrollView { notice }
+                .miniVinylClearance()
         }
-        .miniVinylClearance()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
+    }
+
+    private var notice: some View {
+        VStack(spacing: 16) {
+            Image(systemName: symbol)
+                .font(.largeTitle)
+                .foregroundStyle(theme.textSecondary)
+                .accessibilityHidden(true)
+            content
+        }
+        .padding(24)
     }
 }
 
@@ -135,7 +149,7 @@ struct DiscoverOffView: View {
     let onlineToo: Bool
 
     var body: some View {
-        DiscoverFullNotice { DiscoverOffNotice(onlineToo: onlineToo) }
+        DiscoverFullNotice(symbol: "network.slash") { DiscoverOffNotice(onlineToo: onlineToo) }
     }
 }
 
@@ -217,11 +231,10 @@ private struct DiscoverDrawCard: View {
         if isOffline {
             DiscoverNotice(text: DiscoverText.problem(.offline), identifier: "discover.offline")
         } else if model.problem == .busy {
-            DiscoverNotice(
-                text: DiscoverText.problem(.busy), identifier: "discover.busy", button: "Riprova",
-                action: { model.draw() })
+            // The button below tries again.
+            DiscoverNotice(text: DiscoverText.problem(.busy), identifier: "discover.busy")
         } else if model.problem == .nothing {
-            DiscoverNotice(text: DiscoverText.problem(.nothing), identifier: "discover.empty")
+            DiscoverNotice(text: "Nessun disco trovato. Riprova o cambia genere.", identifier: "discover.empty")
         }
         if model.isDrawing && isSlow {
             DiscoverNotice(text: "L'archivio a volte è lento: ci vuole un momento.", identifier: "discover.slow")
