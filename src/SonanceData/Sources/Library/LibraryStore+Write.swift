@@ -183,6 +183,11 @@ extension LibraryStore {
         }
         try writeCredits(trackID: trackID, credits: credits, artistIDs: resolved.artistIDs)
         try refreshSearchRow(trackID: trackID)
+        if let origin: TrackOrigin = new.origin {
+            try writeOrigin(trackID: trackID, origin, now: now)
+            // The record said everything: a search by name could only bring the cover of another one.
+            _ = try run("UPDATE track SET enriched_at = ? WHERE id = ?", [.integer(now), .integer(trackID)])
+        }
         return trackID
     }
 

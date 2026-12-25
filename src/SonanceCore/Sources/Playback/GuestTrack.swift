@@ -56,15 +56,18 @@ public struct GuestDemand: Sendable, Equatable {
     public var upcoming: Int64?
     /// The first track of the record whose page is open.
     public var preload: Int64?
+    /// The next track of a record being added to the library.
+    public var keep: Int64?
 
-    public init(wanted: Int64? = nil, upcoming: Int64? = nil, preload: Int64? = nil) {
+    public init(wanted: Int64? = nil, upcoming: Int64? = nil, preload: Int64? = nil, keep: Int64? = nil) {
         self.wanted = wanted
         self.upcoming = upcoming
         self.preload = preload
+        self.keep = keep
     }
 
     public var all: Set<Int64> {
-        return Set([wanted, upcoming, preload].compactMap { (id: Int64?) -> Int64? in id })
+        return Set([wanted, upcoming, preload, keep].compactMap { (id: Int64?) -> Int64? in id })
     }
 
     /// The one file to download now, nil for none. `running`: the one being downloaded. `isOpen`: false for a track that
@@ -74,9 +77,12 @@ public struct GuestDemand: Sendable, Equatable {
     /// does not answer). The others do not interrupt each other; a download nobody asks for any more stops.
     public func next(running: Int64?, isOpen: (Int64) -> Bool) -> Int64? {
         if let wanted: Int64 = wanted { return isOpen(wanted) ? wanted : nil }
-        if let running: Int64 = running, isOpen(running), running == upcoming || running == preload { return running }
+        if let running: Int64 = running, isOpen(running), [upcoming, preload, keep].contains(running) {
+            return running
+        }
         if let upcoming: Int64 = upcoming, isOpen(upcoming) { return upcoming }
         if let preload: Int64 = preload, isOpen(preload) { return preload }
+        if let keep: Int64 = keep, isOpen(keep) { return keep }
         return nil
     }
 }

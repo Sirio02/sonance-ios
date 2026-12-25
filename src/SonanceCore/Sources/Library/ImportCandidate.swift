@@ -11,6 +11,8 @@ public enum ImportSourceKind: String, Sendable, Equatable, CaseIterable {
     case openedURL = "opened"
     /// `Documents/` filled by iTunes File Sharing or Files.
     case documentsInbox = "inbox"
+    /// A record of "Scopri" the user keeps, downloaded whole (ADR 0053).
+    case discover
 }
 
 /// What a relative path is for the import.

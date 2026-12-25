@@ -64,6 +64,17 @@ final class GuestTrackTests: XCTestCase {
         XCTAssertEqual(GuestDemand(wanted: -1, preload: -1).all, [-1])
     }
 
+    func testARecordBeingAddedComesLastAndIsNotCutShort() {
+        let demand: GuestDemand = GuestDemand(upcoming: -4, preload: -9, keep: -12)
+        XCTAssertEqual(next(demand), -4)
+        XCTAssertEqual(next(demand, closed: [-4]), -9)
+        XCTAssertEqual(next(demand, closed: [-4, -9]), -12)
+        XCTAssertEqual(next(demand, running: -12), -12, "only the track the user waits for takes its place")
+        XCTAssertEqual(next(GuestDemand(wanted: -1, keep: -12), running: -12), -1)
+        XCTAssertNil(next(GuestDemand(wanted: -1, keep: -12), closed: [-1]))
+        XCTAssertEqual(GuestDemand(keep: -12).all, [-12])
+    }
+
     // MARK: The temporary folder
 
     private func file(_ name: String, _ bytes: Int64, _ usedAt: Double) -> GuestFile {

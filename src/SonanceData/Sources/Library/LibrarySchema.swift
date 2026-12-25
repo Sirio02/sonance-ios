@@ -24,6 +24,7 @@ public enum LibrarySchema {
         Migration(version: 13, name: "listening: play_event", sql: LibrarySchema.migration13),
         Migration(version: 14, name: "playlists: playlist, playlist_item", sql: LibrarySchema.migration14),
         Migration(version: 15, name: "loudness: track_loudness; statistics index", sql: LibrarySchema.migration15),
+        Migration(version: 16, name: "discover: track_origin", sql: LibrarySchema.migration16),
     ]
 
     // Conventions for every table below:
@@ -447,5 +448,24 @@ public enum LibrarySchema {
         ) STRICT;
 
         CREATE INDEX play_event_by_start ON play_event(started_at);
+        """
+
+    // Migration 16 (slice 8.3, ADR 0053): where a track added from "Scopri" comes from.
+    // - `item_id` is the item on the Internet Archive, `file_name` the path inside it, `author` the artist of the record,
+    //   `license_url` the address of its Creative Commons licence.
+    // - The same bytes may be in two records, so the key holds the record too.
+    // - The rows go away with the track, and into the backup with the database. `track_origin_by_item` answers "is this
+    //   record in the library".
+    static let migration16: String = """
+        CREATE TABLE track_origin (
+            track_id     INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+            item_id      TEXT    NOT NULL,
+            file_name    TEXT    NOT NULL,
+            author       TEXT    NOT NULL,
+            license_url  TEXT    NOT NULL,
+            added_at     INTEGER NOT NULL,
+            PRIMARY KEY (track_id, item_id, file_name)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX track_origin_by_item ON track_origin(item_id);
         """
 }

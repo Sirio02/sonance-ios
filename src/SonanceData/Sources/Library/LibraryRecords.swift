@@ -85,6 +85,8 @@ public struct NewTrack: Sendable, Equatable {
     /// imports that both hold an "Album/" folder apart). Nil for a track that did not come from a scanned source
     /// (picked or opened files). Local only, never logged.
     public var sourceFolder: String?
+    /// Set for a track added from "Scopri" (ADR 0053): stored with it, and nothing is looked up online for its album.
+    public var origin: TrackOrigin?
 
     public init(
         contentHash: String,
@@ -111,7 +113,8 @@ public struct NewTrack: Sendable, Equatable {
         itunnormGainDB: Double? = nil,
         addedAt: Int64? = nil,
         partialKey: PartialKey? = nil,
-        sourceFolder: String? = nil
+        sourceFolder: String? = nil,
+        origin: TrackOrigin? = nil
     ) {
         self.contentHash = contentHash
         self.fileExtension = fileExtension
@@ -138,6 +141,7 @@ public struct NewTrack: Sendable, Equatable {
         self.addedAt = addedAt
         self.partialKey = partialKey
         self.sourceFolder = sourceFolder
+        self.origin = origin
     }
 }
 
