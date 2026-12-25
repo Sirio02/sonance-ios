@@ -27,8 +27,7 @@ Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `re
    a real defect. Then see shots 173 (Spazio, new row), 194 (text no longer cut), and `main` fast-forward. No IPA.
    **Defects for gate 8** in the pages written by Sonnet: 17 (6 read by Opus, 7 by `/code-review`, 4 by QA), at least 3 from the brief or older
    code; all fixed. 8.2 (Opus): 15 by two `/code-review`, all fixed. Add those that CI and QA find.
-4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. 8.3 = adding to the library, then one IPA (#63) and
-   the joint Fable review of 8.2 + 8.3.
+4. Next: 8.3 = adding to the library, then one IPA (#63) and the joint Fable review of 8.2 + 8.3. The site is slow (`docs/API_NOTES.md`).
 5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` reruns only the jobs that never got a Mac, `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
