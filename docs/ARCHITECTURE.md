@@ -263,11 +263,12 @@ crash payloads. Measurements for SPEC 12/19 come from here.
   `PlayerModel`: `guestWait` = the guest on the disc is not here yet, `guestRequest` = it comes after the music that plays now;
   `wantsSound` is what the play button shows, `libraryTrackID` what can be liked. `DiscoverRouter` brings the tab to a record or a new draw.
   `-discover.demoDownload slow|half|late|broken` simulates the site.
-- **Adding a record** (slice 8.3, ADR 0053): `DiscoverKeeper` holds the records on their way, each in `Library/Discover/<hash>/`
+- **Adding a record** (slice 8.3, ADR 0053): `DiscoverKeeper` holds the records on their way, each in `Library/Discover/<hash>/`, one per attempt
   (`KeptRecord`), and asks `GuestShelf` for one track at a time (`keep`, `onSettled`). When all are here `Importer.importRecord` takes the
   folder through `DiscoverImportSource`: `recordFacts` puts the page's data over the tags, `finish` removes the folder. `track_origin`
   (migration 16, `LibraryStore+Origin`) says where a track comes from; `OriginCreditView` shows it on the album and in the track's info.
-  `DiscoverLibrary` is the keeper's door to the library (live, demo, tests). `-discover.demoMetered 1` simulates a cellular network.
+  `GuestShelf.onOwned` tells the player which guests are in the library now: `PlaybackQueue.replaceTracks` swaps them in the queue, not the
+  one on the disc. `DiscoverLibrary` is the keeper's door to the library (live, demo, tests). `-discover.demoMetered 1` simulates a cellular network.
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,

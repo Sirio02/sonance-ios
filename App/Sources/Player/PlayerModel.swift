@@ -995,7 +995,10 @@ final class PlayerModel {
         for entry: QueueEntry in queue.entries where entry.entryID != queue.current?.entryID {
             guard found[entry.trackID] == nil, let row: TrackRow = ownedGuests[entry.trackID],
                 Self.fileURL(of: row) != nil else { continue }
-            if rows[row.id] == nil { remember(row) }
+            if rows[row.id] == nil {
+                remember(row)
+                staleRows.insert(row.id)  // of when the record came in: it may have been corrected since
+            }
             found[entry.trackID] = Self.queueTrack(row)
         }
         return queue.replaceTracks(found)

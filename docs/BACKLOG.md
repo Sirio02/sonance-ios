@@ -87,6 +87,12 @@ it ships. Source in brackets.
 - 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
   prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
   nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]
+- Fable review of 8.3, left as it is (`reports/slice-8.3-fable.md`): **F8** a file the import refuses is copied again at every "Aggiungi i brani
+  mancanti", with one more Inbox entry: downloading it again would bring the same bytes and cost traffic; **N1** a folder whose `record.json` is
+  being written at launch (milliseconds); **N2** a download given up when the file was already whole is not marked ready; **N3** with the
+  source off a record says "In coda"; **N5** `PlayerModel.fileURL(of:)` asks the shared shelf (only tests have another).
+- **F3**, to measure on the device: the log line "free space read in" (over 8 ms on the main actor) while a record is added with the player open.
+- **O1, for gate 8:** artist photo and lyrics are looked up by name also for music of Scopri: a namesake may bring the wrong photo.
 
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]

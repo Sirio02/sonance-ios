@@ -81,9 +81,9 @@ enum LibraryData {
         let newestExtra: Int64? = records.filter { (record: TrackRecord) -> Bool in extras.contains(record.id) }
             .map { (record: TrackRecord) -> Int64 in record.updatedAt }.max()
         // A free record is not in the catalog, and a namesake would list tracks it never had. An album of the user's that
-        // only gained some tracks from "Scopri" is looked up as before.
+        // only gained a few tracks from "Scopri" is looked up as before; a record of "Scopri" with one track of theirs is not.
         let free: Int = found.reduce(0) { (sum: Int, origin: AlbumOrigin) -> Int in sum + origin.trackCount }
-        let isFree: Bool = free > 0 && free >= records.count
+        let isFree: Bool = free > 0 && free * 2 >= records.count
         let stale: Bool = !isFree && !records.isEmpty && AlbumTracklist.needsLookup(
             fetchedAt: answer?.fetchedAt, found: match.ownedCount > 0, newestExtraChangedAt: newestExtra,
             now: LibraryClock.nowMilliseconds())

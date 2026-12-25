@@ -7,7 +7,8 @@ A record of the Internet Archive is up to 40 files and 400 MB from a slow site: 
 the music. A Creative Commons licence asks that author, licence and link stay with the tracks.
 
 ## Decision
-1. **A folder per record**, `Library/Discover/<hash of the item>/`, out of every backup: `record.json` first, then a file per track, then the
+1. **A folder per attempt**, `Library/Discover/<hash of the item and a UUID>/` (an import left over from a record that was
+   given up never meets the files of the next attempt), out of every backup: `record.json` first, then a file per track, then the
    cover. The folder is the state: after a relaunch only the tracks that are missing are asked for. No table for the work in progress.
 2. **One download at a time, still** (ADR 0052 #7): `GuestDemand.keep` is the least urgent. Only the track the user waits for interrupts it.
    The file comes through the temporary folder and is copied, so a track already listened to is not downloaded again.
@@ -22,11 +23,13 @@ the music. A Creative Commons licence asks that author, licence and link stay wi
    already keeps its data and only gains the origin.
 8. **No lookup online** for these tracks (`enriched_at` is set at once) nor for their album: a namesake would bring a wrong cover or a list
    of tracks the record never had.
-   The cover has one chance only, so the import waits for it once; at the second try the record goes in without it.
+   The cover has one chance only, so the import waits for it once, and the record can be given up meanwhile; at the second
+   try it goes in without it. An album of which less than half comes from Scopri is looked up as before.
 9. **A track that is in the library plays from there**, with its listens and likes, the others of the record as guests; the guest that is
-   on the disc is not cut short.
+   on the disc is not cut short. A queue that plays while the record comes in does the same by itself: every entry but the
+   current one becomes the library's track, the current one when it is left (user, 12-26).
 
 ## Consequences
-- A batch found in a backup without its folder is dropped in silence.
+- A batch whose folder is gone (a backup, a record given up after a failed import) is dropped in silence.
 - Migration 16 does not go back: a backup before installing the IPA.
 - A track the site no longer has is left out; the record goes in without it, and "Aggiungi i brani mancanti" tries it again later.
