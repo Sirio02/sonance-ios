@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
-**Now: slice 8.2** (a record of Discover on the disc), code done, reviewed twice, QA done; **only the full CI is not green yet**. Branch `wip/slice-8.2`.
+Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
+**Now: slice 8.3** (a record of Discover into the library, ADR 0053), code done and reviewed once; **UI tests, QA, Fable review, IPA to do**. Branch `wip/slice-8.3`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -21,14 +21,15 @@ Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `re
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
 2. Main checkout. `.claude/settings.json` has a local change made by the user on purpose (12-24): leave it, do not commit it.
-3. **Close 8.1 and 8.2 together** (8.2 holds all of 8.1; do not rerun 8.1 alone). Full run **51766780233**, code `b4429a4`: Linux, macOS, app tests and
-   privacy green; "discover", "rest" and Release never got a Mac; "phase7" and "heavy" were running at the stop. `bash tmp/rerun-until.sh 51766780233`.
-   Watch in "rest" `testLyrics` and `testLikeAndSleepTimer`: failed once on 8.1 (the recordings show taps the Simulator lost). Failing again =
-   a real defect. Then see shots 173 (Spazio, new row), 194 (text no longer cut), and `main` fast-forward. No IPA.
-   **Defects for gate 8** in the pages written by Sonnet: 17 (6 read by Opus, 7 by `/code-review`, 4 by QA), at least 3 from the brief or older
-   code; all fixed. 8.2 (Opus): 15 by two `/code-review`, all fixed. Add those that CI and QA find.
-4. Next: 8.3 = adding to the library, then one IPA (#63) and the joint Fable review of 8.2 + 8.3. The site is slow (`docs/API_NOTES.md`).
-5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` reruns only the jobs that never got a Mac, `first-failure.sh <run>`.
+3. **8.1 and 8.2:** run **51766780233** (`b4429a4`) green but for "rest", which never got a Mac. When it is green (or "rest" is on the 8.3 run,
+   whose code holds it): fast-forward `main` to `252210b`, no IPA. Shots 173 and 194 seen, good. In "rest" watch `testLyrics` and
+   `testLikeAndSleepTimer`: failed once on 8.1 (taps the Simulator lost); failing again = a real defect.
+4. **8.3:** package, app tests and Release green (run 51822358542, `f82d89f`). Then: full CI with UI (run 51825324185, shots 196-202), QA, the **one Fable
+   review of 8.2 + 8.3** (the user switches with `/model`, a new session; `/usage` first; log it below), fixes, IPA #63 to Downloads,
+   checklist in `reports/`, `main`. The user makes an app backup before installing: migration 16 does not go back.
+   **Defects for gate 8**, all fixed: pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least 3 from the brief or older
+   code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler. Add those that CI and QA find.
+5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage
@@ -38,7 +39,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
 0044 paused hand · 0045 artist images, tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track ·
-0048 plays, playlists · 0049 statistics, year record, postcard · 0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks
+0048 plays, playlists · 0049 statistics, year record, postcard · 0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks · 0053 adding a record
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -64,15 +65,14 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 
 ## Open questions for the user: GitHub "Keep my email private" on? Era UI name.
 ## Standing reminders for the user
-- No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Background App Refresh on · credits
-  and advisor off · PC on, Sideloadly in the tray, iPhone on the cable at times · keep `Documents/Diagnostics/`.
+- No iOS 27, auto-updates off, Developer Mode on · no "Apple Devices" app · Background App Refresh on · credits and advisor off ·
+  PC on, Sideloadly in the tray, iPhone on the cable at times · keep `Documents/Diagnostics/`.
 
 ## NON CONFERMATO and risks
 Recognition: exact end-to-end count (estimate ≥ 80%, trials 3-4) and enrichment hit rate (Picard tag names
-checked on Picard's source only); wake-up timer only in the foreground ·
-Import: files of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con"
-copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
-Seconds per track of the loudness measure · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
+checked on Picard's source only); wake-up timer only in the foreground · import: files
+of a cancelled Documents batch are remembered until their size changes · cancelled "Apri con" copies stay in `Documents/Inbox/` · signing: expired-profile period never observed · MetricKit hang payloads ·
+seconds per track of the loudness measure · Wikimedia numeric limits · free-signing changes · library loss on Team ID change · personal data in a public repo.
 
 ## Fable log (date · agent · purpose · Fable bar)
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed
