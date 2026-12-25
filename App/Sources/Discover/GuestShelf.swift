@@ -79,6 +79,7 @@ final class GuestShelf {
     @ObservationIgnored private var ticket: Int = 0
     /// A busy site asked for a pause: nothing is asked before.
     @ObservationIgnored private var restUntil: ContinuousClock.Instant? = nil
+    @ObservationIgnored private var releaseTask: Task<Void, Never>? = nil
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     @ObservationIgnored private let fetcher: any GuestFetcher
@@ -349,9 +350,11 @@ final class GuestShelf {
     /// With the screen locked the player must still open the file and start the sound, or ask for the next one: until then
     /// nothing else keeps the app awake.
     private func releaseBackgroundSoon() {
-        Task { [weak self] in
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
-            if let self, self.running == nil { self.releaseBackground() }
+            guard let self, !Task.isCancelled, self.running == nil else { return }
+            self.releaseBackground()
         }
     }
 

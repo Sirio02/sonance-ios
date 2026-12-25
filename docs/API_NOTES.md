@@ -594,6 +594,10 @@ device (checklist 5.5): everything about sound and outputs.
   `cancel()`. `URLRequest(url:cachePolicy: .returnCacheDataElseLoad)` with `URLCache(memoryCapacity:diskCapacity:directory:)`.
 - `UIImage.preparingThumbnail(of:)`, `AnyLayout`, `.refreshable`, `.onSubmit(of: .search)`, `DynamicProperty` with `@AppStorage` inside.
 
+Apple APIs used by the guest tracks (slice 8.2), compiled for iOS 26 in run 51758817089; behaviour on a device NOT CONFIRMED:
+- `URLSessionDownloadTask` + `URLSessionDownloadDelegate` (`didWriteData`, `didFinishDownloadingTo`: the file is gone when it returns, so it is
+  moved there and then), `NWPath.isExpensive` / `isConstrained`, `UIApplication.beginBackgroundTask(withName:expirationHandler:)`.
+
 **YouTube** (not used; `developers.google.com/youtube/terms/developer-policies`, `.../required-minimum-functionality`)
 - No "background player, meaning a player that is not displayed in the page, tab, or screen that the user is viewing"; no separated audio,
   no download, nothing in front of the player; at least 200 x 200 px; `Referer: https://<bundle id>`.

@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-25 (s33) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
-**Now: slice 8.1** (the pages of Discover), written and reviewed, **CI not read yet**. Branch `wip/slice-8.1` (pushed, code `b8e1b04`).
+Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
+**Now: slice 8.2** (a record of Discover on the disc), written, reviewed, compiled, unit tests green; full CI and QA to read. Branch `wip/slice-8.2`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -20,15 +20,14 @@ Updated: 2026-12-25 (s33) · Phase: **8 — Discover** (plan approved 12-24: `re
 
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
-2. Main checkout. The worktree `agent-ad4cdce1db7bc8740` is no longer needed. `.claude/settings.json` has a local change made by the user on
-   purpose (12-24): leave it, do not commit it.
-3. **Close 8.1:** read the full CI run **51688178787** (code `b8e1b04`): it is the first time these pages are compiled. Jobs cancelled with 0 steps
-   never got a Mac: `bash tmp/rerun-until.sh 51688178787`. Then fix, look at the screenshots 140-153 and 176-179 (`testDiscover*`, shard phase7)
-   and the audit "scopri", and finish `slice-close` (docs, `main`). The accessibility audit has one more screen: watch the shard's time.
-   **Defects for gate 8** in the pages written by Sonnet: 13 (6 read by Opus, 7 by `/code-review`), of which at least 3 come from the brief or
-   from older code (preparation blocking the queue, 50 MB cache, VPN on demand); all fixed. Add those that CI and QA find.
-4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. Slice 8.2 (Opus) starts the first track when the record's page
-   opens (ADR 0051). Then 8.3 adding, one IPA (#63).
+2. Main checkout. `.claude/settings.json` has a local change made by the user on purpose (12-24): leave it, do not commit it.
+3. **Close 8.1:** `wip/slice-8.1` (code `dc2fae7`), run **51756184631**: QA done, fixes seen on the shots. `main` waits for the jobs that never got a Mac
+   and for the macOS one (an audio test failed once, audio code same as `main`: BACKLOG "CI, seen once").
+   **Close 8.2:** full run **51760832319**, shots 183-195 and audit 132 (shard "discover", new), then docs and `main`. No IPA.
+   **Defects for gate 8** in the pages written by Sonnet: 17 (6 read by Opus, 7 by `/code-review`, 4 by QA), at least 3 from the brief or older
+   code; all fixed. 8.2 (Opus): 15 by two `/code-review`, all fixed. Add those that CI and QA find.
+4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. 8.3 = adding to the library, then one IPA (#63) and
+   the joint Fable review of 8.2 + 8.3.
 5. CI helpers in `tmp/` (not in git): `rerun-until.sh <run>` reruns only the jobs that never got a Mac, `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -39,7 +38,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl ·
 0039 ratings, lock screen, sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer ·
 0044 paused hand · 0045 artist images, tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track ·
-0048 plays, playlists · 0049 statistics, year record, postcard · 0050 loudness, speed, turntable · 0051 Discover: free music, no YouTube
+0048 plays, playlists · 0049 statistics, year record, postcard · 0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.
@@ -47,6 +46,7 @@ recognition implementation · 0032 library browsing · 0033 backup/restore · 00
   grouped per folder as "Various Artists"; side files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-25: "Ascolta" lets the music that plays go on until the track is ready; the first track is brought ahead on Wi-Fi only (ADR 0052).
 - 12-24: Discover = niche free music only: Internet Archive with a Creative Commons licence, no YouTube at all, no Audius for now; the
   uncertainty on the site's terms is accepted (ADR 0051). Gate 7 passed. Subagents: Opus for audio, data, disc and reviews, smaller models for searches, documents, logs; the same analysis
   and proposal at every later gate. Phase 8: Fable where the architect finds it worth it (ADR 0010).

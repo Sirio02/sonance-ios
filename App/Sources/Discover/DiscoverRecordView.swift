@@ -164,6 +164,7 @@ struct DiscoverRecordView: View {
             }
         }
         .foregroundStyle(theme.accent)
+        .multilineTextAlignment(.leading)
         .padding(.top, 8)
     }
 }
@@ -180,6 +181,7 @@ private struct DiscoverTrackRow: View {
     var body: some View {
         Button(action: action) { content }
             .buttonStyle(.plain)
+            .disabled(GuestShelf.shared.isGone(trackID))
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(PlayingMark.isCurrent(trackID) ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("discover.track.\(track.number)")

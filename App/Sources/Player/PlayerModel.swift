@@ -58,6 +58,8 @@ final class PlayerModel {
         var trackID: Int64 { return list[index].id }
     }
     private(set) var guestRequest: GuestRequest?
+    /// The load that must not start the sound any more: a pause, a call or unplugged headphones came meanwhile.
+    @ObservationIgnored private var heldTicket: Int?
     /// Bumped when anything the queue sheet shows may have changed.
     private(set) var queueRevision: Int = 0
     /// Session counters (set by the notification observers in `PlayerModel+System.swift`).
@@ -166,7 +168,7 @@ final class PlayerModel {
         observeSession()
         guests.onArrived = { [weak self] (id: Int64) in self?.guestArrived(id) }
         guests.onGone = { [weak self] (id: Int64) in self?.guestIsGone(id) }
-        guests.onRefused = { [weak self] in self?.updateGuestDemand() }
+        guests.onRefused = { [weak self] in self?.guestRefused() }
         guests.onRows = { [weak self] (rows: [TrackRow]) in self?.guestRowsChanged(rows) }
         guests.inUse = { [weak self] () -> Set<Int64> in self?.guestsInUse ?? [] }
         sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
@@ -205,13 +207,8 @@ final class PlayerModel {
 
     var hasQueue: Bool { !queue.isEmpty }
 
-    /// The music plays, or will as soon as the guest's file is here: the play button shows a pause. After a refusal it shows
-    /// play again: a tap asks for the file once more.
-    var wantsSound: Bool {
-        if isPlaying { return true }
-        guard let wait: GuestWait = guestWait, wait.play else { return false }
-        return guests.state(of: wait.trackID) != .refused
-    }
+    /// The music plays, or will as soon as the guest's file is here: the play button shows a pause.
+    var wantsSound: Bool { isPlaying || (guestWait?.play ?? false) }
 
     /// The current track when it is one of the library: a guest cannot be liked, listed or edited.
     var libraryTrackID: Int64? {
@@ -536,7 +533,7 @@ final class PlayerModel {
                 engineEntries[track.id] == current.entryID
             })
         else {
-            startCurrent(at: 0, play: isPlaying || (guestWait?.play ?? false))
+            startCurrent(at: 0, play: wantsSound)
             return
         }
         // Back from a guest that was awaited to a track the engine still holds, paused.
@@ -595,7 +592,7 @@ final class PlayerModel {
             if fileURL(for: current) != nil { break }
             if isAwaited(current) {
                 if skipped > 0 { queueChanged() }
-                awaitGuest(current, play: guestWants(current) ?? play)
+                awaitGuest(current, play: (guestWants(current) ?? play) && heldTicket != ticket)
                 return
             }
             if !readable && rows[current.trackID] == nil {
@@ -625,7 +622,8 @@ final class PlayerModel {
             queueChanged()
         }
         // A pause pressed since the file of an awaited guest arrived counts.
-        let starts: Bool = queue.current.flatMap { (entry: QueueEntry) -> Bool? in guestWants(entry) } ?? play
+        let wants: Bool = queue.current.flatMap { (entry: QueueEntry) -> Bool? in guestWants(entry) } ?? play
+        let starts: Bool = wants && heldTicket != ticket
         guestWait = nil
         updateGuestDemand()
         // `pendingPosition`: the user may have moved within the entry while the rows were read.
@@ -815,9 +813,9 @@ final class PlayerModel {
     /// "Ascolta" and a tap on a track of a record of "Scopri". With other music playing and the file not here yet, that
     /// music goes on meanwhile (the user's choice, 12-25); the same tap again gives it up.
     func playGuests(_ list: [TrackRow], startAt asked: Int) {
-        guard let index: Int = firstOnSite(list, from: asked) else { return }
+        guard list.indices.contains(asked), let index: Int = firstOnSite(list, from: asked) else { return }
         let id: Int64 = list[index].id
-        if guestRequest?.trackID == id {
+        if guestRequest?.trackID == list[asked].id {
             guestRequest = nil
             updateGuestDemand()
             return
@@ -833,6 +831,7 @@ final class PlayerModel {
 
     /// "Riprova": the file of a track that is awaited is asked for again.
     func retryGuest(_ id: Int64) {
+        if awaitedGuestID == id { guestWait?.play = true }
         guests.retry(id)
         updateGuestDemand()
     }
@@ -876,6 +875,8 @@ final class PlayerModel {
 
     /// Pause, a call, the end of the sleep timer or "Pesca un altro disco": nothing starts by itself later.
     func holdGuests() {
+        // A guest that has just come may still be loading.
+        if let current: QueueEntry = queue.current, GuestTrack.isGuest(current.trackID) { heldTicket = loadingTicket }
         guard guestRequest != nil || guestWait?.play == true else { return }
         guestRequest = nil
         guestWait?.play = false
@@ -909,13 +910,29 @@ final class PlayerModel {
         }
     }
 
+    /// Every try failed: the disc stays paused on the track, and only a tap asks again.
+    private func guestRefused() {
+        if let id: Int64 = awaitedGuestID, guests.state(of: id) == .refused, guestWait?.play == true {
+            guestWait?.play = false
+            stateChanged()
+        }
+        updateGuestDemand()
+    }
+
     private func guestIsGone(_ id: Int64) {
         if let request: GuestRequest = guestRequest, request.trackID == id {
             // The record goes on from its next track; the page says which ones are gone.
-            guestRequest = firstOnSite(request.list, from: request.index).map { (index: Int) -> GuestRequest in
-                GuestRequest(list: request.list, index: index)
+            guard let index: Int = firstOnSite(request.list, from: request.index) else {
+                guestRequest = nil
+                updateGuestDemand()
+                return
             }
-            updateGuestDemand()
+            if guests.fileURL(of: request.list[index].id) != nil {
+                start(request.list, at: index)
+            } else {
+                guestRequest = GuestRequest(list: request.list, index: index)
+                retryGuest(request.list[index].id)
+            }
         } else if let wait: GuestWait = guestWait, awaitedGuestID == id {
             startCurrent(at: 0, play: wait.play)  // skips it, as a library track whose file is gone
         } else {

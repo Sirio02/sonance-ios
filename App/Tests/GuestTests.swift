@@ -283,6 +283,12 @@ final class GuestTests: XCTestCase {
         XCTAssertFalse(player.wantsSound, "the button shows play")
         XCTAssertNil(shelf.demand.wanted, "a refused track does not hold back the others")
         await fetcher.answer("1.mp3", nil)
+        shelf.preload(rows[0].id)
+        XCTAssertEqual(shelf.running, rows[0].id, "its page is open again")
+        XCTAssertFalse(player.wantsSound, "it comes, but only a tap starts it")
+        player.retryGuest(rows[0].id)
+        XCTAssertTrue(player.wantsSound)
+        player.toggle()
         player.toggle()
         XCTAssertTrue(player.wantsSound)
         await eventually("not asked again") { shelf.running == rows[0].id }
