@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.0 ·
-**Now: slice 8.2** (a record of Discover on the disc), written, reviewed, compiled, unit tests green; full CI and QA to read. Branch `wip/slice-8.2`.
+**Now: slice 8.2** (a record of Discover on the disc), code done, reviewed twice, QA done; **only the full CI is not green yet**. Branch `wip/slice-8.2`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -21,9 +21,10 @@ Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `re
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
 2. Main checkout. `.claude/settings.json` has a local change made by the user on purpose (12-24): leave it, do not commit it.
-3. **Close 8.1:** `wip/slice-8.1` (code `dc2fae7`), run **51756184631**: QA done, fixes seen on the shots. `main` waits for the jobs that never got a Mac
-   and for the macOS one (an audio test failed once, audio code same as `main`: BACKLOG "CI, seen once").
-   **Close 8.2:** shots 183-195 and audit 132 seen on run 51760832319, fine; the full run of the last commit must be green, then `main`. No IPA.
+3. **Close 8.1 and 8.2 together** (8.2 holds all of 8.1; do not rerun 8.1 alone). Full run **51766780233**, code `b4429a4`: Linux, macOS, app tests and
+   privacy green; "discover", "rest" and Release never got a Mac; "phase7" and "heavy" were running at the stop. `bash tmp/rerun-until.sh 51766780233`.
+   Watch in "rest" `testLyrics` and `testLikeAndSleepTimer`: failed once on 8.1 (the recordings show taps the Simulator lost). Failing again =
+   a real defect. Then see shots 173 (Spazio, new row), 194 (text no longer cut), and `main` fast-forward. No IPA.
    **Defects for gate 8** in the pages written by Sonnet: 17 (6 read by Opus, 7 by `/code-review`, 4 by QA), at least 3 from the brief or older
    code; all fixed. 8.2 (Opus): 15 by two `/code-review`, all fixed. Add those that CI and QA find.
 4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. 8.3 = adding to the library, then one IPA (#63) and
