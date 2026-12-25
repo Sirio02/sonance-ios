@@ -22,7 +22,8 @@ it ships. Source in brackets.
   to the bottom); cause not found. The UI test taps again and leaves the attachment `selftest-tocco-perso`. [6.4 CI]
 - UI smoke, run 51071469078, `testAuditLightTheme`: the app was aborted by AudioToolbox (`_ReportRPCTimeout` in
   `AURemoteIO::Initialize`, from `AVAudioEngine.mainMixerNode`): the Simulator's audio service did not answer in time. Not our
-  code; seen three times (also runs 51189119423, `testAuditDarkTheme`, and 51760832319, `testLyrics`: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
+  code; seen four times (also runs 51189119423, `testAuditDarkTheme`, and 51760832319 and 51825324185,
+  `testLyrics`, which opens the app six times and so meets it more often: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
 - Memory in the self-test: 141, 169, 176, 169 MB (IPA #50, #52, #53, #54; limit 200): no steady growth. [5.6 device]
   See Phase 8 below: that maximum is read too rarely.
 - A play that takes the sound from another app blocks the main actor for 784-820 ms (session activation 776; other
