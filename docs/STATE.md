@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.2 ·
-**Now: slice 8.3** (a record of Discover into the library, ADR 0053), code done and reviewed once; **Fable review, last full CI, IPA to do**. Branch `wip/slice-8.3`.
+Updated: 2026-12-25 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.2 ·
+**Now: slice 8.3** (a record of Discover into the library, ADR 0053), code done, Fable review done; **its fixes, full CI, IPA to do**. Branch `wip/slice-8.3`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -17,21 +17,20 @@ Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `re
   read: they do not forbid this use (ADR 0051). Review: 15 findings fixed.
 - **Slices 8.1, 8.2** (12-25, no IPA, ADR 0052): the pages of Discover; a record plays on the disc as a guest that leaves no trace.
 
-## First step on resume: the Fable review (a session on Fable), then Opus 5.6, effort high
-1. **Fable session, review only** (the one use planned, ADR 0010): ask for `/usage`, not from 70% on; log it below. Read
-   `git diff dc2fae7..HEAD -- App/Sources src/*/Sources` (3,100 lines) with ADR 0052 and 0053, no subagents, no edits. First `GuestShelf`,
-   `DiscoverKeeper`, `PlayerModel`, `GuestFetcher`, `KeptRecord`, `LibraryStore+Origin`, `Importer+Drain`. Look for: races between
-   listening, adding and importing; a record left half way by a closed app, lost Wi-Fi, full disk, restore; tracks or covers lost or
-   doubled; a guest that leaves traces. Findings into `reports/slice-8.3-fable.md` (Italian), commit, back to Opus.
+## First step on resume: Opus 5.6, effort high (the Fable review is done)
+1. **Fable review done** (s36, read-only): `reports/slice-8.3-fable.md`, 8 findings, 5 nits, 1 open point. F1 (cancel after an import cut
+   short leaves the batch: Inbox entries, a new folder deleted) and F2 (the queue in play keeps its guests after the record is in) first.
+   F2 is Fable's reading of ADR 0053 #9: fix it, or write "at the tap only" in the ADR. F3 and F4 want a measure on the device.
+   O1 (artist photo and lyrics looked up by name for music of Discover) goes to gate 8.
 2. **Opus:** fix the findings, `/code-review` on those commits, push, `gh workflow run ci.yml --ref wip/slice-8.3` (cancel the push run it
    doubles), QA only of the shots that change, IPA #63 to Downloads, checklist `reports/slice-8.3-prova.md`, `main`. The user makes an app
    backup before installing: migration 16 does not go back.
 3. **CI so far:** app code of `92663ec` passed every job and UI test at least once. The ten UI failures of 12-25 fell in the first minutes of
    a shard on a loaded Simulator, no defect of the app found; the last fix (long press of 4 s) never ran yet. The shards wait up to 6 min
    and print what holds the machine (ADR 0023): read it at the next run.
-4. **Defects for gate 8**, all fixed: pages by Sonnet 17 (6 read by Opus, 7 by
+4. **Defects for gate 8**, all fixed but Fable's: pages by Sonnet 17 (6 read by Opus, 7 by
    `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by
-   `/code-review`, 1 by the compiler, 0 by QA. Add Fable's.
+   `/code-review`, 1 by the compiler, 0 by QA; Fable 8 (2 medium-low, 6 low), open.
 5. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
    user: never commit it. In `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
 
@@ -78,3 +77,4 @@ of the loudness measure · Wikimedia numeric limits · free-signing changes · l
 - 11-30..12-13 (s1-s22): Fable only for 0B plan, s4 kernel, s9 Gate 0b, s17 planning; Phases 2-4 only after 2 failed tries; amber 70%, red 90%. Session starts
   (session/Fable %): s14 40/20 · s16 6/9 · s19 5/17 · s21 14/17 · s22 0/–.
 - s23-s33 (12-14..24, opus, no Fable), session/Fable-week % at start: s23 2/0 · s25 1/6 · s29 37/6 · s30 0/0 · s31 8/4 · s32 0/5.
+- s36 (12-25, main session on Fable 5.2): read-only review of slice 8.3, no subagents; session and Fable week both < 3% at start.
