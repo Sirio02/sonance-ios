@@ -74,6 +74,7 @@ struct SonanceApp: App {
                 ImportCoordinator.shared.sceneDidBecomeActive()
                 RecognitionCoordinator.shared.sceneDidBecomeActive()
                 LoudnessCoordinator.shared.sceneChanged(inFront: true)
+                DiscoverKeeper.shared.sceneDidBecomeActive()
             case .inactive: DiagnosticsCenter.shared.becameInactive()
             @unknown default: break
             }

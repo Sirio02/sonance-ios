@@ -35,7 +35,7 @@ enum GuestFiles {
         return coverPrefix + String(hash(recordID).prefix(24)) + (isLarge ? "-l" : "-s") + ".jpg"
     }
 
-    private static func hash(_ text: String) -> String {
+    static func hash(_ text: String) -> String {
         return SHA256.hash(data: Data(text.utf8)).map { (byte: UInt8) -> String in String(format: "%02x", byte) }.joined()
     }
 
@@ -43,6 +43,23 @@ enum GuestFiles {
     static func touch(_ name: String, in root: URL = GuestFiles.folder) {
         try? FileManager.default.setAttributes(
             [.modificationDate: Date()], ofItemAtPath: url(name, in: root).path(percentEncoded: false))
+    }
+
+    @concurrent
+    static func copy(_ name: String, in root: URL, to destination: URL) async -> GuestCopy {
+        guard exists(name, in: root) else { return .noFile }
+        let manager: FileManager = FileManager.default
+        let part: URL = destination.appendingPathExtension("part")
+        do {
+            try? manager.removeItem(at: part)
+            try manager.copyItem(at: url(name, in: root), to: part)
+            try? manager.removeItem(at: destination)
+            try manager.moveItem(at: part, to: destination)
+            return .done
+        } catch {
+            try? manager.removeItem(at: part)
+            return exists(name, in: root) ? .failed : .noFile
+        }
     }
 
     static func files(in root: URL = GuestFiles.folder) -> [GuestFile] {

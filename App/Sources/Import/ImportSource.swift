@@ -62,9 +62,15 @@ protocol ImportSource: Sendable {
     func listFiles() throws -> ImportFileList
     /// The file URL of a relative path produced by `listFiles`; nil for a path that does not belong to the source.
     func fileURL(forRelativePath relativePath: String) -> URL?
+    /// What is known about a file from elsewhere; nil: its tags say everything. Reads the disk.
+    func recordFacts(forRelativePath relativePath: String) -> ImportRecordFacts?
+    /// The batch ended or was cancelled: what the source kept only for it can go.
+    func finish()
 }
 
 extension ImportSource {
+    func recordFacts(forRelativePath relativePath: String) -> ImportRecordFacts? { return nil }
+    func finish() {}
     var excludedTopLevelFolderPrefixes: [String] { return [] }
 }
 
@@ -326,7 +332,8 @@ enum ImportSourceFactory {
         kind: ImportSourceKind,
         bookmark: Data?,
         documentsRoot: URL,
-        documentsMinimumAge: TimeInterval = 10
+        documentsMinimumAge: TimeInterval = 10,
+        discoverRoot: URL
     ) -> (any ImportSource)? {
         switch kind {
         case .documentsInbox:
@@ -337,6 +344,8 @@ enum ImportSourceFactory {
         case .files, .openedURL:
             guard let data: Data = bookmark else { return nil }
             return PickedFilesImportSource.resume(kind: kind, bookmark: data)
+        case .discover:
+            return DiscoverImportSource.resume(bookmark: bookmark, root: discoverRoot)
         }
     }
 }

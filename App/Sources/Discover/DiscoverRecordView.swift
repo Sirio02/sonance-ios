@@ -47,6 +47,9 @@ struct DiscoverRecordView: View {
             trackIDs = GuestShelf.shared.rows(of: record).map(\.id)
             GuestShelf.shared.prepareLook(of: record)
         }
+        .task(id: "\(LibraryHost.shared.revision).\(model.record != nil)") {
+            if let record: DiscoverRecord = model.record { await DiscoverKeeper.shared.refresh(record) }
+        }
         .onAppear { isShown = true }
         .onDisappear {
             isShown = false
@@ -62,7 +65,8 @@ struct DiscoverRecordView: View {
     private var preloadID: Int64? {
         let connectivity: Connectivity = Connectivity.shared
         guard isShown, isTabVisible, scenePhase != .background, connectivity.isOnline, !connectivity.isMetered,
-            access.availability == .ready else { return nil }
+            access.availability == .ready, let record: DiscoverRecord = model.record,
+            DiscoverKeeper.shared.isKnown(record), GuestListening.libraryRows(of: record).isEmpty else { return nil }
         return trackIDs.first
     }
 
@@ -100,9 +104,11 @@ struct DiscoverRecordView: View {
     private func content(_ availability: DiscoverAvailability) -> some View {
         if let record: DiscoverRecord = model.record {
             if trackIDs.count == record.tracks.count {
-                GuestListenCard(record: record, trackIDs: trackIDs)
+                let shown: [Int64] = GuestListening.shownIDs(record, guests: trackIDs)
+                GuestListenCard(record: record, trackIDs: shown)
+                DiscoverKeepCard(record: record)
                 ForEach(Array(record.tracks.enumerated()), id: \.offset) { (index: Int, track: DiscoverTrack) in
-                    DiscoverTrackRow(track: track, trackID: trackIDs[index], recordArtist: record.summary.artist) {
+                    DiscoverTrackRow(track: track, trackID: shown[index], recordArtist: record.summary.artist) {
                         GuestListening.tap(record, at: index)
                     }
                 }

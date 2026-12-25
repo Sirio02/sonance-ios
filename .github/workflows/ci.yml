@@ -161,6 +161,8 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
               -only-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
               -only-testing:SonanceUITests/StatesUITests/testDiscoverWaitingLargeText
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverKeep
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverKeepStates
               -only-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
           - shard: rest
             tests: >-
@@ -195,6 +197,8 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverWaitingLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverKeep
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverKeepStates
               -skip-testing:SonanceUITests/StatesUITests/testTrackEdit
               -skip-testing:SonanceUITests/StatesUITests/testTrackEditLargeText
               -skip-testing:SonanceUITests/StatesUITests/testTrackInfoLargeText

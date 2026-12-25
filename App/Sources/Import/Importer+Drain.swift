@@ -91,11 +91,10 @@ extension Importer {
             failure = .storageUnavailable
             return .failed
         }
-        let resolved: (any ImportSource)? = sources[batch.id]
-            ?? ImportSourceFactory.resume(
-                kind: batch.sourceKind, bookmark: batch.bookmark, documentsRoot: documentsRoot,
-                documentsMinimumAge: documentsMinimumAge)
-        guard let source: any ImportSource = resolved else {
+        guard let source: any ImportSource = self.source(of: batch) else {
+            // A record of "Scopri" whose folder is gone (a backup made half way): nothing of the user's is lost, so
+            // nothing goes to the Inbox.
+            if batch.sourceKind == .discover { return await drop(batch) }
             // The folder or the share cannot be re-opened (the bookmark no longer resolves): what is left fails.
             return await failRemaining(batch: batch, counts: counts)
         }
@@ -147,6 +146,7 @@ extension Importer {
                         session.bytesImported += bytes
                         bytesThisRun += bytes
                     case .relinked(let trackID, let bytes):
+                        try await addOrigin(of: item, source: source, trackID: trackID)
                         // The track was already in the library; only its audio file came back (ADR 0033 #4).
                         try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
                         counts.done += 1
@@ -159,6 +159,9 @@ extension Importer {
                         _ = try await store.deleteImportItem(id: item.id)
                         deferredThisRun += 1
                     case .duplicate(let trackID):
+                        if let trackID: Int64 = trackID {
+                            try await addOrigin(of: item, source: source, trackID: trackID)
+                        }
                         try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
                         counts.duplicate += 1
                         session.duplicates += 1
@@ -223,6 +226,7 @@ extension Importer {
             return .failed
         }
         sources[batch.id] = nil
+        source.finish()
         session.batches += 1
         let totalSeconds: Double = startedAt.duration(to: clock.now).totalSeconds
         let perMinute: Int = (totalSeconds >= 1) ? Int((Double(processedThisRun) / totalSeconds * 60).rounded()) : 0
@@ -269,10 +273,39 @@ extension Importer {
     }
 
     func stop(_ batch: ImportBatchRecord) async -> RunResult {
-        if stopMode == .cancel {
-            try? await store.setImportBatchState(batchID: batch.id, .cancelled)
-            sources[batch.id] = nil
-        }
+        if stopMode == .cancel { await cancel(batch) }
         return .stopped
+    }
+
+    func cancel(_ batch: ImportBatchRecord) async {
+        try? await store.setImportBatchState(batchID: batch.id, .cancelled)
+        source(of: batch)?.finish()
+        sources[batch.id] = nil
+    }
+
+    /// The source of a batch: the one it was queued with, or rebuilt after a relaunch.
+    private func source(of batch: ImportBatchRecord) -> (any ImportSource)? {
+        return sources[batch.id]
+            ?? ImportSourceFactory.resume(
+                kind: batch.sourceKind, bookmark: batch.bookmark, documentsRoot: documentsRoot,
+                documentsMinimumAge: documentsMinimumAge, discoverRoot: layout.discoverDirectory)
+    }
+
+    private func drop(_ batch: ImportBatchRecord) async -> RunResult {
+        do {
+            try await store.setImportBatchState(batchID: batch.id, .cancelled)
+            DiagLog.log("import batch dropped kind=\(batch.sourceKind.rawValue) source unavailable")
+            return .finished
+        } catch {
+            DiagLog.log("import: store write failed (\(Importer.errorCode(error)))")
+            failure = failure(for: error)
+            return .failed
+        }
+    }
+
+    /// The library had the file already: the track stays as it is and learns where the file is from (ADR 0053).
+    private func addOrigin(of item: ImportItemRecord, source: any ImportSource, trackID: Int64) async throws {
+        guard let origin: TrackOrigin = source.recordFacts(forRelativePath: item.relativePath)?.origin else { return }
+        try await store.addOrigin(trackID: trackID, origin)
     }
 }

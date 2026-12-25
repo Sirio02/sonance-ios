@@ -5821,16 +5821,6 @@
         }
       }
     },
-    "Dischi della sezione Scopri. Autore e licenza Creative Commons sono nella pagina di ogni disco.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Records of the Discover section. Each record's page names its author and Creative Commons licence."
-          }
-        }
-      }
-    },
     "Artista, titolo o genere": {
       "localizations": {
         "en": {
@@ -6387,6 +6377,226 @@
           "stringUnit": {
             "state": "translated",
             "value": "Discover tracks deleted, except those on the disc."
+          }
+        }
+      }
+    },
+    "Aggiungi alla libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to library"
+          }
+        }
+      }
+    },
+    "Aggiungi i brani mancanti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the missing tracks"
+          }
+        }
+      }
+    },
+    "In libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your library"
+          }
+        }
+      }
+    },
+    "Non sei sul Wi-Fi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not on Wi-Fi"
+          }
+        }
+      }
+    },
+    "Scarica adesso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download now"
+          }
+        }
+      }
+    },
+    "Aspetta il Wi-Fi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for Wi-Fi"
+          }
+        }
+      }
+    },
+    "Da scaricare: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To download: %@."
+          }
+        }
+      }
+    },
+    "Annulla: non aggiungere il disco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel: don't add the record"
+          }
+        }
+      }
+    },
+    "Sei offline: riprende quando torna la rete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're offline: it continues when the network is back."
+          }
+        }
+      }
+    },
+    "L'archivio è lento: brano %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive is slow: track %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Scarico il brano %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading track %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Aspetto il Wi-Fi: %lld di %lld scaricati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Wi-Fi: %1$lld of %2$lld downloaded"
+          }
+        }
+      }
+    },
+    "Non c'è abbastanza spazio sull'iPhone per questo disco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn't enough space on the iPhone for this record."
+          }
+        }
+      }
+    },
+    "Metto il disco in libreria…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Putting the record in your library…"
+          }
+        }
+      }
+    },
+    "Non sono riuscito a finire: riprovo quando riapri Sonance.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I couldn't finish: I'll try again when you reopen Sonance."
+          }
+        }
+      }
+    },
+    "Musica di %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music by %@"
+          }
+        }
+      }
+    },
+    "Da Scopri": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Discover"
+          }
+        }
+      }
+    },
+    "In coda: %lld brani": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In coda: %lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In coda: %lld brani"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In line: %lld track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In line: %lld tracks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Dischi della sezione Scopri. Autore e licenza Creative Commons sono nella pagina di ogni disco e dell'album in libreria.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records in Discover. Author and Creative Commons licence are on the page of each record and of its album in your library."
           }
         }
       }

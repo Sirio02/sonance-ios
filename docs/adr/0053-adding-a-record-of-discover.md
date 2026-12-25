@@ -1,0 +1,30 @@
+# ADR 0053 — Adding a record of Discover to the library
+
+Status: Accepted (2026-12-25, plan of slice 8.3 approved by the user). Details ADR 0051 #3.
+
+## Context
+A record of the Internet Archive is up to 40 files and 400 MB from a slow site: the download must survive a closed app and never hold back
+the music. A Creative Commons licence asks that author, licence and link stay with the tracks.
+
+## Decision
+1. **A folder per record**, `Library/Discover/<hash of the item>/`, out of every backup: `record.json` first, then a file per track, then the
+   cover. The folder is the state: after a relaunch only the tracks that are missing are asked for. No table for the work in progress.
+2. **One download at a time, still** (ADR 0052 #7): `GuestDemand.keep` is the least urgent. Only the track the user waits for interrupts it.
+   The file comes through the temporary folder and is copied, so a track already listened to is not downloaded again.
+3. **Off Wi-Fi** the app says the size and asks: now, or when Wi-Fi is back. The yes is stored with the record; without it a Wi-Fi that
+   drops stops the work between two states, and its return resumes it.
+4. **Space:** twice what is missing plus 200 MB must be free, since the import copies.
+5. **No background `URLSession`:** with the app closed the work stops and goes on at the next opening. With music playing it goes on anyway.
+6. **The one import pipeline** takes the folder (`ImportSourceKind.discover`): duplicates, hash, validation and resume are the ones of any
+   file. Title, artist, album, number and year come from the page, not from the tags; genre, gain and picture stay the file's. The record's
+   cover is used when the file has none. The source removes its folder when the batch ends or is cancelled.
+7. **Origin** (migration 16, `track_origin`): item, file, author, licence, date. In the database, so in the backup. A file the library had
+   already keeps its data and only gains the origin.
+8. **No lookup online** for these tracks (`enriched_at` is set at once) nor for their album: a namesake would bring a wrong cover or a list
+   of tracks the record never had.
+9. **A record that is all in the library plays from there**, with listens and likes; the guest that is on the disc is not cut short.
+
+## Consequences
+- A batch found in a backup without its folder is dropped in silence.
+- Migration 16 does not go back: a backup before installing the IPA.
+- A track the site no longer has is left out; the record goes in without it, and "Aggiungi i brani mancanti" tries it again later.

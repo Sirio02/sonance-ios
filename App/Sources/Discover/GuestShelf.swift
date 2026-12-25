@@ -18,6 +18,14 @@ enum GuestState: Equatable, Sendable {
     case gone
 }
 
+/// How the copy of a guest's file ended (`GuestShelf.copy`).
+enum GuestCopy: Sendable, Equatable {
+    case done
+    /// The file is not in the temporary folder any more.
+    case noFile
+    case failed
+}
+
 /// The guests of the player (slice 8.2, ADR 0052): the rows of a record of "Scopri", their files in the temporary folder
 /// (`GuestFiles`), one download at a time (`GuestDemand`), and the picture and colours of their disc. Logs carry counts and
 /// times only.
@@ -62,6 +70,8 @@ final class GuestShelf {
     @ObservationIgnored var onGone: ((Int64) -> Void)?
     /// The track the user waits for was refused.
     @ObservationIgnored var onRefused: (() -> Void)?
+    /// A download ended, whatever the outcome (`DiscoverKeeper`).
+    @ObservationIgnored var onSettled: ((Int64) -> Void)?
     /// The rows of a record changed: its picture arrived.
     @ObservationIgnored var onRows: (([TrackRow]) -> Void)?
     /// Tracks the engine holds or is about to: their files stay.
@@ -152,7 +162,7 @@ final class GuestShelf {
     }
 
     func isGone(_ trackID: Int64) -> Bool {
-        return gone.contains(trackID) || tracks[trackID] == nil
+        return GuestTrack.isGuest(trackID) && (gone.contains(trackID) || tracks[trackID] == nil)
     }
 
     /// The file of a guest, nil while it is not here.
@@ -206,6 +216,23 @@ final class GuestShelf {
         update()
     }
 
+    /// The next track of a record being added to the library, nil when there is none.
+    func keep(_ trackID: Int64?) {
+        guard trackID != demand.keep else {
+            update()
+            return
+        }
+        demand.keep = trackID
+        if let trackID: Int64 = trackID { openAgain(trackID) }
+        update()
+    }
+
+    /// Copies the file of a guest out of the temporary folder. A copy cut short never has the final name.
+    func copy(_ trackID: Int64, to destination: URL) async -> GuestCopy {
+        guard let name: String = tracks[trackID]?.name else { return .noFile }
+        return await GuestFiles.copy(name, in: root, to: destination)
+    }
+
     /// "Riprova".
     func retry(_ trackID: Int64) {
         openAgain(trackID)
@@ -237,6 +264,7 @@ final class GuestShelf {
         guard let url: URL = track.url else {
             gone.insert(target)
             onGone?(target)
+            onSettled?(target)
             return
         }
         running = target
@@ -285,6 +313,7 @@ final class GuestShelf {
                 stop(keepsAwake: true)
                 ready.insert(id)
                 onArrived?(id)
+                onSettled?(id)
                 update()
                 releaseBackgroundSoon()
                 await trim()
@@ -294,13 +323,14 @@ final class GuestShelf {
                 stop(keepsAwake: true)
                 gone.insert(id)
                 onGone?(id)
+                onSettled?(id)
                 update()
                 releaseBackgroundSoon()
                 return
             case .later(let after):
                 if let after: Double = after { restUntil = ContinuousClock.now + .seconds(after) }
                 // Nobody waits for the first track of an open page: one try is enough.
-                let isAwaited: Bool = demand.wanted == id || demand.upcoming == id
+                let isAwaited: Bool = demand.wanted == id || demand.upcoming == id || demand.keep == id
                 guard isAwaited, attempt + 1 < GuestRules.attempts else { break }
                 isLate = true
                 guard await waitToRetry(attempt), current == ticket else { return }
@@ -312,6 +342,7 @@ final class GuestShelf {
         stop()
         refused.insert(id)
         onRefused?()
+        onSettled?(id)
         update()
     }
 

@@ -183,8 +183,7 @@ actor Importer {
         await drainTask?.value
         if let batches: [ImportBatchRecord] = try? await store.unfinishedImportBatches() {
             for batch: ImportBatchRecord in batches {
-                try? await store.setImportBatchState(batchID: batch.id, .cancelled)
-                sources[batch.id] = nil
+                await cancel(batch)
             }
         }
         progress.phase = .idle
@@ -219,6 +218,27 @@ actor Importer {
     /// once the file left the queue, whatever the outcome.
     func importOpenedURL(_ url: URL) async -> ImportEnqueueResult {
         return await enqueue(PickedFilesImportSource(kind: .openedURL, urls: [url]), announce: true)
+    }
+
+    /// A record of "Scopri" downloaded whole (ADR 0053). Returns when the importer has nothing more to do. A batch that is
+    /// already queued for this folder goes on: it is never queued twice.
+    func importRecord(folder: URL) async -> ImportEnqueueResult {
+        guard let source: DiscoverImportSource = DiscoverImportSource(folder: folder) else {
+            var missing: ImportEnqueueResult = ImportEnqueueResult()
+            missing.listingFailed = true
+            return missing
+        }
+        let waiting: [ImportBatchRecord] = (try? await store.unfinishedImportBatches()) ?? []
+        var result: ImportEnqueueResult = ImportEnqueueResult()
+        if waiting.contains(where: { (batch: ImportBatchRecord) -> Bool in
+            batch.sourceKind == .discover && batch.bookmark == source.makeBookmark()
+        }) {
+            kick()
+        } else {
+            result = await enqueue(source, announce: false)
+        }
+        await waitUntilIdle()
+        return result
     }
 
     /// Files dropped in `Documents/` (iTunes File Sharing, Files). Files that wait in a running batch, were left by a
@@ -413,6 +433,17 @@ actor Importer {
     /// Test support.
     func sessionStats() -> ImportSessionStats {
         return session
+    }
+
+    /// Title to "item|file|author|licence" of the tracks added from "Scopri". Test support.
+    func libraryOrigins() async -> [String: String] {
+        guard let page: TrackPage = try? await store.tracks(sort: .title, after: nil, limit: 5000) else { return [:] }
+        var found: [String: String] = [:]
+        for track: TrackRecord in page.rows {
+            guard let origin: TrackOrigin = try? await store.origin(trackID: track.id) else { continue }
+            found[track.title] = [origin.itemID, origin.fileName, origin.author, origin.licenseURL].joined(separator: "|")
+        }
+        return found
     }
 
     /// Every stored track as plain strings. Test support.

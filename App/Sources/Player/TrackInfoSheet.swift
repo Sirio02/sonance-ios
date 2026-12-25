@@ -19,6 +19,8 @@ struct TrackInfo: Sendable, Equatable {
     var bytes: Int64?
     var added: Date?
     var recognition: RecognitionState
+    /// Set for a track added from "Scopri" (ADR 0053).
+    var origin: OriginCredit? = nil
 
     init(_ record: TrackRecord) {
         let row: TrackRow = TrackRow(record)
@@ -54,6 +56,7 @@ struct TrackInfo: Sendable, Equatable {
         bytes = 24_300_000
         added = Date(timeIntervalSince1970: 1_796_000_000)
         recognition = .tagged
+        origin = row.albumID == 1 ? LibraryDemo.origin : nil
     }
 }
 
@@ -71,6 +74,14 @@ struct TrackInfoSheet: View {
             List {
                 if let info {
                     trackSection(info)
+                    if let origin: OriginCredit = info.origin {
+                        Section {
+                            OriginCreditView(origin: origin, identifier: "track.info.origin")
+                        } header: {
+                            Text("Da Scopri").secondaryText()
+                        }
+                        .listRowBackground(theme.surface)
+                    }
                     fileSection(info)
                 } else if failed {
                     Text("Il brano o il suo file non è disponibile adesso. Riprova.")

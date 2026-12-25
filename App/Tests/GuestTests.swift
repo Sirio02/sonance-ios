@@ -5,7 +5,7 @@ import XCTest
 @testable import Sonance
 
 /// Answers when the test says so. Files are named after the track.
-private actor GuestFetcherFake: GuestFetcher {
+actor GuestFetcherFake: GuestFetcher {
     private(set) var asked: [String] = []
     private var answers: [String: GuestFetchResult] = [:]
 

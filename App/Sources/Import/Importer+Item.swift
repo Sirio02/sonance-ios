@@ -77,7 +77,9 @@ extension Importer {
         }
 
         // 5. Tags and cover.
-        let tags: TagSet = await ImportWorker.readTags(stagingURL)
+        var tags: TagSet = await ImportWorker.readTags(stagingURL)
+        let known: ImportRecordFacts? = source.recordFacts(forRelativePath: item.relativePath)
+        if let known: ImportRecordFacts = known { tags = known.applied(to: tags) }
         if Task.isCancelled { return ItemOutcome.cancelled }
 
         // 6. Into the library under its hash. A file of that name that is already there is an earlier, interrupted
@@ -106,7 +108,7 @@ extension Importer {
         }
         let new: NewTrack = Importer.makeTrack(
             tags: tags, facts: facts, file: file, extension: ext, fileName: fileName, partialKey: key,
-            sourceFolder: sourceFolder)
+            sourceFolder: sourceFolder, origin: known?.origin)
         let tagged: Bool = ImportTagText.clean(tags.albumArtist) != nil
         let record: TrackRecord
         do {
@@ -217,7 +219,8 @@ extension Importer {
         extension ext: String,
         fileName: String,
         partialKey: PartialKey,
-        sourceFolder: String?
+        sourceFolder: String?,
+        origin: TrackOrigin?
     ) -> NewTrack {
         var credits: [ArtistCredit] = []
         for (index, name) in ImportTagText.artistNames(from: tags.artist).enumerated() {
@@ -254,6 +257,7 @@ extension Importer {
             replayGain: tags.replayGain,
             itunnormGainDB: tags.iTunNormGainDB,
             partialKey: partialKey,
-            sourceFolder: sourceFolder)
+            sourceFolder: sourceFolder,
+            origin: origin)
     }
 }

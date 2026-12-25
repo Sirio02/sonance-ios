@@ -1,0 +1,280 @@
+import Foundation
+import SonanceCore
+import SonanceFixtures
+import XCTest
+@testable import Sonance
+
+/// What the keeper asked of the library, without a library.
+@MainActor
+private final class LibraryFake {
+    var owned: [String: TrackRow] = [:]
+    var imports: [[Int]] = []
+    /// false: the import stops half way and leaves the folder.
+    var finishes: Bool = true
+
+    var library: DiscoverLibrary {
+        return DiscoverLibrary(
+            owned: { (_: DiscoverRecord) async -> [String: TrackRow]? in self.owned },
+            savePicture: { (_: DiscoverRecord, _: URL) async in },
+            importRecord: { (kept: KeptRecord, folder: URL) async in
+                self.imports.append(kept.places.filter { (place: Int) -> Bool in kept.hasTrack(place, in: folder) })
+                guard self.finishes else { return }
+                for place: Int in kept.places {
+                    self.owned[kept.record.tracks[place].fileName] = TrackRow(
+                        id: Int64(place + 1), title: "", artist: nil, sortKey: "")
+                }
+                try? FileManager.default.removeItem(at: folder)
+            })
+    }
+}
+
+/// Slice 8.3 (ADR 0053): a record is downloaded whole, survives a relaunch, and enters the library once. Names are invented.
+@MainActor
+final class DiscoverKeeperTests: XCTestCase {
+    private var base: URL = URL.temporaryDirectory
+    private var root: URL { return base.appending(path: "library/Discover", directoryHint: .isDirectory) }
+    private var isMetered: Bool = false
+    private var free: Int64? = nil
+
+    override func setUp() async throws {
+        base = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: base)
+    }
+
+    private func record(_ id: String = "porto", tracks: Int = 3, ext: String = "mp3") throws -> DiscoverRecord {
+        let license: CreativeCommonsLicense = try XCTUnwrap(
+            CreativeCommonsLicense(url: "https://creativecommons.org/licenses/by/4.0/"))
+        return DiscoverRecord(
+            summary: DiscoverSummary(id: id, title: "Porto", artist: "Marea Alta", year: 2012, license: license),
+            tracks: (1...tracks).map { (number: Int) -> DiscoverTrack in
+                DiscoverTrack(
+                    fileName: "\(number).\(ext)", title: "Brano \(number)", artist: number == 3 ? "Ospite" : "Marea Alta",
+                    number: number, seconds: 200, bytes: 4)
+            },
+            coverFileName: nil)
+    }
+
+    private func makeKeeper(_ fetcher: GuestFetcherFake, _ fake: LibraryFake, cache: String = "cache") -> DiscoverKeeper {
+        let shelf: GuestShelf = GuestShelf(
+            fetcher: fetcher, root: base.appending(path: cache, directoryHint: .isDirectory), lateSeconds: 60, limit: 1_000,
+            isAllowed: { () -> Bool in true }, waitToRetry: { (_: Int) async -> Bool in !Task.isCancelled })
+        return DiscoverKeeper(
+            shelf: shelf, root: root, library: fake.library, isMetered: { () -> Bool in self.isMetered },
+            isAllowed: { () -> Bool in true }, freeBytes: { (_: URL) -> Int64? in self.free })
+    }
+
+    private func eventually(
+        _ message: String, _ isTrue: @MainActor () async -> Bool, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        for _ in 0..<400 {
+            if await isTrue() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail(message, file: file, line: line)
+    }
+
+    private func folders() -> [String] {
+        return (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
+    }
+
+    // MARK: - Downloads
+
+    func testARecordComesWholeAndLeavesNoFolder() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        for number: Int in 1...3 { await fetcher.answer("\(number).mp3", .done) }
+        let fake: LibraryFake = LibraryFake()
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        let porto: DiscoverRecord = try record()
+        keeper.add(porto, allowsMetered: false)
+        keeper.add(porto, allowsMetered: false)
+        XCTAssertEqual(keeper.jobs.count, 1, "a second tap adds nothing")
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports, [[0, 1, 2]])
+        XCTAssertEqual(folders(), [])
+        XCTAssertEqual(keeper.missingPlaces(of: porto), [])
+        let asked: [String] = await fetcher.asked
+        XCTAssertEqual(asked, ["1.mp3", "2.mp3", "3.mp3"])
+        keeper.add(porto, allowsMetered: false)
+        XCTAssertTrue(keeper.jobs.isEmpty, "it is all in the library")
+    }
+
+    func testOnlyTheMissingTracksAreBrought() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("2.mp3", .done)
+        await fetcher.answer("3.mp3", .gone)
+        let fake: LibraryFake = LibraryFake()
+        fake.owned = ["1.mp3": TrackRow(id: 1, title: "", artist: nil, sortKey: "")]
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        let porto: DiscoverRecord = try record()
+        await keeper.refresh(porto)
+        XCTAssertEqual(keeper.missingPlaces(of: porto), [1, 2])
+        keeper.add(porto, allowsMetered: false)
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports, [[1]], "the site no longer has the third")
+    }
+
+    func testARelaunchGoesOnFromTheFirstMissingTrack() async throws {
+        let first: GuestFetcherFake = GuestFetcherFake()
+        await first.answer("1.mp3", .done)
+        let fake: LibraryFake = LibraryFake()
+        let before: DiscoverKeeper = makeKeeper(first, fake)
+        before.add(try record(), allowsMetered: false)
+        await eventually("the first track is not here") { before.jobs.first?.arrived == [0] }
+
+        let second: GuestFetcherFake = GuestFetcherFake()
+        await second.answer("2.mp3", .done)
+        await second.answer("3.mp3", .done)
+        // The system emptied the temporary folder meanwhile.
+        let after: DiscoverKeeper = makeKeeper(second, fake, cache: "other")
+        await after.start()
+        await eventually("not added") { after.jobs.isEmpty && fake.imports.count == 1 }
+        let asked: [String] = await second.asked
+        XCTAssertEqual(asked, ["2.mp3", "3.mp3"])
+        XCTAssertEqual(fake.imports, [[0, 1, 2]])
+        before.cancel("porto")
+    }
+
+    func testCancelLeavesNothing() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .done)
+        let fake: LibraryFake = LibraryFake()
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        keeper.add(try record(), allowsMetered: false)
+        await eventually("the first track is not here") { keeper.jobs.first?.arrived == [0] }
+        keeper.cancel("porto")
+        XCTAssertTrue(keeper.jobs.isEmpty)
+        XCTAssertEqual(folders(), [])
+        XCTAssertEqual(fake.imports, [])
+    }
+
+    func testWithoutWiFiItWaitsForAYes() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        let fake: LibraryFake = LibraryFake()
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        keeper.add(try record(), allowsMetered: false)
+        XCTAssertEqual(keeper.jobs.first?.phase, .downloading)
+        isMetered = true
+        keeper.step()
+        XCTAssertEqual(keeper.jobs.first?.phase, .waitingForWiFi)
+        isMetered = false
+        keeper.step()
+        XCTAssertEqual(keeper.jobs.first?.phase, .downloading, "Wi-Fi is back")
+        isMetered = true
+        keeper.step()
+        for number: Int in 1...3 { await fetcher.answer("\(number).mp3", .done) }
+        keeper.allowMetered("porto")
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports.count, 1)
+    }
+
+    func testARefusalWaitsForATap() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .later(after: nil))
+        let fake: LibraryFake = LibraryFake()
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        keeper.add(try record(tracks: 1), allowsMetered: false)
+        await eventually("not refused") { keeper.jobs.first?.phase == .refused }
+        await fetcher.answer("1.mp3", .done)
+        keeper.retry("porto")
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports, [[0]])
+    }
+
+    func testAFullPhoneIsSaidBeforeAnythingIsAsked() async throws {
+        free = 1_000
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, LibraryFake())
+        keeper.add(try record(), allowsMetered: false)
+        XCTAssertEqual(keeper.jobs.first?.phase, .noSpace)
+        let asked: [String] = await fetcher.asked
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(folders(), [])
+    }
+
+    func testAnImportCutShortGoesOnWhenTheAppIsBack() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        await fetcher.answer("1.mp3", .done)
+        let fake: LibraryFake = LibraryFake()
+        fake.finishes = false
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        await keeper.start()
+        keeper.add(try record(tracks: 1), allowsMetered: false)
+        await eventually("not suspended") { keeper.jobs.first?.phase == .suspended }
+        fake.finishes = true
+        keeper.sceneDidBecomeActive()
+        await eventually("not added") { keeper.jobs.isEmpty }
+        XCTAssertEqual(fake.imports.count, 2)
+    }
+
+    // MARK: - Into the library
+
+    private func fill(_ record: DiscoverRecord, places: [Int], salt: Int = 0) throws -> URL {
+        let folder: URL = root.appending(
+            path: KeptRecord.folderName(recordID: record.summary.id), directoryHint: .isDirectory)
+        let kept: KeptRecord = KeptRecord(record: record, places: places, allowsMetered: false)
+        try kept.write(to: folder)
+        for place: Int in places {
+            var tags = FixtureTags.wavInfo
+            tags.title = "Etichetta sbagliata"
+            let channels: [[Int16]] = FixtureSignal.channels(sampleCount: 22_050 + place + salt, channelCount: 2)
+            let bytes: [UInt8] = try XCTUnwrap(WAVWriter.build(channels: channels, info: tags))
+            try Data(bytes).write(to: kept.trackURL(place, in: folder))
+        }
+        return folder
+    }
+
+    private func makeImporter() throws -> Importer {
+        return try Importer.standalone(
+            root: base.appending(path: "library", directoryHint: .isDirectory),
+            documentsRoot: base.appending(path: "documents", directoryHint: .isDirectory), documentsMinimumAge: 0)
+    }
+
+    func testTheRecordsWordsWinOverTheTagsAndTwoImportsMakeNoDoubles() async throws {
+        let importer: Importer = try makeImporter()
+        let porto: DiscoverRecord = try record(ext: "wav")
+        for _ in 0..<2 {
+            let folder: URL = try fill(porto, places: [0, 1, 2])
+            _ = await importer.importRecord(folder: folder)
+            XCTAssertEqual(folders(), [], "the folder is still there")
+        }
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.map(\.title).sorted(), ["Brano 1", "Brano 2", "Brano 3"])
+        XCTAssertEqual(Set(tracks.map(\.albumTitle)), ["Porto"])
+        XCTAssertEqual(tracks.first { (track: ImportedTrackInfo) -> Bool in track.title == "Brano 3" }?.artists, ["Ospite"])
+        let albums: [ImportedAlbumInfo] = await importer.libraryAlbums()
+        XCTAssertEqual(albums.count, 1)
+        XCTAssertEqual(albums.first?.albumArtist, "Marea Alta")
+        let origins: [String: String] = await importer.libraryOrigins()
+        XCTAssertEqual(origins["Brano 1"], "porto|1.wav|Marea Alta|\(porto.summary.license.url)")
+        XCTAssertEqual(origins.count, 3)
+    }
+
+    func testAFileTheLibraryHadKeepsItsNameAndLearnsItsOrigin() async throws {
+        let importer: Importer = try makeImporter()
+        let porto: DiscoverRecord = try record(tracks: 1, ext: "wav")
+        let folder: URL = try fill(porto, places: [0])
+        let own: URL = base.appending(path: "own.wav", directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: folder.appending(path: "0.wav", directoryHint: .notDirectory), to: own)
+        _ = await importer.importFiles([own])
+        await importer.waitUntilIdle()
+        _ = await importer.importRecord(folder: folder)
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.map(\.title), ["Etichetta sbagliata"])
+        let origins: [String: String] = await importer.libraryOrigins()
+        XCTAssertEqual(origins.count, 1)
+    }
+
+    func testAFolderThatIsGoneFillsNoInbox() async throws {
+        let importer: Importer = try makeImporter()
+        let folder: URL = base.appending(path: "nowhere", directoryHint: .isDirectory)
+        let result: ImportEnqueueResult = await importer.importRecord(folder: folder)
+        XCTAssertTrue(result.listingFailed)
+        let failed: Int = await importer.failedInboxCount()
+        XCTAssertEqual(failed, 0)
+        XCTAssertNil(DiscoverImportSource.resume(bookmark: Data("../porto".utf8), root: root))
+        XCTAssertNil(DiscoverImportSource.resume(bookmark: Data("abc123".utf8), root: root))
+    }
+}

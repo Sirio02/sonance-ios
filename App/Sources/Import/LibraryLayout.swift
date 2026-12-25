@@ -28,6 +28,9 @@ struct LibraryLayout: Sendable, Equatable {
     /// backup, in Sonance's.
     var coversDirectory: URL { return root.appending(path: "Covers", directoryHint: .isDirectory) }
 
+    /// Records of "Scopri" on their way into the library (ADR 0053), a folder each: out of every backup.
+    var discoverDirectory: URL { return root.appending(path: "Discover", directoryHint: .isDirectory) }
+
     /// Artist photos from Wikimedia Commons (ADR 0045): a cache, excluded from every backup.
     var artistsDirectory: URL { return root.appending(path: "Artists", directoryHint: .isDirectory) }
 

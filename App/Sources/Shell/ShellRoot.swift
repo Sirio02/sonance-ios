@@ -70,6 +70,12 @@ struct ShellRoot: View {
             tab = requested
             shell.requestedTab = nil
         }
+        .onChange(of: DiscoverRouter.shared.requestedAlbum) { _, requested in
+            guard let requested else { return }
+            DiscoverRouter.shared.requestedAlbum = nil
+            shell.requestedDestination = .album(requested)
+            shell.requestedTab = .library
+        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background { shell.selfTest.cancel() }
             // iOS may kill the app in the background: save the shell measurements and the mini's place first.

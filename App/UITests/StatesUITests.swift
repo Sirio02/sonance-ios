@@ -1489,4 +1489,69 @@ final class StatesUITests: XCTestCase {
         settle(seconds: 0.5)
         keep("195-scopri-attesa-inglese", english)
     }
+
+    // MARK: Adding a record to the library (slice 8.3)
+
+    private func openToKeep(_ extra: [String: String], language: String = "it",
+                            contentSize: String? = nil) -> XCUIApplication {
+        var arguments = ["library.demo": "1", "library.section": "tracks", "shell.mini.x": "0", "shell.mini.y": "0"]
+        arguments.merge(extra) { _, new in new }
+        let app = launch(arguments, language: language, contentSize: contentSize)
+        app.buttons["tab.discover"].tap()
+        drawOne(app)
+        reach(app, "discover.drawn")
+        XCTAssertTrue(element(app, "discover.keep").waitForExistence(timeout: 10), "missing \"Aggiungi alla libreria\"")
+        settle(seconds: 1.0)
+        return app
+    }
+
+    func testDiscoverKeep() {
+        let app = openToKeep([:])
+        keep("196-scopri-aggiungi", app)
+        reach(app, "discover.keep")
+        XCTAssertTrue(element(app, "discover.keep.done").waitForExistence(timeout: 40), "the record is not in the library")
+        settle(seconds: 0.5)
+        keep("197-scopri-in-libreria", app)
+        reach(app, "discover.listen")
+        waitForMini(app, "in riproduzione")
+        reach(app, "discover.keep.album")
+        XCTAssertTrue(element(app, "album.detail").waitForExistence(timeout: 10), "the album did not open")
+        let source = element(app, "album.origin.source")
+        for _ in 0..<8 where !(source.exists && source.isHittable) { app.swipeUp() }
+        XCTAssertTrue(source.exists, "the album does not say where it comes from")
+        settle(seconds: 0.5)
+        keep("198-album-da-scopri", app)
+    }
+
+    func testDiscoverKeepStates() {
+        let half = openToKeep(["discover.demoDownload": "half", "theme": "crema"])
+        reach(half, "discover.keep")
+        let third = half.staticTexts.matching(
+            NSPredicate(format: "identifier == 'discover.keep.status' AND label CONTAINS '3'")).firstMatch
+        XCTAssertTrue(third.waitForExistence(timeout: 20), "the third track is not on its way")
+        settle(seconds: 1.0)
+        keep("199-scopri-aggiungo", half)
+        reach(half, "discover.keep.cancel")
+        XCTAssertTrue(element(half, "discover.keep").waitForExistence(timeout: 10), "it was not given up")
+        half.terminate()
+
+        let metered = openToKeep(["discover.demoMetered": "1"])
+        reach(metered, "discover.keep")
+        let wait = metered.alerts.buttons["Aspetta il Wi-Fi"]
+        XCTAssertTrue(wait.waitForExistence(timeout: 10), "a cellular network is not asked about")
+        settle(seconds: 0.8)
+        keep("200-scopri-aggiungi-cellulare", metered)
+        wait.tap()
+        XCTAssertTrue(element(metered, "discover.keep.metered").waitForExistence(timeout: 10), "it does not wait")
+        settle(seconds: 0.5)
+        keep("201-scopri-aspetta-wifi", metered)
+        metered.terminate()
+
+        let large = openToKeep(["discover.demoDownload": "half"], language: "en",
+                               contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        reach(large, "discover.keep")
+        XCTAssertTrue(element(large, "discover.keep.status").waitForExistence(timeout: 10), "nothing says how far it is")
+        settle(seconds: 1.0)
+        keep("202-scopri-aggiungo-testo-grande-inglese", large)
+    }
 }

@@ -60,6 +60,11 @@ struct AlbumDetailView: View {
                     }
                 }
             }
+            ForEach(page.origins) { (origin: OriginCredit) in
+                OriginCreditView(origin: origin, identifier: "album.origin")
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(theme.background)
+            }
             if page.counter != nil {
                 Text("Elenco dei brani: MusicBrainz")
                     .font(.caption)

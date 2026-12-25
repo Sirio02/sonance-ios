@@ -74,6 +74,8 @@ final class ImportSectionModel {
     var summary: ImportProgress? {
         let current: ImportProgress = progress
         if current.phase != .idle || current.total <= 0 { return nil }
+        // The page of the record says it.
+        if current.sourceKind == .discover { return nil }
         if let id: Int64 = current.batchID, id == dismissedBatchID { return nil }
         if current.batchID == nil && summaryClosedWithoutID { return nil }
         return current

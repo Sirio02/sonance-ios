@@ -598,6 +598,9 @@ Apple APIs used by the guest tracks (slice 8.2), compiled for iOS 26 in run 5175
 - `URLSessionDownloadTask` + `URLSessionDownloadDelegate` (`didWriteData`, `didFinishDownloadingTo`: the file is gone when it returns, so it is
   moved there and then), `NWPath.isExpensive` / `isConstrained`, `UIApplication.beginBackgroundTask(withName:expirationHandler:)`.
 
+Apple APIs used to add a record (slice 8.3), behaviour on a device NOT CONFIRMED: `withObservationTracking(_:onChange:)` (iOS 17: fires once,
+before the change is visible, so the keeper reads again in a new task), `AccessibilityNotification.Announcement(_:).post()` (iOS 17).
+
 **YouTube** (not used; `developers.google.com/youtube/terms/developer-policies`, `.../required-minimum-functionality`)
 - No "background player, meaning a player that is not displayed in the page, tab, or screen that the user is viewing"; no separated audio,
   no download, nothing in front of the player; at least 200 x 200 px; `Referer: https://<bundle id>`.

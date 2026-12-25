@@ -45,6 +45,8 @@ struct AlbumPage: Sendable, Equatable {
     var needsLookup: Bool = false
     /// The catalog answered and has no tracklist for these tracks: the page says so.
     var notInCatalog: Bool = false
+    /// The records of "Scopri" the tracks come from (ADR 0053).
+    var origins: [OriginCredit] = []
 
     struct Counter: Sendable, Equatable {
         let owned: Int

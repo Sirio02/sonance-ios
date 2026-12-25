@@ -14,6 +14,13 @@ final class DiscoverRouter {
     private(set) var draws: Int = 0
 
     func drawAnother() { draws &+= 1 }
+
+    /// The album a record became: `ShellRoot` shows it in Libreria and clears the request.
+    var requestedAlbum: AlbumTile?
+
+    func openAlbum(_ id: Int64) {
+        Task { requestedAlbum = try? await LibraryData.album(id: id) }
+    }
 }
 
 /// The words about a guest that is not here yet.
@@ -128,12 +135,36 @@ enum GuestListening {
         let player: PlayerModel = PlayerModel.shared
         let rows: [TrackRow] = player.guests.rows(of: record)
         guard rows.indices.contains(index) else { return }
+        // A record that is in the library plays from there, with its listens and likes; what is already on the disc goes on.
+        let own: [TrackRow] = libraryRows(of: record)
+        if !own.isEmpty, !isOnDisc(rows[index].id) {
+            if player.nowPlaying?.id == own[index].id { player.toggle() } else { player.play(own, startAt: index) }
+            return
+        }
         player.guests.prepareLook(of: record)  // the folder may have been emptied since the page opened
         if player.guestRequest?.trackID != rows[index].id, player.nowPlaying?.id == rows[index].id {
             player.toggle()
         } else {
             player.playGuests(rows, startAt: index)
         }
+    }
+
+    /// The library's tracks of a record, when it has them all; empty otherwise.
+    static func libraryRows(of record: DiscoverRecord) -> [TrackRow] {
+        let rows: [TrackRow] = DiscoverKeeper.shared.libraryRows(of: record).compactMap { (row: TrackRow?) -> TrackRow? in row }
+        return rows.count == record.tracks.count ? rows : []
+    }
+
+    /// The IDs the page goes by, a place each: the library's track, or the guest while it is the one on the disc.
+    static func shownIDs(_ record: DiscoverRecord, guests: [Int64]) -> [Int64] {
+        let own: [TrackRow] = libraryRows(of: record)
+        guard own.count == guests.count else { return guests }
+        return zip(guests, own).map { (guest: Int64, row: TrackRow) -> Int64 in isOnDisc(guest) ? guest : row.id }
+    }
+
+    private static func isOnDisc(_ id: Int64) -> Bool {
+        let player: PlayerModel = PlayerModel.shared
+        return player.guestRequest?.trackID == id || player.nowPlaying?.id == id
     }
 
     /// The track of this record the user waits for, on the disc or behind the music that plays.

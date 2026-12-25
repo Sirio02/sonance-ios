@@ -69,6 +69,10 @@ enum LibraryData {
         let records: [TrackRecord] = try await store.tracks(albumID: albumID)
         let answer: AlbumTracklistRecord? = try await store.albumTracklist(albumID: albumID)
         let rows: [TrackRow] = records.map { (record: TrackRecord) -> TrackRow in TrackRow(record) }
+        let found: [AlbumOrigin] = try await store.origins(albumID: albumID)
+        let origins: [OriginCredit] = found.map { (origin: AlbumOrigin) -> OriginCredit in
+            OriginCredit(itemID: origin.itemID, author: origin.author, licenseURL: origin.licenseURL)
+        }
         let owned: [OwnedTrack] = records.map { (record: TrackRecord) -> OwnedTrack in OwnedTrack(record) }
         let catalog: [CatalogTrack] = answer?.tracks ?? []
         let match: AlbumTracklistMatch = AlbumTracklist.match(owned: owned, catalog: catalog)
@@ -76,16 +80,20 @@ enum LibraryData {
         let extras: Set<Int64> = Set(match.extraIDs)
         let newestExtra: Int64? = records.filter { (record: TrackRecord) -> Bool in extras.contains(record.id) }
             .map { (record: TrackRecord) -> Int64 in record.updatedAt }.max()
-        let stale: Bool = !records.isEmpty && AlbumTracklist.needsLookup(
+        // A free record is not in the catalog, and a namesake would list tracks it never had.
+        let stale: Bool = origins.isEmpty && !records.isEmpty && AlbumTracklist.needsLookup(
             fetchedAt: answer?.fetchedAt, found: match.ownedCount > 0, newestExtraChangedAt: newestExtra,
             now: LibraryClock.nowMilliseconds())
         // A tracklist that no longer holds any owned track (they were corrected or removed) says nothing useful.
         if match.ownedCount == 0 {
             var page: AlbumPage = AlbumPage(rows: rows, needsLookup: stale)
-            page.notInCatalog = answer != nil && !stale
+            page.notInCatalog = origins.isEmpty && answer != nil && !stale
+            page.origins = origins
             return page
         }
-        return AlbumPage(rows: rows, catalog: catalog, match: match, needsLookup: stale)
+        var page: AlbumPage = AlbumPage(rows: rows, catalog: catalog, match: match, needsLookup: stale)
+        page.origins = origins
+        return page
     }
 
     static func tracks(artistID: Int64, limit: Int) async throws -> [TrackRow] {
@@ -140,7 +148,13 @@ enum LibraryData {
     /// Everything the info sheet shows about a track; nil when the library no longer has it.
     static func info(of row: TrackRow) async throws -> TrackInfo? {
         if LibraryDemo.mode != nil { return TrackInfo(demo: row) }
-        return try await openStore().track(id: row.id).map { (record: TrackRecord) -> TrackInfo in TrackInfo(record) }
+        let store: LibraryStore = try openStore()
+        guard let record: TrackRecord = try await store.track(id: row.id) else { return nil }
+        var info: TrackInfo = TrackInfo(record)
+        info.origin = try await store.origin(trackID: row.id).map { (origin: TrackOrigin) -> OriginCredit in
+            OriginCredit(itemID: origin.itemID, author: origin.author, licenseURL: origin.licenseURL)
+        }
+        return info
     }
 
     /// What "Modifica dati" starts from; nil when the library no longer has the track.

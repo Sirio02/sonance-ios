@@ -163,10 +163,18 @@ enum LibraryDemo {
         return rows(sort: .title).filter { (row: TrackRow) -> Bool in row.albumID == albumID }
     }
 
+    /// Album 1 comes from "Scopri".
+    static let origin: OriginCredit = OriginCredit(
+        itemID: "demo-record-01", author: "Lumen Quartet", licenseURL: "https://creativecommons.org/licenses/by-nc-sa/3.0/")
+
     /// Album 2 has a tracklist with two tracks the library lacks (3 and 12 of 12); the others have none.
     static func albumPage(albumID: Int64) -> AlbumPage {
         let rows: [TrackRow] = tracks(albumID: albumID)
-        if albumID != 2 || rows.isEmpty { return AlbumPage(rows: rows) }
+        if albumID != 2 || rows.isEmpty {
+            var page: AlbumPage = AlbumPage(rows: rows)
+            if albumID == 1 { page.origins = [origin] }
+            return page
+        }
         var titles: [String] = AlbumPage(rows: rows).tracks.map { (row: TrackRow) -> String in row.title }
         titles.insert("Orizzonte sul mare", at: 2)
         titles.append("Risacca")

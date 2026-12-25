@@ -120,7 +120,7 @@ final class DiscoverDemo: DiscoverSource {
 }
 
 /// The downloads of the demo: no network, an empty file (the test tone plays in its place).
-/// `-discover.demoDownload slow` stops half way, `late` never begins, `broken` is refused; otherwise it takes a second.
+/// `-discover.demoDownload slow` stops half way, `half` stops at the third track, `late` never begins, `broken` is refused; otherwise it takes a second.
 struct GuestDemoFetcher: GuestFetcher {
     static let key: String = "discover.demoDownload"
 
@@ -128,7 +128,9 @@ struct GuestDemoFetcher: GuestFetcher {
         _ url: URL, to destination: URL, limit: Int64,
         progress: @escaping @Sendable (_ received: Int64, _ expected: Int64?) -> Void
     ) async -> GuestFetchResult {
-        let mode: String = UserDefaults.standard.string(forKey: GuestDemoFetcher.key) ?? ""
+        var mode: String = UserDefaults.standard.string(forKey: GuestDemoFetcher.key) ?? ""
+        // The third track of a record never ends.
+        if mode == "half" && url.lastPathComponent == "3.mp3" { mode = "slow" }
         if mode == "broken" { return .later(after: nil) }
         let steps: Int64 = 8
         if mode != "late" {
