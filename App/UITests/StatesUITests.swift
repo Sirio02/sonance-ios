@@ -41,7 +41,7 @@ final class StatesUITests: XCTestCase {
         let tab = app.buttons["tab.settings"]
         tab.tap()
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: tab)
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, "Settings not selected")
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed, "Settings not selected")
     }
 
     private func keep(_ name: String, _ app: XCUIApplication) {
@@ -450,7 +450,10 @@ final class StatesUITests: XCTestCase {
             ("150-testo-inglese", 4, "en", nil),
         ]
         for (name, album, language, contentSize) in cases {
-            let app = launch(["library.demo": "1", "library.section": "albums", "disc.pressingMode": "cover"],
+            // The full screen hides its controls after 4 s: on a slow Simulator the tap on "Esci" came after 14 s and
+            // only brought them back (run 51825324185).
+            let app = launch(["library.demo": "1", "library.section": "albums", "disc.pressingMode": "cover",
+                              "lyrics.demoControlsSeconds": "120"],
                              language: language, contentSize: contentSize)
             playAlbum(app, id: album)
             app.buttons["player.playPause"].tap()

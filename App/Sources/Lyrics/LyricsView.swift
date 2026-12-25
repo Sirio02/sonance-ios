@@ -304,7 +304,11 @@ struct ImmersiveLyrics: View {
     /// Restarts the countdown that hides the controls.
     @State private var touches: Int = 0
 
-    private static let controlsSeconds: Double = 4
+    /// `-lyrics.demoControlsSeconds 120`: a UI test on a slow Simulator finds the controls still there.
+    private static let controlsSeconds: Double = {
+        let demo: Double = UserDefaults.standard.double(forKey: "lyrics.demoControlsSeconds")
+        return demo > 0 ? demo : 4
+    }()
 
     var body: some View {
         let shown: Bool = controls || voiceOver

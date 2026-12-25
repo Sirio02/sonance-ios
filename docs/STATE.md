@@ -21,11 +21,11 @@ Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `re
 ## First step on resume (recommended: Opus 5.6, effort high; Fable: one use planned, see the plan)
 1. Ask for `/usage`; the OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24).
 2. Main checkout. `.claude/settings.json` has a local change made by the user on purpose (12-24): leave it, do not commit it.
-3. **8.1 and 8.2:** run **51766780233** (`b4429a4`) green but for "rest", which never got a Mac. When it is green (or "rest" is on the 8.3 run,
-   whose code holds it): fast-forward `main` to `252210b`, no IPA. Shots 173 and 194 seen, good. In "rest", `testLyrics` failed again on
-   51825324185: the Simulator's audio service (`docs/BACKLOG.md`), not a lost tap. `testLikeAndSleepTimer` passed there.
-4. **8.3:** package, app tests and Release green (`f82d89f`). Full CI with UI on run 51825324185: attempt 1 failed on the Simulator only, attempt 2
-   started; shots 196-202 seen, good. Then: QA of the rest, the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
+3. **8.1 and 8.2:** all green but "rest", which must pass on 8.3 (it holds their code): then fast-forward `main` to `252210b`, no IPA. Shots
+   173 and 194 seen, good. "rest" failed for two races of the UI tests on a slow Simulator (`testLyrics`: the full screen hides its controls after
+   4 s; `testEnglish`: 5 s to select a tab) and once for its audio service (`docs/BACKLOG.md`); the races are fixed after `f82d89f`.
+4. **8.3:** Linux, macOS, app tests, Release green on `f82d89f`; run 51825324185: "discover", "phase7", "heavy" green, shots 196-202 seen, good. Then: a
+   full CI on the fix, QA of the other shots, the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
    `/usage` first; log it below), fixes, IPA #63 to Downloads, checklist in `reports/`, `main`. The user makes an app backup before installing:
    migration 16 does not go back. **Defects for gate 8**, all fixed: pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least
    3 from the brief or older code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler. Add those that CI and QA find.
