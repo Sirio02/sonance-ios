@@ -24,8 +24,8 @@ Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `re
 3. **8.1 and 8.2:** all green but "rest", which must pass on 8.3 (it holds their code): then fast-forward `main` to `252210b`, no IPA. Shots
    173 and 194 seen, good. "rest" failed for two races of the UI tests on a slow Simulator (`testLyrics`: the full screen hides its controls after
    4 s; `testEnglish`: 5 s to select a tab) and once for its audio service (`docs/BACKLOG.md`); the races are fixed after `f82d89f`.
-4. **8.3:** Linux, macOS, app tests, Release green on `f82d89f`; run 51825324185: "discover", "phase7", "heavy" green, shots 196-202 seen, good. Then: a
-   full CI on the fix, QA of the other shots, the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
+4. **8.3:** Linux, macOS, app tests, Release green on `f82d89f`; run 51825324185: "discover", "phase7", "heavy" green, QA of the shots done, no
+   defect of 8.3. Then: full CI on the fix (run 51843615520, `92663ec`), the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
    `/usage` first; log it below), fixes, IPA #63 to Downloads, checklist in `reports/`, `main`. The user makes an app backup before installing:
    migration 16 does not go back. **Defects for gate 8**, all fixed: pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least
    3 from the brief or older code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler. Add those that CI and QA find.

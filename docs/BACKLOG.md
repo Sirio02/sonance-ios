@@ -101,3 +101,6 @@ it ships. Source in brackets.
 - Speed that keeps the pitch: it does not go with the scratch. [ADR 0050]
 - After a restore, orphan audio files can only be deleted (Impostazioni → Spazio), not taken back: their names are hashes, so an
   untagged one could not be recognized. [7.5]
+- 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
+  prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
+  nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]
