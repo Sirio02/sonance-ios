@@ -23,11 +23,14 @@ enum DiscoverDestination: Hashable {
 struct DiscoverTab: View {
     @State private var draw: DiscoverDrawModel = DiscoverDrawModel(environment: DiscoverEnvironment.app)
     @State private var search: DiscoverSearchModel = DiscoverSearchModel(environment: DiscoverEnvironment.app)
+    /// Every push of this stack is a `DiscoverDestination`, so the player's menu can replace it.
+    @State private var path: [DiscoverDestination] = []
+    private let router: DiscoverRouter = DiscoverRouter.shared
     @Environment(\.theme) private var theme
     private var access: DiscoverState = DiscoverState()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .background(theme.background)
                 .navigationTitle("Scopri")
@@ -37,6 +40,20 @@ struct DiscoverTab: View {
                     case .record(let summary): DiscoverRecordView(summary: summary).id(summary.id)
                     }
                 }
+        }
+        .onChange(of: router.requestedRecord) { (_: DiscoverSummary?, requested: DiscoverSummary?) in
+            guard let requested: DiscoverSummary = requested else { return }
+            router.requestedRecord = nil
+            guard path.last != .record(requested) else { return }
+            // The player still covers the tab: no push to see.
+            var transaction: Transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { path = [.record(requested)] }
+        }
+        .onChange(of: router.draws) { (_: Int, _: Int) in
+            search.text = ""
+            path = []
+            draw.draw()
         }
     }
 

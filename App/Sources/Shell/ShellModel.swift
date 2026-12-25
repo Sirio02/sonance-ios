@@ -183,6 +183,7 @@ final class ShellModel {
         scrollReporter = MiniVinylScrollReporter { [weak self] activity in self?.setScrollActivity(activity) }
         playerHooks.onReduce = { [weak self] in self?.closePlayer() }
         playerHooks.onShowInLibrary = { [weak self] in self?.showInLibrary($0) }
+        playerHooks.onShowRecord = { [weak self] in self?.showInDiscover($0) }
         playerHooks.onDiscSquare = { [weak self] square in self?.setDiscSquare(square) }
         applyHooks()
         observeKeyboard()
@@ -502,6 +503,17 @@ final class ShellModel {
         guard phase == .expanded else { return }  // the user left the player before the page was read
         requestedDestination = destination
         requestedTab = .library
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            self?.closePlayer()
+        }
+    }
+
+    /// "Vai al disco": Scopri opens the page of the record under the player, as `showInLibrary`.
+    func showInDiscover(_ record: DiscoverSummary) {
+        guard phase == .expanded else { return }
+        DiscoverRouter.shared.requestedRecord = record
+        requestedTab = .discover
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
             self?.closePlayer()

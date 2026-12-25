@@ -14,13 +14,18 @@ enum CoverImage {
         if let fixture: PressingFixture = DemoCover.fixture(file: file) {
             return DemoCover.cgImage(fixture, pixels: pixels)
         }
-        guard let layout: LibraryLayout = LibraryLayout.current else { return nil }
-        // An artist's photo goes through the same decoding and cache as a cover (`LibraryLayout.pictureURL`).
-        let url: URL = layout.pictureURL(fileName: file)
+        guard let url: URL = url(of: file) else { return nil }
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source: CGImageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary)
         else { return nil }
         return ImageDownsampling.thumbnail(from: source, maxPixelSize: max(pixels, 1), cacheImmediately: true)
+    }
+
+    /// An artist's photo and the picture of a guest (`GuestFiles`, a record of "Scopri") go through the same decoding and
+    /// cache as a cover: their names tell them apart.
+    private static func url(of file: String) -> URL? {
+        if file.hasPrefix(GuestFiles.coverPrefix) { return GuestFiles.url(file) }
+        return LibraryLayout.current?.pictureURL(fileName: file)
     }
 
     /// The pressing palette of a cover (64 px thumbnail, `PaletteExtractor`): for an album that has a cover but no

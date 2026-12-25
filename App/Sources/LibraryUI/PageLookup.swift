@@ -11,6 +11,8 @@ final class Connectivity {
 
     /// True until the system says otherwise.
     var isOnline: Bool = true
+    /// A cellular network, a hotspot or Low Data Mode: nothing is downloaded ahead of the user.
+    var isMetered: Bool = false
     private let monitor: NWPathMonitor?
     /// Seconds before each new try of an open page; the last one repeats.
     static let delays: [Double] = [5, 15, 30, 60]
@@ -20,7 +22,12 @@ final class Connectivity {
         monitor?.pathUpdateHandler = { [weak self] (path: NWPath) in
             // `requiresConnection` (a VPN on demand): the first request is what brings the network up.
             let online: Bool = path.status != .unsatisfied
-            Task { @MainActor [weak self] in self?.isOnline = online }
+            let metered: Bool = path.isExpensive || path.isConstrained
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isOnline != online { self.isOnline = online }
+                if self.isMetered != metered { self.isMetered = metered }
+            }
         }
         monitor?.start(queue: DispatchQueue(label: "sonance.connectivity"))
     }

@@ -13,6 +13,7 @@ struct PlayerTitleBand: View {
     let lab: VinylLab
     let discModel: DiscModel
     let onTrackSwipe: @MainActor (TrackSwipe) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -20,7 +21,12 @@ struct PlayerTitleBand: View {
                 HStack(spacing: 4) {
                     PlayerSpeedBadge(player: player)
                     titles(row)
-                    LikeButton(trackID: row.id)
+                    if row.isGuest {
+                        // The heart's place, as `PlayerSpeedBadge`: the title stays in the middle.
+                        if !typeSize.isAccessibilitySize { Color.clear.frame(width: 44, height: 44) }
+                    } else {
+                        LikeButton(trackID: row.id)
+                    }
                 }
                 .padding(.horizontal, 12)
             } else if player.hasQueue {
@@ -66,11 +72,7 @@ struct PlayerTitleBand: View {
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Text(row.artist ?? String(localized: "Artista sconosciuto"))
-                .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.7))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            PlayerArtistLine(player: player, row: row)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -260,6 +262,9 @@ struct PlayerTransport: View {
                 ) {
                     onLyrics()
                 }
+                // No text for a guest; open lyrics can always be closed.
+                .disabled(!showsLyrics && player.nowPlaying?.isGuest == true)
+                .opacity(!showsLyrics && player.nowPlaying?.isGuest == true ? 0.4 : 1)
                 modeButton("list.bullet", label: "Coda", on: false, value: nil, id: "player.queue") {
                     onQueue()
                 }
@@ -280,7 +285,7 @@ struct PlayerTransport: View {
         Button {
             player.toggle()
         } label: {
-            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+            Image(systemName: player.wantsSound ? "pause.fill" : "play.fill")
                 .font(.system(size: 30, weight: .semibold))
                 .foregroundStyle(Color.black)
                 .frame(width: 68, height: 68)
@@ -288,7 +293,7 @@ struct PlayerTransport: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
-        .accessibilityLabel(player.isPlaying ? Text("Pausa") : Text("Play"))
+        .accessibilityLabel(player.wantsSound ? Text("Pausa") : Text("Play"))
         .accessibilityIdentifier("player.playPause")
     }
 

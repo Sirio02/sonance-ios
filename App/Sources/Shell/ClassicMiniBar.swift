@@ -36,7 +36,7 @@ struct ClassicMiniBar: View {
             .accessibilityAction(named: Text("Brano precedente")) { shell.player.previous() }
             .accessibilityAction(named: Text("Brano successivo")) { shell.player.next() }
             .accessibilityAction(named: Text("Timer di spegnimento")) { showSleep = true }
-            .modifier(RatingAccessibility(trackID: row?.id, allowsDislike: false))
+            .modifier(RatingAccessibility(trackID: shell.player.libraryTrackID, allowsDislike: false))
             .sheet(isPresented: $showSleep) { SleepTimerSheet(player: shell.player) }
             .onDisappear { shell.setClassicBarArtwork(nil) }
     }
@@ -118,7 +118,7 @@ struct ClassicMiniBar: View {
         Button {
             shell.togglePlayback()
         } label: {
-            Image(systemName: shell.player.isPlaying ? "pause.fill" : "play.fill")
+            Image(systemName: shell.player.wantsSound ? "pause.fill" : "play.fill")
                 .font(.title3)
                 .foregroundStyle(theme.accent)
                 .frame(width: 48, height: 48)

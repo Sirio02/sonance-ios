@@ -118,3 +118,33 @@ final class DiscoverDemo: DiscoverSource {
         }
     }
 }
+
+/// The downloads of the demo: no network, an empty file (the test tone plays in its place).
+/// `-discover.demoDownload slow` stops half way, `late` never begins, `broken` is refused; otherwise it takes a second.
+struct GuestDemoFetcher: GuestFetcher {
+    static let key: String = "discover.demoDownload"
+
+    func fetch(
+        _ url: URL, to destination: URL, limit: Int64,
+        progress: @escaping @Sendable (_ received: Int64, _ expected: Int64?) -> Void
+    ) async -> GuestFetchResult {
+        let mode: String = UserDefaults.standard.string(forKey: GuestDemoFetcher.key) ?? ""
+        if mode == "broken" { return .later(after: nil) }
+        let steps: Int64 = 8
+        if mode != "late" {
+            for step: Int64 in 1...steps {
+                try? await Task.sleep(for: .milliseconds(120))
+                if Task.isCancelled { return .later(after: nil) }
+                progress(step, steps)
+                if mode == "slow" && step == 4 { break }
+            }
+        }
+        if mode == "late" || mode == "slow" {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+            return .later(after: nil)
+        }
+        try? FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return (try? Data("demo".utf8).write(to: destination)) != nil ? .done : .later(after: nil)
+    }
+}

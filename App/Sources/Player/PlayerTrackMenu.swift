@@ -66,10 +66,19 @@ struct PlayerTrackMenu: View {
     let player: PlayerModel
     let actions: PlayerTrackActions
     let onShowInLibrary: (@MainActor (LibraryDestination) -> Void)?
+    /// "Vai al disco" of a guest: its page has the author and the licence.
+    let onShowRecord: (@MainActor (DiscoverSummary) -> Void)?
 
     var body: some View {
         PlayerSpeedPicker(player: player)
-        if let row: TrackRow = player.nowPlaying {
+        if let row: TrackRow = player.nowPlaying, row.isGuest {
+            if let onShowRecord, let record: DiscoverSummary = player.guests.summary(of: row.id) {
+                Section {
+                    Button("Vai al disco", systemImage: "opticaldisc") { onShowRecord(record) }
+                        .accessibilityIdentifier("player.menu.record")
+                }
+            }
+        } else if let row: TrackRow = player.nowPlaying {
             Section {
                 if let onShowInLibrary {
                     if let albumID: Int64 = row.albumID {

@@ -88,6 +88,9 @@ struct TrackRow: Identifiable, Sendable, Equatable {
             credits: credits)
     }
 
+    /// A track of "Scopri", not of the library (`GuestTrack`).
+    var isGuest: Bool { return GuestTrack.isGuest(id) }
+
     /// The same row with the album palette set (computed at the first play of an album that had none).
     func with(palette: PressingPalette?) -> TrackRow {
         TrackRow(

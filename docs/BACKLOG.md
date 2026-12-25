@@ -87,6 +87,10 @@ it ships. Source in brackets.
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]
 
+## CI, seen once
+- `PlaybackEngineStarvationTests.testASeekWhileTheFirstStartWaitsStillPlays` failed with 2,927 starved frames (macOS job, run 51756184631,
+  12-25). The audio package is the same as on `main`, where it passed: a slow runner is likely, not proven. Again: look into it.
+
 ## Discover, later
 - Audius as a second source, for the session only (its terms), after seeing whether Discover is used. [ADR 0051]
 

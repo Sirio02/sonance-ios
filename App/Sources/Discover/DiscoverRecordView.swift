@@ -3,13 +3,16 @@ import SonanceServices
 import SwiftUI
 
 /// The page of a record: cover, title, artist and year at once, the tracks when the archive answers, the licence and the
-/// link to the item. Listening and adding come later, so the tracks are not tappable.
+/// link to the item. "Ascolta" and a tap on a track play it on the disc without adding it (slice 8.2, ADR 0052).
 struct DiscoverRecordView: View {
     let summary: DiscoverSummary
 
     @State private var model: DiscoverRecordModel
     /// "Riprova" taps: a new one restarts the lookup at once.
     @State private var attempt: Int = 0
+    /// The guests of this record, in the order of its tracks.
+    @State private var trackIDs: [Int64] = []
+    @State private var isShown: Bool = false
     @Environment(\.theme) private var theme
     @Environment(\.isTabVisible) private var isTabVisible
     @Environment(\.scenePhase) private var scenePhase
@@ -39,6 +42,28 @@ struct DiscoverRecordView: View {
         .task(id: "\(attempt).\(isWatched).\(availability == .ready)") {
             if isWatched { await model.load() }
         }
+        .onChange(of: model.record, initial: true) { (_: DiscoverRecord?, record: DiscoverRecord?) in
+            guard let record: DiscoverRecord = record else { return }
+            trackIDs = GuestShelf.shared.rows(of: record).map(\.id)
+            GuestShelf.shared.prepareLook(of: record)
+        }
+        .onAppear { isShown = true }
+        .onDisappear {
+            isShown = false
+            if let first: Int64 = trackIDs.first { GuestShelf.shared.endPreload(first) }
+        }
+        .onChange(of: preloadID, initial: true) { (before: Int64?, now: Int64?) in
+            if let before: Int64 = before, before != now { GuestShelf.shared.endPreload(before) }
+            if let now: Int64 = now { GuestShelf.shared.preload(now) }
+        }
+    }
+
+    /// The first track is brought ahead while the page is on screen, on Wi-Fi only (the user's choice, 12-25).
+    private var preloadID: Int64? {
+        let connectivity: Connectivity = Connectivity.shared
+        guard isShown, isTabVisible, scenePhase != .background, connectivity.isOnline, !connectivity.isMetered,
+            access.availability == .ready else { return nil }
+        return trackIDs.first
     }
 
     private var header: some View {
@@ -74,8 +99,13 @@ struct DiscoverRecordView: View {
     @ViewBuilder
     private func content(_ availability: DiscoverAvailability) -> some View {
         if let record: DiscoverRecord = model.record {
-            ForEach(record.tracks, id: \.number) { (track: DiscoverTrack) in
-                DiscoverTrackRow(track: track, recordArtist: record.summary.artist)
+            if trackIDs.count == record.tracks.count {
+                GuestListenCard(record: record, trackIDs: trackIDs)
+                ForEach(Array(record.tracks.enumerated()), id: \.offset) { (index: Int, track: DiscoverTrack) in
+                    DiscoverTrackRow(track: track, trackID: trackIDs[index], recordArtist: record.summary.artist) {
+                        GuestListening.tap(record, at: index)
+                    }
+                }
             }
             links(record.summary.license)
         } else if model.isGone {
@@ -138,26 +168,34 @@ struct DiscoverRecordView: View {
     }
 }
 
-/// Number, title, the artist when it is not the record's, and length. Not tappable.
+/// Number, title, the artist when it is not the record's, and length. A tap plays the record from here.
 private struct DiscoverTrackRow: View {
     let track: DiscoverTrack
+    let trackID: Int64
     let recordArtist: String
+    let action: @MainActor () -> Void
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        Button(action: action) { content }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(PlayingMark.isCurrent(trackID) ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("discover.track.\(track.number)")
+    }
+
+    private var content: some View {
         let isLarge: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = isLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        layout {
-            Text(verbatim: String(track.number))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(theme.textSecondary)
-                .frame(minWidth: 24, alignment: .leading)
+        return layout {
+            GuestNumber(trackID: trackID, number: track.number)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: track.title)
-                    .foregroundStyle(theme.textPrimary)
+                    .fontWeight(PlayingMark.isCurrent(trackID) ? .semibold : .regular)
+                    .foregroundStyle(PlayingMark.isCurrent(trackID) ? theme.accent : theme.textPrimary)
                 if track.artist != recordArtist {
                     Text(verbatim: track.artist)
                         .font(.caption)
@@ -172,6 +210,6 @@ private struct DiscoverTrackRow: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .contentShape(Rectangle())
     }
 }

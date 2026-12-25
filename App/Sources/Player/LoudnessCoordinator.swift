@@ -33,7 +33,8 @@ final class LoudnessCoordinator {
     // MARK: Gains
 
     /// The linear gain of each track, for the engine. Empty with the switch off: the engine leaves the samples alone.
-    func gains(for trackIDs: [Int64]) async -> [Int64: Float] {
+    func gains(for asked: [Int64]) async -> [Int64: Float] {
+        let trackIDs: [Int64] = asked.filter { (id: Int64) -> Bool in !GuestTrack.isGuest(id) }
         // The host's store: at launch the player may ask before `storeOpened` has come here.
         guard LoudnessCoordinator.isOn(), let store: LibraryStore = LibraryHost.shared.store, !trackIDs.isEmpty,
             let facts: [Int64: LoudnessFacts] = try? await store.loudnessFacts(ids: trackIDs)

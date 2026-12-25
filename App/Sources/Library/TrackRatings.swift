@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SonanceCore
 import SonanceData
 
 /// «Mi piace» and «Non mi piace» (SPEC 10, ADR 0039): the rated track IDs, read once when the library opens and
@@ -67,7 +68,7 @@ final class TrackRatings {
     }
 
     private func rate(_ trackID: Int64, _ value: Int) {
-        guard value != self.value(of: trackID) else { return }
+        guard !GuestTrack.isGuest(trackID), value != self.value(of: trackID) else { return }
         let change: Int = changes[trackID, default: 0] + 1
         changes[trackID] = change
         set(value, for: trackID)

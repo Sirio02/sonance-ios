@@ -46,7 +46,9 @@ extension PlayerModel {
     /// The system's "mi piace" follows the current track.
     func updateLikeCommand() {
         let command: MPFeedbackCommand = MPRemoteCommandCenter.shared().likeCommand
-        let liked: Bool = nowPlaying.map { (row: TrackRow) -> Bool in TrackRatings.shared.isLiked(row.id) } ?? false
+        let isRateable: Bool = libraryTrackID != nil
+        if command.isEnabled != isRateable { command.isEnabled = isRateable }
+        let liked: Bool = libraryTrackID.map { (id: Int64) -> Bool in TrackRatings.shared.isLiked(id) } ?? false
         if command.isActive != liked { command.isActive = liked }
     }
 
@@ -104,7 +106,7 @@ extension PlayerModel {
         center.likeCommand.localizedTitle = String(localized: "Mi piace")
         center.likeCommand.addTarget { @Sendable [weak self] _ in
             Task { @MainActor in
-                if let row: TrackRow = self?.nowPlaying { TrackRatings.shared.toggleLike(row.id) }
+                if let id: Int64 = self?.libraryTrackID { TrackRatings.shared.toggleLike(id) }
             }
             return .success
         }

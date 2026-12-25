@@ -126,6 +126,37 @@ final class AccessibilityUITests: XCTestCase {
         report("130-accessibilita-notte")
     }
 
+    /// The page of a record of "Scopri" and the player with a guest that is slow to come (slice 8.2). In the CI shard
+    /// "discover": the two above fill theirs.
+    func testDiscoverRecord() {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-skipSplash", "YES", "-discover.demo", "1",
+            "-discover.demoDownload", "late", "-theme", "crema", "-shell.mini.x", "0", "-shell.mini.y", "0",
+        ]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab.discover"].waitForExistence(timeout: 15), "the app did not launch")
+        app.buttons["tab.discover"].tap()
+        let draw = app.descendants(matching: .any)["discover.draw"].firstMatch
+        XCTAssertTrue(draw.waitForExistence(timeout: 10), "missing the draw button")
+        draw.tap()
+        let drawn = app.descendants(matching: .any)["discover.drawn"].firstMatch
+        XCTAssertTrue(drawn.waitForExistence(timeout: 10), "nothing was drawn")
+        Thread.sleep(forTimeInterval: 1)
+        drawn.tap()
+        let listen = app.descendants(matching: .any)["discover.listen"].firstMatch
+        XCTAssertTrue(listen.waitForExistence(timeout: 10), "the record did not open")
+        listen.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["discover.listen.another"].firstMatch.waitForExistence(timeout: 10),
+                      "no other record is offered")
+        audit("disco di scopri", app)
+        app.descendants(matching: .any)["miniVinyl"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["playerDisc"].waitForExistence(timeout: 10), "no player")
+        Thread.sleep(forTimeInterval: 1)
+        audit("player in attesa", app)
+        report("132-accessibilita-scopri")
+    }
+
     func testAuditLightTheme() {
         auditScreens(theme: "crema")
         report("131-accessibilita-crema")

@@ -17,6 +17,7 @@ enum PatinaSource {
     /// import: `DiscModel` does not wait for it.
     @MainActor
     static func listens(of trackID: Int64) async -> Int? {
+        if GuestTrack.isGuest(trackID) { return 0 }  // a guest is always new
         if LibraryDemo.mode != nil { return UserDefaults.standard.integer(forKey: demoListensKey) }
         var waited: Int = 0
         while LibraryHost.shared.store == nil && waited < 40 {

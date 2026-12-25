@@ -45,6 +45,8 @@ struct LyricsPane: View {
             case .unavailable:
                 notice("Il testo non è disponibile adesso", symbol: "wifi.exclamationmark", action: "Riprova")
             case .off: notice("La ricerca dei testi è spenta in Impostazioni", symbol: "network.slash", action: nil)
+            case .guest:
+                notice("I testi si cercano solo per i brani della tua libreria", symbol: "text.page.slash", action: nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -323,7 +325,7 @@ struct ImmersiveLyrics: View {
                 Spacer()
                 HStack(spacing: 32) {
                     button("backward.fill", "Brano precedente", id: "lyrics.previous") { player.previous() }
-                    button(player.isPlaying ? "pause.fill" : "play.fill", player.isPlaying ? "Pausa" : "Play", id: "lyrics.playPause") {
+                    button(player.wantsSound ? "pause.fill" : "play.fill", player.wantsSound ? "Pausa" : "Play", id: "lyrics.playPause") {
                         player.toggle()
                     }
                     button("forward.fill", "Brano successivo", id: "lyrics.next") { player.next() }

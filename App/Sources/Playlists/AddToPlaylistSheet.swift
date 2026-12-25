@@ -1,4 +1,5 @@
 import Observation
+import SonanceCore
 import SwiftUI
 import UIKit
 
@@ -15,7 +16,8 @@ final class PlaylistPicker {
 
     var request: Request?
 
-    func open(_ trackIDs: [Int64]) {
+    func open(_ asked: [Int64]) {
+        let trackIDs: [Int64] = asked.filter { (id: Int64) -> Bool in !GuestTrack.isGuest(id) }
         guard !trackIDs.isEmpty else { return }
         request = Request(trackIDs: trackIDs)
     }

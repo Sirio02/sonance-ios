@@ -1,3 +1,4 @@
+import SonanceCore
 import SonanceData
 import SwiftUI
 import UIKit
@@ -8,6 +9,8 @@ struct StorageView: View {
     @Environment(\.theme) private var theme
     @State private var report: StorageReport? = nil
     @State private var answers: Int = 0
+    /// The temporary folder of "Scopri".
+    @State private var guestBytes: Int64 = 0
     @State private var isWorking: Bool = false
     @State private var confirmsOrphans: Bool = false
     /// What the last clean-up did, in words.
@@ -42,6 +45,16 @@ struct StorageView: View {
                     .accessibilityIdentifier("storage.answers")
             } footer: {
                 Text("Sonance conserva le risposte delle fonti online per non chiederle due volte (\(answers)). I tuoi brani e i loro dati non cambiano.")
+                    .secondaryText()
+            }
+            Section {
+                line("Brani di Scopri", BackupText.bytes(guestBytes))
+                    .accessibilityIdentifier("storage.discover")
+                Button("Svuota", systemImage: "trash") { emptyDiscover() }
+                    .disabled(isWorking || guestBytes == 0)
+                    .accessibilityIdentifier("storage.discover.empty")
+            } footer: {
+                Text("I brani ascoltati in Scopri restano per un po', fino a \(BackupText.bytes(GuestRules.folderLimit)), poi vanno via da soli. Non sono nella tua libreria.")
                     .secondaryText()
             }
             if let outcome: String = outcome {
@@ -85,6 +98,7 @@ struct StorageView: View {
     // MARK: Work
 
     private func reload() async {
+        guestBytes = await GuestShelf.shared.bytes()
         guard let layout: LibraryLayout = LibraryLayout.current, let store: LibraryStore = LibraryHost.shared.store,
             let inUse: Set<String> = try? await store.audioFileNames()
         else {
@@ -93,6 +107,19 @@ struct StorageView: View {
         }
         answers = (try? await store.metadataCacheCount()) ?? 0
         report = await LibraryStorage.report(layout, inUse: inUse)
+    }
+
+    private func emptyDiscover() {
+        isWorking = true
+        Task {
+            await GuestShelf.shared.empty()
+            await reload()
+            // What is on the disc stays.
+            say(guestBytes == 0
+                ? String(localized: "Brani di Scopri eliminati.")
+                : String(localized: "Brani di Scopri eliminati, tranne quelli sul disco."))
+            isWorking = false
+        }
     }
 
     private func clearAnswers() {

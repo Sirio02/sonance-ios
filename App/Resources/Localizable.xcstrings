@@ -6220,6 +6220,176 @@
           }
         }
       }
+    },
+    "Questo brano non è più nell'archivio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This track is no longer in the archive."
+          }
+        }
+      }
+    },
+    "L'archivio non risponde.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive is not answering."
+          }
+        }
+      }
+    },
+    "L'archivio non risponde. Tocca play per riprovare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive is not answering. Tap play to try again."
+          }
+        }
+      }
+    },
+    "Scarico il brano…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the track…"
+          }
+        }
+      }
+    },
+    "Scarico il brano… %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the track… %@"
+          }
+        }
+      }
+    },
+    "Sei offline: il brano parte quando torna la rete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are offline: the track starts when the network is back."
+          }
+        }
+      }
+    },
+    "L'archivio è lento: il brano non è ancora partito.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive is slow: the track has not started yet."
+          }
+        }
+      }
+    },
+    "Ascolta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
+    "Intanto la tua musica continua.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your music goes on meanwhile."
+          }
+        }
+      }
+    },
+    "Pesca un altro disco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw another record"
+          }
+        }
+      }
+    },
+    "I testi si cercano solo per i brani della tua libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics are looked for only for the tracks of your library"
+          }
+        }
+      }
+    },
+    "Vai al disco": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to the record"
+          }
+        }
+      }
+    },
+    "Brani di Scopri": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover tracks"
+          }
+        }
+      }
+    },
+    "Svuota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
+          }
+        }
+      }
+    },
+    "I brani ascoltati in Scopri restano per un po', fino a %@, poi vanno via da soli. Non sono nella tua libreria.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracks you listened to in Discover stay for a while, up to %@, then they go by themselves. They are not in your library."
+          }
+        }
+      }
+    },
+    "Brani di Scopri eliminati.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover tracks deleted."
+          }
+        }
+      }
+    },
+    "Brani di Scopri eliminati, tranne quelli sul disco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover tracks deleted, except those on the disc."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

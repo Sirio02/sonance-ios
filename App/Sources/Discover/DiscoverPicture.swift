@@ -243,6 +243,8 @@ private final class DiscoverPictureCache: @unchecked Sendable {
 enum DiscoverPictures {
     /// The site's thumbnails are at most 180 pixels wide (12-25): one size for every page, so none is asked for twice.
     static let thumbnailPixels: Int = 360
+    /// The cover file, for the page (300 points at 3x), the disc's label and the lock screen.
+    static let coverPixels: Int = 900
 
     private static func key(_ id: String, _ coverFile: String?, _ pixels: Int) -> String {
         return "\(id)|\(coverFile ?? "")|\(pixels)"

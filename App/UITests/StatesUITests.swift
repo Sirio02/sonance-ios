@@ -1261,8 +1261,9 @@ final class StatesUITests: XCTestCase {
     // MARK: Slice 8.1: Scopri (invented records, no network)
 
     private func launchDiscover(_ demo: String = "1", theme: String = "notte", language: String = "it",
-                                contentSize: String? = nil) -> XCUIApplication {
-        let app = launch(["discover.demo": demo, "theme": theme, "shell.mini.x": "0", "shell.mini.y": "0"],
+                                contentSize: String? = nil, download: String = "fast") -> XCUIApplication {
+        let app = launch(["discover.demo": demo, "discover.demoDownload": download, "theme": theme,
+                          "shell.mini.x": "0", "shell.mini.y": "0"],
                          language: language, contentSize: contentSize)
         let tab = app.buttons["tab.discover"]
         tab.tap()
@@ -1370,5 +1371,122 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(element(app, "discover.page").waitForExistence(timeout: 10), "the record did not open")
         settle(seconds: 1.0)
         keep("179-scopri-disco-inglese", app)
+    }
+
+    // MARK: Listening to a record of "Scopri" (slice 8.2)
+
+    /// Draws a record and opens its page. `download`: see `GuestDemoFetcher`.
+    private func openRecord(_ download: String = "fast", theme: String = "notte", language: String = "it",
+                            contentSize: String? = nil) -> XCUIApplication {
+        let app = launchDiscover(theme: theme, language: language, contentSize: contentSize, download: download)
+        drawOne(app)
+        reach(app, "discover.drawn")
+        XCTAssertTrue(element(app, "discover.listen").waitForExistence(timeout: 10), "missing \"Ascolta\"")
+        settle(seconds: 1.0)
+        return app
+    }
+
+    private func waitForMini(_ app: XCUIApplication, _ value: String) {
+        let mini = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'miniVinyl' AND value CONTAINS[c] %@", value)).firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 15), "the mini-vinyl does not say \(value)")
+    }
+
+    func testDiscoverListen() {
+        let app = openRecord()
+        element(app, "discover.listen").tap()
+        waitForMini(app, "in riproduzione")
+        keep("183-scopri-ascolto", app)
+        openPlayer(app)
+        settle(seconds: 1.0)
+        app.buttons["player.playPause"].tap()
+        XCTAssertFalse(app.buttons["player.lyrics"].isEnabled, "no lyrics for a guest")
+        keep("184-player-ospite", app)
+        element(app, "player.menu").tap()
+        XCTAssertTrue(app.buttons["player.menu.record"].waitForExistence(timeout: 10), "missing \"Vai al disco\"")
+        settle(seconds: 0.8)
+        XCTAssertFalse(app.buttons["player.menu.info"].exists, "a guest has no data to edit")
+        keep("185-player-ospite-menu", app)
+        app.buttons["player.menu.record"].tap()
+        waitUntilHittable(app.buttons["tab.discover"])
+        XCTAssertTrue(element(app, "discover.listen").waitForExistence(timeout: 10), "the record did not open")
+        app.terminate()
+
+        let light = openRecord(theme: "crema")
+        reach(light, "discover.track.2")
+        waitForMini(light, "in riproduzione")
+        keep("186-scopri-ascolto-crema", light)
+    }
+
+    func testDiscoverWaiting() {
+        let slow = openRecord("slow")
+        element(slow, "discover.listen").tap()
+        waitForMini(slow, "Scarico")
+        settle(seconds: 1.0)
+        keep("187-scopri-attesa", slow)
+        openPlayer(slow)
+        settle(seconds: 1.0)
+        keep("188-player-attesa", slow)
+        slow.terminate()
+
+        let late = openRecord("late")
+        element(late, "discover.listen").tap()
+        let another = element(late, "discover.listen.another")
+        XCTAssertTrue(another.waitForExistence(timeout: 10), "no other record is offered")
+        settle(seconds: 0.5)
+        keep("189-scopri-attesa-lunga", late)
+        another.tap()
+        XCTAssertTrue(element(late, "discover.drawn").waitForExistence(timeout: 10), "no other record was drawn")
+        late.terminate()
+
+        let broken = openRecord("broken", theme: "crema")
+        element(broken, "discover.listen").tap()
+        XCTAssertTrue(element(broken, "discover.listen.retry").waitForExistence(timeout: 10), "missing \"Riprova\"")
+        settle(seconds: 0.5)
+        keep("190-scopri-non-risponde", broken)
+        openPlayer(broken)
+        settle(seconds: 1.0)
+        keep("191-player-non-risponde", broken)
+    }
+
+    /// The user's music goes on until the track is here (decided 12-25).
+    func testDiscoverListenWithMusic() {
+        let app = launch(["library.demo": "1", "library.section": "tracks", "discover.demoDownload": "slow",
+                          "shell.mini.x": "0", "shell.mini.y": "0"])
+        let shuffle = element(app, "home.shuffle")
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 10), "missing the shuffle button")
+        shuffle.tap()
+        waitForMini(app, "in riproduzione")
+        app.buttons["tab.discover"].tap()
+        drawOne(app)
+        reach(app, "discover.drawn")
+        let listen = element(app, "discover.listen")
+        XCTAssertTrue(listen.waitForExistence(timeout: 10), "missing \"Ascolta\"")
+        listen.tap()
+        XCTAssertTrue(element(app, "discover.listen.status").waitForExistence(timeout: 10), "nothing says it is on its way")
+        waitForMini(app, "in riproduzione")
+        settle(seconds: 1.0)
+        keep("192-scopri-attesa-con-musica", app)
+        listen.tap()
+        waitUntilGone(element(app, "discover.listen.status"))
+        waitForMini(app, "in riproduzione")
+    }
+
+    func testDiscoverWaitingLargeText() {
+        let app = openRecord("late", contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        reach(app, "discover.listen")
+        XCTAssertTrue(element(app, "discover.listen.another").waitForExistence(timeout: 10), "no other record is offered")
+        settle(seconds: 0.5)
+        keep("193-scopri-attesa-testo-grande", app)
+        openPlayer(app)
+        settle(seconds: 1.0)
+        keep("194-player-attesa-testo-grande", app)
+        app.terminate()
+
+        let english = openRecord("late", language: "en")
+        element(english, "discover.listen").tap()
+        XCTAssertTrue(element(english, "discover.listen.another").waitForExistence(timeout: 10), "no other record")
+        settle(seconds: 0.5)
+        keep("195-scopri-attesa-inglese", english)
     }
 }

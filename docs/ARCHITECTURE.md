@@ -257,6 +257,12 @@ crash payloads. Measurements for SPEC 12/19 come from here.
   its own, not the queue, and asks again while it is on screen. Nothing is asked before a tap. The queue sends one request at a time to a site, so what nobody waits for (the
   preparation of the next draws, a shelf or a search page left behind) is cancelled when a page asks. Switch: `metadata.archive`, under
   "Cerca online". `-discover.demo 1|offline|busy|empty|off` shows invented records.
+- **Guests** (slice 8.2, ADR 0052): `GuestTrack.swift` (SonanceCore) holds the pure rules: who is a guest (negative ID), which file is
+  downloaded now (`GuestDemand`), what leaves the temporary folder. In the app `GuestShelf` makes the rows, brings one file at a time
+  through `GuestFetcher` into `GuestFiles.folder` and stores the picture of the disc (`CoverImage` knows it by its prefix).
+  `PlayerModel`: `guestWait` = the guest on the disc is not here yet, `guestRequest` = it comes after the music that plays now;
+  `wantsSound` is what the play button shows, `libraryTrackID` what can be liked. `DiscoverRouter` brings the tab to a record or a new draw.
+  `-discover.demoDownload slow|late|broken` simulates the site.
 
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,

@@ -34,7 +34,11 @@ final class ListenRecorder {
 
     /// The queue's current entry, called whenever it may have changed (the same entry goes on). Nil: the queue is empty.
     /// An entry that takes the place of another is the user's choice, unless `ended` was called before.
-    func follow(_ entry: QueueEntry?, duration: Double?) {
+    /// A guest (a track of "Scopri") leaves no trace: for the listens it is as if nothing were there.
+    func follow(_ current: QueueEntry?, duration: Double?) {
+        let entry: QueueEntry? = current.flatMap { (entry: QueueEntry) -> QueueEntry? in
+            GuestTrack.isGuest(entry.trackID) ? nil : entry
+        }
         if let entry, meter.pass?.entryID == entry.entryID {
             meter.setDuration(duration)
         } else {
@@ -90,6 +94,9 @@ final class ListenRecorder {
         waiting?.cancel()
         waiting = nil
     }
+
+    /// The track being counted (tests).
+    var countedTrackID: Int64? { return meter.pass?.trackID }
 
     // MARK: Waiting
 

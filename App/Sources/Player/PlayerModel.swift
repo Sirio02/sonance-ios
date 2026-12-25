@@ -41,6 +41,23 @@ final class PlayerModel {
     private(set) var queue: PlaybackQueue = PlaybackQueue()
     /// The current entry's row; nil with an empty queue, or while it is being read from the store.
     private(set) var nowPlaying: TrackRow?
+    /// The guests (ADR 0052): tracks of "Scopri" and their files.
+    @ObservationIgnored let guests: GuestShelf
+    /// The current entry is a guest whose file is not here yet: the disc shows it, silent. `play`: it starts when the
+    /// file arrives; pause and play only change that.
+    struct GuestWait: Equatable {
+        let entryID: UInt64
+        let trackID: Int64
+        var play: Bool
+    }
+    private(set) var guestWait: GuestWait?
+    /// "Ascolta" while other music plays: that goes on until the file is here, then this list takes its place.
+    struct GuestRequest: Equatable {
+        let list: [TrackRow]
+        let index: Int
+        var trackID: Int64 { return list[index].id }
+    }
+    private(set) var guestRequest: GuestRequest?
     /// Bumped when anything the queue sheet shows may have changed.
     private(set) var queueRevision: Int = 0
     /// Session counters (set by the notification observers in `PlayerModel+System.swift`).
@@ -133,6 +150,8 @@ final class PlayerModel {
     @ObservationIgnored private var lastDiscTracks: DiscTrackPair?
     /// Albums whose missing palette was already computed (or tried) this session: never twice.
     @ObservationIgnored private var paletteAttempted: Set<Int64> = []
+    /// The rows of guests whose picture arrived.
+    @ObservationIgnored private var guestLooks: [Int64: TrackRow] = [:]
     /// Palettes computed at the first play, by album: a row cached later from an older list (read before the palette
     /// existed) takes it too, so the disc does not fall back to classic black.
     @ObservationIgnored private var computedPalettes: [Int64: PressingPalette] = [:]
@@ -142,8 +161,13 @@ final class PlayerModel {
         let next: DiscTrack?
     }
 
-    init() {
+    init(guests: GuestShelf = .shared) {
+        self.guests = guests
         observeSession()
+        guests.onArrived = { [weak self] (id: Int64) in self?.guestArrived(id) }
+        guests.onGone = { [weak self] (id: Int64) in self?.guestIsGone(id) }
+        guests.onRows = { [weak self] (rows: [TrackRow]) in self?.guestRowsChanged(rows) }
+        guests.inUse = { [weak self] () -> Set<Int64> in self?.guestsInUse ?? [] }
         sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
         sleep.onExpire = { [weak self] in self?.sleepExpired() }
         sleep.onTrackEndModeChange = { [weak self] in
@@ -179,6 +203,14 @@ final class PlayerModel {
     // MARK: Reading
 
     var hasQueue: Bool { !queue.isEmpty }
+
+    /// The music plays, or will as soon as the guest's file is here: the play button shows a pause.
+    var wantsSound: Bool { isPlaying || (guestWait?.play ?? false) }
+
+    /// The current track when it is one of the library: a guest cannot be liked, listed or edited.
+    var libraryTrackID: Int64? {
+        nowPlaying.flatMap { (row: TrackRow) -> Int64? in row.isGuest ? nil : row.id }
+    }
 
     /// Seconds into the current track (the engine's, else the restored position).
     var currentTime: Double {
@@ -220,6 +252,9 @@ final class PlayerModel {
     func play(_ list: [TrackRow], startAt index: Int) {
         guard list.indices.contains(index) else { return }
         sleep.userActed()
+        guestRequest = nil
+        // A queue with guests is never stored: the one of before is what the next launch finds.
+        if list.contains(where: { (row: TrackRow) -> Bool in row.isGuest }) { saveNow() }
         for row: TrackRow in list { remember(row) }
         queue.replace(with: list.map(Self.queueTrack), startAt: index)
         DiagLog.log("queue: list count=\(list.count) start=\(index)")
@@ -232,6 +267,7 @@ final class PlayerModel {
     func playShuffled(_ list: [TrackRow]) {
         guard !list.isEmpty else { return }
         sleep.userActed()
+        guestRequest = nil
         for row: TrackRow in list { remember(row) }
         let disliked: Set<Int64> = TrackRatings.shared.disliked
         let starts: [Int] = list.indices.filter { (i: Int) -> Bool in !disliked.contains(list[i].id) }
@@ -260,6 +296,7 @@ final class PlayerModel {
             QueueTrack(trackID: entry.id, artistKey: entry.artistKey)
         }
         sleep.userActed()
+        guestRequest = nil
         let disliked: Set<Int64> = TrackRatings.shared.disliked
         let start: Int = tracks.firstIndex { (track: QueueTrack) -> Bool in !disliked.contains(track.trackID) } ?? 0
         var generator: SystemRandomNumberGenerator = SystemRandomNumberGenerator()
@@ -296,7 +333,7 @@ final class PlayerModel {
 
     // MARK: Transport
 
-    func toggle() { isPlaying ? pause() : play() }
+    func toggle() { wantsSound ? pause() : play() }
 
     func play() {
         sleep.userActed()
@@ -307,6 +344,8 @@ final class PlayerModel {
     private func resume() {
         guard hasQueue else { return }
         LockedGroove.shared.stop()
+        // Waiting for a guest: "Play" asks for its file again.
+        if let awaited: Int64 = awaitedGuestID { guests.retry(awaited) }
         measurePlay()
         guard let engine, engineHasCurrentEntry else {
             startCurrent(at: pendingPosition, play: true)
@@ -331,6 +370,7 @@ final class PlayerModel {
     /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
     func pause() {
         playLatency.cancel()  // also when the sound has not started yet
+        holdGuests()
         sleep.userActed(keepGain: true)  // the brake stays as quiet as the fade; the engine then restores the volume
         engine?.pause()
         selfTestAllowsPause = selfTestOwnsPause
@@ -387,6 +427,7 @@ final class PlayerModel {
     func jump(toEntry entryID: UInt64) {
         guard queue.jump(toEntry: entryID) else { return }
         sleep.userActed()
+        guestRequest = nil
         moveToCurrent()
     }
 
@@ -411,6 +452,7 @@ final class PlayerModel {
     /// The sleep timer's time is over, the fade is at silence: stop without the motor brake. Also when nothing plays:
     /// a call may have silenced the deck, and it must not start again when the call ends.
     private func sleepExpired() {
+        holdGuests()
         engine?.pauseAtOnce()
         guard isPlaying else { return }
         isPlaying = false
@@ -483,9 +525,12 @@ final class PlayerModel {
                 engineEntries[track.id] == current.entryID
             })
         else {
-            startCurrent(at: 0, play: isPlaying)
+            startCurrent(at: 0, play: wantsSound)
             return
         }
+        // Back from a guest that was awaited to a track the engine still holds, paused.
+        let resumes: Bool = guestWait?.play ?? false
+        guestWait = nil
         generation &+= 1
         sleepEntryID = nil
         loadingTicket = nil  // a skip inside the window supersedes a reload in flight
@@ -494,7 +539,8 @@ final class PlayerModel {
         pendingPosition = 0
         entryPosition = 0
         updateNowPlayingRow()
-        stateChanged()
+        if resumes { resume() } else { stateChanged() }
+        updateGuestDemand()
         refreshUpcoming()
     }
 
@@ -506,6 +552,7 @@ final class PlayerModel {
         loadingTicket = ticket
         pendingPosition = max(position, 0)
         entryPosition = 0
+        if guestWait?.entryID == queue.current?.entryID { guestWait?.play = play }
         if play {
             LockedGroove.shared.stop()
             measurePlay()
@@ -535,6 +582,11 @@ final class PlayerModel {
             // The queue moved during the read (the launch prune removed this entry): judge the new current one.
             if queue.current?.entryID != current.entryID { continue }
             if fileURL(for: current) != nil { break }
+            if isAwaited(current) {
+                if skipped > 0 { queueChanged() }
+                awaitGuest(current, play: guestWants(current) ?? play)
+                return
+            }
             if !readable && rows[current.trackID] == nil {
                 // The library could not be read (not open yet, or a read error): unknown is not "gone". The queue
                 // stays where it is.
@@ -542,6 +594,7 @@ final class PlayerModel {
                 playLatency.cancel()
                 engine?.pause()
                 engineTrackID = nil
+                guestWait = nil
                 isPlaying = false
                 stateChanged()
                 return
@@ -550,6 +603,8 @@ final class PlayerModel {
             skipped += 1
             guard skipped < queue.count, queue.next() else {
                 DiagLog.log("queue: no playable file (skipped \(skipped))")
+                guestWait = nil
+                updateGuestDemand()
                 pause()
                 return
             }
@@ -558,6 +613,10 @@ final class PlayerModel {
             DiagLog.log("queue: skipped \(skipped) missing file(s)")
             queueChanged()
         }
+        // A pause pressed since the file of an awaited guest arrived counts.
+        let starts: Bool = queue.current.flatMap { (entry: QueueEntry) -> Bool? in guestWants(entry) } ?? play
+        guestWait = nil
+        updateGuestDemand()
         // `pendingPosition`: the user may have moved within the entry while the rows were read.
         let start: Double = queue.current?.entryID == positionEntry ? pendingPosition : 0
         // The current file alone: opening a file blocks the main actor and delays the sound. The next ones follow
@@ -584,9 +643,10 @@ final class PlayerModel {
         mapEngineTracks(engine.tracks, to: [current])
         engineTrackID = engine.tracks.first?.id
         pendingPosition = 0
+        if GuestTrack.isGuest(current.trackID) { guests.noteUsed(current.trackID) }
         updateNowPlayingRow()
-        DiagLog.log("player: loaded play=\(play)")
-        if play { resume() } else { stateChanged() }
+        DiagLog.log("player: loaded play=\(starts)")
+        if starts { resume() } else { stateChanged() }
         extendWhenReady(ticket: ticket)
     }
 
@@ -605,7 +665,8 @@ final class PlayerModel {
 
     /// The engine crossed into another track by itself: the queue follows and the window grows.
     private func engineChangedTrack(_ track: PlaybackEngine.Track) {
-        guard loadingTicket == nil, let entryID: UInt64 = engineEntries[track.id] else { return }
+        // While a guest is awaited the engine still holds the track of before: where its platter goes is no news.
+        guard loadingTicket == nil, guestWait == nil, let entryID: UInt64 = engineEntries[track.id] else { return }
         if queue.current?.entryID != entryID {
             if !queue.jump(toEntry: entryID) {
                 DiagLog.log("queue: engine track not in the queue")
@@ -613,6 +674,7 @@ final class PlayerModel {
             }
         }
         engineTrackID = track.id
+        if let id: Int64 = queue.current?.trackID, GuestTrack.isGuest(id) { guests.noteUsed(id) }
         followListening(ended: true)
         // At most half of the longest fade (12 s): a scratch back enters the previous track at its end, not its start.
         entryPosition = min(engine?.currentTime ?? 0, 6)
@@ -628,7 +690,7 @@ final class PlayerModel {
     /// failed extension): the queue goes on from its current entry. At the real end (repeat off): back to the first
     /// entry, paused.
     private func engineReachedQueueEnd() {
-        guard loadingTicket == nil else { return }
+        guard loadingTicket == nil, guestWait == nil else { return }
         if countsListening { listening.ended() }
         if sleep.stopsAtTrackEnd {
             // The track ended whole: paused at the start of the next entry (repeat one: of the same one).
@@ -679,6 +741,9 @@ final class PlayerModel {
         let stops: Bool = sleep.stopsAtTrackEnd
         let upcoming: [QueueEntry] = Array(engineWindow().dropFirst())
         let loops: Bool = queue.loopsCurrent && !stops
+        guests.expect(upcoming.first.flatMap { (entry: QueueEntry) -> Int64? in
+            GuestTrack.isGuest(entry.trackID) ? entry.trackID : nil
+        })
         Task { [weak self] in
             guard let self else { return }
             let readable: Bool = await self.fetchRows(upcoming.map { (entry: QueueEntry) -> Int64 in entry.trackID })
@@ -694,6 +759,7 @@ final class PlayerModel {
             var gains: [Float] = []
             for (place, entry) in upcoming.enumerated() {
                 if unknown(entry) { break }  // unreadable: only the known part before it
+                if self.isAwaited(entry) { break }  // a guest on its way: the window grows when it is here
                 guard let url: URL = self.fileURL(for: entry) else { continue }
                 entries.append(entry)
                 urls.append(url)
@@ -711,6 +777,7 @@ final class PlayerModel {
                 }
                 let span: Int = 1 + max(following.count, Self.windowSize)
                 let queueNext: [UInt64?] = self.queue.window(count: span).dropFirst()
+                    .prefix { (e: QueueEntry) -> Bool in !self.isAwaited(e) }
                     .filter { (e: QueueEntry) -> Bool in unknown(e) || self.fileURL(for: e) != nil }
                     .map { (e: QueueEntry) -> UInt64? in e.entryID }
                 let wantedCount: Int = min(Self.windowSize - 1, queueNext.count)
@@ -728,6 +795,123 @@ final class PlayerModel {
                 DiagLog.log("engine: upcoming FAILED (\((error as NSError).code))")
             }
         }
+    }
+
+    // MARK: Guests (slice 8.2, ADR 0052)
+
+    /// "Ascolta" and a tap on a track of a record of "Scopri". With other music playing and the file not here yet, that
+    /// music goes on meanwhile (the user's choice, 12-25); the same tap again gives it up.
+    func playGuests(_ list: [TrackRow], startAt index: Int) {
+        guard list.indices.contains(index) else { return }
+        let id: Int64 = list[index].id
+        if guestRequest?.trackID == id {
+            guestRequest = nil
+            updateGuestDemand()
+            return
+        }
+        if isPlaying, !isSelfTesting, guests.fileURL(of: id) == nil, !guests.isGone(id) {
+            guestRequest = GuestRequest(list: list, index: index)
+            updateGuestDemand()
+            guests.retry(id)
+            return
+        }
+        play(list, startAt: index)
+    }
+
+    /// A guest without its file, unlike a library track, is not gone: it is on its way.
+    private func isAwaited(_ entry: QueueEntry) -> Bool {
+        GuestTrack.isGuest(entry.trackID) && fileURL(for: entry) == nil && !guests.isGone(entry.trackID)
+    }
+
+    /// Whether the sound is wanted for this entry, when it is the one awaited.
+    private func guestWants(_ entry: QueueEntry) -> Bool? {
+        guard let wait: GuestWait = guestWait, wait.entryID == entry.entryID else { return nil }
+        return wait.play
+    }
+
+    /// The guest on the disc whose file is not here yet.
+    var awaitedGuestID: Int64? {
+        guard let wait: GuestWait = guestWait, wait.entryID == queue.current?.entryID else { return nil }
+        return wait.trackID
+    }
+
+    /// The disc takes the guest and waits, silent.
+    private func awaitGuest(_ entry: QueueEntry, play: Bool) {
+        playLatency.cancel()
+        engine?.pause()
+        engineTrackID = nil
+        guestWait = GuestWait(entryID: entry.entryID, trackID: entry.trackID, play: play)
+        isPlaying = false
+        DiagLog.log("player: waiting for a guest play=\(play)")
+        updateGuestDemand()
+        updateNowPlayingRow()
+        stateChanged()
+    }
+
+    /// Pause, a call, the end of the sleep timer or "Pesca un altro disco": nothing starts by itself later.
+    func holdGuests() {
+        guard guestRequest != nil || guestWait?.play == true else { return }
+        guestRequest = nil
+        guestWait?.play = false
+        updateGuestDemand()
+    }
+
+    /// The track the user waits for comes before every other download. A paused one is only brought ahead, so that it
+    /// does not hold back the record whose page is open.
+    private func updateGuestDemand() {
+        var wanted: Int64? = guestRequest?.trackID
+        if let wait: GuestWait = guestWait {
+            if wait.play {
+                wanted = wanted ?? wait.trackID
+            } else {
+                guests.expect(wait.trackID)
+            }
+        }
+        guests.want(wanted)
+    }
+
+    private func guestArrived(_ id: Int64) {
+        if let request: GuestRequest = guestRequest, request.trackID == id {
+            // The rows of now: the picture may have arrived meanwhile.
+            let list: [TrackRow] = request.list.map { (row: TrackRow) -> TrackRow in guestLooks[row.id] ?? row }
+            play(list, startAt: request.index)
+        } else if let wait: GuestWait = guestWait, awaitedGuestID == id {
+            startCurrent(at: pendingPosition, play: wait.play)
+        } else {
+            refreshUpcoming()
+        }
+    }
+
+    private func guestIsGone(_ id: Int64) {
+        if guestRequest?.trackID == id {
+            guestRequest = nil
+            updateGuestDemand()
+        } else if let wait: GuestWait = guestWait, awaitedGuestID == id {
+            startCurrent(at: 0, play: wait.play)  // skips it, as a library track whose file is gone
+        } else {
+            refreshUpcoming()
+        }
+    }
+
+    /// The picture of a record arrived: the rows in the queue take it, and the disc with them.
+    private func guestRowsChanged(_ changed: [TrackRow]) {
+        for row: TrackRow in changed {
+            guestLooks[row.id] = row
+            if rows[row.id] != nil { rows[row.id] = row }
+        }
+        let before: TrackRow? = nowPlaying
+        updateNowPlayingRow()
+        guard nowPlaying != before else { return }
+        queueRevision &+= 1
+        updateNowPlaying()
+    }
+
+    /// The guests whose files must stay: the window of the engine, and what is about to enter it.
+    private var guestsInUse: Set<Int64> {
+        var entries: [QueueEntry] = queue.window(count: Self.windowSize)
+        let held: Set<UInt64> = Set(engineEntries.values)
+        entries += queue.entries.filter { (entry: QueueEntry) -> Bool in held.contains(entry.entryID) }
+        return Set(entries.map { (entry: QueueEntry) -> Int64 in entry.trackID }.filter(GuestTrack.isGuest))
     }
 
     // MARK: Even volume, speed, motor (slice 7.4, ADR 0050)
@@ -782,6 +966,9 @@ final class PlayerModel {
         engineEntries = [:]
         engineTrackID = nil
         loadingTicket = nil
+        guestWait = nil
+        updateGuestDemand()
+        guests.expect(nil)
         pendingPosition = 0
         sleep.cancel()
         updateNowPlayingRow()
@@ -889,6 +1076,9 @@ final class PlayerModel {
         saveNow()
         listening.interrupt()
         listening.setPlaying(false)
+        guestRequest = nil
+        guestWait = nil
+        updateGuestDemand()
         selfTestSnapshot = queue.snapshot(position: currentTime)
         engine?.pauseAtOnce()
         isPlaying = false
@@ -943,13 +1133,17 @@ final class PlayerModel {
 
     /// A call, Siri or another app took the audio session: the deck is paused.
     func interruptionBegan() {
+        holdGuests()
         isPlaying = false
         stateChanged()
     }
 
     /// The engine changed state by itself (interruption, route change, configuration change).
     func engineStateChanged() {
-        isPlaying = engine?.isPlaying ?? false
+        if awaitedGuestID != nil, let engine, engine.isPlaying {
+            engine.pauseAtOnce()  // the end of a call resumes the track of before: the disc shows another one
+        }
+        isPlaying = awaitedGuestID == nil && (engine?.isPlaying ?? false)
         // It may have started by itself (a call ended), which puts the volume back to 1 in the middle of a fade.
         if isPlaying, sleep.isActive { engine?.outputVolume = Float(sleep.gain) }
         stateChanged()
@@ -971,7 +1165,7 @@ final class PlayerModel {
 
     /// The library content may have changed: the rows on show are read again, the others when their turn comes.
     func libraryChanged() {
-        staleRows.formUnion(rows.keys)
+        staleRows.formUnion(rows.keys.filter { (id: Int64) -> Bool in !GuestTrack.isGuest(id) })
         refreshStaleRows()
     }
 
@@ -1091,11 +1285,13 @@ final class PlayerModel {
     /// The audio file of an entry, nil when the row is unknown or its file is gone. Demo rows (no file) play the
     /// synthetic test tone, so UI tests and screenshots have a working queue.
     private func fileURL(for entry: QueueEntry) -> URL? {
-        rows[entry.trackID].flatMap(Self.fileURL(of:))
+        if GuestTrack.isGuest(entry.trackID) { return guests.fileURL(of: entry.trackID) }
+        return rows[entry.trackID].flatMap(Self.fileURL(of:))
     }
 
     /// The audio file of a row, nil when it is gone.
     static func fileURL(of row: TrackRow) -> URL? {
+        if row.isGuest { return shared.guests.fileURL(of: row.id) }
         if row.contentHash.isEmpty {
             return LibraryDemo.mode != nil ? try? ToneMaker.toneURL() : nil
         }
@@ -1131,7 +1327,8 @@ final class PlayerModel {
     func saveNow() {
         saveTask?.cancel()
         saveTask = nil
-        guard LibraryDemo.mode == nil, selfTestSnapshot == nil else { return }
+        // With a guest in it the queue is not stored: the file keeps the last one of the library alone.
+        guard LibraryDemo.mode == nil, selfTestSnapshot == nil, !queue.hasGuests else { return }
         QueueStorage.save(queue.snapshot(position: currentTime))
     }
 

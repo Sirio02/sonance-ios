@@ -24,8 +24,8 @@ struct PlayerRatingMenu: View {
     let player: PlayerModel
 
     var body: some View {
-        if let row: TrackRow = player.nowPlaying {
-            RatingMenuItems(trackID: row.id)
+        if let trackID: Int64 = player.libraryTrackID {
+            RatingMenuItems(trackID: trackID)
         }
     }
 }

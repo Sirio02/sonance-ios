@@ -19,6 +19,8 @@ enum LyricsContent: Equatable, Sendable {
     case unavailable
     /// The searches are switched off in Impostazioni.
     case off
+    /// A track of "Scopri": no text is looked for or kept.
+    case guest
 }
 
 /// The player's lyrics (slice 6.3-6.4, ADR 0046, I-17): open or not, full screen or not, the text of the current track
@@ -85,6 +87,13 @@ final class LyricsModel {
             content = .missing
             return
         }
+        if row.isGuest {
+            trackID = row.id
+            offsetMs = 0
+            activeIndex = nil
+            content = .guest
+            return
+        }
         let library: LyricsLibrary = LyricsLibrary.shared
         if trackID != row.id {
             trackID = row.id
@@ -102,7 +111,7 @@ final class LyricsModel {
         } else {
             apply(record)
         }
-        guard !Task.isCancelled, let next: TrackRow = next, next.id != row.id else { return }
+        guard !Task.isCancelled, let next: TrackRow = next, next.id != row.id, !next.isGuest else { return }
         let nextRecord: TrackLyricsRecord? = await library.stored(next.id)
         if await library.needsLookup(next.id, record: nextRecord), !Task.isCancelled {
             _ = await library.lookup(next.id, priority: .background)

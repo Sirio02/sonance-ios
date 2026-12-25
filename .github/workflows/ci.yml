@@ -103,15 +103,15 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Three parallel shards (one job took ~20 min in Phase 5 and timed out once). "heavy" and "phase7" are explicit lists;
+  # Four parallel shards (one job took ~20 min in Phase 5 and timed out once). All but "rest" are explicit lists;
   # "rest" is the whole UI bundle minus those lists, so a NEW test method lands in "rest" on its own.
   # Each shard builds on its own (build-for-testing + xctestrun upload judged not worth the extra job and artifact).
   ui-smoke:
     name: UI smoke test (Simulator, shard ${{ matrix.shard }})
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7",
-    # with the Discover tests of 8.1. Another shard when one passes ~35.
+    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7".
+    # 12-25: 30-34 min each, hence "discover" (8.1, 8.2), and some tests of "rest" in "phase7". Watch ~35.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -126,6 +126,7 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testImport
               -only-testing:SonanceUITests/SelfTestUITests
               -only-testing:SonanceUITests/AccessibilityUITests
+              -skip-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
           - shard: phase7
             tests: >-
               -only-testing:SonanceUITests/StatesUITests/testAutomaticPlaylists
@@ -143,10 +144,24 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testStorageAndCredits
               -only-testing:SonanceUITests/StatesUITests/testRestoreNotice
               -only-testing:SonanceUITests/StatesUITests/testPlayerSpeed
+              -only-testing:SonanceUITests/StatesUITests/testTrackEdit
+              -only-testing:SonanceUITests/StatesUITests/testTrackEditLargeText
+              -only-testing:SonanceUITests/StatesUITests/testTrackInfoLargeText
+              -only-testing:SonanceUITests/StatesUITests/testLockScreenSettings
+              -only-testing:SonanceUITests/StatesUITests/testEqualizerThemes
+              -only-testing:SonanceUITests/StatesUITests/testEqualizerLargeText
+              -only-testing:SonanceUITests/StatesUITests/testEqualizerEnglish
+          - shard: discover
+            tests: >-
               -only-testing:SonanceUITests/StatesUITests/testDiscover
               -only-testing:SonanceUITests/StatesUITests/testDiscoverStates
               -only-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
               -only-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverListen
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverWaitingLargeText
+              -only-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
           - shard: rest
             tests: >-
               -only-testing:SonanceUITests
@@ -176,6 +191,17 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverStates
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverListen
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverWaitingLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testTrackEdit
+              -skip-testing:SonanceUITests/StatesUITests/testTrackEditLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testTrackInfoLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testLockScreenSettings
+              -skip-testing:SonanceUITests/StatesUITests/testEqualizerThemes
+              -skip-testing:SonanceUITests/StatesUITests/testEqualizerLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testEqualizerEnglish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

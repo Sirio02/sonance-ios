@@ -227,7 +227,7 @@ struct MiniVinylOverlay: View {
         guard menu.shown, let placement = menu.placement else { return nil }
         let action: MiniVinylQuickAction? = placement.action(
             at: DiscPoint(x: Double(location.x), y: Double(location.y)))
-        if action == .like && shell.player.nowPlaying == nil { return nil }
+        if action == .like && shell.player.libraryTrackID == nil { return nil }
         return action
     }
 
@@ -345,7 +345,7 @@ final class MiniQuickMenu {
 
     /// Likes or unlikes the current track; nothing with an empty queue.
     func toggleLike(player: PlayerModel) {
-        guard let trackID: Int64 = player.nowPlaying?.id else { return }
+        guard let trackID: Int64 = player.libraryTrackID else { return }
         TrackRatings.shared.toggleLike(trackID)
         likeToggles &+= 1
     }
@@ -403,13 +403,17 @@ private struct MiniVinylTarget: View {
     /// "Mi piace", or "Togli Mi piace" when the current track is liked. Read here, not in the overlay's body: this
     /// view is skipped while the disc is dragged.
     private var likeLabel: Text {
-        guard let trackID: Int64 = shell.player.nowPlaying?.id else { return Text("Mi piace") }
+        guard let trackID: Int64 = shell.player.libraryTrackID else { return Text("Mi piace") }
         return TrackRatings.shared.isLiked(trackID) ? Text("Togli Mi piace") : Text("Mi piace")
     }
 
     private var actions: some View {
         playbackActions
-            .accessibilityAction(named: likeLabel) { menu.toggleLike(player: shell.player) }
+            .accessibilityActions {
+                if shell.player.libraryTrackID != nil {
+                    Button { menu.toggleLike(player: shell.player) } label: { likeLabel }
+                }
+            }
             .accessibilityAction(named: Text("Coda")) { menu.showQueue = true }
             .accessibilityAction(named: Text("Timer di spegnimento")) { menu.showSleepTimer = true }
             .accessibilityAction(named: Text("Sposta in alto a sinistra")) { shell.moveMini(to: .topLeading) }
@@ -429,7 +433,7 @@ private struct MiniVinylTarget: View {
 
     private var described: some View {
         // Split out of the modifier chain: the ternary inside it is too slow for the type checker.
-        let playbackValue: Text = shell.isPlaying ? Text("in riproduzione") : Text("in pausa")
+        let playbackValue: Text = shell.player.playbackValue
         return ringView
             .accessibilityElement()
             .accessibilityLabel(miniLabel)
@@ -441,19 +445,29 @@ private struct MiniVinylTarget: View {
 
     private var ringView: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            ZStack {
-                // Mockup A, chosen 12-06 (docs/design/mini-vinyl-mockup.html): track + accent arc.
-                Circle()
-                    .stroke(theme.textPrimary.opacity(0.22), lineWidth: 3)
-                Circle()
-                    .trim(from: 0, to: shell.playbackProgress ?? 0)
-                    .stroke(theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
+            if let id: Int64 = shell.player.awaitedGuestID,
+                case .arriving(let fraction, _) = shell.player.guests.state(of: id) {
+                GuestProgressRing(fraction: fraction, color: theme.accent, lineWidth: 3)
+                    .frame(width: ring, height: ring)
+            } else {
+                progressRing
             }
-            .frame(width: ring, height: ring)
         }
         .frame(width: hit, height: hit)
         .contentShape(Circle())
+    }
+
+    private var progressRing: some View {
+        ZStack {
+            // Mockup A, chosen 12-06 (docs/design/mini-vinyl-mockup.html): track + accent arc.
+            Circle()
+                .stroke(theme.textPrimary.opacity(0.22), lineWidth: 3)
+            Circle()
+                .trim(from: 0, to: shell.playbackProgress ?? 0)
+                .stroke(theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: ring, height: ring)
     }
 }
 
@@ -505,7 +519,7 @@ private struct MiniQuickActionButton: View {
 
     var body: some View {
         let on: Bool = isOn
-        let enabled: Bool = action != .like || player.nowPlaying != nil
+        let enabled: Bool = action != .like || player.libraryTrackID != nil
         Button {
             onAction(action)
         } label: {
@@ -521,7 +535,7 @@ private struct MiniQuickActionButton: View {
     private var isOn: Bool {
         switch action {
         case .like:
-            guard let trackID: Int64 = player.nowPlaying?.id else { return false }
+            guard let trackID: Int64 = player.libraryTrackID else { return false }
             return TrackRatings.shared.isLiked(trackID)
         case .sleep:
             return player.sleep.isActive

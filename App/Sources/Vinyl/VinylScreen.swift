@@ -234,7 +234,8 @@ struct VinylScreen: View {
             Button("Coda", systemImage: "list.bullet") { showQueue = true }
             Button("Timer di spegnimento", systemImage: "moon") { showSleep = true }
             Button("Equalizzatore", systemImage: "slider.vertical.3") { showEqualizer = true }
-            PlayerTrackMenu(player: player, actions: trackActions, onShowInLibrary: hooks?.onShowInLibrary)
+            PlayerTrackMenu(player: player, actions: trackActions, onShowInLibrary: hooks?.onShowInLibrary,
+                onShowRecord: hooks?.onShowRecord)
             PlayerRatingMenu(player: player)
             Section("Strumenti di misura") {
                 Toggle("HUD", isOn: $showHUD)
@@ -272,7 +273,7 @@ struct VinylScreen: View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
             // Out of the modifier chain: keeps the type checker fast.
-            let playbackValue: Text = player.isPlaying ? Text("in riproduzione") : Text("in pausa")
+            let playbackValue: Text = player.playbackValue
             let hint: Text = small
                 ? Text("Tocca per play o pausa") : Text("Trascina in cerchio per lo scratch, tocca per play o pausa")
             ScratchDiscSlot(
@@ -280,6 +281,12 @@ struct VinylScreen: View {
                 covered: lyrics.isImmersive
             )
                 .frame(width: side, height: side)
+                .overlay {
+                    // Just outside the rim, in the margin of the touch square.
+                    GuestWaitRing(player: player)
+                        .frame(width: ScratchTouchView.drawnDiscDiameter(forSide: side) + 12)
+                        .allowsHitTesting(false)
+                }
                 .overlay {
                     if small {
                         Color.clear
@@ -457,6 +464,8 @@ final class VinylScreenHooks {
     @ObservationIgnored var onReduce: (@MainActor () -> Void)?
     /// "Vai all'album / all'artista" of the menu (nil: the stand-alone player of the Labs has no library under it).
     @ObservationIgnored var onShowInLibrary: (@MainActor (LibraryDestination) -> Void)?
+    /// "Vai al disco" of a track of "Scopri".
+    @ObservationIgnored var onShowRecord: (@MainActor (DiscoverSummary) -> Void)?
     @ObservationIgnored var onDiscSquare: (@MainActor (CGRect) -> Void)?
 
     init() {}
