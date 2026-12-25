@@ -111,7 +111,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7".
-    # 12-25: 30-34 min each, hence "discover" (8.1, 8.2), and some tests of "rest" in "phase7". Watch ~35.
+    # 12-25: 30-34 min each, hence "discover", and some tests of "rest" in "phase7". Watch ~35.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -151,12 +151,12 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testEqualizerThemes
               -only-testing:SonanceUITests/StatesUITests/testEqualizerLargeText
               -only-testing:SonanceUITests/StatesUITests/testEqualizerEnglish
+              -only-testing:SonanceUITests/StatesUITests/testDiscover
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
           - shard: discover
             tests: >-
-              -only-testing:SonanceUITests/StatesUITests/testDiscover
               -only-testing:SonanceUITests/StatesUITests/testDiscoverStates
               -only-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
-              -only-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
               -only-testing:SonanceUITests/StatesUITests/testDiscoverListen
               -only-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
               -only-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic

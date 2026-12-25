@@ -92,6 +92,7 @@ struct GuestWaitRing: View {
 struct PlayerArtistLine: View {
     let player: PlayerModel
     let row: TrackRow
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var status: String? {
         guard let id: Int64 = player.awaitedGuestID, id == row.id else { return nil }
@@ -103,7 +104,7 @@ struct PlayerArtistLine: View {
         Text(verbatim: waiting ?? row.artist ?? String(localized: "Artista sconosciuto"))
             .font(.subheadline)
             .foregroundStyle(Color.white.opacity(0.7))
-            .lineLimit(waiting == nil ? 1 : 2)
+            .lineLimit(waiting == nil ? 1 : typeSize.isAccessibilitySize ? 4 : 2)
             .minimumScaleFactor(0.8)
             .multilineTextAlignment(.center)
     }

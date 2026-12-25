@@ -23,7 +23,7 @@ Updated: 2026-12-25 (s34) · Phase: **8 — Discover** (plan approved 12-24: `re
 2. Main checkout. `.claude/settings.json` has a local change made by the user on purpose (12-24): leave it, do not commit it.
 3. **Close 8.1:** `wip/slice-8.1` (code `dc2fae7`), run **51756184631**: QA done, fixes seen on the shots. `main` waits for the jobs that never got a Mac
    and for the macOS one (an audio test failed once, audio code same as `main`: BACKLOG "CI, seen once").
-   **Close 8.2:** full run **51760832319**, shots 183-195 and audit 132 (shard "discover", new), then docs and `main`. No IPA.
+   **Close 8.2:** shots 183-195 and audit 132 seen on run 51760832319, fine; the full run of the last commit must be green, then `main`. No IPA.
    **Defects for gate 8** in the pages written by Sonnet: 17 (6 read by Opus, 7 by `/code-review`, 4 by QA), at least 3 from the brief or older
    code; all fixed. 8.2 (Opus): 15 by two `/code-review`, all fixed. Add those that CI and QA find.
 4. The site is slow (`docs/API_NOTES.md`): a whole track 5-25 s, once 65. 8.3 = adding to the library, then one IPA (#63) and

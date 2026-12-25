@@ -22,7 +22,7 @@ it ships. Source in brackets.
   to the bottom); cause not found. The UI test taps again and leaves the attachment `selftest-tocco-perso`. [6.4 CI]
 - UI smoke, run 51071469078, `testAuditLightTheme`: the app was aborted by AudioToolbox (`_ReportRPCTimeout` in
   `AURemoteIO::Initialize`, from `AVAudioEngine.mainMixerNode`): the Simulator's audio service did not answer in time. Not our
-  code; seen twice (also run 51189119423, `testAuditDarkTheme`: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
+  code; seen three times (also runs 51189119423, `testAuditDarkTheme`, and 51760832319, `testLyrics`: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
 - Memory in the self-test: 141, 169, 176, 169 MB (IPA #50, #52, #53, #54; limit 200): no steady growth. [5.6 device]
   See Phase 8 below: that maximum is read too rarely.
 - A play that takes the sound from another app blocks the main actor for 784-820 ms (session activation 776; other
@@ -89,7 +89,8 @@ it ships. Source in brackets.
 
 ## CI, seen once
 - `PlaybackEngineStarvationTests.testASeekWhileTheFirstStartWaitsStillPlays` failed with 2,927 starved frames (macOS job, run 51756184631,
-  12-25). The audio package is the same as on `main`, where it passed: a slow runner is likely, not proven. Again: look into it.
+  12-25). The audio package is the same as on `main`, where it passed: a slow runner is likely, not proven. It passed in run
+  51760832319, same audio code. Again: look into it.
 
 ## Discover, later
 - Audius as a second source, for the session only (its terms), after seeing whether Discover is used. [ADR 0051]
