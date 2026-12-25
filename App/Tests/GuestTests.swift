@@ -308,6 +308,36 @@ final class GuestTests: XCTestCase {
         player.pause()
     }
 
+    /// ADR 0053 #9: the record is added while it plays.
+    func testAQueueOfGuestsGoesOnFromTheLibrary() async throws {
+        let shelf: GuestShelf = makeShelf(GuestFetcherFake())
+        let player: PlayerModel = PlayerModel(guests: shelf)
+        let rows: [TrackRow] = shelf.rows(of: try record())
+        player.playGuests(rows, startAt: 0)
+        await eventually("not awaited") { player.awaitedGuestID == rows[0].id }
+
+        let layout: LibraryLayout = try XCTUnwrap(LibraryLayout.current)
+        try layout.prepareDirectories()
+        let hash: String = String(repeating: "0", count: 56) + "8a53beef"
+        let audio: URL = layout.audioURL(contentHash: hash, fileExtension: "mp3")
+        try Data([0]).write(to: audio)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        func own(_ id: Int64, hash: String) -> TrackRow {
+            return TrackRow(id: id, title: "Brano", artist: nil, sortKey: "", contentHash: hash, fileExtension: "mp3")
+        }
+        let missing: String = String(repeating: "0", count: 56) + "8a53dead"
+        shelf.onOwned?([
+            rows[0].id: own(900_001, hash: hash), rows[2].id: own(900_003, hash: missing),
+        ])
+        XCTAssertEqual(player.queue.entries.map(\.trackID), rows.map(\.id), "on the disc, unknown, without its file")
+        player.next()
+        XCTAssertEqual(player.queue.entries.map(\.trackID), [900_001, rows[1].id, rows[2].id], "off the disc")
+        shelf.onOwned?([rows[2].id: own(900_003, hash: hash)])
+        XCTAssertEqual(player.queue.entries.map(\.trackID), [900_001, rows[1].id, 900_003])
+        await eventually("the second is not awaited") { player.awaitedGuestID == rows[1].id }
+        player.pause()
+    }
+
     // MARK: No trace
 
     func testAGuestLeavesNoTrace() async throws {

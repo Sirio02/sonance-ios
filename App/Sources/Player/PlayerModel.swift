@@ -154,6 +154,10 @@ final class PlayerModel {
     @ObservationIgnored private var paletteAttempted: Set<Int64> = []
     /// The rows of guests whose picture arrived.
     @ObservationIgnored private var guestLooks: [Int64: TrackRow] = [:]
+    /// The library's row of each guest whose record was added meanwhile.
+    @ObservationIgnored private var ownedGuests: [Int64: TrackRow] = [:]
+    /// The guest whose file each engine track plays: its queue entry may be a track of the library by now.
+    @ObservationIgnored private var engineGuests: [UInt64: Int64] = [:]
     /// Palettes computed at the first play, by album: a row cached later from an older list (read before the palette
     /// existed) takes it too, so the disc does not fall back to classic black.
     @ObservationIgnored private var computedPalettes: [Int64: PressingPalette] = [:]
@@ -170,6 +174,7 @@ final class PlayerModel {
         guests.onGone = { [weak self] (id: Int64) in self?.guestIsGone(id) }
         guests.onRefused = { [weak self] in self?.guestRefused() }
         guests.onRows = { [weak self] (rows: [TrackRow]) in self?.guestRowsChanged(rows) }
+        guests.onOwned = { [weak self] (rows: [Int64: TrackRow]) in self?.guestsOwned(rows) }
         guests.inUse = { [weak self] () -> Set<Int64> in self?.guestsInUse ?? [] }
         sleep.onGain = { [weak self] (gain: Double) in self?.engine?.outputVolume = Float(gain) }
         sleep.onExpire = { [weak self] in self?.sleepExpired() }
@@ -630,9 +635,12 @@ final class PlayerModel {
         let start: Double = queue.current?.entryID == positionEntry ? pendingPosition : 0
         // The current file alone: opening a file blocks the main actor and delays the sound. The next ones follow
         // once this one has its data (`extendWhenReady`).
-        guard let current: QueueEntry = queue.current, let url: URL = fileURL(for: current),
-            let engine = createdEngine()
-        else { return }
+        guard let current: QueueEntry = queue.current else { return }
+        guard let url: URL = fileURL(for: current) else {
+            if isAwaited(current) { awaitGuest(current, play: starts) }
+            return
+        }
+        guard let engine = createdEngine() else { return }
         let loops: Bool = queue.loopsCurrent && !sleep.stopsAtTrackEnd
         do {
             let began: Double = CACurrentMediaTime()
@@ -641,6 +649,11 @@ final class PlayerModel {
             logSlow("apertura del file", since: began)
         } catch {
             DiagLog.log("engine: load FAILED (\((error as NSError).code))")
+            // The temporary folder was emptied in this very moment: the guest is downloaded again.
+            if isAwaited(current) {
+                awaitGuest(current, play: starts)
+                return
+            }
             // Nothing changed in the engine: the old window must not keep sounding behind a "paused" player.
             playLatency.cancel()
             engine.pause()
@@ -960,10 +973,32 @@ final class PlayerModel {
 
     /// The guests whose files must stay: the window of the engine, and what is about to enter it.
     private var guestsInUse: Set<Int64> {
-        var entries: [QueueEntry] = queue.window(count: Self.windowSize)
-        let held: Set<UInt64> = Set(engineEntries.values)
-        entries += queue.entries.filter { (entry: QueueEntry) -> Bool in held.contains(entry.entryID) }
-        return Set(entries.map { (entry: QueueEntry) -> Int64 in entry.trackID }.filter(GuestTrack.isGuest))
+        let next: [Int64] = queue.window(count: Self.windowSize).map { (entry: QueueEntry) -> Int64 in entry.trackID }
+        return Set(next.filter(GuestTrack.isGuest)).union(engineGuests.values)
+    }
+
+    /// The record that plays was added to the library: its other tracks go on from there, with their listens and likes.
+    private func guestsOwned(_ owned: [Int64: TrackRow]) {
+        ownedGuests.merge(owned) { (_: TrackRow, new: TrackRow) -> TrackRow in new }
+        guard useOwnedTracks() else { return }
+        DiagLog.log("queue: guests now of the library")
+        queueChanged()
+        refreshUpcoming()
+    }
+
+    /// The guest on the disc is not cut short: its entry changes when it is no longer the current one. The queue is stored
+    /// again once no guest is left. A file the engine has opened already stays as it is: the bytes are the same.
+    @discardableResult
+    private func useOwnedTracks() -> Bool {
+        guard !ownedGuests.isEmpty, queue.hasGuests else { return false }
+        var found: [Int64: QueueTrack] = [:]
+        for entry: QueueEntry in queue.entries where entry.entryID != queue.current?.entryID {
+            guard found[entry.trackID] == nil, let row: TrackRow = ownedGuests[entry.trackID],
+                Self.fileURL(of: row) != nil else { continue }
+            if rows[row.id] == nil { remember(row) }
+            found[entry.trackID] = Self.queueTrack(row)
+        }
+        return queue.replaceTracks(found)
     }
 
     // MARK: Even volume, speed, motor (slice 7.4, ADR 0050)
@@ -1004,8 +1039,10 @@ final class PlayerModel {
     private func mapEngineTracks(_ tracks: [PlaybackEngine.Track], to entries: [QueueEntry]) {
         let live: Set<UInt64> = Set((engine?.tracks ?? []).map { (track: PlaybackEngine.Track) -> UInt64 in track.id })
         engineEntries = engineEntries.filter { (pair: (key: UInt64, value: UInt64)) -> Bool in live.contains(pair.key) }
+        engineGuests = engineGuests.filter { (pair: (key: UInt64, value: Int64)) -> Bool in live.contains(pair.key) }
         for (track, entry) in zip(tracks, entries) {
             engineEntries[track.id] = entry.entryID
+            if GuestTrack.isGuest(entry.trackID) { engineGuests[track.id] = entry.trackID }
         }
     }
 
@@ -1355,6 +1392,7 @@ final class PlayerModel {
     // MARK: State fan-out and persistence
 
     private func queueChanged() {
+        useOwnedTracks()
         queueRevision &+= 1
         updateNowPlayingRow()
         saveSoon()

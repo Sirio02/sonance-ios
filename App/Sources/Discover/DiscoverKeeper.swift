@@ -30,6 +30,8 @@ final class DiscoverKeeper {
         /// The site did not answer after every try.
         case refused
         case noSpace
+        /// Every track is here, the cover is not: it can still be given up.
+        case picture
         case importing
         /// The import stopped (background, full disk, a restore): it goes on when the app is opened again.
         case suspended
@@ -53,6 +55,8 @@ final class DiscoverKeeper {
         var missedPicture: Bool = false
 
         var id: String { return kept.record.summary.id }
+        /// Tells apart two attempts at the same record.
+        fileprivate var name: String { return folder.lastPathComponent }
         var total: Int { return kept.places.count }
         var done: Int { return arrived.count + gone.count }
         /// 1-based: the track being downloaded.
@@ -90,8 +94,10 @@ final class DiscoverKeeper {
     @ObservationIgnored private var wasAllowed: Bool = true
     /// A track is on its way from the temporary folder to the record's.
     @ObservationIgnored private var isCopying: Bool = false
-    /// Records the import is working on.
+    /// Folders on their way into the library, from the wait for the cover on.
     @ObservationIgnored private var importing: Set<String> = []
+    /// The searches for a cover, by folder: one at a time for each record.
+    @ObservationIgnored private var pictures: [String: Task<Bool, Never>] = [:]
 
     init(
         shelf: GuestShelf, root: URL?, library: DiscoverLibrary, isMetered: @escaping @MainActor () -> Bool,
@@ -164,7 +170,7 @@ final class DiscoverKeeper {
         let places: [Int] = missingPlaces(of: record)
         guard !places.isEmpty else { return }
         let folder: URL = root.appending(
-            path: KeptRecord.folderName(recordID: record.summary.id), directoryHint: .isDirectory)
+            path: KeptRecord.newFolderName(recordID: record.summary.id), directoryHint: .isDirectory)
         var job: Job = Job(
             kept: KeptRecord(record: record, places: places, allowsMetered: allowsMetered), folder: folder)
         // On disk at once, also when it must wait for Wi-Fi or for another record: the app may be closed meanwhile.
@@ -204,7 +210,14 @@ final class DiscoverKeeper {
         guard !isStarted, let root: URL = root else { return }
         isStarted = true
         let found: [Job] = await DiscoverKeeper.read(root)
-        jobs += found.filter { (old: Job) -> Bool in job(of: old.id) == nil }
+        for old: Job in found {
+            guard let known: Job = job(of: old.id) else {
+                jobs.append(old)
+                continue
+            }
+            // Two folders of one record: one is enough. The one just written may be in the list too.
+            if known.name != old.name { try? FileManager.default.removeItem(at: old.folder) }
+        }
         if !found.isEmpty { DiagLog.log("discover: records to go on with=\(found.count)") }
         follow()
         // The switches of the source are preferences.
@@ -307,7 +320,7 @@ final class DiscoverKeeper {
             change(id) { (job: inout Job) in job.isWritten = true }
         }
         // Ahead of the import, while the site is answering.
-        if job.arrived.isEmpty { Task { _ = await library.savePicture(job.kept.record, job.folder) } }
+        if job.arrived.isEmpty { _ = picture(of: job) }
         let guests: [TrackRow] = shelf.rows(of: job.kept.record)
         for place: Int in job.missing {
             let track: Int64 = guests[place].id
@@ -334,8 +347,31 @@ final class DiscoverKeeper {
     }
 
     private func hasRoom(for job: Job) -> Bool {
-        guard let root: URL = root, let free: Int64 = freeBytes(root.deletingLastPathComponent()) else { return true }
-        return free >= job.neededBytes
+        guard let root: URL = root else { return true }
+        let clock: ContinuousClock = ContinuousClock()
+        let began: ContinuousClock.Instant = clock.now
+        let free: Int64? = freeBytes(root.deletingLastPathComponent())
+        // Asked on the main actor at every track: to be moved off it if the device shows this line.
+        let elapsed: Duration = began.duration(to: clock.now)
+        if elapsed > .milliseconds(8) { DiagLog.log("discover: free space read in \(elapsed) on the main actor") }
+        return free.map { (free: Int64) -> Bool in free >= job.neededBytes } ?? true
+    }
+
+    /// The same attempt is still there: the record may have been given up meanwhile, and even asked for again.
+    private func isCurrent(_ job: Job) -> Bool {
+        return self.job(of: job.id)?.name == job.name
+    }
+
+    /// The search for the cover that is under way, or a new one. One that failed is forgotten: the next caller asks again.
+    private func picture(of job: Job) -> Task<Bool, Never> {
+        if let running: Task<Bool, Never> = pictures[job.name] { return running }
+        let search: Task<Bool, Never> = Task { [weak self, library = self.library] in
+            let isDone: Bool = await library.savePicture(job.kept.record, job.folder)
+            if !isDone { self?.pictures[job.name] = nil }
+            return isDone
+        }
+        pictures[job.name] = search
+        return search
     }
 
     private func take(_ track: Int64, place: Int, of job: Job) {
@@ -345,9 +381,14 @@ final class DiscoverKeeper {
             guard let self else { return }
             let result: GuestCopy = await self.shelf.copy(track, to: destination)
             self.isCopying = false
+            guard self.isCurrent(job) else {
+                self.step()
+                return
+            }
             switch result {
             case .done: self.change(job.id) { (job: inout Job) in job.arrived.insert(place) }
             case .noFile: self.shelf.retry(track)  // iOS emptied the temporary folder: it is downloaded again
+            case .failed where !KeptRecord.exists(in: job.folder): self.remove(job)
             case .failed: self.set(job.id, .noSpace)
             }
             self.step()
@@ -364,13 +405,18 @@ final class DiscoverKeeper {
             set(job.id, .noSpace)
             return
         }
-        set(job.id, .importing)
-        guard importing.insert(job.id).inserted else { return }
+        set(job.id, .picture)
+        guard importing.insert(job.name).inserted else { return }
         Task { [weak self] in
             guard let self else { return }
             // No later chance: nothing looks for the cover of these albums afterwards (ADR 0053 #8).
-            if await !self.library.savePicture(job.kept.record, job.folder), !job.missedPicture {
-                self.importing.remove(job.id)
+            let hasPicture: Bool = await self.picture(of: job).value
+            guard self.isCurrent(job) else {
+                self.importing.remove(job.name)
+                return
+            }
+            if !hasPicture, !job.missedPicture {
+                self.importing.remove(job.name)
                 self.change(job.id) { (job: inout Job) in
                     job.missedPicture = true
                     job.phase = .refused
@@ -378,17 +424,20 @@ final class DiscoverKeeper {
                 self.step()
                 return
             }
+            self.set(job.id, .importing)
             await self.library.importRecord(job.kept, job.folder)
             // Cut short by the background, and the app is in front again.
             if KeptRecord.exists(in: job.folder), self.isInFront() {
                 await self.library.importRecord(job.kept, job.folder)
             }
             await self.refresh(job.kept.record)
-            self.importing.remove(job.id)
+            self.tellPlayer(job.kept.record)
+            self.importing.remove(job.name)
             if KeptRecord.exists(in: job.folder) {
                 self.set(job.id, .suspended)
             } else {
                 self.jobs.removeAll { (each: Job) -> Bool in each.id == job.id }
+                self.pictures[job.name] = nil
                 // The folder goes also when the import was cancelled or no file was good.
                 let rows: [TrackRow?] = self.libraryRows(of: job.kept.record)
                 let added: Int = job.arrived.filter { (place: Int) -> Bool in rows[place] != nil }.count
@@ -399,8 +448,16 @@ final class DiscoverKeeper {
         }
     }
 
+    /// A queue made before the record came in goes on from the library (ADR 0053 #9).
+    private func tellPlayer(_ record: DiscoverRecord) {
+        var owned: [Int64: TrackRow] = [:]
+        for (guest, row) in zip(shelf.rows(of: record), libraryRows(of: record)) { owned[guest.id] = row }
+        if !owned.isEmpty { shelf.onOwned?(owned) }
+    }
+
     private func remove(_ job: Job) {
         jobs.removeAll { (each: Job) -> Bool in each.id == job.id }
+        pictures.removeValue(forKey: job.name)?.cancel()
         try? FileManager.default.removeItem(at: job.folder)
     }
 

@@ -77,6 +77,43 @@ final class GuestTrackTests: XCTestCase {
 
     // MARK: The temporary folder
 
+    /// ADR 0053 #9: the record came into the library while it plays.
+    func testGuestsBecomeTracksOfTheLibraryExceptOnTheDisc() {
+        var queue: PlaybackQueue = PlaybackQueue()
+        queue.replace(
+            with: [-1, -2, -3, -1].map { (id: Int64) -> QueueTrack in QueueTrack(trackID: id, artistKey: nil) }, startAt: 0)
+        let ids: [UInt64] = queue.entries.map(\.entryID)
+        let owned: [Int64: QueueTrack] = [
+            -1: QueueTrack(trackID: 10, artistKey: "marea"), -2: QueueTrack(trackID: 20, artistKey: "marea"),
+        ]
+        XCTAssertTrue(queue.replaceTracks(owned))
+        XCTAssertEqual(queue.entries.map(\.trackID), [-1, 20, -3, 10], "the current one stays, so does an unknown one")
+        XCTAssertEqual(queue.entries.map(\.entryID), ids)
+        XCTAssertEqual(queue.entries[1].artistKey, "marea")
+        XCTAssertEqual(queue.current?.trackID, -1)
+        XCTAssertFalse(queue.replaceTracks(owned), "nothing left to change")
+        XCTAssertTrue(queue.next())
+        let rest: [Int64: QueueTrack] = [
+            -1: QueueTrack(trackID: 10, artistKey: nil), -3: QueueTrack(trackID: 30, artistKey: nil),
+        ]
+        XCTAssertTrue(queue.replaceTracks(rest))
+        XCTAssertEqual(queue.entries.map(\.trackID), [10, 20, 30, 10])
+        XCTAssertFalse(queue.hasGuests, "it is stored again")
+    }
+
+    func testTheOrderBeforeTheShuffleOutlivesTheChange() {
+        var queue: PlaybackQueue = PlaybackQueue()
+        queue.replace(
+            with: (1...6).map { (id: Int64) -> QueueTrack in QueueTrack(trackID: -id, artistKey: nil) }, startAt: 2)
+        queue.setShuffle(true)
+        var owned: [Int64: QueueTrack] = [:]
+        for id: Int64 in 1...6 { owned[-id] = QueueTrack(trackID: id, artistKey: nil) }
+        XCTAssertTrue(queue.replaceTracks(owned))
+        queue.setShuffle(false)
+        XCTAssertEqual(queue.entries.map(\.trackID), [1, 2, -3, 4, 5, 6])
+        XCTAssertEqual(queue.currentIndex, 2)
+    }
+
     private func file(_ name: String, _ bytes: Int64, _ usedAt: Double) -> GuestFile {
         return GuestFile(name: name, bytes: bytes, usedAt: usedAt)
     }

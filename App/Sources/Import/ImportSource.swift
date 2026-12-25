@@ -64,6 +64,8 @@ protocol ImportSource: Sendable {
     func fileURL(forRelativePath relativePath: String) -> URL?
     /// What is known about a file from elsewhere; nil: its tags say everything. Reads the disk.
     func recordFacts(forRelativePath relativePath: String) -> ImportRecordFacts?
+    /// The files were thrown away on purpose: what is left of the batch is dropped, nothing goes to the Inbox.
+    var isGone: Bool { get }
     /// The batch ended or was cancelled: what the source kept only for it can go.
     func finish()
 }
@@ -71,6 +73,7 @@ protocol ImportSource: Sendable {
 extension ImportSource {
     func recordFacts(forRelativePath relativePath: String) -> ImportRecordFacts? { return nil }
     func finish() {}
+    var isGone: Bool { return false }
     var excludedTopLevelFolderPrefixes: [String] { return [] }
 }
 

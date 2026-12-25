@@ -46,7 +46,8 @@ final class GuestSessionFetcher: NSObject, GuestFetcher, URLSessionDownloadDeleg
         super.init()
         let configuration: URLSessionConfiguration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 600
+        // The whole of a long track (80 MB) from a slow site; a minute without a byte ends it before.
+        configuration.timeoutIntervalForResource = 2_400
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil

@@ -98,6 +98,7 @@ extension Importer {
             // The folder or the share cannot be re-opened (the bookmark no longer resolves): what is left fails.
             return await failRemaining(batch: batch, counts: counts)
         }
+        if source.isGone { return await drop(batch) }
         sources[batch.id] = source
         let access: ImportAccess = source.openAccess()
         defer { access.end() }
@@ -136,6 +137,8 @@ extension Importer {
                     failure = failure(for: error)
                     return .failed
                 }
+                // Given up while this file was being read.
+                if case .failed = outcome, source.isGone { return await drop(batch) }
                 do {
                     switch outcome {
                     case .cancelled:
@@ -294,6 +297,7 @@ extension Importer {
     private func drop(_ batch: ImportBatchRecord) async -> RunResult {
         do {
             try await store.setImportBatchState(batchID: batch.id, .cancelled)
+            sources[batch.id] = nil
             DiagLog.log("import batch dropped kind=\(batch.sourceKind.rawValue) source unavailable")
             return .finished
         } catch {

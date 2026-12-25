@@ -74,6 +74,8 @@ final class GuestShelf {
     @ObservationIgnored var onSettled: ((Int64) -> Void)?
     /// The rows of a record changed: its picture arrived.
     @ObservationIgnored var onRows: (([TrackRow]) -> Void)?
+    /// Guests that are tracks of the library now (`DiscoverKeeper`).
+    @ObservationIgnored var onOwned: (([Int64: TrackRow]) -> Void)?
     /// Tracks the engine holds or is about to: their files stay.
     @ObservationIgnored var inUse: (() -> Set<Int64>)?
 

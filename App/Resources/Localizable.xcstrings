@@ -6511,6 +6511,16 @@
         }
       }
     },
+    "Cerco la copertina…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for the cover…"
+          }
+        }
+      }
+    },
     "Metto il disco in libreria…": {
       "localizations": {
         "en": {

@@ -24,8 +24,9 @@ struct KeptRecord: Codable, Sendable, Equatable {
         return FileManager.default.fileExists(atPath: coverURL(in: folder).path(percentEncoded: false))
     }
 
-    static func folderName(recordID: String) -> String {
-        return String(GuestFiles.hash(recordID).prefix(32))
+    /// Another one at every attempt: an import left over from an attempt that was given up never finds the files of the next.
+    static func newFolderName(recordID: String) -> String {
+        return String(GuestFiles.hash(recordID + "\n" + UUID().uuidString).prefix(32))
     }
 
     static func read(from folder: URL) -> KeptRecord? {
@@ -109,6 +110,8 @@ struct DiscoverImportSource: ImportSource {
     }
 
     var kind: ImportSourceKind { return .discover }
+    /// The user gave the record up while its import was only suspended.
+    var isGone: Bool { return !KeptRecord.exists(in: folder) }
     var excludedTopLevelFolders: [String] { return [] }
     func shouldDiscardOriginal(at url: URL, failed: Bool) -> Bool { return false }
     func openAccess() -> ImportAccess { return ImportAccess(startedURLs: []) }

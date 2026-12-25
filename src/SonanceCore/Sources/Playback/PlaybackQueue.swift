@@ -294,6 +294,21 @@ public struct PlaybackQueue: Sendable, Equatable {
         return remove(entryIDs: gone)
     }
 
+    /// Other tracks in the place of these (track ID to track), except in the current entry: a guest that is in the library
+    /// now (ADR 0053 #9). The entries keep their IDs, so the order before the shuffle and the engine's window still
+    /// hold. Returns false when nothing changed.
+    @discardableResult
+    public mutating func replaceTracks(_ tracks: [Int64: QueueTrack]) -> Bool {
+        var changed: Bool = false
+        for index: Int in entries.indices where index != currentIndex {
+            guard let track: QueueTrack = tracks[entries[index].trackID] else { continue }
+            entries[index] = QueueEntry(
+                entryID: entries[index].entryID, trackID: track.trackID, artistKey: track.artistKey)
+            changed = true
+        }
+        return changed
+    }
+
     public mutating func clear() {
         entries = []
         currentIndex = nil

@@ -12,7 +12,8 @@ final class Connectivity {
     /// True until the system says otherwise.
     var isOnline: Bool = true
     /// A cellular network, a hotspot or Low Data Mode: nothing is downloaded ahead of the user.
-    var isMetered: Bool = false
+    /// True until the system says otherwise: at launch nothing starts on a network nobody knows yet.
+    var isMetered: Bool = true
     private let monitor: NWPathMonitor?
     /// Seconds before each new try of an open page; the last one repeats.
     static let delays: [Double] = [5, 15, 30, 60]
