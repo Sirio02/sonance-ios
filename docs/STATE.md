@@ -25,7 +25,7 @@ Updated: 2026-12-25 (s35) · Phase: **8 — Discover** (plan approved 12-24: `re
    173 and 194 seen, good. The nine UI failures of 12-25 all fell in the first 7 minutes of a shard, Simulator just booted: two races of the tests fixed
    (`92663ec`), and the shards now build, boot, wait for an idle machine, then test (ADR 0023). A failure after that is to be studied as a defect.
 4. **8.3:** Linux, macOS, app tests, Release green on `92663ec`; "discover", "phase7", "heavy" green on `f82d89f` (run 51825324185), QA of the shots
-   done, no defect of 8.3. Then: full CI with the new shards, the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
+   done, no defect of 8.3. Then: full CI with the new shards (run 51849245766), the **one Fable review of 8.2 + 8.3** (the user switches with `/model`, a new session;
    `/usage` first; log it below), fixes, IPA #63 to Downloads, checklist in `reports/`, `main`. The user makes an app backup before installing:
    migration 16 does not go back. **Defects for gate 8**, all fixed: pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least
    3 from the brief or older code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler. Add those that CI and QA find.
