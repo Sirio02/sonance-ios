@@ -84,6 +84,9 @@ it ships. Source in brackets.
 - Self-test memory: since 8.0 the maximum is the peak iOS keeps, when the test raised it, and the log has the value of every step
   ("selftest: memory"). With the first report see what the 30-40 MB swing is (first suspect: the three PCM slots of the engine, about
   21 MB each at 44.1 kHz). The number will read higher than before for the same memory. Margin in #62: 17 MB. [7.6 device, 8.0]
+  #63: 174 MB in the self-test, 191 MB when the report was made (163-177 before): margin 9 MB, cause not known; the steps are in the log file, not
+  in the report. [8.3 device]
+- Unclean exits: 24 in #62 on 12-24, 28 in #63, the last on 12-25 at 22:07 (still #62). Cause not known: read the launches in the log file. [8.3 device]
 - 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
   prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
   nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]

@@ -1,5 +1,27 @@
 # Slice 8.3 — prova sull'iPhone (IPA #63)
-È la prima IPA della Fase 8: contiene tutta la sezione **Scopri** (8.0-8.3). Esito: **da fare**.
+È la prima IPA della Fase 8: contiene tutta la sezione **Scopri** (8.0-8.3). Esito: **superata il 26/12/2026** (iPhone 15, iOS 26.2.1, 130 brani). Le caselle
+sotto sono la checklist consegnata: l'utente ha dato un esito unico, «test superati», non uno per voce.
+
+## Esito
+- **Dall'utente:** i brani di Scopri arrivano in un paio di secondi al massimo; gli scaffali funzionano.
+- **Autotest** poco dopo l'avvio: 20 superati, 0 non superati, 1 non misurato («Play di un brano nuovo»: era il primo play).
+
+| Misura | #62 | #63 | Limite |
+|---|---|---|---|
+| Primo play | 114,2 ms | 104,6 ms | 150 |
+| Tocco → audio | 31,9 ms | 31,9 ms | 32 |
+| Karaoke, riga attiva | 35,0 ms | 35,0 ms | 150 |
+| Karaoke, tocco su una riga | 37,4 ms | 39,8 ms | 100 |
+| Memoria massima nell'autotest | 183 MB | 174 MB | 200 |
+| Memoria a fine report | 173 MB | **191 MB** | 200 |
+
+- **Memoria:** entro il limite, ma i 191 MB sono il valore più alto letto finora (prima 163-177). Causa non nota: ci sono 18 brani in più e la
+  sezione Scopri appena usata. Il massimo dell'autotest non la vede, perché è salita dopo.
+- **Non leggibile da questo report:** `free space read in`, `discover: track in` e `selftest: memory`. Il report porta solo le ultime 30 righe
+  del log; servono le altre (Diagnostica → «Condividi file di log»).
+- **Uscite anomale:** 28 (24 nella #62). L'ultima è del 25/12 alle 22:07, prima di installare la #63: le quattro in più sono della #62.
+  Causa non nota.
+- **Database:** versione 16, 130 brani; i 18 nuovi non passano dal riconoscimento, come previsto.
 
 ## Prima di installare
 - [ ] **Fai un backup dall'app** (Impostazioni → Backup). Il database passa alla versione 16 e non torna indietro: con la #62 non si

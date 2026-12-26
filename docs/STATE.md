@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.3 ·
-**Now: the user's trial of IPA #63 on the iPhone** (step 1), then gate 8. No branch open.
+**Now: gate 8**, waiting for the user's decisions (step 1): `reports/phase-8.md`, draft. No branch open.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -17,13 +17,13 @@ Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `re
   read: they do not forbid this use (ADR 0051). Review: 15 findings fixed.
 - **Slices 8.1, 8.2** (12-25, no IPA, ADR 0052): the pages of Discover; a record plays on the disc as a guest that leaves no trace.
 - **Slice 8.3** (12-26, IPA #63, ADR 0053): a record of Discover into the library (migration 16). Fable review: 8 findings, 6 fixed,
-  F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`. CI run 51863377258 green, 9 of 9 (`6957e13`, the code of the IPA).
+  F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`. CI run 51863377258 green, 9 of 9. **Device 12-26: passed**,
+  self-test 20/21, none failed; memory 174 MB in the test, 191 MB at the report (limit 200): `reports/slice-8.3-prova.md`.
 
 ## First step on resume
-1. **The user's trial of #63** (`Sonance-b63.ipa`, in the user's Downloads) with `reports/slice-8.3-prova.md`: app backup first, migration 16 does
-   not go back. In the report: `free space read in` (F3: if it is there, move the read off the main actor), `discover: track in`,
-   `selftest: memory` (the peak iOS keeps, limit 200). A defect found: fix it on a new branch, IPA #64.
-2. **Gate 8:** `docs/BACKLOG.md` "Phase 8" (O1: artist photo and lyrics looked up by name for music of Discover), subagent analysis, plan of Phase 9 (I-01).
+1. **Gate 8:** the user confirms the phase, the models of Phase 9, O1 and I-01 (`reports/phase-8.md`); then the plan of Phase 9.
+2. **The whole log file** from the user (Diagnostica → "Condividi file di log"; keep it in `tmp/`): `free space read in` (F3: if it is there, move
+   the read off the main actor), `selftest: memory` (step by step), `discover: track in`, the launches after unclean exits (24 → 28 before #63).
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
    A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
 4. **Defects for gate 8:** pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by
