@@ -61,6 +61,7 @@ struct ShellRoot: View {
         }
         .modifier(TrackEditorPresenter())
         .modifier(PlaylistPickerPresenter())
+        .modifier(TrackDeletionPresenter())
         .onAppear {
             // Engine for the mini-vinyl's angle only (the IO buffer is the player's, ADR 0043).
             vinyl.attachEngine(player: player)

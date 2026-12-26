@@ -20,6 +20,33 @@ final class StorageTests: XCTestCase {
         XCTAssertFalse(isOrphan(unknown + ".part", old))
     }
 
+    func testTheFilesOfDeletedTracksGoUnlessSomebodyTakesThemBack() async throws {
+        let root: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout: LibraryLayout = LibraryLayout(root: root)
+        try layout.prepareDirectories()
+        let usedAgain: String = String(repeating: "c", count: 64) + ".flac"
+        let touched: String = String(repeating: "d", count: 64) + ".mp3"
+        let other: String = String(repeating: "e", count: 64) + ".mp3"
+        let start: Date = Date()
+        for name: String in [known, unknown, usedAgain, touched, other] {
+            let url: URL = layout.audioDirectory.appending(path: name)
+            try Data([1]).write(to: url)
+            // `touched`: an import has found it here since. The others came in a moment ago, which is no reason to stay.
+            let changed: Date = start.addingTimeInterval(name == touched ? 1 : -5)
+            try FileManager.default.setAttributes(
+                [.modificationDate: changed], ofItemAtPath: url.path(percentEncoded: false))
+        }
+        let missing: String = String(repeating: "f", count: 64) + ".mp3"
+        let removed: Int = await LibraryStorage.removeFiles(
+            [known, unknown, usedAgain, touched, missing], layout, unchangedSince: start
+        ) { (name: String) in name == usedAgain }
+        XCTAssertEqual(removed, 2)
+        let left: [String] = try FileManager.default.contentsOfDirectory(
+            atPath: layout.audioDirectory.path(percentEncoded: false)).sorted()
+        XCTAssertEqual(left, [usedAgain, touched, other].sorted())
+    }
+
     func testCleaningKeepsWhatTheLibraryUsesOrTakesBack() async throws {
         let root: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

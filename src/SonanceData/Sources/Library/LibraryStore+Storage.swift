@@ -1,6 +1,32 @@
 import Foundation
 
+/// Tracks of the library and the bytes of their files.
+public struct TrackSpace: Sendable, Equatable {
+    public let trackIDs: [Int64]
+    public let bytes: Int64
+
+    public init(trackIDs: [Int64], bytes: Int64) {
+        self.trackIDs = trackIDs
+        self.bytes = bytes
+    }
+}
+
 extension LibraryStore {
+    /// Those of `ids` that are in the library, once each, and the space their files take.
+    public func space(ofTracks ids: [Int64]) throws -> TrackSpace {
+        var found: [Int64] = []
+        var bytes: Int64 = 0
+        for id: Int64 in Set(ids).sorted() {
+            let sizes: [Int64] = try query("SELECT byte_size FROM track WHERE id = ?", [.integer(id)]) {
+                (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0)
+            }
+            guard let size: Int64 = sizes.first else { continue }
+            found.append(id)
+            bytes += size
+        }
+        return TrackSpace(trackIDs: found, bytes: bytes)
+    }
+
     // MARK: - Space on the phone (slice 7.5)
 
     /// "<content_hash>.<file_ext>" of every track: any other file in `Audio/` belongs to no track.

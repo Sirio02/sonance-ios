@@ -6610,6 +6610,126 @@
           }
         }
       }
+    },
+    "Elimina dalla libreria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete from library"
+          }
+        }
+      }
+    },
+    "Elimina album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete album"
+          }
+        }
+      }
+    },
+    "Opzioni dell'album": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album options"
+          }
+        }
+      }
+    },
+    "Seleziona brani": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select tracks"
+          }
+        }
+      }
+    },
+    "Elimina (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete (%lld)"
+          }
+        }
+      }
+    },
+    "Eliminare %lld brani?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %lld tracks?"
+          }
+        }
+      }
+    },
+    "Eliminato dalla libreria.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted from the library."
+          }
+        }
+      }
+    },
+    "Eliminazione non riuscita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not delete"
+          }
+        }
+      }
+    },
+    "È in corso un backup o un ripristino. Riprova quando è finito.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A backup or a restore is running. Try again when it is done."
+          }
+        }
+      }
+    },
+    "I brani sono ancora nella libreria. Riprova.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracks are still in the library. Try again."
+          }
+        }
+      }
+    },
+    "Il file viene cancellato dall'iPhone (%@). Il brano sparisce anche da playlist e statistiche. Non si può annullare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is deleted from the iPhone (%@). The track also disappears from playlists and statistics. This cannot be undone."
+          }
+        }
+      }
+    },
+    "%lld file vengono cancellati dall'iPhone (%@). I brani spariscono anche da playlist e statistiche. Non si può annullare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld files are deleted from the iPhone (%2$@). The tracks also disappear from playlists and statistics. This cannot be undone."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

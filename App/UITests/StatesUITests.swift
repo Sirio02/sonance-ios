@@ -817,6 +817,68 @@ final class StatesUITests: XCTestCase {
         waitUntilGone(save)
     }
 
+    /// Slice 9.1: one track from its menu, two chosen in the list, then a whole album, whose page closes.
+    func testDeleteTracks() {
+        let app = launch(["library.demo": "1", "library.section": "tracks"])
+        XCTAssertTrue(app.descendants(matching: .any)["home.shuffle"].waitForExistence(timeout: 10))
+        app.buttons["tab.library"].tap()
+        guard let row = firstTappableTrackRow(app) else { return XCTFail("no track row can be tapped") }
+        let first = row.identifier
+        row.press(forDuration: Self.menuPress)
+        let item = app.buttons["track.menu.delete"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the row's menu did not open")
+        settle(seconds: 0.8)
+        keep("230-menu-elimina", app)
+        item.tap()
+        let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked")
+        settle(seconds: 0.8)
+        keep("231-elimina-brano", app)
+        question.buttons["Annulla"].tap()
+        waitUntilGone(question)
+        XCTAssertTrue(app.buttons[first].exists, "deleted without a yes")
+
+        app.buttons["library.select"].tap()
+        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library.select.' AND label CONTAINS ','"))
+        XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: 5), "the list is not choosing")
+        XCTAssertFalse(app.buttons["library.select.delete"].isEnabled)
+        let shown = choices.allElementsBoundByIndex.filter { $0.isHittable }.prefix(2).map(\.identifier)
+        XCTAssertEqual(shown.count, 2)
+        for identifier in shown { app.buttons[identifier].tap() }
+        settle(seconds: 0.8)
+        keep("232-seleziona-brani", app)
+        app.buttons["library.select.delete"].tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked for two tracks")
+        settle(seconds: 0.8)
+        keep("233-elimina-due-brani", app)
+        question.buttons["Elimina"].tap()
+        waitUntilGone(question)
+        XCTAssertTrue(app.buttons["library.select"].waitForExistence(timeout: 5), "still choosing")
+        for identifier in shown {
+            XCTAssertFalse(
+                app.buttons[identifier.replacingOccurrences(of: "select", with: "track")].exists, "still in the list")
+        }
+
+        app.segmentedControls.buttons["Album"].tap()
+        let album = app.buttons["library.album.1"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10), "missing the album")
+        settle(seconds: 0.8)
+        album.tap()
+        let menu = app.buttons["album.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the album page did not open")
+        settle(seconds: 1.0)
+        menu.tap()
+        let whole = app.buttons["album.menu.delete"]
+        XCTAssertTrue(whole.waitForExistence(timeout: 5), "the album's menu did not open")
+        whole.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked for the album")
+        settle(seconds: 0.8)
+        keep("234-elimina-album", app)
+        question.buttons["Elimina"].tap()
+        waitUntilGone(menu)
+        XCTAssertFalse(album.exists, "the album is still there")
+    }
+
     /// The form at the largest text size, in English.
     func testTrackEditLargeText() {
         let app = launch(["library.demo": "1", "library.section": "tracks"], language: "en",

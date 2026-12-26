@@ -77,18 +77,39 @@ extension LibraryStore {
     }
 
     /// Deletes a track, its credits (cascade) and its full-text row, then removes the albums and artists it leaves
-    /// without tracks. Returns false when there was no such track. The audio file is the caller's business.
-    /// Test support.
+    /// without tracks. Its plays, lyrics, loudness, origin and places in the playlists cascade. Returns false when there
+    /// was no such track. The audio file is the caller's business.
     @discardableResult
     public func deleteTrack(id: Int64) throws -> Bool {
-        return try connection.transaction { () throws -> Bool in
-            let before: Neighbours = try self.neighbours(ofTrack: id)
-            guard before.exists else { return false }
-            _ = try self.run("DELETE FROM track_search WHERE rowid = ?", [.integer(id)])
-            let removed: Int = try self.run("DELETE FROM track WHERE id = ?", [.integer(id)])
-            try self.removeOrphans(before)
-            return removed > 0
+        return try connection.transaction { () throws -> Bool in try self.removeTrack(id) }
+    }
+
+    /// The same for many, all or none (ADR 0056). Returns the names of their audio files ("<content_hash>.<file_ext>"),
+    /// for the caller to delete; an ID with no track is skipped.
+    public func deleteTracks(ids: [Int64]) throws -> [String] {
+        return try connection.transaction { () throws -> [String] in
+            var names: [String] = []
+            for id: Int64 in Set(ids).sorted() {
+                let name: [String] = try self.query(
+                    "SELECT content_hash || '.' || file_ext FROM track WHERE id = ?", [.integer(id)]
+                ) { (row: SQLiteStatement) -> String in
+                    var reader: RowReader = RowReader(statement: row)
+                    return reader.text()
+                }
+                if try self.removeTrack(id) { names += name }
+            }
+            return names
         }
+    }
+
+    /// Inside a transaction.
+    private func removeTrack(_ id: Int64) throws -> Bool {
+        let before: Neighbours = try neighbours(ofTrack: id)
+        guard before.exists else { return false }
+        _ = try run("DELETE FROM track_search WHERE rowid = ?", [.integer(id)])
+        let removed: Int = try run("DELETE FROM track WHERE id = ?", [.integer(id)])
+        try removeOrphans(before)
+        return removed > 0
     }
 
     /// Stores (or, with nil, clears) the pressing palette of an album.

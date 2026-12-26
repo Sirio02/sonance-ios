@@ -48,6 +48,9 @@ final class LoudnessCoordinator {
         decibels == 0 ? 1 : Float(pow(10, decibels / 20))
     }
 
+    /// These tracks left the library; a new one may take the ID.
+    func forget(_ trackIDs: Set<Int64>) { unreadable.subtract(trackIDs) }
+
     // MARK: Life
 
     /// Called once by `LibraryHost` when the database is open.

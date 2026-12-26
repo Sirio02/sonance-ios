@@ -87,6 +87,21 @@ struct AlbumDetailView: View {
                 .accessibilityLabel(Text("Aggiungi a playlist"))
                 .accessibilityIdentifier("album.playlist")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    // `load` closes the page once nothing is left.
+                    Button("Elimina album", systemImage: "trash", role: .destructive) {
+                        TrackDeletion.shared.ask(
+                            page.tracks.map { (row: TrackRow) -> Int64 in row.id }, name: album.title)
+                    }
+                    .accessibilityIdentifier("album.menu.delete")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .disabled(page.tracks.isEmpty)
+                .accessibilityLabel(Text("Opzioni dell'album"))
+                .accessibilityIdentifier("album.menu")
+            }
         }
         .task(id: "\(revision).\(attempt)") { await load() }
         // Its own task: a library change reloads the page without cutting the request short.

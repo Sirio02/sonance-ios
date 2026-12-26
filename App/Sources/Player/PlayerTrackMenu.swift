@@ -119,6 +119,16 @@ struct PlayerTrackMenu: View {
                 }
                     .accessibilityIdentifier("player.menu.postcard")
             }
+            // Not in the test bench, which covers the question asked at the root.
+            if onShowInLibrary != nil {
+                Section {
+                    Button("Elimina dalla libreria", systemImage: "trash", role: .destructive) {
+                        actions.cancelOpen()
+                        TrackDeletion.shared.ask([row.id], name: row.title)
+                    }
+                        .accessibilityIdentifier("player.menu.delete")
+                }
+            }
         }
     }
 

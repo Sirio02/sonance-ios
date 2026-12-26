@@ -67,6 +67,26 @@ enum LibraryStorage {
         return removed
     }
 
+    /// Deletes the files of tracks that have just left the library. One that a track uses again, or that an import has
+    /// taken since `start` (it gives a new date to a file it finds here), stays. Returns how many went.
+    @concurrent
+    static func removeFiles(
+        _ names: [String], _ layout: LibraryLayout, unchangedSince start: Date,
+        isInUse: @Sendable (String) async -> Bool
+    ) async -> Int {
+        var removed: Int = 0
+        for name: String in names {
+            if await isInUse(name) { continue }
+            let url: URL = layout.audioDirectory.appending(path: name, directoryHint: .notDirectory)
+            let path: String = url.path(percentEncoded: false)
+            guard let changed: Date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+                changed < start
+            else { continue }
+            if (try? FileManager.default.removeItem(at: url)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
     /// Only a file with the name Sonance gives ("<sha256>.<ext>"): anything else is not ours to judge.
     static func isOrphan(name: String, changed: Date, inUse: Set<String>, now: Date) -> Bool {
         let parts: [Substring] = name.split(separator: ".", omittingEmptySubsequences: false)

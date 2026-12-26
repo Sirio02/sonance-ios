@@ -521,6 +521,24 @@ final class PlayerModel {
         }
     }
 
+    /// These tracks left the library (ADR 0056): the next one plays if the current one is among them, as for a track taken
+    /// out of the queue. The engine keeps an open file until then, so its deletion cuts nothing short.
+    func tracksDeleted(_ trackIDs: Set<Int64>) {
+        // First: a guest of the queue must not turn into one of them.
+        ownedGuests = ownedGuests.filter { (pair: (key: Int64, value: TrackRow)) -> Bool in !trackIDs.contains(pair.value.id) }
+        let entries: Set<UInt64> = Set(
+            queue.entries.filter { (entry: QueueEntry) -> Bool in trackIDs.contains(entry.trackID) }
+                .map { (entry: QueueEntry) -> UInt64 in entry.entryID })
+        if !entries.isEmpty { remove(entryIDs: entries) }
+        for trackID: Int64 in trackIDs { rows[trackID] = nil }
+        staleRows.subtract(trackIDs)
+        // An album that went with its tracks leaves its ID too. Computed again at the next play where still needed.
+        computedPalettes = [:]
+        paletteAttempted = []
+        // Now: the stored queue must not find another track under one of these IDs.
+        if !entries.isEmpty { saveNow() }
+    }
+
     // MARK: Engine window
 
     /// A hand on the paused disc may wake the engine (ADR 0044): the engine holds the queue's current entry and no load

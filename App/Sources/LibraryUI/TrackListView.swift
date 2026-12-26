@@ -50,7 +50,7 @@ struct TrackRowView: View {
 /// The track list with its A-Z index (ADR 0032 #2, #3): a `List` whose first rows are `header` (Home puts the
 /// import section, the shuffle button and "Appena aggiunti" there), then the tracks in sections by letter.
 /// Tapping a row plays the list from it. Sort menu in the toolbar; the strip is hidden for "recent" and under
-/// VoiceOver (a rotor of the letters replaces it).
+/// VoiceOver (a rotor of the letters replaces it). "Seleziona brani" turns the rows into choices, to delete several.
 struct TrackListScaffold<Header: View>: View {
     let model: TrackListModel
     let emptyDescription: LocalizedStringKey
@@ -59,6 +59,7 @@ struct TrackListScaffold<Header: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Namespace private var rotorSpace
+    @State private var selection: TrackSelection = TrackSelection()
 
     init(model: TrackListModel, emptyDescription: LocalizedStringKey, @ViewBuilder header: () -> Header) {
         self.model = model
@@ -101,14 +102,43 @@ struct TrackListScaffold<Header: View>: View {
         .toolbar {
             // Sorting means nothing on an empty (or not yet loaded) library.
             if model.state == .loaded {
-                ToolbarItem(placement: .topBarTrailing) {
-                    sortMenu
+                if selection.isActive {
+                    ToolbarItem(placement: .topBarLeading) { deleteButton }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Fine") { selection.end() }
+                            .accessibilityIdentifier("library.select.done")
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Seleziona brani", systemImage: "checkmark.circle") { selection.begin() }
+                            .accessibilityIdentifier("library.select")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        sortMenu
+                    }
                 }
             }
+        }
+        .onChange(of: model.rows.count) { selection.keep(model.rows) }
+        .onChange(of: model.state) { _, state in
+            if state == .empty { selection.end() }
         }
         .task(id: revision) {
             model.load(revision: revision)
         }
+    }
+
+    private var deleteButton: some View {
+        Button(role: .destructive) {
+            let chosen: [Int64] = Array(selection.chosen)
+            let only: TrackRow? = chosen.count == 1
+                ? model.rows.first(where: { (row: TrackRow) -> Bool in row.id == chosen[0] }) : nil
+            TrackDeletion.shared.ask(chosen, name: only?.title) { selection.end() }
+        } label: {
+            Text("Elimina (\(selection.chosen.count))")
+        }
+        .disabled(selection.chosen.isEmpty)
+        .accessibilityIdentifier("library.select.delete")
     }
 
     private var sortMenu: some View {
@@ -149,7 +179,12 @@ struct TrackListScaffold<Header: View>: View {
             ForEach(model.sections) { (section: TrackListModel.ListSection) in
                 Section {
                     ForEach(model.rows[section.range]) { (row: TrackRow) in
-                        TrackButton(row: row, model: model, rotorSpace: rotorSpace)
+                        if selection.isActive {
+                            SelectableTrackRow(row: row, selection: selection)
+                                .accessibilityRotorEntry(id: row.id, in: rotorSpace)
+                        } else {
+                            TrackButton(row: row, model: model, rotorSpace: rotorSpace)
+                        }
                     }
                 } header: {
                     if !section.letter.isEmpty {

@@ -259,6 +259,27 @@ final class GuestTests: XCTestCase {
         player.pause()
     }
 
+    /// Slice 9.1 (ADR 0056). A guest plays, so that no file reaches the engine.
+    func testDeletedTracksLeaveTheQueueAndTheRestGoesOn() async throws {
+        let shelf: GuestShelf = makeShelf(GuestFetcherFake())
+        let player: PlayerModel = PlayerModel(guests: shelf)
+        let rows: [TrackRow] = shelf.rows(of: try record())
+        player.playGuests(rows, startAt: 0)
+        await eventually("not awaited") { player.awaitedGuestID == rows[0].id }
+        let own: [TrackRow] = [5, 6].map { (id: Int64) -> TrackRow in
+            TrackRow(id: id, title: "Brano", artist: nil, sortKey: "brano")
+        }
+        player.addToQueue(own + [own[0]])
+        XCTAssertEqual(player.queue.entries.count, rows.count + 3)
+        player.tracksDeleted([5, 77])
+        XCTAssertEqual(
+            player.queue.entries.map { (entry: QueueEntry) -> Int64 in entry.trackID },
+            rows.map { (row: TrackRow) -> Int64 in row.id } + [6])
+        XCTAssertEqual(player.nowPlaying?.id, rows[0].id)
+        XCTAssertTrue(player.wantsSound)
+        player.pause()
+    }
+
     func testAGuestTheSiteNoLongerHasIsSkipped() async throws {
         let fetcher: GuestFetcherFake = GuestFetcherFake()
         await fetcher.answer("1.mp3", .gone)

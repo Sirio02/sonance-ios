@@ -575,6 +575,43 @@ final class LibraryStoreTests: XCTestCase {
         }
     }
 
+    func testDeletingSeveralTracksTakesAllTheyHadAndNamesTheirFiles() async throws {
+        let url: URL = databaseURL()
+        let store: LibraryStore = try LibraryStore(databaseURL: url)
+        var ids: [Int64] = []
+        for number: Int in 1...4 {
+            ids.append(try await store.insertTrack(makeTrack(
+                number, artists: [ArtistCredit(name: number < 4 ? "Leaving" : "Staying")],
+                album: AlbumRef(title: number < 4 ? "Whole Album" : "Other"))).id)
+        }
+        let playlist: PlaylistRecord = try await store.createPlaylist(name: "Mixed", trackIDs: ids)
+        _ = try await store.recordPlay(trackID: ids[0], startedAt: 1, heardMs: 1_000, isListen: true)
+        _ = try await store.recordPlay(trackID: ids[3], startedAt: 2, heardMs: 1_000, isListen: true)
+        try await store.setRating(trackID: ids[1], .liked)
+
+        let space: TrackSpace = try await store.space(ofTracks: [ids[2], ids[0], ids[0], 999, ids[1]])
+        XCTAssertEqual(space, TrackSpace(trackIDs: [ids[0], ids[1], ids[2]], bytes: 1001 + 1002 + 1003))
+        let names: [String] = try await store.deleteTracks(ids: [ids[2], ids[0], ids[0], 999, ids[1]])
+        XCTAssertEqual(names, ["hash-1.m4a", "hash-2.m4a", "hash-3.m4a"])
+
+        let left: [TrackRecord] = try await store.playlistTracks(id: playlist.id)
+        XCTAssertEqual(left.map { (row: TrackRecord) -> Int64 in row.id }, [ids[3]])
+        let plays: (listens: Int, skips: Int) = try await store.playEventCounts()
+        XCTAssertEqual(plays.listens, 1, "the plays go too (ADR 0056)")
+        let inspector: SQLiteConnection = try SQLiteConnection(path: url.path)
+        XCTAssertEqual(try scalarInt(inspector, "SELECT count(*) FROM track"), 1)
+        XCTAssertEqual(try scalarInt(inspector, "SELECT count(*) FROM track_search"), 1)
+        XCTAssertEqual(try scalarInt(inspector, "SELECT count(*) FROM album"), 1)
+        XCTAssertEqual(try scalarInt(inspector, "SELECT count(*) FROM artist"), 1)
+
+        // The same file comes back as a new track, with nothing of the old one.
+        let again: TrackRecord = try await store.insertTrack(makeTrack(2))
+        let ratings: [Int64: TrackRating] = try await store.ratings()
+        XCTAssertNil(ratings[again.id])
+        let nothing: [String] = try await store.deleteTracks(ids: [])
+        XCTAssertEqual(nothing, [])
+    }
+
     func testDeleteCascadesAndRemovesOrphans() async throws {
         let url: URL = databaseURL()
         let store: LibraryStore = try LibraryStore(databaseURL: url)

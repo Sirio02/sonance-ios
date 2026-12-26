@@ -37,6 +37,11 @@ final class LyricsLibrary {
             + " · \(counts[.instrumental] ?? 0) strumentali · \(counts[.missing] ?? 0) non trovati"
     }
 
+    /// These tracks left the library: the marks go now, `reload` comes later.
+    func forget(_ trackIDs: Set<Int64>) {
+        if !withWords.isDisjoint(with: trackIDs) { withWords.subtract(trackIDs) }
+    }
+
     func noteCorrection() { corrections &+= 1 }
 
     func hasWords(_ trackID: Int64) -> Bool {
