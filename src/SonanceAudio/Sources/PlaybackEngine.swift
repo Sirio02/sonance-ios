@@ -163,6 +163,10 @@ public final class PlaybackEngine {
     /// `tracks` (it crossed into a track `setUpcoming` had just replaced). The app continues from its queue.
     /// Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
     public var onQueueEnd: (@MainActor () -> Void)?
+    /// Called on the main actor when a play that returned without an error fails after all: the session of a play over
+    /// another app is activated off the main actor (`isActivatingSession`). `isPlaying` is already false;
+    /// `onStateChange` follows. Every other failure is thrown by `play()`.
+    public var onPlayFailed: (@MainActor (any Error) -> Void)?
     /// Called on the main actor each time the starved count (`statistics.starvedFrames`) grew, with the frames
     /// added and the engine's last event before it (Diagnostics: which action left the platter without PCM).
     /// Background feeding: from the decoder's 20 ms timer; synchronous feeding: after the render block.
@@ -173,13 +177,16 @@ public final class PlaybackEngine {
     /// The engine waits for the window of its latest `load` / `skip(to:)` / `seek(toSeconds:)` before it sends
     /// the jump (running engine) or starts (`play()` on a stopped engine).
     public var isWaitingForWindow: Bool { held != nil }
+    /// The audio session is being activated (or given back) off the main actor: the sound starts when that ends, if
+    /// `isPlaying` still holds.
+    public var isActivatingSession: Bool { sessionTask != nil }
     /// `AVAudioEngine` is running (render callbacks happen). `play()` on a stopped engine may start it a little
     /// later, once the window of the latest target is decoded.
     public var isEngineRunning: Bool { graph.engine.isRunning }
 
     /// Main-actor steps of the latest start of a stopped engine, seconds (Diagnostics, SPEC 12: play to sound).
     public struct StartTimings: Sendable, Equatable {
-        /// Audio session: category, IO buffer, activation.
+        /// Audio session: category, IO buffer, activation (off the main actor over another app's sound).
         public var session: Double = 0
         /// From the end of the session step to the start: the wait for the decoded window (0 when it was there).
         public var wait: Double = 0
@@ -198,6 +205,10 @@ public final class PlaybackEngine {
 
     private let graph: AudioGraph
     private let feeder: PCMFeeder
+    /// Nil: the engine leaves the session alone (`managesAudioSession`, manual rendering, macOS).
+    private let session: (any PlaybackSession)?
+    /// The session is being activated off the main actor, or given back (`takeSession`).
+    private var sessionTask: Task<Void, Never>?
     private var nextTrackID: UInt64 = 1
     private var motorStart: Double = PlatterConfig().startTime
     private var motorBrake: Double = PlatterConfig().brakeTime
@@ -242,6 +253,8 @@ public final class PlaybackEngine {
     #if os(iOS)
     /// The session's own preference before Sonance's first request (restored by `nil`).
     private var originalPreferredIOBuffer: Double?
+    /// A request that came while the session was being activated: sent when that ends.
+    private var ioBufferWaits = false
     #endif
     // `nonisolated(unsafe)`: appended only on the main actor when observation is installed and read in `deinit`,
     // which is nonisolated and runs after the last reference is gone, so nothing can race with it.
@@ -271,15 +284,33 @@ public final class PlaybackEngine {
         return try PlaybackEngine(configuration: configuration, graph: graph)
     }
 
+    /// For the tests: an engine with a session of theirs.
+    convenience init(configuration: Configuration, session: any PlaybackSession) throws {
+        try self.init(
+            configuration: configuration, graph: Self.makeGraph(configuration, sampleRate: 48_000), session: session)
+    }
+
+    private static func systemSession(_ configuration: Configuration) -> (any PlaybackSession)? {
+        #if os(iOS)
+        if configuration.managesAudioSession && !configuration.manualRendering { return SystemPlaybackSession() }
+        #endif
+        return nil
+    }
+
     private nonisolated static func makeGraph(_ configuration: Configuration, sampleRate: Double) -> AudioGraph {
         let pool = PCMSlotPool(
             slotCount: configuration.slotCount, capacity: configuration.slotCapacityFrames, guardFrames: 16)
         return AudioGraph(sampleRate: configuration.outputSampleRate ?? sampleRate, pool: pool)
     }
 
-    private init(configuration: Configuration, graph: AudioGraph) throws {
+    private init(configuration: Configuration, graph: AudioGraph, session: (any PlaybackSession)? = nil) throws {
         self.configuration = configuration
         self.graph = graph
+        if let session {
+            self.session = session
+        } else {
+            self.session = Self.systemSession(configuration)
+        }
         let rate = graph.sampleRate
         controller = ScratchController(ring: graph.ring)
         var settings = PCMFeeder.Settings()
@@ -772,24 +803,101 @@ public final class PlaybackEngine {
     /// Starts the engine if needed, opens the output gate and switches the motor on (start curve). A stopped engine
     /// whose latest target (`load`, `skip(to:)`, `seek(toSeconds:)`) has no decoded PCM yet starts once it has
     /// (`isWaitingForWindow`; at most `holdTimeout` later): no callback renders a missing window.
+    ///
+    /// Over another app's sound the session takes most of a second to activate: that happens off the main actor and the
+    /// engine starts afterwards (`isActivatingSession`; `isPlaying` is true at once). A pause, a stop, an interruption
+    /// or a load meanwhile wins, and the other app gets its sound back. A failure then arrives by `onPlayFailed`.
     public func play() throws {
         pauseTask?.cancel()
         pauseTask = nil
         outputVolume = 1  // a fade of the app (sleep timer) never outlives the stop it led to
         let began: Double = ProcessInfo.processInfo.systemUptime
-        #if os(iOS)
-        if configuration.managesAudioSession && !configuration.manualRendering {
-            let session = AVAudioSession.sharedInstance()
+        if let session {
+            if sessionTask != nil {
+                isPlaying = true  // the activation under way serves this play too
+                return
+            }
             do {
-                try session.setCategory(.playback, mode: .default)
+                try session.setCategory()
+                #if os(iOS)
                 applyPreferredIOBufferDuration()  // a hint, best set before activation (QA1631)
-                try session.setActive(true)
+                #endif
+                // A running engine already has the session.
+                if !graph.engine.isRunning && session.isOtherAudioPlaying {
+                    startWhenReady = false
+                    handAwake = false
+                    isPlaying = true
+                    takeSession(session, asked: began)
+                    return
+                }
+                try session.activate()
             } catch {
                 handStopped()  // the hand's linger was cancelled above: nothing else would stop the engine
                 throw error
             }
         }
+        try startSound(asked: began)
+    }
+
+    /// Activates the session off the main actor, then starts the sound if the play still stands. If it does not, or the
+    /// start fails, the session is given back: it is never left active with nothing playing. One task at a time does
+    /// all of it, so an activation and its undoing never cross; `isPlaying` is what the app wants, read at every step.
+    private func takeSession(_ session: any PlaybackSession, asked: Double) {
+        sessionTask = Task { @MainActor [weak self] in
+            var began: Double = asked
+            while true {
+                let refused: (any Error)? = await offMainActor { try session.activate() }
+                guard let self else {
+                    if refused == nil { _ = await offMainActor { try session.deactivate() } }
+                    return
+                }
+                if self.isPlaying {
+                    if let refused {
+                        self.sessionEnded()
+                        self.playFailed(refused, "session")
+                        return
+                    }
+                    do {
+                        try self.startSound(asked: began)
+                        self.sessionEnded()
+                        self.onStateChange?()  // the sound begins now: the time on the lock screen starts here
+                        return
+                    } catch {
+                        self.playFailed(error, "start")
+                    }
+                } else if refused != nil {
+                    self.sessionEnded()
+                    return
+                }
+                _ = await offMainActor { try session.deactivate() }
+                guard self.isPlaying else {
+                    self.sessionEnded()
+                    return
+                }
+                began = ProcessInfo.processInfo.systemUptime  // a play came while the session was given back
+            }
+        }
+    }
+
+    private func sessionEnded() {
+        sessionTask = nil
+        #if os(iOS)
+        if ioBufferWaits { applyPreferredIOBufferDuration() }
         #endif
+    }
+
+    /// A play that had returned to its caller cannot sound.
+    private func playFailed(_ error: any Error, _ step: String) {
+        lastError = "\(step) \((error as NSError).code)"
+        controller.setMotor(on: false)
+        isPlaying = false
+        startWhenReady = false
+        onPlayFailed?(error)
+        onStateChange?()
+    }
+
+    /// The part of `play()` that follows the session's activation.
+    private func startSound(asked began: Double) throws {
         let running = graph.engine.isRunning
         if !running {
             let now: Double = ProcessInfo.processInfo.systemUptime
@@ -822,15 +930,17 @@ public final class PlaybackEngine {
     // MARK: Hand on a paused record (ADR 0026 #4, ADR 0044)
 
     /// Hand commands reach the sound: the record plays, or the engine is awake for a hand.
-    public var takesHand: Bool { isPlaying || (handAwake && graph.engine.isRunning) }
+    /// While the session is being activated they would only pile up.
+    public var takesHand: Bool { sessionTask == nil && (isPlaying || (handAwake && graph.engine.isRunning)) }
 
     /// A finger touched the disc. While nothing plays, the engine is started with the motor off and the gate closed, so
     /// that the record can sound under the hand; `isPlaying` does not change. Returns whether hand commands may be
     /// sent: not while another app plays (a touch never takes the sound away from it, only a play does), nor while the
-    /// record's PCM is not decoded yet. Blocks for the start of the audio hardware (about 10-60 ms). Call `handUp()`
-    /// when the finger leaves.
+    /// session is being activated for a play or given back, nor while the record's PCM is not decoded yet. Blocks for the
+    /// start of the audio hardware (about 10-60 ms). Call `handUp()` when the finger leaves.
     @discardableResult
     public func handDown() -> Bool {
+        guard sessionTask == nil else { return false }
         guard !isPlaying else { return true }
         guard !tracks.isEmpty else { return false }
         if graph.engine.isRunning {
@@ -851,20 +961,19 @@ public final class PlaybackEngine {
             guard held == nil else { return false }
         }
         let began: Double = ProcessInfo.processInfo.systemUptime
-        #if os(iOS)
-        if configuration.managesAudioSession && !configuration.manualRendering {
-            let session = AVAudioSession.sharedInstance()
+        if let session {
             guard !session.isOtherAudioPlaying else { return false }
             do {
-                try session.setCategory(.playback, mode: .default)
+                try session.setCategory()
+                #if os(iOS)
                 applyPreferredIOBufferDuration()
-                try session.setActive(true)
+                #endif
+                try session.activate()
             } catch {
                 lastError = "hand \((error as NSError).code)"
                 return false
             }
         }
-        #endif
         let now: Double = ProcessInfo.processInfo.systemUptime
         startTimings = StartTimings(session: now - began)
         startAsked = now
@@ -963,6 +1072,8 @@ public final class PlaybackEngine {
 
     /// Switches the motor off (brake curve, pitch falls), then closes the gate and pauses the engine.
     public func pause() {
+        // An older interruption (the other app's) that ends now must not undo this pause.
+        if sessionTask != nil { resumeAfterInterruption = false }
         handAwake = false
         controller.setMotor(on: false)
         isPlaying = false
@@ -1069,6 +1180,9 @@ public final class PlaybackEngine {
     #if os(iOS)
     private func applyPreferredIOBufferDuration() {
         guard configuration.managesAudioSession && !configuration.manualRendering else { return }
+        // The session may answer nobody while it is being activated: the main actor would wait after all.
+        ioBufferWaits = sessionTask != nil
+        guard !ioBufferWaits else { return }
         let session = AVAudioSession.sharedInstance()
         let target: Double
         if let seconds = preferredIOBuffer {
@@ -1203,6 +1317,8 @@ public final class PlaybackEngine {
     public var sampleRate: Double { graph.sampleRate }
     /// Files the decoder could not open or read.
     public var decodeFailures: Int { feeder.decodeFailures.load(ordering: .relaxed) }
+    /// Decoded audio in memory now, bytes: a 60 s window is about 21 MB; windows nobody uses are given back.
+    public var decodedAudioBytes: Int { graph.exchange.pool.bytesHeld }
 
     // MARK: Manual rendering (tests)
 
@@ -1277,7 +1393,8 @@ public final class PlaybackEngine {
                 pauseTask?.cancel()
             }
         }
-        if isPlaying && !graph.engine.isRunning {
+        // While the session is being activated the start comes by itself (`takeSession`).
+        if isPlaying && !graph.engine.isRunning && sessionTask == nil {
             graph.exchange.forceAcknowledge()
             // The last callback before the stop may have left the gate open: fade back in.
             graph.controls.setGate(open: true, snap: .fromSilence)
@@ -1295,6 +1412,17 @@ public final class PlaybackEngine {
             }
         }
         onStateChange?()
+    }
+
+    /// The system already silenced the engine: settle the deck as paused, gate closed.
+    func interruptionBegan() {
+        resumeAfterInterruption = isPlaying
+        pauseTask?.cancel()
+        handAwake = false
+        startWhenReady = false
+        controller.setMotor(on: false)
+        graph.controls.setGate(open: false, snap: .toTarget)
+        isPlaying = false
     }
 
     #if os(iOS)
@@ -1318,14 +1446,7 @@ public final class PlaybackEngine {
     private func handleInterruption(type: UInt?, options: UInt) {
         interruptions += 1
         if type == AVAudioSession.InterruptionType.began.rawValue {
-            // The system already silenced the engine: settle the deck as paused, gate closed.
-            resumeAfterInterruption = isPlaying
-            pauseTask?.cancel()
-            handAwake = false
-            startWhenReady = false
-            controller.setMotor(on: false)
-            graph.controls.setGate(open: false, snap: .toTarget)
-            isPlaying = false
+            interruptionBegan()
         } else if type == AVAudioSession.InterruptionType.ended.rawValue {
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
             if shouldResume && resumeAfterInterruption {

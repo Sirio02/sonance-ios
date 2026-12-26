@@ -327,8 +327,8 @@ restart of a stopped engine, whatever gain the last callback left).
 
 **Decoder (`PCMFeeder`)**, off the render thread (a serial queue polled every 20 ms; in tests a synchronous mode
 runs before every offline block). Reads `AVAudioFile` (Float32, non-interleaved) in 32k-frame chunks into
-**3 preallocated slots** of 60 s at 48 kHz each (23 MB per slot, committed only as decoded; to be revisited
-against the SPEC 12 memory budget). Windows: 60 s of the track, 20 s behind the playhead; refill when less than
+**3 preallocated slots** of 60 s at 48 kHz each (23 MB per slot, in memory only while used: a slot the published
+table does not name is given back to the system in the first round with nothing to publish, slice 9.0). Windows: 60 s of the track, 20 s behind the playhead; refill when less than
 15 s is left ahead or 5 s behind. It keeps, in priority order: windows that hold the playhead and are not yet
 replaced by a safe one (the section 8 contract; and, after decoding, the published window that holds the
 playhead best whenever the new table would not hold it with margin, so a failed decode or a missing free slot
@@ -343,6 +343,9 @@ entry = id, rate, frames, next, previous) and two atomics. The feeder writes the
 The feeder writes a slot or the spare table only when `acknowledged == published` and never into a slot the
 published table names. The render side chooses, per pass, the window with the largest margin around the
 playhead. While the engine is stopped the main thread may force the acknowledgement (no callback can run).
+Giving a slot's pages back (`giveBackUnusedSlots`, `MADV_FREE_REUSABLE`) destroys its contents, so it follows the
+rule for writing it. The next track's head is decoded one round after the last window of its track (when the change is
+still far), in the slot that window freed: two whole windows in memory at a track's end, not three.
 
 **Clock.** Rendered frames drive the platter; the mailbox carries the timeline and a host time
 (`mach_absolute_time` seconds): the quantum's `mHostTime` plus `frames / outputSampleRate`, the moment the frame

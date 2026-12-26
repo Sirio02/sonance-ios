@@ -21,8 +21,8 @@ Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `r
   self-test 20/21, none failed; memory 174 MB in the test, 191 MB at the report (limit 200): `reports/slice-8.3-prova.md`.
 
 ## First step on resume
-1. **Slice 9.0** (branch `wip/slice-9.0`): memory of the PCM slots, session activation off the main actor, F3, F8, `MaintenanceTask` + widget + shared
-   keychain probes out, the exit marker. The numbers of the #63 log are in `reports/slice-8.3-prova.md` (the file: `tmp/log-b63.log`).
+1. **Slice 9.0** (branch `wip/slice-9.0`, ADR 0054, 0055): code written; CI, `/code-review` and the checklist to do. No IPA: #64 comes after 9.1.
+   To measure in #64: `selftest: memory` with `audio=` (goal: under 175 MB at the report), a play over another app without a freeze.
 2. **Slice 9.1:** deleting tracks (asked by the user); then IPA #64. Then 9.2-9.5 as in the plan.
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
    A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
@@ -37,7 +37,7 @@ playback queue · 0037 disc of the track (pressing source, cover label, fade, sp
 sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer · 0044 paused hand · 0045 artist images,
 tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048 plays, playlists · 0049 statistics, year record, postcard ·
 0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks · 0053 adding a record ·
-0054 no extension, no background task
+0054 no extension, no background task · 0055 PCM memory, play over another app
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.

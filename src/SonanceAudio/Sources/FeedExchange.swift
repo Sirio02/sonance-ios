@@ -11,35 +11,70 @@
 // - A callback may go on with the table it acknowledged last although a newer one is published (a crossfade whose
 //   other track is not in the newer one): it acknowledges that older table again, so the feeder writes nothing until
 //   the render thread has moved on. It takes a few milliseconds (`RenderState.renderCrossfading`).
+// - Giving the memory of a slot back to the system destroys its contents, so it obeys the same rule as writing it
+//   (`giveBackUnusedSlots`), and only the feeder does it.
 // No locks anywhere; the render side never waits.
 
+import Darwin
 import SonanceDSP
 import Synchronization
 
-/// Preallocated PCM memory: `slotCount` slots, two channels each, `capacity` frames plus guard
-/// frames on both sides. Allocated once; never resized. A window's head guard sits just before
+/// Preallocated PCM address space: `slotCount` slots, two channels each, `capacity` frames plus guard
+/// frames on both sides. Reserved once; never moved or resized. A window's head guard sits just before
 /// core frame 0 and its tail guard just after its last core frame (inside the capacity, or in the
 /// trailing guard area when the core fills the whole capacity).
+///
+/// Memory follows use: a slot costs nothing until it is written, and `giveBack(slot:)` returns its pages to the system
+/// (a 60 s window is about 21 MB). Slots start and end on page boundaries, so that never touches a neighbour. Who may
+/// give back which slot: `FeedExchange.giveBackUnusedSlots()`.
+///
+/// The advice is `MADV_FREE_REUSABLE`: in the published kernel source it is the one that takes the pages off
+/// `phys_footprint` at once (`vm_map_reusable_pages`, `PMAP_OPTIONS_SET_REUSABLE`). `MADV_FREE` lets the system take
+/// them but leaves the figure as it is until it does; `MADV_DONTNEED` keeps the contents. Its counterpart
+/// `MADV_FREE_REUSE` must come before the next write, or the figure stays wrong. The address range stays valid all the
+/// time: reading a slot given back would be silence or old samples, never a crash.
 final class PCMSlotPool: @unchecked Sendable {
     let slotCount: Int
     let capacity: Int
     let guardFrames: Int
-    /// Floats per channel per slot.
+    /// Floats per channel per slot: a whole number of pages.
     let stride: Int
     private let memory: UnsafeMutablePointer<Float>
+    private let byteCount: Int
+
+    // Feeder side only.
+    /// Bytes written to each slot since it last held nothing.
+    private var written: [Int]
+    /// Given back, and not taken again since.
+    private var givenBack: [Bool]
+    /// The system refused once: the pool goes on without giving anything back.
+    private var refused = false
+    /// Sum of `written`, for Diagnostics (any thread).
+    private let heldBytes = Atomic<Int>(0)
 
     init(slotCount: Int, capacity: Int, guardFrames: Int) {
         self.slotCount = max(slotCount, 2)
         self.capacity = max(capacity, 4_096)
         self.guardFrames = max(guardFrames, 0)
-        self.stride = self.capacity + 2 * self.guardFrames
-        // Float is trivial: the memory is written by the decoder before any descriptor names it,
-        // so it is not initialized here (no 50+ MB of page faults at start-up).
-        memory = UnsafeMutablePointer<Float>.allocate(capacity: self.slotCount * 2 * stride)
+        let framesPerPage: Int = max(Int(getpagesize()) / MemoryLayout<Float>.stride, 1)
+        let frames: Int = self.capacity + 2 * self.guardFrames
+        stride = (frames + framesPerPage - 1) / framesPerPage * framesPerPage
+        let floats: Int = self.slotCount * 2 * stride
+        byteCount = floats * MemoryLayout<Float>.stride
+        written = Array(repeating: 0, count: self.slotCount)
+        givenBack = Array(repeating: false, count: self.slotCount)
+        // Straight from the system, not from malloc: the pages are ours alone to give back. Untouched pages cost
+        // nothing (no 50+ MB of page faults at start-up); the decoder writes them before any descriptor names them.
+        let mapped: UnsafeMutableRawPointer? = mmap(
+            nil, byteCount, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)
+        guard let mapped, Int(bitPattern: mapped) != -1 else {
+            fatalError("PCM memory: mmap failed")  // as a failed allocation would
+        }
+        memory = mapped.bindMemory(to: Float.self, capacity: floats)
     }
 
     deinit {
-        memory.deallocate()
+        munmap(memory, byteCount)
     }
 
     /// Address of core frame 0 of `channel` (0 or 1) of `slot`.
@@ -49,6 +84,48 @@ final class PCMSlotPool: @unchecked Sendable {
 
     var addressing: SlotAddressing {
         SlotAddressing(base: memory, stride: stride, guardFrames: guardFrames)
+    }
+
+    // MARK: Memory (feeder side)
+
+    /// Decoded audio in memory, bytes. Any thread.
+    var bytesHeld: Int { heldBytes.load(ordering: .relaxed) }
+
+    /// Whether `slot` was written since it last held nothing.
+    func holdsMemory(slot: Int) -> Bool { written[slot] > 0 }
+
+    /// Call before writing a window of `frames` frames into `slot`.
+    func take(slot: Int, frames: Int, channels: Int) {
+        let wanted: Int = min(frames + 2 * guardFrames, stride) * min(max(channels, 1), 2) * MemoryLayout<Float>.stride
+        // A shorter window than the one before it would leave the rest of that one in memory.
+        if written[slot] > wanted { giveBack(slot: slot) }
+        if givenBack[slot] {
+            _ = advise(slot: slot, MADV_FREE_REUSE)  // a failure only makes the system's figure wrong
+            givenBack[slot] = false
+        }
+        note(slot: slot, bytes: max(written[slot], wanted))
+    }
+
+    /// Returns the pages of `slot` to the system; its contents are lost. The render thread must not be able to read it.
+    @discardableResult
+    func giveBack(slot: Int) -> Bool {
+        guard !refused, written[slot] > 0 else { return false }
+        guard advise(slot: slot, MADV_FREE_REUSABLE) else {
+            refused = true
+            return false
+        }
+        givenBack[slot] = true
+        note(slot: slot, bytes: 0)
+        return true
+    }
+
+    private func advise(slot: Int, _ advice: Int32) -> Bool {
+        madvise(memory + slot * 2 * stride, 2 * stride * MemoryLayout<Float>.stride, advice) == 0
+    }
+
+    private func note(slot: Int, bytes: Int) {
+        written[slot] = bytes
+        heldBytes.store(written.reduce(0, +), ordering: .relaxed)
     }
 }
 
@@ -378,6 +455,25 @@ final class FeedExchange: @unchecked Sendable {
     /// slot the latest table does not name may be written.
     var canWrite: Bool {
         acknowledged.load(ordering: .acquiring) == published.load(ordering: .relaxed)
+    }
+
+    /// Gives back the memory of every slot the latest table does not name. Nothing happens until the render thread has
+    /// acknowledged that table: before, a callback may still be reading an older one (also a crossfade letting go of a
+    /// track the queue lost). Every window a scratch, a fade or a gapless crossing can reach is named by the table, and
+    /// a new table names a slot only after the feeder has written it again. Returns the number of slots given back.
+    @discardableResult
+    func giveBackUnusedSlots() -> Int {
+        guard canWrite else { return 0 }
+        let index = Int(published.load(ordering: .relaxed) & 1)
+        let count: Int = countStorage[index * 2]
+        let base: UnsafeMutablePointer<WindowDescriptor> = windowStorage + index * Self.maximumWindows
+        var given = 0
+        for slot in 0..<pool.slotCount where pool.holdsMemory(slot: slot) {
+            var named = false
+            for i in 0..<count where base[i].slot == slot { named = true }
+            if !named && pool.giveBack(slot: slot) { given += 1 }
+        }
+        return given
     }
 
     /// Windows of the latest published table (feeder side, for planning).

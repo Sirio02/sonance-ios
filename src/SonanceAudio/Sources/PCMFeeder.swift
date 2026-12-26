@@ -26,6 +26,11 @@
 // everything decoded from a track carries that track's gain, also its frames in a neighbour's guards. It never changes
 // for an entry: another gain is another entry.
 //
+// Memory (about 21 MB a window). A round with nothing to publish gives back the slots the published table does
+// not name, so between two refills only the windows in use are in memory. A new window goes first into a slot that still
+// has its memory, and the next track's head waits for the round after the last window of its track: so the usual course
+// of a track never has three whole windows at once.
+//
 // Threading: in `.background` mode every method runs on a private serial queue (a timer polls
 // every 20 ms); in `.synchronous` mode (tests, manual rendering) the caller calls `service()`
 // before every render block, which makes offline rendering deterministic. The background timer also
@@ -478,10 +483,17 @@ final class PCMFeeder: @unchecked Sendable {
         return lowOK && highOK
     }
 
-    /// One planning and decoding round. Returns true when a new table was published.
+    /// One round: planning and decoding, else the memory nobody uses. Returns true when a new table was published.
     @discardableResult
     func service() -> Bool {
         guard exchange.canWrite, !entries.isEmpty else { return false }
+        if planAndPublish() { return true }
+        exchange.giveBackUnusedSlots()
+        return false
+    }
+
+    /// Plans, decodes and publishes. Only while `exchange.canWrite`. Returns true when a new table was published.
+    private func planAndPublish() -> Bool {
         let state = mailbox.read()
         let platter = state.platter
         let published = exchange.publishedWindows()
@@ -598,8 +610,11 @@ final class PCMFeeder: @unchecked Sendable {
             // First frame the window must hold if it has to reach the end of the track.
             var zoneFrom: Double?
             var headNeeded = 0
+            // Where the next track is first heard.
+            var nextBegins = Double(n)
             if !target.jump, let ni = nextIndex(i), let geometry = fadeGeometry(from: i, to: ni, seconds: crossfade) {
                 headNeeded = headFrames(ni, geometry)
+                nextBegins = geometry.outgoingStart
                 let length: Int = windowLength(i)
                 let horizon: Double = target.frame + ahead
                 let from: Double = max(min(target.frame, geometry.outgoingStart) - behind, 0)
@@ -608,6 +623,7 @@ final class PCMFeeder: @unchecked Sendable {
                 ahead = min(ahead + geometry.outgoingLength, max(ahead, 0.8 * reachable))
             }
             var reachesEnd = false
+            var decodesNow = false
             if let w = published.first(where: { (w: WindowDescriptor) -> Bool in
                 guard w.entry == entry.id, guardsCurrent(w) else { return false }
                 if let zoneFrom, w.endFrame < n || Double(w.startFrame) > zoneFrom { return false }
@@ -619,6 +635,7 @@ final class PCMFeeder: @unchecked Sendable {
                 var s = target.jump ? shortSpec(around: target.frame, entry: i) : spec(around: target.frame, entry: i)
                 if zoneFrom != nil { s = Spec(entryIndex: i, start: max(n - windowLength(i), 0), end: n) }
                 if target.jump { targetSpec = s }
+                decodesNow = true
                 if !plannedDecode(s) { needs.append(.decode(s)) }
                 reachesEnd = s.end >= entry.frameCount
             }
@@ -632,7 +649,11 @@ final class PCMFeeder: @unchecked Sendable {
                 if let w = long ?? heads.first {
                     if !plannedKeep(w) { needs.append(.keep(w, protected: false)) }
                 }
-                if long == nil {
+                // Far from where the next track begins, its head waits for the next round: the window this one replaces
+                // has given its slot back by then. (With two slots it always had to.)
+                let lead: Double = 0.5 * settings.refillAheadSeconds * entry.sampleRate
+                let waits: Bool = decodesNow && !target.jump && nextBegins - target.frame >= lead
+                if long == nil && !waits {
                     let s = target.jump ? shortSpec(around: 0, entry: ni) : spec(around: 0, entry: ni)
                     if !plannedDecode(s) { needs.append(.decode(s)) }
                 }
@@ -681,7 +702,8 @@ final class PCMFeeder: @unchecked Sendable {
         // The app's target's own window was decoded this round (judged in step 8).
         var triedTarget: UInt64?
         for s in specs {
-            guard let slot = (0..<slotCount).first(where: { !used.contains($0) }) else { break }
+            let free: [Int] = (0..<slotCount).filter { !used.contains($0) }
+            guard let slot: Int = free.first(where: { exchange.pool.holdsMemory(slot: $0) }) ?? free.first else { break }
             used.insert(slot)
             if let target, s == targetSpec { triedTarget = target.token }
             if let w = decode(s, slot: slot) {
@@ -867,6 +889,7 @@ final class PCMFeeder: @unchecked Sendable {
         let left = exchange.pool.core(slot: slot, channel: 0)
         let right = exchange.pool.core(slot: slot, channel: 1)
         let count = spec.end - spec.start
+        exchange.pool.take(slot: slot, frames: count, channels: channels)
         let got = read(entry: i, start: spec.start, count: count) { data, fileChannels, offset, frames in
             (left + offset).update(from: data[0], count: frames)
             if channels > 1 { (right + offset).update(from: data[min(1, fileChannels - 1)], count: frames) }

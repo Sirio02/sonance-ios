@@ -371,13 +371,19 @@ final class PlayerModel {
             isPlaying = true
             if sleep.isActive { engine.outputVolume = Float(sleep.gain) }
         } catch {
-            playLatency.cancel()
-            isPlaying = false
-            DiagLog.log("engine: play FAILED (\((error as NSError).code))")
+            playFailed(error)
         }
         installRemoteCommands()
-        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") rate=\(Int(engine.sampleRate))")
+        DiagLog.log("player: play \(isPlaying ? "ok" : "FAILED") rate=\(Int(engine.sampleRate))"
+            + (engine.isActivatingSession ? " · toglie il suono a un'altra app" : ""))
         stateChanged()
+    }
+
+    /// Also later than `resume`: over another app the engine activates the session off the main actor.
+    private func playFailed(_ error: any Error) {
+        playLatency.cancel()
+        isPlaying = false
+        DiagLog.log("engine: play FAILED (\((error as NSError).code))")
     }
 
     /// Pause through the motor: the platter brakes (pitch falls), then the engine stops.
@@ -1085,6 +1091,7 @@ final class PlayerModel {
 
     private func adopt(_ created: PlaybackEngine) {
         created.onStateChange = { [weak self] in self?.engineStateChanged() }
+        created.onPlayFailed = { [weak self] (error: any Error) in self?.playFailed(error) }
         created.onTrackChange = { [weak self] (track: PlaybackEngine.Track) in self?.engineChangedTrack(track) }
         created.onQueueEnd = { [weak self] in self?.engineReachedQueueEnd() }
         created.onStarved = { [weak self] (event: StarvedEvent) in self?.engineStarved(event) }

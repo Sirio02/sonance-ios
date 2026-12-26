@@ -26,9 +26,6 @@ it ships. Source in brackets.
   `testLyrics`, which opens the app six times and so meets it more often: rerun). A crash report with the same frames on the iPhone would be another matter. [6.5 CI]
 - Memory in the self-test: 141, 169, 176, 169 MB (IPA #50, #52, #53, #54; limit 200): no steady growth. [5.6 device]
   See Phase 8 below: that maximum is read too rarely.
-- A play that takes the sound from another app blocks the main actor for 784-820 ms (session activation 776; other
-  plays at most 69): activate the session off the main actor, keeping "only a play activates it" (ADR 0042 #2).
-  [5.6 device]
 - "Annulla" under the tab bar at XXXL (screenshot 53); progress track grey on the warm palette; Italian thousands
   separator. [4.2 QA]
 - "Da rivedere": repeated "Usa questa" per candidate (tap the row instead?); "Da verificare · 72%" repeats the first

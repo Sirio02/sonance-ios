@@ -268,7 +268,8 @@ final class SelfTestModel {
         let peak: UInt64? = DiagnosticsCenter.physFootprintPeak()
         measures.noteMemory(now: now, launchPeak: peak)
         let peakText: String = peak.map { (bytes: UInt64) -> String in "\(bytes / 1_048_576)" } ?? "?"
-        DiagLog.log("selftest: memory \(step) now=\(now / 1_048_576) MB peak=\(peakText) MB")
+        let decoded: Int = (PlayerModel.shared.engine?.decodedAudioBytes ?? 0) / 1_048_576
+        DiagLog.log("selftest: memory \(step) now=\(now / 1_048_576) MB peak=\(peakText) MB audio=\(decoded) MB")
     }
 
     private func noteAudio(_ player: PlayerModel) {
