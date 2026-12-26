@@ -8,7 +8,7 @@ Che cosa cambia: si possono **eliminare i brani**; meno memoria; niente più blo
 - [ ] La libreria c'è tutta; se avevi il widget sulla schermata Home, è sparito.
 
 ## 1. Autotest, subito dopo l'installazione
-- [ ] Impostazioni → Diagnostica → Autotest, poi copia il report. Obiettivo: memoria a fine report **sotto 175 MB** (con la #63: 191).
+- [ ] Impostazioni → Avanzate → Autotest, poi «Condividi report». Obiettivo: memoria a fine report **sotto 175 MB** (con la #63: 191).
 
 ## 2. Eliminare i brani (con brani a cui non tieni)
 - [ ] Tieni premuto un brano → «Elimina dalla libreria». La domanda dice titolo e MB; «Annulla» non tocca nulla.
@@ -29,4 +29,4 @@ Che cosa cambia: si possono **eliminare i brani**; meno memoria; niente più blo
 - [ ] «Aggiungi alla libreria» un disco di Scopri mentre scorri le liste: lo scorrimento è fluido?
 
 ## Alla fine
-- [ ] Mandami il report e **il file di log completo** (Impostazioni → Diagnostica → condividi il log): la memoria passo per passo sta solo lì.
+- [ ] Mandami il report e **il file di log completo** (Impostazioni → Avanzate → «Condividi file di log»): la memoria passo per passo sta solo lì.
