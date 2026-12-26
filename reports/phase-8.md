@@ -12,12 +12,11 @@ conforme»**.
 ## Criteri
 - **SPEC 19 #10 (YouTube) non si applica:** YouTube è fuori per tua scelta (ADR 0051).
 - **Autotest:** 20 superati, 0 falliti, 1 non misurato. Tocco → audio 31,9 ms (limite 32), 0 frame affamati.
-- **Velocità del sito:** un paio di secondi al massimo per brano, a occhio.
+- **Velocità del sito:** 28 brani su 28 al primo tentativo, 18 in 1-3 secondi, il più lento in 15.
 - **Memoria:** 174 MB il massimo dell'autotest, ma **191 MB a fine report** (limite 200). È il valore più alto letto finora: margine 9 MB.
 
 ## Non fatto o non ancora saputo
-- **F3** (spazio libero letto sull'attore principale) e la memoria passo per passo: il report contiene solo le ultime 30 righe del log e
-  quelle righe non ci sono. Serve il file di log completo.
+- **F3** (spazio libero letto sull'attore principale): confermato dal log, fino a 55 ms per lettura. Si corregge nella 9.0.
 - **O1:** foto dell'artista e testi si cercano per nome anche per la musica di Scopri; un omonimo può portare la foto sbagliata. Mai visto accadere: resta così.
 - **F8** e quattro note minori della revisione Fable: `docs/BACKLOG.md`.
 

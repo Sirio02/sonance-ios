@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.3 ·
-**Gate 8 passed 12-26** (`reports/phase-8.md`). **Now: the plan of Phase 9** (step 1). No branch open.
+Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `reports/phase-9-piano.md`) · `main` = 8.3 ·
+**Gate 8 passed 12-26** (`reports/phase-8.md`). **Now: slice 9.0** (step 1). Branch `wip/slice-9.0`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -21,12 +21,12 @@ Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `re
   self-test 20/21, none failed; memory 174 MB in the test, 191 MB at the report (limit 200): `reports/slice-8.3-prova.md`.
 
 ## First step on resume
-1. **Phase 9:** the plan `reports/phase-9-piano.md` waits for the user's OK (it also holds the OK to push / CI / IPA / `main`). Then slice 9.0.
-2. **The whole log file** from the user (Diagnostica → "Condividi file di log"; keep it in `tmp/`): `free space read in` (F3: if it is there, move
-   the read off the main actor), `selftest: memory` (step by step), `discover: track in`, the launches after unclean exits (24 → 28 before #63).
+1. **Slice 9.0** (branch `wip/slice-9.0`): memory of the PCM slots, session activation off the main actor, F3, F8, `MaintenanceTask` + widget + shared
+   keychain probes out, the exit marker. The numbers of the #63 log are in `reports/slice-8.3-prova.md` (the file: `tmp/log-b63.log`).
+2. **Slice 9.1:** deleting tracks (asked by the user); then IPA #64. Then 9.2-9.5 as in the plan.
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
    A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
-4. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
+4. The OK to push / CI / IPA / `main` holds for all of Phase 9 (12-26). `.claude/settings.json` has a local change of the
    user: never commit it. In `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -44,6 +44,7 @@ tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048
   files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-26: Phase 9 plan approved, plus: tracks can be deleted (9.1), the welcome pages can be seen again from Impostazioni, the widget goes.
 - 12-26: gate 8 passed. Phase 9: Sonnet for simple pages, Opus for audio, data, disc and reviews, Fable once for the final review. Artist photos and
   lyrics stay looked up by name for music of Discover too (O1). I-01: a trial to look at first, memory measured.
 - 12-26: a queue of guests goes on from the library by itself once the record is in, except the track on the disc (ADR 0053 #9).

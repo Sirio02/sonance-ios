@@ -15,12 +15,16 @@ sotto sono la checklist consegnata: l'utente ha dato un esito unico, «test supe
 | Memoria massima nell'autotest | 183 MB | 174 MB | 200 |
 | Memoria a fine report | 173 MB | **191 MB** | 200 |
 
-- **Memoria:** entro il limite, ma i 191 MB sono il valore più alto letto finora (prima 163-177). Causa non nota: ci sono 18 brani in più e la
-  sezione Scopri appena usata. Il massimo dell'autotest non la vede, perché è salita dopo.
-- **Non leggibile da questo report:** `free space read in`, `discover: track in` e `selftest: memory`. Il report porta solo le ultime 30 righe
-  del log; servono le altre (Diagnostica → «Condividi file di log»).
-- **Uscite anomale:** 28 (24 nella #62). L'ultima è del 25/12 alle 22:07, prima di installare la #63: le quattro in più sono della #62.
-  Causa non nota.
+- **Memoria:** entro il limite, ma i 191 MB sono il valore più alto letto finora (prima 163-177).
+
+## Dal file di log completo (letto il 26/12)
+- **Memoria passo per passo:** 114 MB al primo play, 139 dopo le dissolvenze, 159 dopo i salti, 168-173 con karaoke e lista. I gradini di 20-25 MB
+  sono grandi quanto una finestra di audio decodificato (circa 21 MB): indizio forte, da dimostrare nella 9.0. I 17 MB saliti dopo il test non
+  sono spiegati.
+- **F3 è reale:** `free space read in` compare 43 volte durante le aggiunte: 18 ms di mediana, 55 al massimo, sull'attore principale. Un frame dura 16,7 ms.
+- **Velocità del sito:** 28 brani tutti al primo tentativo, 18 in 1-3 secondi, i più lenti in 10, 13 e 15.
+- **Uscite anomale: falsi allarmi.** Le quattro in più sono risvegli di iOS per l'attività in background di prova (`MaintenanceTask`), senza mai
+  aprire l'app: all'avvio iOS risponde «attiva» e il contatore le prende per uscite dal primo piano.
 - **Database:** versione 16, 130 brani; i 18 nuovi non passano dal riconoscimento, come previsto.
 
 ## Prima di installare
