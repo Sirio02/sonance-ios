@@ -611,7 +611,8 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertGreaterThan(again.id, ids[3])
 
         // The last ones too: a stored queue, or work under way, never finds another track under an old ID (migration 17).
-        let lastAlbum: Int64 = try XCTUnwrap(try await store.track(id: ids[3])?.albumID)
+        let last: TrackRecord? = try await store.track(id: ids[3])
+        let lastAlbum: Int64 = try XCTUnwrap(last?.albumID)
         _ = try await store.deleteTracks(ids: [ids[3], again.id])
         let next: TrackRecord = try await store.insertTrack(makeTrack(
             5, artists: [ArtistCredit(name: "Newcomer")], album: AlbumRef(title: "Newer")))
