@@ -2,8 +2,8 @@
 Che cosa cambia: si possono **eliminare i brani**; meno memoria; niente più blocco quando premi Play sopra un'altra app; via il widget di prova.
 
 ## Prima di installare
-- [ ] **Backup dall'app** (Impostazioni → Backup). Il database non cambia versione, ma questa volta provi a cancellare: il backup è l'unico
-      modo per tornare indietro.
+- [ ] **Backup dall'app** (Impostazioni → Backup). Il database passa alla versione 17 e non torna indietro; e questa volta provi a cancellare:
+      il backup è l'unico modo per riavere un brano.
 - [ ] Sideloadly come al solito, **sopra** la #63 (non cancellare l'app). Ora serve **un solo App ID** invece di due.
 - [ ] La libreria c'è tutta; se avevi il widget sulla schermata Home, è sparito.
 

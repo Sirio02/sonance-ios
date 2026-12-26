@@ -48,7 +48,7 @@ final class LoudnessCoordinator {
         decibels == 0 ? 1 : Float(pow(10, decibels / 20))
     }
 
-    /// These tracks left the library; a new one may take the ID.
+    /// These tracks left the library: they are not "non leggibili" any more.
     func forget(_ trackIDs: Set<Int64>) { unreadable.subtract(trackIDs) }
 
     // MARK: Life
@@ -114,7 +114,9 @@ final class LoudnessCoordinator {
                 } catch is CancellationError {
                     break
                 } catch {
-                    // A missing file, or a track deleted meanwhile. The error may carry the path: only its code.
+                    // Deleted meanwhile (ADR 0056).
+                    if let gone: Bool = try? await store.track(id: job.trackID) == nil, gone { continue }
+                    // A missing file. The error may carry the path: only its code.
                     unreadable.insert(job.trackID)
                     DiagLog.log("loudness: not measured (\((error as NSError).code))")
                 }

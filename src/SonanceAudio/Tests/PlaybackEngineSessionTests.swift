@@ -291,6 +291,23 @@ final class PlaybackEngineSessionTests: XCTestCase {
         XCTAssertEqual(session.calls.count, 1)
     }
 
+    /// The new track comes while the first one waits for its window, with the session active already: it must be heard.
+    func testALoadDuringTheWaitForTheWindowIsHeard() async throws {
+        let session = FakeSession(otherPlays: true, waits: true)
+        let engine = try makeEngine(session, synchronous: false)
+        try await playInFlight(engine, session)
+        engine.skip(to: 1)
+        session.finishOne()
+        try await waitUntil("the session is active") { session.isActive }
+        for _ in 0..<200 where !engine.isEngineRunning && !engine.isWaitingForWindow { await Task.yield() }
+        try engine.load([engine.tracks[1].url], startSeconds: 1)
+        try engine.play()
+        try await waitUntil("the engine starts") { engine.isEngineRunning && !engine.isActivatingSession }
+        XCTAssertTrue(engine.isPlaying)
+        try await waitUntil("the window") { !engine.isWaitingForWindow }
+        XCTAssertGreaterThan(try loudest(engine), 0.4)
+    }
+
     /// As the app does for a track outside the engine's window.
     func testALoadAndAPlayMeanwhileStartTheNewTrack() async throws {
         let session = FakeSession(otherPlays: true, waits: true)

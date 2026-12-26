@@ -40,6 +40,15 @@ actor Importer {
         case relinked(trackID: Int64, bytes: Int64)
         case failed(InboxReason)
         case cancelled
+
+        /// The track of the library whose bytes these are.
+        var knownTrackID: Int64? {
+            switch self {
+            case .duplicate(let trackID): return trackID
+            case .relinked(let trackID, _): return trackID
+            case .imported, .deferred, .failed, .cancelled: return nil
+            }
+        }
     }
 
     let layout: LibraryLayout

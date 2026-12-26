@@ -560,10 +560,8 @@ struct DiscoverLibrary {
             }
         },
         importRecord: { (kept: KeptRecord, folder: URL) async -> Set<Int> in
-            let names: Set<String> = await ImportCoordinator.shared.importRecord(folder: folder)
+            let paths: Set<String> = await ImportCoordinator.shared.importRecord(folder: folder)
             LibraryHost.shared.noteChange()
-            return Set(kept.places.filter { (place: Int) -> Bool in
-                names.contains(kept.trackURL(place, in: folder).lastPathComponent)
-            })
+            return Set(paths.compactMap { (path: String) -> Int? in kept.place(ofImportPath: path) })
         })
 }

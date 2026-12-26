@@ -269,6 +269,11 @@ crash payloads. Measurements for SPEC 12/19 come from here.
   `GuestShelf.onOwned` tells the player which guests are in the library now: `PlaybackQueue.replaceTracks` swaps them in the queue, not the
   one on the disc. `DiscoverLibrary` is the keeper's door to the library (live, demo, tests). `-discover.demoMetered 1` simulates a cellular network.
 
+## Deleting tracks (slice 9.1, ADR 0056)
+- `TrackDeletion` (one alert at the root) asks, then: `LibraryStore.deleteTracks` in one transaction, `PlayerModel.tracksDeleted`, the marks in memory,
+  `LibraryHost.noteChange`, `LibraryStorage.removeFiles`. Choosing several: `TrackSelection` in `TrackListScaffold`.
+- Migration 17: `id_floor` and its triggers; every insert of a track, album or artist takes its ID from `LibraryStore.newID(in:)`.
+
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
   `ScratchTouchView`, `ShellModel`; it follows `PlayerModel.onEngineCreated`) and the measurement bench of the

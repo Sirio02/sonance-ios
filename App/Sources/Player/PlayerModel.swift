@@ -532,11 +532,6 @@ final class PlayerModel {
         if !entries.isEmpty { remove(entryIDs: entries) }
         for trackID: Int64 in trackIDs { rows[trackID] = nil }
         staleRows.subtract(trackIDs)
-        // An album that went with its tracks leaves its ID too. Computed again at the next play where still needed.
-        computedPalettes = [:]
-        paletteAttempted = []
-        // Now: the stored queue must not find another track under one of these IDs.
-        if !entries.isEmpty { saveNow() }
     }
 
     // MARK: Engine window

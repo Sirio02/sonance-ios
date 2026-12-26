@@ -402,6 +402,9 @@ public final class PlaybackEngine {
             graph.controls.setGate(open: playing, snap: .toTarget)
             settledLoadPending = playing
             isPlaying = playing
+            // A start that waited for the old window belongs to the old play: the next play opens the gate and starts the
+            // motor again (`takeSession` may still be waiting here).
+            if !playing { startWhenReady = false }
         }
     }
 

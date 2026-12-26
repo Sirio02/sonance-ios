@@ -129,9 +129,13 @@ extension Importer {
                 if Task.isCancelled { return await stop(batch) }
                 progress.currentIndex = min(counts.total, counts.processed + 1)
                 publish()
-                let outcome: ItemOutcome
+                var outcome: ItemOutcome
                 do {
                     outcome = try await process(item, source: source)
+                    // The track this file is a copy of was deleted while the file was read (ADR 0056): it is a new one.
+                    if let known: Int64 = outcome.knownTrackID, try await store.track(id: known) == nil {
+                        outcome = try await process(item, source: source)
+                    }
                 } catch {
                     DiagLog.log("import: stopped, storage or database error (\(Importer.errorCode(error)))")
                     failure = failure(for: error)
@@ -310,6 +314,10 @@ extension Importer {
     /// The library had the file already: the track stays as it is and learns where the file is from (ADR 0053).
     private func addOrigin(of item: ImportItemRecord, source: any ImportSource, trackID: Int64) async throws {
         guard let origin: TrackOrigin = source.recordFacts(forRelativePath: item.relativePath)?.origin else { return }
-        try await store.addOrigin(trackID: trackID, origin)
+        do {
+            try await store.addOrigin(trackID: trackID, origin)
+        } catch LibraryError.notFound {
+            // Deleted a moment ago: nobody needs to know where it came from.
+        }
     }
 }

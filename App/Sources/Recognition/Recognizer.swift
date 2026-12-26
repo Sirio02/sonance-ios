@@ -467,6 +467,8 @@ actor Recognizer {
             if !stored { return .skipped }
             session[keyPath: count] += 1
             return .changed
+        } catch LibraryError.notFound {
+            return .skipped  // deleted meanwhile (ADR 0056): not a failure, the page goes on
         } catch {
             session.writeFailures += 1
             return .unchanged

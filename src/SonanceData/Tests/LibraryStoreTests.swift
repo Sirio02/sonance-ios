@@ -57,12 +57,12 @@ final class LibraryStoreTests: XCTestCase {
         try db.configureForLibrary()
         let migrator: Migrator = try Migrator(LibrarySchema.migrations)
         XCTAssertEqual(migrator.latestVersion, LibrarySchema.latestVersion)
-        XCTAssertEqual(LibrarySchema.latestVersion, 16)
+        XCTAssertEqual(LibrarySchema.latestVersion, 17)
         let result: MigrationResult = try migrator.migrate(db)
-        XCTAssertEqual(result, MigrationResult(from: 0, to: 16))
+        XCTAssertEqual(result, MigrationResult(from: 0, to: 17))
         for table: String in [
             "artist", "album", "track", "track_artist", "track_search", "artist_photo_choice", "play_event", "playlist",
-            "playlist_item", "track_loudness", "track_origin",
+            "playlist_item", "track_loudness", "track_origin", "id_floor",
         ] {
             let found: Int64 = try scalarInt(db, "SELECT count(*) FROM sqlite_master WHERE name = '\(table)'")
             XCTAssertEqual(found, 1, "missing table \(table)")
@@ -608,6 +608,15 @@ final class LibraryStoreTests: XCTestCase {
         let again: TrackRecord = try await store.insertTrack(makeTrack(2))
         let ratings: [Int64: TrackRating] = try await store.ratings()
         XCTAssertNil(ratings[again.id])
+        XCTAssertGreaterThan(again.id, ids[3])
+
+        // The last ones too: a stored queue, or work under way, never finds another track under an old ID (migration 17).
+        let lastAlbum: Int64 = try XCTUnwrap(try await store.track(id: ids[3])?.albumID)
+        _ = try await store.deleteTracks(ids: [ids[3], again.id])
+        let next: TrackRecord = try await store.insertTrack(makeTrack(
+            5, artists: [ArtistCredit(name: "Newcomer")], album: AlbumRef(title: "Newer")))
+        XCTAssertGreaterThan(next.id, again.id)
+        XCTAssertGreaterThan(try XCTUnwrap(next.albumID), lastAlbum)
         let nothing: [String] = try await store.deleteTracks(ids: [])
         XCTAssertEqual(nothing, [])
     }

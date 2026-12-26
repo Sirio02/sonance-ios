@@ -48,6 +48,13 @@ struct KeptRecord: Codable, Sendable, Equatable {
         return folder.appending(path: "\(place).\(KeptRecord.fileExtension(of: record.tracks[place]))", directoryHint: .notDirectory)
     }
 
+    /// The import calls a file "<place>/<its name on the site>" (`DiscoverImportSource.listFiles`).
+    func place(ofImportPath path: String) -> Int? {
+        guard let first: Substring = path.split(separator: "/", omittingEmptySubsequences: true).first,
+            let place: Int = Int(first), places.contains(place) else { return nil }
+        return place
+    }
+
     static func coverURL(in folder: URL) -> URL {
         return folder.appending(path: coverName, directoryHint: .notDirectory)
     }
@@ -127,11 +134,11 @@ struct DiscoverImportSource: ImportSource {
     }
 
     func fileURL(forRelativePath relativePath: String) -> URL? {
-        return place(of: relativePath).map { (place: Int) -> URL in kept.trackURL(place, in: folder) }
+        return kept.place(ofImportPath: relativePath).map { (place: Int) -> URL in kept.trackURL(place, in: folder) }
     }
 
     func recordFacts(forRelativePath relativePath: String) -> ImportRecordFacts? {
-        guard let place: Int = place(of: relativePath) else { return nil }
+        guard let place: Int = kept.place(ofImportPath: relativePath) else { return nil }
         let summary: DiscoverSummary = kept.record.summary
         let track: DiscoverTrack = kept.record.tracks[place]
         let cover: TagArtwork? = (try? Data(contentsOf: KeptRecord.coverURL(in: folder))).map { (data: Data) -> TagArtwork in
@@ -146,12 +153,6 @@ struct DiscoverImportSource: ImportSource {
 
     func finish() {
         try? FileManager.default.removeItem(at: folder)
-    }
-
-    private func place(of relativePath: String) -> Int? {
-        guard let first: Substring = relativePath.split(separator: "/", omittingEmptySubsequences: true).first,
-            let place: Int = Int(first), kept.places.contains(place) else { return nil }
-        return place
     }
 
     /// The last part of the name on the site, when the import would take it.

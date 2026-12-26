@@ -468,6 +468,19 @@ final class DiscoverKeeperTests: XCTestCase {
         XCTAssertEqual(origins.count, 3)
     }
 
+    /// With the real importer: the keeper's fake cannot tell what the import calls a file (review of 9.1).
+    func testAFileThatIsNoGoodIsNamedByItsPlace() async throws {
+        let importer: Importer = try makeImporter()
+        let porto: DiscoverRecord = try record(ext: "wav")
+        let folder: URL = try fill(porto, places: [0, 1, 2])
+        let kept: KeptRecord = try XCTUnwrap(KeptRecord.read(from: folder))
+        try Data("not audio at all".utf8).write(to: kept.trackURL(1, in: folder))
+        let result: ImportEnqueueResult = await importer.importRecord(folder: folder)
+        XCTAssertEqual(result.refusedPaths.compactMap(kept.place(ofImportPath:)), [1])
+        let tracks: [ImportedTrackInfo] = await importer.libraryTracks()
+        XCTAssertEqual(tracks.map(\.title).sorted(), ["Brano 1", "Brano 3"])
+    }
+
     func testAFileTheLibraryHadKeepsItsNameAndLearnsItsOrigin() async throws {
         let importer: Importer = try makeImporter()
         let porto: DiscoverRecord = try record(tracks: 1, ext: "wav")

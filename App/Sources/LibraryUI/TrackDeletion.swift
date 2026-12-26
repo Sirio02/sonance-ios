@@ -102,7 +102,8 @@ final class TrackDeletion {
         DiagLog.log("library: deleted tracks=\(gone.count) files=\(removed)/\(names.count)")
     }
 
-    /// SQLite may give the ID of a deleted track to the next one that comes in: nobody may remember it.
+    /// What is shown or played goes at once. IDs kept elsewhere (the stored queue, work under way) find no track: an ID is
+    /// never given twice (migration 17).
     private static func tell(_ gone: Set<Int64>) {
         TrackRatings.shared.forget(gone)
         LyricsLibrary.shared.forget(gone)

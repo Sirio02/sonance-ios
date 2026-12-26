@@ -25,6 +25,7 @@ public enum LibrarySchema {
         Migration(version: 14, name: "playlists: playlist, playlist_item", sql: LibrarySchema.migration14),
         Migration(version: 15, name: "loudness: track_loudness; statistics index", sql: LibrarySchema.migration15),
         Migration(version: 16, name: "discover: track_origin", sql: LibrarySchema.migration16),
+        Migration(version: 17, name: "deletion: id_floor", sql: LibrarySchema.migration17),
     ]
 
     // Conventions for every table below:
@@ -467,5 +468,28 @@ public enum LibrarySchema {
             PRIMARY KEY (track_id, item_id, file_name)
         ) STRICT, WITHOUT ROWID;
         CREATE INDEX track_origin_by_item ON track_origin(item_id);
+        """
+
+    // Migration 17 (slice 9.1, ADR 0056): the ID of a deleted track, album or artist is never given again.
+    // - Without `AUTOINCREMENT` SQLite gives the highest ID again once its row is gone, and the app remembers IDs outside the
+    //   database: the stored queue, a page of tracks being recognized or measured, the albums an import has finished.
+    // - `id_floor` holds the highest ID ever deleted; `LibraryStore.newID` starts above it. A trigger, so that every way a
+    //   row can go is covered. `AUTOINCREMENT` itself would need the three tables to be built again.
+    static let migration17: String = """
+        CREATE TABLE id_floor (
+            name   TEXT    PRIMARY KEY,
+            value  INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID;
+        INSERT INTO id_floor (name, value) VALUES ('track', 0), ('album', 0), ('artist', 0);
+
+        CREATE TRIGGER track_id_floor AFTER DELETE ON track BEGIN
+            UPDATE id_floor SET value = old.id WHERE name = 'track' AND value < old.id;
+        END;
+        CREATE TRIGGER album_id_floor AFTER DELETE ON album BEGIN
+            UPDATE id_floor SET value = old.id WHERE name = 'album' AND value < old.id;
+        END;
+        CREATE TRIGGER artist_id_floor AFTER DELETE ON artist BEGIN
+            UPDATE id_floor SET value = old.id WHERE name = 'artist' AND value < old.id;
+        END;
         """
 }

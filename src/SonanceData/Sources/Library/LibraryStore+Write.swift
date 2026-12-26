@@ -157,6 +157,19 @@ extension LibraryStore {
         return result
     }
 
+    /// Above every ID the table has or had (migration 17). `table`: "track", "album" or "artist".
+    func newID(in table: String) throws -> Int64 {
+        let found: [Int64] = try query(
+            """
+            SELECT max(COALESCE((SELECT value FROM id_floor WHERE name = ?), 0),
+                       COALESCE((SELECT max(id) FROM \(table)), 0)) + 1
+            """,
+            [.text(table)]
+        ) { (row: SQLiteStatement) -> Int64 in row.columnInt64(at: 0) }
+        guard let id: Int64 = found.first else { throw LibraryError.notFound }
+        return id
+    }
+
     func insertRows(_ new: NewTrack, now: Int64) throws -> Int64 {
         let credits: [CleanCredit] = LibraryStore.cleanCredits(new.artists)
         let resolved: Resolved = try resolve(credits: credits, album: new.album, year: new.year, now: now)
@@ -189,14 +202,14 @@ extension LibraryStore {
         _ = try run(
             """
             INSERT INTO track (
-                content_hash, file_ext, byte_size, duration_ms, sample_rate, channels, codec,
+                id, content_hash, file_ext, byte_size, duration_ms, sample_rate, channels, codec,
                 title, title_key, version, album_id, track_no, disc_no, year, genre, source_name,
                 rec_state, rec_score, rec_source, rec_reason, recording_mbid,
                 rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, itunnorm_gain_db,
                 added_at, updated_at, partial_key, source_folder, artist_key, isrc
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            identity + descriptive + recognition + loudness + partial
+            [.integer(try newID(in: "track"))] + identity + descriptive + recognition + loudness + partial
         )
         let trackID: Int64 = connection.lastInsertRowID
         if let albumID: Int64 = resolved.albumID, let groupID: String = new.releaseGroupMBID, !groupID.isEmpty {
@@ -247,8 +260,8 @@ extension LibraryStore {
         }
         if let id: Int64 = found.first { return id }
         _ = try run(
-            "INSERT INTO artist (name, name_key, created_at) VALUES (?, ?, ?)",
-            [.text(name), .text(key), .integer(now)]
+            "INSERT INTO artist (id, name, name_key, created_at) VALUES (?, ?, ?, ?)",
+            [.integer(try newID(in: "artist")), .text(name), .text(key), .integer(now)]
         )
         return connection.lastInsertRowID
     }
@@ -268,8 +281,8 @@ extension LibraryStore {
             return id
         }
         _ = try run(
-            "INSERT INTO album (title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, ?, ?)",
-            [.text(title), .text(key), .optionalInteger(artistID), .optionalInt(year), .integer(now)]
+            "INSERT INTO album (id, title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [.integer(try newID(in: "album")), .text(title), .text(key), .optionalInteger(artistID), .optionalInt(year), .integer(now)]
         )
         return connection.lastInsertRowID
     }

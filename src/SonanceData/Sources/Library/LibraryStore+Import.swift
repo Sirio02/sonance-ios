@@ -224,7 +224,7 @@ extension LibraryStore {
 
     /// The file was already in the library (`trackID` is the track that holds it, when known). An item can never be
     /// left queued with a stored track of its own (`importTrack` stores both in one transaction), so a duplicate is
-    /// always a duplicate.
+    /// always a duplicate. A track deleted a moment ago (ADR 0056) is not named.
     public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws {
         try updateImportItem(itemID: itemID, state: .duplicate, reason: nil, trackID: trackID, albumArtistTagged: false)
     }
@@ -244,7 +244,7 @@ extension LibraryStore {
     ) throws {
         let changed: Int = try run(
             """
-            UPDATE import_item SET state = ?, reason = ?, track_id = ?, album_artist_tagged = ?, updated_at = ?
+            UPDATE import_item SET state = ?, reason = ?, track_id = (SELECT id FROM track WHERE id = ?), album_artist_tagged = ?, updated_at = ?
             WHERE id = ?
             """,
             [
@@ -452,8 +452,8 @@ extension LibraryStore {
             number += 1
         }
         _ = try run(
-            "INSERT INTO album (title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, NULL, ?)",
-            [.text(title), .text(newKey), .integer(variousID), .integer(now)]
+            "INSERT INTO album (id, title, title_key, album_artist_id, year, created_at) VALUES (?, ?, ?, ?, NULL, ?)",
+            [.integer(try newID(in: "album")), .text(title), .text(newKey), .integer(variousID), .integer(now)]
         )
         return connection.lastInsertRowID
     }

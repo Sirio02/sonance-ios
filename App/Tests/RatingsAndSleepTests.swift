@@ -32,8 +32,7 @@ final class RatingsAndSleepTests: XCTestCase {
         XCTAssertEqual(writes, ["7:1", "7:-1", "7:0"], "written in the order of the taps")
     }
 
-    /// SQLite may give the ID of a deleted track to the next one (ADR 0056).
-    func testADeletedTrackLeavesNoRatingToTheNextOneWithItsID() async {
+    func testADeletedTrackLeavesNoRating() async {
         let log: WriteLog = WriteLog()
         let ratings: TrackRatings = TrackRatings(writer: { (id: Int64, value: Int) in
             await log.add(id, value)

@@ -90,7 +90,7 @@ final class ImportCoordinator {
 
     /// A record of "Scopri" downloaded whole: returns when the importer is idle again. The folder is gone when the
     /// record is in the library, and there when the work is only suspended.
-    /// Returns the names of the files that are no good.
+    /// Returns the files that are no good, as the import calls them (`KeptRecord.place(ofImportPath:)`).
     func importRecord(folder: URL) async -> Set<String> {
         guard let importer: Importer = importer else { return [] }
         return await importer.importRecord(folder: folder).refusedPaths

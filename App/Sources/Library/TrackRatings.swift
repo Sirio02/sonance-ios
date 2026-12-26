@@ -58,13 +58,13 @@ final class TrackRatings {
     /// «Non mi piace» on, or off when it already was.
     func toggleDislike(_ trackID: Int64) { rate(trackID, isDisliked(trackID) ? 0 : -1) }
 
-    /// These tracks left the library; a new one may take the ID.
+    /// These tracks left the library.
     func forget(_ trackIDs: Set<Int64>) {
         if !liked.isDisjoint(with: trackIDs) { liked.subtract(trackIDs) }
         if !disliked.isDisjoint(with: trackIDs) { disliked.subtract(trackIDs) }
         for trackID: Int64 in trackIDs {
             saved[trackID] = nil
-            // Not back to 0: a write on its way must not take a rating of the next track with this ID for its own.
+            // A write on its way that fails must not bring the old rating back.
             if let change: Int = changes[trackID] { changes[trackID] = change + 1 }
         }
     }
