@@ -162,7 +162,8 @@ enum TrackDeletionText {
     }
 
     static func message(_ request: TrackDeletion.Request) -> String {
-        let space: String = BackupText.bytes(request.bytes)
+        // The number and its unit stay on one line.
+        let space: String = BackupText.bytes(request.bytes).replacingOccurrences(of: " ", with: "\u{00A0}")
         if request.trackIDs.count == 1 {
             return String(
                 localized:

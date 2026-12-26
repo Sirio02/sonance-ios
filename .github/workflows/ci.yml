@@ -164,6 +164,7 @@ jobs:
               -only-testing:SonanceUITests/StatesUITests/testDiscoverKeep
               -only-testing:SonanceUITests/StatesUITests/testDiscoverKeepStates
               -only-testing:SonanceUITests/StatesUITests/testDeleteTracks
+              -only-testing:SonanceUITests/StatesUITests/testDeleteAlbum
               -only-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
           - shard: rest
             tests: >-
@@ -193,6 +194,7 @@ jobs:
               -skip-testing:SonanceUITests/StatesUITests/testDiscover
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverStates
               -skip-testing:SonanceUITests/StatesUITests/testDeleteTracks
+              -skip-testing:SonanceUITests/StatesUITests/testDeleteAlbum
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverLargeText
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverEnglish
               -skip-testing:SonanceUITests/StatesUITests/testDiscoverListen

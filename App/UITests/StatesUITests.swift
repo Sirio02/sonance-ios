@@ -858,8 +858,12 @@ final class StatesUITests: XCTestCase {
             XCTAssertFalse(
                 app.buttons[identifier.replacingOccurrences(of: "select", with: "track")].exists, "still in the list")
         }
+    }
 
-        app.segmentedControls.buttons["Album"].tap()
+    /// Its own launch: `-library.section` wins over a tap on the picker.
+    func testDeleteAlbum() {
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        app.buttons["tab.library"].tap()
         let album = app.buttons["library.album.1"]
         XCTAssertTrue(album.waitForExistence(timeout: 10), "missing the album")
         settle(seconds: 0.8)
@@ -871,6 +875,7 @@ final class StatesUITests: XCTestCase {
         let whole = app.buttons["album.menu.delete"]
         XCTAssertTrue(whole.waitForExistence(timeout: 5), "the album's menu did not open")
         whole.tap()
+        let question = app.alerts.firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked for the album")
         settle(seconds: 0.8)
         keep("234-elimina-album", app)
