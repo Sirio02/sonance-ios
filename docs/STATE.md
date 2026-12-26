@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.2 ·
-**Now: close slice 8.3**: code, reviews and QA done; one CI shard and `main` left (step 1). Branch `wip/slice-8.3`.
+Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.3 ·
+**Now: the user's trial of IPA #63 on the iPhone** (step 1), then gate 8. No branch open.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -17,17 +17,15 @@ Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `re
   read: they do not forbid this use (ADR 0051). Review: 15 findings fixed.
 - **Slices 8.1, 8.2** (12-25, no IPA, ADR 0052): the pages of Discover; a record plays on the disc as a guest that leaves no trace.
 - **Slice 8.3** (12-26, IPA #63, ADR 0053): a record of Discover into the library (migration 16). Fable review: 8 findings, 6 fixed,
-  F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`.
+  F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`. CI run 51863377258 green, 9 of 9 (`6957e13`, the code of the IPA).
 
 ## First step on resume
-1. **Close 8.3.** CI run 51863377258 on `6957e13` (the last code): all green, but the UI shard "rest" never got a Mac, twice; third attempt queued 12-26, 10:05 UTC.
-   Green: go on. Cancelled with 0 steps: `bash tmp/rerun-until.sh 51863377258`. A real failure: fix it, and the IPA is built again.
-   IPA #63 (run 51869062845, same commit) is in the user's Downloads, not to be installed before the shard is green. Then: the screenshots of "rest"
-   touched after the QA (`3d42b32..6957e13`), this file, privacy check, push the branch (its last commit, docs only, is local), fast-forward `main` (skill `slice-close`). **Then the user's trial** with
-   `reports/slice-8.3-prova.md` (app backup first: migration 16 does not go back). In the report: `free space read in` (F3: if it is there, move the
-   read off the main actor), `discover: track in`, `selftest: memory` (the peak iOS keeps, limit 200).
+1. **The user's trial of #63** (`Sonance-b63.ipa`, in the user's Downloads) with `reports/slice-8.3-prova.md`: app backup first, migration 16 does
+   not go back. In the report: `free space read in` (F3: if it is there, move the read off the main actor), `discover: track in`,
+   `selftest: memory` (the peak iOS keeps, limit 200). A defect found: fix it on a new branch, IPA #64.
 2. **Gate 8:** `docs/BACKLOG.md` "Phase 8" (O1: artist photo and lyrics looked up by name for music of Discover), subagent analysis, plan of Phase 9 (I-01).
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
+   A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
 4. **Defects for gate 8:** pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by
    two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler, 8 by Fable; Fable's fixes (Opus) 2 by `/code-review`, 0 by CI and QA.
 5. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
