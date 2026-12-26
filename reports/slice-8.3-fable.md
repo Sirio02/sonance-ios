@@ -22,6 +22,25 @@ import interrotto, coda già in ascolto quando il disco entra in libreria).
 | F7 | bassa | «Svuota» / pulizia della cartella temporanea contro un brano pronto che sta per essere aperto |
 | F8 | bassa | Un file che l'import rifiuta resta «pronto» nella cartella temporanea: «Aggiungi i brani mancanti» lo ricopia e fallisce di nuovo |
 
+## Che cosa ne è stato fatto (26/12, Opus)
+
+| # | Esito |
+|---|---|
+| F1 | Corretto: una cartella per ogni tentativo; un batch con la cartella sparita è lasciato cadere, niente nell'Inbox |
+| F2 | Corretto (scelta dell'utente): la coda passa alla libreria da sola, tranne il brano sul piatto |
+| F3 | Da misurare sull'iPhone: riga di log `free space read in` sopra 8 ms |
+| F4 | Corretto: 2.400 s per file. La ripresa a metà file non c'è |
+| F5 | Corretto: fase «Cerco la copertina…» con «Annulla», una ricerca alla volta |
+| F6 | Corretto: una rete non ancora nota vale come rete a consumo |
+| F7 | Corretto: il brano sparito viene richiesto. **Senza test**: servirebbe creare il motore audio, che questi test evitano |
+| F8 | Non corretto: riscaricare darebbe gli stessi byte e costerebbe traffico. Nel backlog |
+| N4 | Corretto: conta se almeno metà dell'album viene da Scopri |
+| N1, N2, N3, N5 | Nel backlog |
+| O1 | Al gate 8 |
+
+La `/code-review` sulle correzioni ha trovato 2 difetti, corretti: titolo vecchio nel player per un brano modificato dopo l'aggiunta, e
+la prima versione di N4, che bastava un brano dell'utente a disattivare.
+
 ## Difetti
 
 ### F1 — «Annulla» dopo un import interrotto lascia il batch (medio-bassa)

@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-25 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.2 ·
-**Now: slice 8.3** (a record of Discover into the library, ADR 0053), code done, Fable review done; **its fixes, full CI, IPA to do**. Branch `wip/slice-8.3`.
+Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.2 ·
+**Now: close slice 8.3**: code, reviews and QA done; one CI shard, IPA #63 and `main` left (step 1). Branch `wip/slice-8.3`.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -16,21 +16,20 @@ Updated: 2026-12-25 (s36) · Phase: **8 — Discover** (plan approved 12-24: `re
 - **Slice 8.0** (12-24, no IPA): Discover without UI: rules, names, draw, `DiscoverProvider`; the self-test reads the memory peak iOS keeps. Terms of the site
   read: they do not forbid this use (ADR 0051). Review: 15 findings fixed.
 - **Slices 8.1, 8.2** (12-25, no IPA, ADR 0052): the pages of Discover; a record plays on the disc as a guest that leaves no trace.
+- **Slice 8.3** (12-26, IPA #63 being built, ADR 0053): a record of Discover into the library (migration 16). Fable review: 8 findings, 6 fixed,
+  F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`.
 
-## First step on resume: Opus 5.6, effort high (the Fable review is done)
-1. **Fable review done** (s36, read-only): `reports/slice-8.3-fable.md`, 8 findings, 5 nits, 1 open point. F1 (cancel after an import cut
-   short leaves the batch: Inbox entries, a new folder deleted) and F2 (the queue in play keeps its guests after the record is in) first.
-   F2 is Fable's reading of ADR 0053 #9: fix it, or write "at the tap only" in the ADR. F3 and F4 want a measure on the device.
-   O1 (artist photo and lyrics looked up by name for music of Discover) goes to gate 8.
-2. **Opus:** fix the findings, `/code-review` on those commits, push, `gh workflow run ci.yml --ref wip/slice-8.3` (cancel the push run it
-   doubles), QA only of the shots that change, IPA #63 to Downloads, checklist `reports/slice-8.3-prova.md`, `main`. The user makes an app
-   backup before installing: migration 16 does not go back.
-3. **CI so far:** app code of `92663ec` passed every job and UI test at least once. The ten UI failures of 12-25 fell in the first minutes of
-   a shard on a loaded Simulator, no defect of the app found; the last fix (long press of 4 s) never ran yet. The shards wait up to 6 min
-   and print what holds the machine (ADR 0023): read it at the next run.
-4. **Defects for gate 8**, all fixed but Fable's: pages by Sonnet 17 (6 read by Opus, 7 by
-   `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by two `/code-review`; 8.3 (Opus) 8 by
-   `/code-review`, 1 by the compiler, 0 by QA; Fable 8 (2 medium-low, 6 low), open.
+## First step on resume
+1. **Close 8.3.** CI run 51863377258 on `6957e13` (the last code): all green, but the UI shard "rest" never got a Mac; its rerun was queued on 12-26.
+   Green: go on. Cancelled with 0 steps: `bash tmp/rerun-until.sh 51863377258`. A real failure: fix it, and the IPA is built again.
+   IPA: run 51869062845 (#63, same commit, queued on 12-26): download it to the user's Downloads as `Sonance-b63.ipa`. Then update this file, privacy
+   check, push the branch (its last commit, docs only, is local), fast-forward `main` (skill `slice-close`). **Then the user's trial** with
+   `reports/slice-8.3-prova.md` (app backup first: migration 16 does not go back). In the report: `free space read in` (F3: if it is there, move the
+   read off the main actor), `discover: track in`, `selftest: memory` (the peak iOS keeps, limit 200).
+2. **Gate 8:** `docs/BACKLOG.md` "Phase 8" (O1: artist photo and lyrics looked up by name for music of Discover), subagent analysis, plan of Phase 9 (I-01).
+3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
+4. **Defects for gate 8:** pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by
+   two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler, 8 by Fable; Fable's fixes (Opus) 2 by `/code-review`, 0 by CI and QA.
 5. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
    user: never commit it. In `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
 
@@ -49,6 +48,7 @@ tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048
   files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-26: a queue of guests goes on from the library by itself once the record is in, except the track on the disc (ADR 0053 #9).
 - 12-25: "Ascolta" lets the music that plays go on until the track is ready; the first track is brought ahead on Wi-Fi only (ADR 0052).
 - 12-24: Discover = niche free music only: Internet Archive with a Creative Commons licence, no YouTube at all, no Audius for now; the uncertainty on the
   site's terms is accepted (ADR 0051). Gate 7 passed. Subagents: Opus for audio, data, disc and reviews, smaller models for searches, documents, logs; the
