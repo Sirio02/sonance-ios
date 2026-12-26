@@ -1,6 +1,6 @@
 # STATE
-Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `reports/phase-9-piano.md`) · `main` = 8.3 ·
-**Gate 8 passed 12-26** (`reports/phase-8.md`). **Now: closing 9.0 + 9.1** (step 1). Branch `wip/slice-9.1`.
+Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `reports/phase-9-piano.md`) · `main` = 9.1 ·
+**Gate 8 passed 12-26** (`reports/phase-8.md`). **Now: the user tries IPA #64** (step 1), then slice 9.2.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -14,20 +14,20 @@ Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `r
   playlists (14), statistics, Disco dell'anno, postcard, even volume (15), motor, speed, run-out groove, patina, space, credits; mood trial removed. **Device
   12-24: passed**, self-test 20/21, none failed; memory 183 MB: not growth, the earlier maxima were read too rarely.
 - **Slice 8.0** (12-24, no IPA): Discover without UI: rules, names, draw, `DiscoverProvider`; the self-test reads the memory peak iOS keeps. Terms of the site
-  read: they do not forbid this use (ADR 0051). Review: 15 findings fixed.
-- **Slices 8.1, 8.2** (12-25, no IPA, ADR 0052): the pages of Discover; a record plays on the disc as a guest that leaves no trace.
+  read: they do not forbid this use (ADR 0051). **8.1, 8.2** (12-25, no IPA, ADR 0052): its pages; a record plays as a guest that leaves no trace.
 - **Slice 8.3** (12-26, IPA #63, ADR 0053): a record of Discover into the library (migration 16). Fable review: 8 findings, 6 fixed,
   F8 left (backlog), F3 to measure: `reports/slice-8.3-fable.md`. CI run 51863377258 green, 9 of 9. **Device 12-26: passed**,
   self-test 20/21, none failed; memory 174 MB in the test, 191 MB at the report (limit 200): `reports/slice-8.3-prova.md`.
+- **Slices 9.0, 9.1** (12-26, IPA **#64**, ADR 0054-0056): widget and background task removed, PCM memory given back, play over another app without a freeze;
+  **tracks can be deleted** (row, album, several, player; migration 17: an ID is never given twice). CI run 51981478895 green, 9 of 9. Device: not tried yet.
 
 ## First step on resume
-1. **Slices 9.0 and 9.1** (ADR 0054-0056, branch `wip/slice-9.1` on top of `wip/slice-9.0`): code written, 9.0 reviewed (5 findings, all fixed).
-   One full CI for both, `/code-review` of 9.1, checklist, QA, IPA #64, `main`. Then 9.2-9.5 as in the plan.
-2. To measure in #64: `selftest: memory` with `audio=` (goal: under 175 MB at the report), a play over another app without a freeze.
-3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
-   A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
-4. The OK to push / CI / IPA / `main` holds for all of Phase 9 (12-26). `.claude/settings.json` has a local change of the
-   user: never commit it. In `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
+1. **Device test of #64**: `reports/slice-9.1-prova.md` (backup first: the database goes to version 17). To measure: `selftest: memory` with `audio=`
+   (goal: under 175 MB at the report, 191 in #63), a play over another app without a freeze. The user sends the report and the whole log file.
+2. **Slice 9.2** (can start before the answer): big import, 1,000 and 10,000 fake files in a separate test library. Then 9.3-9.5 as in the plan.
+3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: the wait stays, it prevents false
+   failures. A shard may wait for a Mac in vain (0 steps): `bash tmp/rerun-until.sh <run>`, session open; `tmp/first-failure.sh <run>` (both not in git).
+4. The OK to push / CI / IPA / `main` holds for all of Phase 9 (12-26). `.claude/settings.json` has a local change of the user: never commit it.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
 0001-0019 stack, CI, signing, audio core, disc, tags · 0020 Gate 0b, C4 before 4.5 · 0021 recognition · 0022 storage root · 0023 CI gates ·

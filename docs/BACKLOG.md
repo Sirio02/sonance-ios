@@ -86,6 +86,12 @@ it ships. Source in brackets.
   source off a record says "In coda"; **N5** `PlayerModel.fileURL(of:)` asks the shared shelf (only tests have another).
 
 ## Phase 9
+- 9.1 QA (nits, for 9.5): "Elimina (2)" of the selection bar has the accent colour, not red (232); the title is cut while selecting; at large
+  text "Timer di spegnimen-to" and "Statisti-che" break; the search field covers the text of an empty state; the disabled shuffle is faint;
+  the mini-vinyl lies over the count of a record being added (202). [9.1 QA]
+- 9.1 QA, phase7 shots (nits, for 9.5; age not checked): the ring of the disc cuts "Disco dell'anno" and titles of about 15 characters with
+  free arc left (169-172, 237); a black band behind the search field of the Playlist section (157, 161, 162); the title "Edit..." cut at large text (156);
+  the mini-vinyl over the preamp value at rest (118-121) and near a heading (165). Shots: 167 does not show the motor sliders. [9.1 QA]
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]
 
 ## CI, seen once
