@@ -277,35 +277,66 @@ final class PlaybackEngineSessionTests: XCTestCase {
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
     }
 
-    /// As on the device: the decoder works by itself, and the new track may not be decoded yet when the session is active.
-    func testAStartThatWaitsForItsWindowEndsTheActivationToo() async throws {
+    // MARK: The window is late
+
+    /// As on the device: the decoder works by itself. The session is active and the play waits for its window.
+    private func playWaitingForItsWindow() async throws -> (engine: PlaybackEngine, session: FakeSession) {
         let session = FakeSession(otherPlays: true, waits: true)
         let engine = try makeEngine(session, synchronous: false)
-        try await playInFlight(engine, session)
+        engine.withholdsWindow = true
         engine.skip(to: 1)
+        try await playInFlight(engine, session)
         session.finishOne()
-        try await waitUntil("the engine starts") { engine.isEngineRunning && !engine.isActivatingSession }
-        XCTAssertTrue(engine.isPlaying)
-        XCTAssertFalse(engine.isWaitingForWindow)
+        try await waitUntil("the play waits for its window") { engine.startWhenReady }
         XCTAssertTrue(session.isActive)
+        XCTAssertTrue(engine.isActivatingSession)
+        XCTAssertFalse(engine.isEngineRunning)
+        return (engine, session)
+    }
+
+    private func soundStarts(_ engine: PlaybackEngine, line: UInt = #line) async throws {
+        try await waitUntil("the engine starts", line: line) { engine.isEngineRunning && !engine.isActivatingSession }
+        XCTAssertTrue(engine.isPlaying, line: line)
+        XCTAssertGreaterThan(try loudest(engine), 0.4, "nothing is heard", line: line)
+    }
+
+    func testAPlayThatWaitsForItsWindowStartsWithIt() async throws {
+        let (engine, session) = try await playWaitingForItsWindow()
+        engine.withholdsWindow = false
+        try await soundStarts(engine)
         XCTAssertEqual(session.calls.count, 1)
     }
 
-    /// The new track comes while the first one waits for its window, with the session active already: it must be heard.
-    func testALoadDuringTheWaitForTheWindowIsHeard() async throws {
-        let session = FakeSession(otherPlays: true, waits: true)
-        let engine = try makeEngine(session, synchronous: false)
-        try await playInFlight(engine, session)
-        engine.skip(to: 1)
+    func testAPauseDuringTheWaitGivesTheSessionBack() async throws {
+        let (engine, session) = try await playWaitingForItsWindow()
+        engine.pause()
+        try await waitUntil("the session is given back") { session.calls.count == 2 }
         session.finishOne()
-        try await waitUntil("the session is active") { session.isActive }
-        for _ in 0..<200 where !engine.isEngineRunning && !engine.isWaitingForWindow { await Task.yield() }
+        try await waitUntil("the end") { !engine.isActivatingSession }
+        XCTAssertFalse(session.isActive)
+        XCTAssertFalse(engine.isEngineRunning)
+        XCTAssertFalse(engine.isPlaying)
+    }
+
+    /// The motor of the new track was off and its gate closed: the player said "playing" and nothing was heard.
+    func testALoadDuringTheWaitIsHeard() async throws {
+        let (engine, session) = try await playWaitingForItsWindow()
         try engine.load([engine.tracks[1].url], startSeconds: 1)
         try engine.play()
-        try await waitUntil("the engine starts") { engine.isEngineRunning && !engine.isActivatingSession }
-        XCTAssertTrue(engine.isPlaying)
-        try await waitUntil("the window") { !engine.isWaitingForWindow }
-        XCTAssertGreaterThan(try loudest(engine), 0.4)
+        engine.withholdsWindow = false
+        try await soundStarts(engine)
+        XCTAssertEqual(session.calls.count, 1)
+    }
+
+    /// The engine has just started and `takeSession` has not looked yet.
+    func testAPauseAndAPlayRightAfterTheStartAreHeard() async throws {
+        let (engine, _) = try await playWaitingForItsWindow()
+        engine.withholdsWindow = false
+        for _ in 0..<1_000_000 where !engine.isEngineRunning { await Task.yield() }
+        XCTAssertTrue(engine.isEngineRunning)
+        engine.pause()
+        try engine.play()
+        try await soundStarts(engine)
     }
 
     /// As the app does for a track outside the engine's window.

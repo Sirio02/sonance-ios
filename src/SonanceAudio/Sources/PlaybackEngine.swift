@@ -240,7 +240,9 @@ public final class PlaybackEngine {
     /// Background feeding: polls the held target every few milliseconds until it is released.
     private var holdTask: Task<Void, Never>?
     /// `play()` found the engine stopped while a target was held: start once it is released.
-    private var startWhenReady = false
+    private(set) var startWhenReady = false
+    /// For the tests: the window never arrives while this is true.
+    var withholdsWindow = false
     /// Attribution (`onStarved`): the engine's last event and its time (`systemUptime`), and the starved count
     /// (the render state's own counter) at the last report.
     private var lastEvent: (kind: EngineEventKind, time: Double) = (.none, 0)
@@ -568,7 +570,7 @@ public final class PlaybackEngine {
         let failed = feeder.targetFailed(token: target.token)
         let waiting = running || startWhenReady
         let late = waiting && ProcessInfo.processInfo.systemUptime - target.asked > Self.holdTimeout
-        guard ready || failed || late else {
+        guard ready || failed || late, !withholdsWindow else {
             scheduleHoldCheck()
             return
         }
@@ -814,8 +816,10 @@ public final class PlaybackEngine {
         outputVolume = 1  // a fade of the app (sleep timer) never outlives the stop it led to
         let began: Double = ProcessInfo.processInfo.systemUptime
         if let session {
-            if sessionTask != nil {
-                isPlaying = true  // the activation under way serves this play too
+            // The activation under way serves this play too. Not once the engine runs: `takeSession` looks every 4 ms, and in
+            // between a pause has stopped the motor, which only `startSound` starts again.
+            if sessionTask != nil && !graph.engine.isRunning {
+                isPlaying = true
                 return
             }
             do {
