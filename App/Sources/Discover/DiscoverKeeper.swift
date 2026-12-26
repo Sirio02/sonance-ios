@@ -455,10 +455,10 @@ final class DiscoverKeeper {
                 return
             }
             self.set(job.id, .importing)
-            await self.library.importRecord(job.kept, job.folder)
+            var refused: Set<Int> = await self.library.importRecord(job.kept, job.folder)
             // Cut short by the background, and the app is in front again.
             if KeptRecord.exists(in: job.folder), self.isInFront() {
-                await self.library.importRecord(job.kept, job.folder)
+                refused.formUnion(await self.library.importRecord(job.kept, job.folder))
             }
             await self.refresh(job.kept.record)
             self.tellPlayer(job.kept.record)
@@ -472,22 +472,20 @@ final class DiscoverKeeper {
                 let rows: [TrackRow?] = self.libraryRows(of: job.kept.record)
                 let added: Int = job.arrived.filter { (place: Int) -> Bool in rows[place] != nil }.count
                 DiagLog.log("discover: record ended tracks=\(job.arrived.count) added=\(added) gone=\(job.gone.count)")
-                self.noteRefusals(job, rows: rows)
+                self.noteRefusals(job, refused: refused)
                 if added > 0 { AccessibilityNotification.Announcement(String(localized: "In libreria")).post() }
             }
             self.step()
         }
     }
 
-    /// Files that came whole and are not in the library. The file goes from the temporary folder too: a bad copy of a good
-    /// track is downloaded again, not handed in again. An import the user stopped looks the same: hence two times.
-    private func noteRefusals(_ job: Job, rows: [TrackRow?]) {
-        // The library did not answer: nothing is known.
-        guard isKnown(job.kept.record) else { return }
+    /// Files that came whole and that the import found no good (not those of an import the user stopped). They go from the
+    /// temporary folder too: a bad copy of a good track is downloaded again, not handed in again. One that is on the disc
+    /// stays, and does not count: the next try would hand in the same bytes.
+    private func noteRefusals(_ job: Job, refused: Set<Int>) {
         let guests: [TrackRow] = shelf.rows(of: job.kept.record)
-        for place: Int in job.arrived where rows[place] == nil {
+        for place: Int in job.arrived where refused.contains(place) && shelf.discard(guests[place].id) {
             refusals[job.id, default: [:]][job.kept.record.tracks[place].fileName, default: 0] += 1
-            shelf.discard(guests[place].id)
         }
     }
 
@@ -523,8 +521,8 @@ struct DiscoverLibrary {
     let owned: @MainActor (DiscoverRecord) async -> [String: TrackRow]?
     /// Writes the cover in the folder. False when it cannot be had now; true also when the record has none.
     let savePicture: @MainActor (DiscoverRecord, URL) async -> Bool
-    /// Returns when the import is idle; the folder is gone when the record is in.
-    let importRecord: @MainActor (KeptRecord, URL) async -> Void
+    /// Returns when the import is idle, with the places whose file is no good; the folder is gone when the record is in.
+    let importRecord: @MainActor (KeptRecord, URL) async -> Set<Int>
 
     static let live: DiscoverLibrary = DiscoverLibrary(
         owned: { (record: DiscoverRecord) async -> [String: TrackRow]? in
@@ -561,8 +559,11 @@ struct DiscoverLibrary {
                 }.value
             }
         },
-        importRecord: { (_: KeptRecord, folder: URL) async in
-            await ImportCoordinator.shared.importRecord(folder: folder)
+        importRecord: { (kept: KeptRecord, folder: URL) async -> Set<Int> in
+            let names: Set<String> = await ImportCoordinator.shared.importRecord(folder: folder)
             LibraryHost.shared.noteChange()
+            return Set(kept.places.filter { (place: Int) -> Bool in
+                names.contains(kept.trackURL(place, in: folder).lastPathComponent)
+            })
         })
 }

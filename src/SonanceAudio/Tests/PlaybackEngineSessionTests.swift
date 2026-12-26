@@ -99,7 +99,7 @@ final class PlaybackEngineSessionTests: XCTestCase {
     /// Kept for the whole test: its end deletes the files the engine reads.
     private var directory: FixtureDirectory?
 
-    private func makeEngine(_ session: FakeSession) throws -> PlaybackEngine {
+    private func makeEngine(_ session: FakeSession, synchronous: Bool = true) throws -> PlaybackEngine {
         let directory = try FixtureDirectory()
         self.directory = directory
         var urls: [URL] = []
@@ -112,8 +112,8 @@ final class PlaybackEngineSessionTests: XCTestCase {
         }
         let engine = try PlaybackEngine(
             configuration: PlaybackEngine.Configuration(
-                outputSampleRate: rate, manualRendering: true, maximumFrameCount: 4_096, synchronousFeeding: true,
-                managesAudioSession: false),
+                outputSampleRate: rate, manualRendering: true, maximumFrameCount: 4_096,
+                synchronousFeeding: synchronous, managesAudioSession: false),
             session: session)
         try engine.load(urls)
         return engine
@@ -275,6 +275,20 @@ final class PlaybackEngineSessionTests: XCTestCase {
         XCTAssertGreaterThan(try loudest(engine), 0.4)
         XCTAssertEqual(engine.currentIndex, 1)
         XCTAssertEqual(engine.statistics.starvedFrames, 0)
+    }
+
+    /// As on the device: the decoder works by itself, and the new track may not be decoded yet when the session is active.
+    func testAStartThatWaitsForItsWindowEndsTheActivationToo() async throws {
+        let session = FakeSession(otherPlays: true, waits: true)
+        let engine = try makeEngine(session, synchronous: false)
+        try await playInFlight(engine, session)
+        engine.skip(to: 1)
+        session.finishOne()
+        try await waitUntil("the engine starts") { engine.isEngineRunning && !engine.isActivatingSession }
+        XCTAssertTrue(engine.isPlaying)
+        XCTAssertFalse(engine.isWaitingForWindow)
+        XCTAssertTrue(session.isActive)
+        XCTAssertEqual(session.calls.count, 1)
     }
 
     /// As the app does for a track outside the engine's window.

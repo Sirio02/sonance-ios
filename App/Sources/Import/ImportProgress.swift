@@ -110,6 +110,8 @@ struct ImportEnqueueResult: Sendable, Equatable {
     var listingFailed: Bool = false
     /// A restore is staged or waiting for the next launch (`RestoreGate`): nothing was listed, queued or touched.
     var blockedByRestore: Bool = false
+    /// `importRecord` only: the files that were judged no good.
+    var refusedPaths: Set<String> = []
 }
 
 /// A file in the Inbox "Da rivedere" (a failed import). The name is shown on screen only, never logged.

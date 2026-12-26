@@ -45,7 +45,7 @@ tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048
   files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
-- 12-26: Phase 9 plan approved, plus: tracks can be deleted (9.1), the welcome pages can be seen again from Impostazioni, the widget goes.
+- 12-26: Phase 9 plan approved, plus: tracks can be deleted (9.1; their plays go too, statistics included), the welcome pages can be seen again from Impostazioni, the widget goes.
 - 12-26: gate 8 passed. Phase 9: Sonnet for simple pages, Opus for audio, data, disc and reviews, Fable once for the final review. Artist photos and
   lyrics stay looked up by name for music of Discover too (O1). I-01: a trial to look at first, memory measured.
 - 12-26: a queue of guests goes on from the library by itself once the record is in, except the track on the disc (ADR 0053 #9).

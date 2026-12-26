@@ -1,4 +1,3 @@
-import AVFoundation
 import Observation
 import QuartzCore
 import SwiftUI
@@ -59,12 +58,12 @@ private final class HUDModel {
     }
 
     private static func compose(_ window: FrameSampler.Window, player: PlayerModel) -> String {
-        let session = AVAudioSession.sharedInstance()
+        let route = player.engine?.routeInfo  // not the session: it may keep the screen waiting during a play over another app
         let memory = DiagnosticsCenter.physFootprint().map { "\($0 / 1_048_576) MB" } ?? "?"
         return [
             String(format: "FPS %.0f · persi %d · max %.1f ms", window.fps, window.dropped, window.maxFrameMs),
             String(format: "MEM %@ · IO %.2f ms · outLat %.1f ms", memory,
-                   session.ioBufferDuration * 1000, session.outputLatency * 1000),
+                   (route?.ioBufferDuration ?? 0) * 1000, (route?.outputLatency ?? 0) * 1000),
             player.probes.soakSummary,
         ].joined(separator: "\n")
     }

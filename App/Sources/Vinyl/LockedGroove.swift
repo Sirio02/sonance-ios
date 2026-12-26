@@ -115,7 +115,9 @@ final class LockedGroove {
             isOn: isOn(), inFront: UIApplication.shared.applicationState != .background,
             isPlaying: PlayerModel.shared.isPlaying, isSelfTesting: PlayerModel.shared.isSelfTesting,
             reduceMotion: UIAccessibility.isReduceMotionEnabled, voiceOver: UIAccessibility.isVoiceOverRunning,
-            otherAudio: AVAudioSession.sharedInstance().isOtherAudioPlaying, handOnDisc: disc.isGestureActive)
+            // Not asked while Sonance is taking the sound from another app: the session may keep the screen waiting.
+            otherAudio: PlayerModel.shared.engine?.isActivatingSession != true
+                && AVAudioSession.sharedInstance().isOtherAudioPlaying, handOnDisc: disc.isGestureActive)
     }
 
     private func observe() {

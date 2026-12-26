@@ -11,7 +11,7 @@ extension DiscoverLibrary {
     static let demo: DiscoverLibrary = DiscoverLibrary(
         owned: { (record: DiscoverRecord) async -> [String: TrackRow]? in demoOwned[record.summary.id] ?? [:] },
         savePicture: { (_: DiscoverRecord, _: URL) async -> Bool in true },
-        importRecord: { (kept: KeptRecord, folder: URL) async in
+        importRecord: { (kept: KeptRecord, folder: URL) async -> Set<Int> in
             try? await Task.sleep(for: .milliseconds(600))
             var rows: [TrackRow] = LibraryDemo.albumTiles().flatMap { (tile: AlbumTile) -> [TrackRow] in
                 LibraryDemo.tracks(albumID: tile.id)
@@ -27,5 +27,6 @@ extension DiscoverLibrary {
             }
             demoOwned[kept.record.summary.id] = owned
             try? FileManager.default.removeItem(at: folder)
+            return []
         })
 }

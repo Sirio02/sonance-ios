@@ -49,6 +49,7 @@ call (URL as contact, never an email); one rate limiter per host; retry 429/503 
 - `syncedLyrics` is LRC text (`[mm:ss.xx] line`); `plainLyrics` when unsynced. No limit published: stay polite.
 
 ## MetricKit and BGProcessingTask delivery conditions (S0.1b)
+The app has no background task since slice 9.0 (ADR 0054): the `BGTaskScheduler` lines are history.
 Checked 2026-12-01 (scout, Apple docs and developer forums).
 - `MXMetricManager` (iOS 13+): daily metric payloads at most once a day; diagnostic payloads delivered
   immediately (iOS 15+); test on a physical device. CONFIRMED.
@@ -523,6 +524,17 @@ device (checklist 5.5): everything about sound and outputs.
   `secondaryAudioShouldBeSilencedHint`, which ignores mixable apps; here the wider one is wanted: our activation is not
   mixable, so it would silence those too. Source: Apple docs, read 2026-12-20. NOT CONFIRMED: its value on the device just
   after another app stops.
+
+## Slice 9.0 (memory of the decoded windows, play over another app, ADR 0054, 0055; read 2026-12-26)
+- `madvise(_:_:_:)` with `MADV_FREE_REUSABLE` (7) and `MADV_FREE_REUSE` (8), `<sys/mman.h>`, public header; the `madvise(2)` man page does not
+  describe them. In Apple's published kernel source (`apple-oss-distributions/xnu`: `bsd/kern/kern_mman.c`, `osfmk/vm/vm_map.c`,
+  `osfmk/arm/pmap/pmap.c`) the first leads to `vm_map_reusable_pages`, and the pmap debits `phys_footprint` for each internal page at once.
+  The range must be aligned to pages. NOT CONFIRMED on the device (`selftest: memory`, `audio=` against `now=`).
+- `mmap(nil, _, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)`: failure is `MAP_FAILED` (-1), a macro Swift may not import, hence the
+  comparison with the bit pattern.
+- `AVAudioSession.setActive(false, options: .notifyOthersOnDeactivation)` (iOS 6): the interrupted app is told it may play again; whether it
+  does is its own choice. NOT CONFIRMED: an activation off the main actor leaves the screen free while other code reads the session.
+- `BGTaskScheduler.cancelAllTaskRequests()` (iOS 13): used once at launch for the requests of IPA #63 and before.
 
 ## Own artist photo (ADR 0045 #7)
 - PhotosUI: `View.photosPicker(isPresented:selection:matching:preferredItemEncoding:)` and

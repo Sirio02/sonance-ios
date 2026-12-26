@@ -29,7 +29,7 @@ finding as file:line. Mark a point "n/a" only when the diff cannot touch it.
    - contrast;
    - UI strings localizable, Italian and English.
 8. **Battery:** no timers or display links running off-screen or while paused; background work only when the
-   feature needs it (audio, BGProcessingTask, ADR 0014).
+   feature needs it (audio; no background task, ADR 0054).
 9. **Correctness and tests:** new pure logic lives in a pure package (`SonanceCore`, `SonanceDSP`, `SonanceData`,
    `SonanceServices`) with Linux tests; regressions get a test; edge cases (empty, huge, malformed input) covered.
 10. **Project rules:**

@@ -230,14 +230,21 @@ actor Importer {
         }
         let waiting: [ImportBatchRecord] = (try? await store.unfinishedImportBatches()) ?? []
         var result: ImportEnqueueResult = ImportEnqueueResult()
-        if waiting.contains(where: { (batch: ImportBatchRecord) -> Bool in
+        if let queued: ImportBatchRecord = waiting.first(where: { (batch: ImportBatchRecord) -> Bool in
             batch.sourceKind == .discover && batch.bookmark == source.makeBookmark()
         }) {
+            result.batchID = queued.id
             kick()
         } else {
             result = await enqueue(source, announce: false)
         }
         await waitUntilIdle()
+        // Only what was judged: the files of a cancelled batch are still queued.
+        if let batchID: Int64 = result.batchID,
+            let failed: [ImportItemRecord] = try? await store.importItems(batchID: batchID, state: .failed)
+        {
+            result.refusedPaths = Set(failed.map { (item: ImportItemRecord) -> String in item.relativePath })
+        }
         return result
     }
 

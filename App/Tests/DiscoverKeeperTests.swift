@@ -14,6 +14,8 @@ private final class LibraryFake {
     var hasPicture: Bool = true
     /// Places whose file is not good.
     var refuses: Set<Int> = []
+    /// The user stops the import: the folder goes, nothing was judged.
+    var isStopped: Bool = false
     /// The site does not answer about the cover until this is false.
     var isPictureSlow: Bool = false
     private(set) var pictureAsks: Int = 0
@@ -28,14 +30,19 @@ private final class LibraryFake {
         return DiscoverLibrary(
             owned: { (_: DiscoverRecord) async -> [String: TrackRow]? in self.owned },
             savePicture: { (_: DiscoverRecord, _: URL) async -> Bool in await self.picture() },
-            importRecord: { (kept: KeptRecord, folder: URL) async in
+            importRecord: { (kept: KeptRecord, folder: URL) async -> Set<Int> in
                 self.imports.append(kept.places.filter { (place: Int) -> Bool in kept.hasTrack(place, in: folder) })
-                guard self.finishes else { return }
+                guard self.finishes else { return [] }
+                if self.isStopped {
+                    try? FileManager.default.removeItem(at: folder)
+                    return []
+                }
                 for place: Int in kept.places where !self.refuses.contains(place) {
                     self.owned[kept.record.tracks[place].fileName] = TrackRow(
                         id: Int64(place + 1), title: "", artist: nil, sortKey: "")
                 }
                 try? FileManager.default.removeItem(at: folder)
+                return self.refuses
             })
     }
 }
@@ -313,6 +320,42 @@ final class DiscoverKeeperTests: XCTestCase {
         XCTAssertEqual(asked, ["1.mp3", "2.mp3", "3.mp3", "2.mp3"], "a new download, not the same file")
         XCTAssertEqual(fake.imports, [[0, 1, 2], [1]])
         XCTAssertEqual(keeper.missingPlaces(of: porto), [])
+    }
+
+    /// Two stops made the record impossible to add (review of 9.0).
+    func testAStoppedImportIsNotARefusal() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        for number: Int in 1...3 { await fetcher.answer("\(number).mp3", .done) }
+        let fake: LibraryFake = LibraryFake()
+        fake.isStopped = true
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        let porto: DiscoverRecord = try record()
+        for _: Int in 1...3 {
+            keeper.add(porto, allowsMetered: false)
+            await eventually("not ended") { keeper.jobs.isEmpty }
+        }
+        XCTAssertEqual(keeper.missingPlaces(of: porto), [0, 1, 2])
+        let asked: [String] = await fetcher.asked
+        XCTAssertEqual(asked, ["1.mp3", "2.mp3", "3.mp3"], "good files stay for the next try")
+    }
+
+    /// While it is on the disc the file stays, so another try proves nothing about a new download.
+    func testARefusedFileInUseStaysAndDoesNotCount() async throws {
+        let fetcher: GuestFetcherFake = GuestFetcherFake()
+        for number: Int in 1...3 { await fetcher.answer("\(number).mp3", .done) }
+        let fake: LibraryFake = LibraryFake()
+        fake.refuses = [1]
+        let keeper: DiscoverKeeper = makeKeeper(fetcher, fake)
+        let porto: DiscoverRecord = try record()
+        let playing: Int64 = try XCTUnwrap(shelf).rows(of: porto)[1].id
+        shelf?.inUse = { () -> Set<Int64> in [playing] }
+        for _: Int in 1...3 {
+            keeper.add(porto, allowsMetered: false)
+            await eventually("not ended") { keeper.jobs.isEmpty }
+        }
+        XCTAssertEqual(keeper.missingPlaces(of: porto), [1], "it can still be asked for")
+        let asked: [String] = await fetcher.asked
+        XCTAssertEqual(asked, ["1.mp3", "2.mp3", "3.mp3"])
     }
 
     func testARecordThatWaitsSurvivesARelaunch() async throws {

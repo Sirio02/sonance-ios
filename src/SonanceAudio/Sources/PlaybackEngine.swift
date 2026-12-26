@@ -163,8 +163,8 @@ public final class PlaybackEngine {
     /// `tracks` (it crossed into a track `setUpcoming` had just replaced). The app continues from its queue.
     /// Armed again by `load`, `setUpcoming`, `skip(to:)` and `seek(toSeconds:)`.
     public var onQueueEnd: (@MainActor () -> Void)?
-    /// Called on the main actor when a play that returned without an error fails after all: the session of a play over
-    /// another app is activated off the main actor (`isActivatingSession`). `isPlaying` is already false;
+    /// Called on the main actor when a play that returned without an error fails after all: it waited for its window
+    /// (`isWaitingForWindow`), or for a session activated off the main actor (`isActivatingSession`). `isPlaying` is already false;
     /// `onStateChange` follows. Every other failure is thrown by `play()`.
     public var onPlayFailed: (@MainActor (any Error) -> Void)?
     /// Called on the main actor each time the starved count (`statistics.starvedFrames`) grew, with the frames
@@ -177,8 +177,8 @@ public final class PlaybackEngine {
     /// The engine waits for the window of its latest `load` / `skip(to:)` / `seek(toSeconds:)` before it sends
     /// the jump (running engine) or starts (`play()` on a stopped engine).
     public var isWaitingForWindow: Bool { held != nil }
-    /// The audio session is being activated (or given back) off the main actor: the sound starts when that ends, if
-    /// `isPlaying` still holds.
+    /// A play over another app is on its way: from the activation of the session, off the main actor, to the start of the
+    /// sound, or until the session is given back because `isPlaying` no longer holds.
     public var isActivatingSession: Bool { sessionTask != nil }
     /// `AVAudioEngine` is running (render callbacks happen). `play()` on a stopped engine may start it a little
     /// later, once the window of the latest target is decoded.
@@ -209,6 +209,7 @@ public final class PlaybackEngine {
     private let session: (any PlaybackSession)?
     /// The session is being activated off the main actor, or given back (`takeSession`).
     private var sessionTask: Task<Void, Never>?
+    private var lastRoute: AudioRouteInfo?
     private var nextTrackID: UInt64 = 1
     private var motorStart: Double = PlatterConfig().startTime
     private var motorBrake: Double = PlatterConfig().brakeTime
@@ -583,10 +584,7 @@ public final class PlaybackEngine {
                 do {
                     try start()
                 } catch {
-                    lastError = "start \((error as NSError).code)"
-                    controller.setMotor(on: false)
-                    isPlaying = false
-                    onStateChange?()
+                    playFailed(error, "start")
                 }
             }
         }
@@ -858,12 +856,19 @@ public final class PlaybackEngine {
                         return
                     }
                     do {
-                        try self.startSound(asked: began)
+                        // Again if a pause and a play came during the wait: that play left the start to this task.
+                        while self.isPlaying && !self.graph.engine.isRunning {
+                            try self.startSound(asked: began)
+                            while self.startWhenReady { try? await Task.sleep(for: .milliseconds(4)) }
+                        }
+                    } catch {
+                        self.playFailed(error, "start")
+                    }
+                    // Not running: paused meanwhile, or the start failed. The session goes back below.
+                    if self.graph.engine.isRunning {
                         self.sessionEnded()
                         self.onStateChange?()  // the sound begins now: the time on the lock screen starts here
                         return
-                    } catch {
-                        self.playFailed(error, "start")
                     }
                 } else if refused != nil {
                     self.sessionEnded()
@@ -1158,7 +1163,17 @@ public final class PlaybackEngine {
 
     /// Output route, IO buffer and hardware latency. In manual rendering mode and on macOS:
     /// the engine's own rate and last buffer, no output latency, route `.unknown`.
+    /// While a session is being activated: the last one read, because the system may answer only when that ends.
     public var routeInfo: AudioRouteInfo {
+        if sessionTask != nil {
+            return lastRoute ?? AudioRouteInfo(preferredIOBufferDuration: preferredIOBuffer, sampleRate: graph.sampleRate)
+        }
+        let route: AudioRouteInfo = readRoute()
+        lastRoute = route
+        return route
+    }
+
+    private func readRoute() -> AudioRouteInfo {
         #if os(iOS)
         if !configuration.manualRendering {
             let session = AVAudioSession.sharedInstance()
