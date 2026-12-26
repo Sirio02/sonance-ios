@@ -22,9 +22,8 @@ Updated: 2026-12-26 (s36) · Phase: **9 — Finishing** (plan approved 12-26: `r
 
 ## First step on resume
 1. **Slices 9.0 and 9.1** (ADR 0054-0056, branch `wip/slice-9.1` on top of `wip/slice-9.0`): code written, 9.0 reviewed (5 findings, all fixed).
-   One full CI for both, `/code-review` of 9.1, checklist, QA, IPA #64, `main`. To measure in #64: `selftest: memory` with `audio=`
-   (goal: under 175 MB at the report), a play over another app without a freeze.
-2. Then 9.2-9.5 as in the plan.
+   One full CI for both, `/code-review` of 9.1, checklist, QA, IPA #64, `main`. Then 9.2-9.5 as in the plan.
+2. To measure in #64: `selftest: memory` with `audio=` (goal: under 175 MB at the report), a play over another app without a freeze.
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
    A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
 4. The OK to push / CI / IPA / `main` holds for all of Phase 9 (12-26). `.claude/settings.json` has a local change of the
