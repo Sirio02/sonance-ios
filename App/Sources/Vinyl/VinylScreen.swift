@@ -237,6 +237,7 @@ struct VinylScreen: View {
             PlayerTrackMenu(player: player, actions: trackActions, onShowInLibrary: hooks?.onShowInLibrary,
                 onShowRecord: hooks?.onShowRecord)
             PlayerRatingMenu(player: player)
+            PlayerDeleteMenu(player: player, actions: trackActions, isOffered: hooks?.onShowInLibrary != nil)
             Section("Strumenti di misura") {
                 Toggle("HUD", isOn: $showHUD)
                 Toggle("Righe di stato", isOn: $showTools)

@@ -129,13 +129,9 @@ extension Importer {
                 if Task.isCancelled { return await stop(batch) }
                 progress.currentIndex = min(counts.total, counts.processed + 1)
                 publish()
-                var outcome: ItemOutcome
+                let outcome: ItemOutcome
                 do {
                     outcome = try await process(item, source: source)
-                    // The track this file is a copy of was deleted while the file was read (ADR 0056): it is a new one.
-                    if let known: Int64 = outcome.knownTrackID, try await store.track(id: known) == nil {
-                        outcome = try await process(item, source: source)
-                    }
                 } catch {
                     DiagLog.log("import: stopped, storage or database error (\(Importer.errorCode(error)))")
                     failure = failure(for: error)
@@ -153,9 +149,8 @@ extension Importer {
                         session.bytesImported += bytes
                         bytesThisRun += bytes
                     case .relinked(let trackID, let bytes):
-                        try await addOrigin(of: item, source: source, trackID: trackID)
                         // The track was already in the library; only its audio file came back (ADR 0033 #4).
-                        try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
+                        guard try await markDuplicate(item, source: source, trackID: trackID) else { continue }
                         counts.done += 1
                         session.imported += 1
                         session.bytesImported += bytes
@@ -166,10 +161,7 @@ extension Importer {
                         _ = try await store.deleteImportItem(id: item.id)
                         deferredThisRun += 1
                     case .duplicate(let trackID):
-                        if let trackID: Int64 = trackID {
-                            try await addOrigin(of: item, source: source, trackID: trackID)
-                        }
-                        try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID)
+                        guard try await markDuplicate(item, source: source, trackID: trackID) else { continue }
                         counts.duplicate += 1
                         session.duplicates += 1
                     case .failed(let reason):
@@ -311,13 +303,10 @@ extension Importer {
         }
     }
 
-    /// The library had the file already: the track stays as it is and learns where the file is from (ADR 0053).
-    private func addOrigin(of item: ImportItemRecord, source: any ImportSource, trackID: Int64) async throws {
-        guard let origin: TrackOrigin = source.recordFacts(forRelativePath: item.relativePath)?.origin else { return }
-        do {
-            try await store.addOrigin(trackID: trackID, origin)
-        } catch LibraryError.notFound {
-            // Deleted a moment ago: nobody needs to know where it came from.
-        }
+    /// The library had the file already: the track stays as it is and learns where the file is from (ADR 0053). False when
+    /// the track was deleted meanwhile (ADR 0056): the item is still queued, and the next page takes the file as a new one.
+    private func markDuplicate(_ item: ImportItemRecord, source: any ImportSource, trackID: Int64?) async throws -> Bool {
+        return try await store.markImportItemDuplicate(
+            itemID: item.id, trackID: trackID, origin: source.recordFacts(forRelativePath: item.relativePath)?.origin)
     }
 }

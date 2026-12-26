@@ -61,6 +61,26 @@ final class PlayerTrackActions {
     }
 }
 
+/// "Elimina dalla libreria", after the ratings as in the menu of a row. Not in the test bench (`isOffered` false), which
+/// covers the question asked at the root.
+struct PlayerDeleteMenu: View {
+    let player: PlayerModel
+    let actions: PlayerTrackActions
+    let isOffered: Bool
+
+    var body: some View {
+        if isOffered, let row: TrackRow = player.nowPlaying, !row.isGuest {
+            Section {
+                Button("Elimina dalla libreria", systemImage: "trash", role: .destructive) {
+                    actions.cancelOpen()
+                    TrackDeletion.shared.ask([row.id], name: row.title)
+                }
+                .accessibilityIdentifier("player.menu.delete")
+            }
+        }
+    }
+}
+
 /// The speed and the track's items of the player's menu. Its own view: a track change re-renders only the menu.
 struct PlayerTrackMenu: View {
     let player: PlayerModel
@@ -118,16 +138,6 @@ struct PlayerTrackMenu: View {
                     actions.postcard = DiscPostcardContent.track(DiscTrack(row), mode: mode ?? PressingMode.default)
                 }
                     .accessibilityIdentifier("player.menu.postcard")
-            }
-            // Not in the test bench, which covers the question asked at the root.
-            if onShowInLibrary != nil {
-                Section {
-                    Button("Elimina dalla libreria", systemImage: "trash", role: .destructive) {
-                        actions.cancelOpen()
-                        TrackDeletion.shared.ask([row.id], name: row.title)
-                    }
-                        .accessibilityIdentifier("player.menu.delete")
-                }
             }
         }
     }

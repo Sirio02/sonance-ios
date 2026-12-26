@@ -860,6 +860,37 @@ final class StatesUITests: XCTestCase {
         }
     }
 
+    /// The track on the disc, from the player's menu: the question shows over the player, then the next track is there.
+    func testDeleteFromPlayer() {
+        let app = launch(["library.demo": "1", "library.section": "albums"])
+        playAlbum(app, id: 1)
+        app.buttons["player.playPause"].tap()  // the demo tracks last a few seconds: the track must not change
+        let title = app.descendants(matching: .any)["player.title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the player shows no track")
+        let before = title.label
+        openTrackMenu(app)
+        settle(seconds: 0.8)
+        let item = app.buttons["player.menu.delete"]
+        var swipes = 0
+        while !(item.exists && item.isHittable) && swipes < 6 {
+            app.swipeUp()
+            settle(seconds: 0.5)
+            swipes += 1
+        }
+        XCTAssertTrue(item.exists && item.isHittable, "the deletion cannot be reached")
+        keep("235-player-menu-elimina", app)
+        item.tap()
+        let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked over the player")
+        settle(seconds: 0.8)
+        keep("236-elimina-dal-player", app)
+        question.buttons["Elimina"].tap()
+        waitUntilGone(question)
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", before), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed, "the deleted track is still on the disc")
+        keep("237-dopo-elimina-dal-player", app)
+    }
+
     /// Its own launch: `-library.section` wins over a tap on the picker.
     func testDeleteAlbum() {
         let app = launch(["library.demo": "1", "library.section": "albums"])

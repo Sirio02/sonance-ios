@@ -224,9 +224,24 @@ extension LibraryStore {
 
     /// The file was already in the library (`trackID` is the track that holds it, when known). An item can never be
     /// left queued with a stored track of its own (`importTrack` stores both in one transaction), so a duplicate is
-    /// always a duplicate. A track deleted a moment ago (ADR 0056) is not named.
-    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?) throws {
-        try updateImportItem(itemID: itemID, state: .duplicate, reason: nil, trackID: trackID, albumArtistTagged: false)
+    /// always a duplicate. The track stays as it is and only learns where the file is from (`origin`).
+    /// False, with nothing written, when the track is gone (ADR 0056): the file is not a copy of anything any more. One
+    /// transaction, so that a deletion comes before or after, never in between.
+    @discardableResult
+    public func markImportItemDuplicate(itemID: Int64, trackID: Int64?, origin: TrackOrigin? = nil) throws -> Bool {
+        var stored: Bool = true
+        try connection.transaction { () throws -> Void in
+            if let trackID: Int64 = trackID {
+                guard try self.loadTrack(id: trackID) != nil else {
+                    stored = false
+                    return
+                }
+                if let origin: TrackOrigin = origin { try self.writeOrigin(trackID: trackID, origin, now: self.clock()) }
+            }
+            try self.updateImportItem(
+                itemID: itemID, state: .duplicate, reason: nil, trackID: trackID, albumArtistTagged: false)
+        }
+        return stored
     }
 
     /// The file was rejected: it appears in the Inbox with `reason`.
@@ -244,7 +259,7 @@ extension LibraryStore {
     ) throws {
         let changed: Int = try run(
             """
-            UPDATE import_item SET state = ?, reason = ?, track_id = (SELECT id FROM track WHERE id = ?), album_artist_tagged = ?, updated_at = ?
+            UPDATE import_item SET state = ?, reason = ?, track_id = ?, album_artist_tagged = ?, updated_at = ?
             WHERE id = ?
             """,
             [

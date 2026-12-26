@@ -79,15 +79,6 @@ extension LibraryStore {
         return Dictionary(rows, uniquingKeysWith: { (first: Int64, _: Int64) -> Int64 in first })
     }
 
-    /// The file is a track the library already had: the track stays as it is and only learns where the file is from.
-    /// Throws `LibraryError.notFound` for an unknown track.
-    public func addOrigin(trackID: Int64, _ origin: TrackOrigin) throws {
-        try connection.transaction { () throws -> Void in
-            guard try self.loadTrack(id: trackID) != nil else { throw LibraryError.notFound }
-            try self.writeOrigin(trackID: trackID, origin, now: self.clock())
-        }
-    }
-
     /// Inside a transaction.
     func writeOrigin(trackID: Int64, _ origin: TrackOrigin, now: Int64) throws {
         _ = try run(

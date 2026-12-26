@@ -72,21 +72,41 @@ final class TrackOriginTests: XCTestCase {
     func testAFileTheLibraryAlreadyHadLearnsItsOriginOnce() async throws {
         let store: LibraryStore = try LibraryStore.inMemory()
         let own: TrackRecord = try await store.insertTrack(track(1))
-        try await store.addOrigin(trackID: own.id, origin(1))
-        try await store.addOrigin(trackID: own.id, origin(1))
-        try await store.addOrigin(trackID: own.id, origin(7, item: "raccolta"))
+        let sources: [TrackOrigin] = [origin(1), origin(1), origin(7, item: "raccolta")]
+        for source: TrackOrigin in sources {
+            let stored: Bool = try await importAgain(store, trackID: own.id, source)
+            XCTAssertTrue(stored)
+        }
         let owned: [String: Int64] = try await store.ownedTracks(itemID: "porto")
         XCTAssertEqual(owned, ["1.mp3": own.id])
         let again: [String: Int64] = try await store.ownedTracks(itemID: "raccolta")
         XCTAssertEqual(again, ["7.mp3": own.id], "the same bytes in two records")
         let count: Int = try await store.trackCount()
         XCTAssertEqual(count, 1)
-        do {
-            try await store.addOrigin(trackID: 99, origin(1))
-            XCTFail("an unknown track")
-        } catch {
-            XCTAssertEqual(error as? LibraryError, LibraryError.notFound)
-        }
+    }
+
+    /// Deleted while its file was imported again (ADR 0056): the file waits in the queue, to come in as a new track.
+    func testAFileWhoseTrackIsGoneStaysInTheQueue() async throws {
+        let store: LibraryStore = try LibraryStore.inMemory()
+        let own: TrackRecord = try await store.insertTrack(track(1))
+        _ = try await store.deleteTracks(ids: [own.id])
+        let stored: Bool = try await importAgain(store, trackID: own.id, origin(1))
+        XCTAssertFalse(stored)
+        let batches: [ImportBatchRecord] = try await store.unfinishedImportBatches()
+        let batch: ImportBatchRecord = try XCTUnwrap(batches.first)
+        let queued: [ImportItemRecord] = try await store.nextQueuedImportItems(batchID: batch.id, limit: 10)
+        XCTAssertEqual(queued.map(\.state), [.queued])
+        let owned: [String: Int64] = try await store.ownedTracks(itemID: "porto")
+        XCTAssertEqual(owned, [:])
+    }
+
+    /// As the importer does with a file the library has.
+    private func importAgain(_ store: LibraryStore, trackID: Int64, _ origin: TrackOrigin) async throws -> Bool {
+        let batch: Int64 = try await store.createImportBatch(
+            sourceKind: .files, bookmark: nil, items: [NewImportItem(relativePath: "0/a.mp3", byteSize: 1)])
+        let items: [ImportItemRecord] = try await store.nextQueuedImportItems(batchID: batch, limit: 1)
+        let item: ImportItemRecord = try XCTUnwrap(items.first)
+        return try await store.markImportItemDuplicate(itemID: item.id, trackID: trackID, origin: origin)
     }
 
     func testTheOriginGoesAwayWithTheTrack() async throws {
@@ -132,7 +152,8 @@ final class TrackOriginTests: XCTestCase {
         XCTAssertEqual(try scalarInt(check, "SELECT count(*) FROM track_loudness"), 1)
         let none: TrackOrigin? = try await store.origin(trackID: 1)
         XCTAssertNil(none)
-        try await store.addOrigin(trackID: 1, origin(1))
+        let stored: Bool = try await importAgain(store, trackID: 1, origin(1))
+        XCTAssertTrue(stored)
         let found: TrackOrigin? = try await store.origin(trackID: 1)
         XCTAssertEqual(found, origin(1))
     }
