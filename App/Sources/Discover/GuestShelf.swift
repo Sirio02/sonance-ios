@@ -421,6 +421,13 @@ final class GuestShelf {
         DiagLog.log("discover: folder emptied files=\(removed.count)")
     }
 
+    /// The library refused this file: it goes, unless it is on the disc or on its way there.
+    func discard(_ trackID: Int64) {
+        guard let name: String = tracks[trackID]?.name, ready.contains(trackID), !keptNames().contains(name) else { return }
+        try? FileManager.default.removeItem(at: GuestFiles.url(name, in: root))
+        forget([name])
+    }
+
     func bytes() async -> Int64 {
         return await GuestFiles.bytes(in: root)
     }

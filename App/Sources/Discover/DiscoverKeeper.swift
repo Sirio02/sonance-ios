@@ -86,12 +86,21 @@ final class DiscoverKeeper {
     @ObservationIgnored private let library: DiscoverLibrary
     @ObservationIgnored private let isMetered: @MainActor () -> Bool
     @ObservationIgnored private let isAllowed: @MainActor () -> Bool
-    @ObservationIgnored private let freeBytes: @MainActor (URL) -> Int64?
+    @ObservationIgnored private let freeBytes: @MainActor (URL) async -> Int64?
     /// The app is in front: an import cut short by the background is asked for again at once.
     @ObservationIgnored private let isInFront: @MainActor () -> Bool
     @ObservationIgnored private var isStarted: Bool = false
     /// `isAllowed` at the last step.
     @ObservationIgnored private var wasAllowed: Bool = true
+    /// The free space, for the step that asked. Read off the main actor: 18 ms a time on the iPhone, up to 55 (IPA #63).
+    private enum Room {
+        case unread
+        case reading
+        case read(Int64?)
+    }
+    @ObservationIgnored private var room: Room = .unread
+    /// By record, then by file name in the item: how many times the library refused a file that had come whole.
+    private var refusals: [String: [String: Int]] = [:]
     /// A track is on its way from the temporary folder to the record's.
     @ObservationIgnored private var isCopying: Bool = false
     /// Folders on their way into the library, from the wait for the cover on.
@@ -102,7 +111,9 @@ final class DiscoverKeeper {
     init(
         shelf: GuestShelf, root: URL?, library: DiscoverLibrary, isMetered: @escaping @MainActor () -> Bool,
         isAllowed: @escaping @MainActor () -> Bool = { () -> Bool in GuestShelf.sourceIsOn },
-        freeBytes: @escaping @MainActor (URL) -> Int64? = { (url: URL) -> Int64? in BackupIO.availableBytes(at: url) },
+        freeBytes: @escaping @MainActor (URL) async -> Int64? = { (url: URL) async -> Int64? in
+            await DiscoverKeeper.readFreeBytes(at: url)
+        },
         isInFront: @escaping @MainActor () -> Bool = { () -> Bool in UIApplication.shared.applicationState == .active }
     ) {
         self.shelf = shelf
@@ -134,12 +145,14 @@ final class DiscoverKeeper {
         return owned[record.summary.id] != nil
     }
 
-    /// The places "Aggiungi" would bring: not in the library, and still on the site.
+    /// The places "Aggiungi" would bring: not in the library, still on the site, and not refused twice by the library since
+    /// the launch (the second time the file was a new download).
     func missingPlaces(of record: DiscoverRecord) -> [Int] {
         let have: [TrackRow?] = libraryRows(of: record)
         let guests: [TrackRow] = shelf.rows(of: record)
+        let refused: [String: Int] = refusals[record.summary.id] ?? [:]
         return record.tracks.indices.filter { (place: Int) -> Bool in
-            have[place] == nil && !shelf.isGone(guests[place].id)
+            have[place] == nil && !shelf.isGone(guests[place].id) && refused[record.tracks[place].fileName, default: 0] < 2
         }
     }
 
@@ -278,8 +291,10 @@ final class DiscoverKeeper {
     // MARK: - The work
 
     /// Looks at the records in order and asks for the first missing track of the first one that can go on. Called at every
-    /// change: it starts nothing twice.
+    /// change: it starts nothing twice. A record that needs the free space waits for a reading, which calls this again.
     func step() {
+        // A reading serves one step: files come and go in between.
+        defer { if case .read = room { room = .unread } }
         guard !isCopying else { return }
         wasAllowed = isAllowed()
         guard wasAllowed else {
@@ -308,7 +323,8 @@ final class DiscoverKeeper {
             set(id, .waitingForWiFi)
             return false
         }
-        if !hasRoom(for: job) {
+        guard let hasRoom: Bool = hasRoom(for: job) else { return true }
+        if !hasRoom {
             set(id, .noSpace)
             return false
         }
@@ -346,15 +362,28 @@ final class DiscoverKeeper {
         return false
     }
 
-    private func hasRoom(for job: Job) -> Bool {
+    /// nil while the free space is being read: `step` is called again when it is known.
+    private func hasRoom(for job: Job) -> Bool? {
         guard let root: URL = root else { return true }
-        let clock: ContinuousClock = ContinuousClock()
-        let began: ContinuousClock.Instant = clock.now
-        let free: Int64? = freeBytes(root.deletingLastPathComponent())
-        // Asked on the main actor at every track: to be moved off it if the device shows this line.
-        let elapsed: Duration = began.duration(to: clock.now)
-        if elapsed > .milliseconds(8) { DiagLog.log("discover: free space read in \(elapsed) on the main actor") }
-        return free.map { (free: Int64) -> Bool in free >= job.neededBytes } ?? true
+        switch room {
+        case .read(let free): return free.map { (free: Int64) -> Bool in free >= job.neededBytes } ?? true
+        case .reading: return nil
+        case .unread:
+            room = .reading
+            let volume: URL = root.deletingLastPathComponent()
+            Task { [weak self, freeBytes = self.freeBytes] in
+                let free: Int64? = await freeBytes(volume)
+                guard let self else { return }
+                self.room = .read(free)
+                self.step()
+            }
+            return nil
+        }
+    }
+
+    @concurrent
+    private static func readFreeBytes(at url: URL) async -> Int64? {
+        return BackupIO.availableBytes(at: url)
     }
 
     /// The same attempt is still there: the record may have been given up meanwhile, and even asked for again.
@@ -401,7 +430,8 @@ final class DiscoverKeeper {
             remove(job)
             return
         }
-        guard hasRoom(for: job) else {
+        guard let hasRoom: Bool = hasRoom(for: job) else { return }
+        guard hasRoom else {
             set(job.id, .noSpace)
             return
         }
@@ -442,9 +472,22 @@ final class DiscoverKeeper {
                 let rows: [TrackRow?] = self.libraryRows(of: job.kept.record)
                 let added: Int = job.arrived.filter { (place: Int) -> Bool in rows[place] != nil }.count
                 DiagLog.log("discover: record ended tracks=\(job.arrived.count) added=\(added) gone=\(job.gone.count)")
+                self.noteRefusals(job, rows: rows)
                 if added > 0 { AccessibilityNotification.Announcement(String(localized: "In libreria")).post() }
             }
             self.step()
+        }
+    }
+
+    /// Files that came whole and are not in the library. The file goes from the temporary folder too: a bad copy of a good
+    /// track is downloaded again, not handed in again. An import the user stopped looks the same: hence two times.
+    private func noteRefusals(_ job: Job, rows: [TrackRow?]) {
+        // The library did not answer: nothing is known.
+        guard isKnown(job.kept.record) else { return }
+        let guests: [TrackRow] = shelf.rows(of: job.kept.record)
+        for place: Int in job.arrived where rows[place] == nil {
+            refusals[job.id, default: [:]][job.kept.record.tracks[place].fileName, default: 0] += 1
+            shelf.discard(guests[place].id)
         }
     }
 

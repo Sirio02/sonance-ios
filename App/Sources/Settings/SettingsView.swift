@@ -542,7 +542,7 @@ struct AdvancedView: View {
                 NavigationLink("Laboratori degli spike") {
                     LabsView(player: player, vinyl: vinyl, discModel: discModel, shell: shell)
                 }
-                Text("Prove della Fase 1: riproduzione, shell, vinile, Live Activity, background.")
+                Text("Prove della Fase 1: riproduzione, shell, vinile.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

@@ -36,7 +36,8 @@ backup/restore · 0034 recognition completeness · 0035 SPEC 19 #5 recalibrated 
 playback queue · 0037 disc of the track (pressing source, cover label, fade, splash) · 0038 product mini-vinyl · 0039 ratings, lock screen,
 sleep timer · 0040 EQ, limiter, crossfade · 0041 self-test · 0042 warm-up · 0043 IO buffer · 0044 paused hand · 0045 artist images,
 tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048 plays, playlists · 0049 statistics, year record, postcard ·
-0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks · 0053 adding a record
+0050 loudness, speed, turntable · 0051 Discover · 0052 guest tracks · 0053 adding a record ·
+0054 no extension, no background task
 
 ## ASSUNTO (defaults applied, not confirmed by the user)
 - Mixed MP3/M4A/FLAC (real files: M4A). 60 Hz test device (iPhone 15, iOS 26.2.1). Slip mode off by default.

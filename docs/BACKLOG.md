@@ -35,7 +35,6 @@ it ships. Source in brackets.
   candidate's percent; "Cerca online" has no hint that it gates the other candidates. [4.3 QA]
 - Empty Libreria has no "go to Home" button (needs a tab-selection action from the shell). Album page shows the
   title twice (bar + heading). Search results: Album/Artisti sections not yet seen in a screenshot. [4.4 QA]
-- The widget is still the S0.1b probe. [review 12-09]
 - Home library (screenshot 58): the sort button sits alone above the large title. [5.0 QA]
 - Player: "−0:00" with nothing loaded could read "--:--". Engine limits of the window (ADR 0036): a crossing
   within ~20 ms of a window change, repeat-one drops scratch-back into the previous track. [5.0 QA, review]
@@ -71,10 +70,6 @@ it ships. Source in brackets.
   at accessibility sizes, where two rows fit (138); shot 136 can be taken before the
   share sheet appears: wait for it in the test. [5.5 QA]
 
-## After C4 closes
-- `MaintenanceTask` (BackgroundProbes) submits a no-op background task at every background entry: keep it until C4
-  is read, then decide. [review 12-09]
-
 ## Slice 4.5 (measure on the device)
 - Track list: during the first load only the first page (200 rows) shows until every page is in (then the full
   list, A–Z strip and rotor appear at once). Measure the gap with the real library; if it is visible, add a
@@ -89,11 +84,9 @@ it ships. Source in brackets.
 - 8.3 QA (nits, older than 8.3): the toast "Ripristino completato" touches the sort button of Home for its few seconds (175); shot 116 does not
   prove the heart it is named after, the mini-vinyl covers it; no shot shows the Internet Archive entry of "Fonti e licenze" (174 stops above it)
   nor the origin of a track at the largest text size (138 stops above it). [8.3 QA]
-- Fable review of 8.3, left as it is (`reports/slice-8.3-fable.md`): **F8** a file the import refuses is copied again at every "Aggiungi i brani
-  mancanti", with one more Inbox entry: downloading it again would bring the same bytes and cost traffic; **N1** a folder whose `record.json` is
+- Fable review of 8.3, left as it is (`reports/slice-8.3-fable.md`): **N1** a folder whose `record.json` is
   being written at launch (milliseconds); **N2** a download given up when the file was already whole is not marked ready; **N3** with the
   source off a record says "In coda"; **N5** `PlayerModel.fileURL(of:)` asks the shared shelf (only tests have another).
-- **F3**, confirmed on the device: "free space read in" 43 times, median 18 ms, at most 55, on the main actor: slice 9.0.
 
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]

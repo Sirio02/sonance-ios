@@ -43,7 +43,7 @@ final class DiagnosticsCenter {
         fileURL: URL.applicationSupportDirectory.appending(path: "Diagnostics/exit.json")
     )
     private var started = false
-    private var isForeground = true
+    private var isForeground = false
     /// Between the foreground and what comes next: playback that starts or stops then must not hide it.
     private var isInactive = false
     private var audioPlaying = false
@@ -55,16 +55,15 @@ final class DiagnosticsCenter {
     }
 
     /// Once per launch, from the App initializer.
-    func start(launchedInBackground: Bool) {
+    /// Every launch counts as a background one until the scene is active: iOS answers `.active` in the App initializer
+    /// also when it starts the app by itself, and those runs were counted as crashes (four on 12-25, IPA #62).
+    func start() {
         guard !started else { return }
         started = true
         let now = Date.now
         signing = SigningInfo.load()
-        // On the device the App initializer sees `.active` for a user launch (log "launch state=active").
-        isForeground = !launchedInBackground
         let result = marker.launch(
-            build: Self.build, phase: launchedInBackground ? .background : .foreground, now: now,
-            installedAt: signing?.creation
+            build: Self.build, phase: .background, now: now, installedAt: signing?.creation
         )
         previousExit = result.previous
         markerRecord = result.record

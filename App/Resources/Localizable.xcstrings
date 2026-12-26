@@ -1801,12 +1801,12 @@
         }
       }
     },
-    "Prove della Fase 1: riproduzione, shell, vinile, Live Activity, background.": {
+    "Prove della Fase 1: riproduzione, shell, vinile.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phase 1 tests: playback, shell, vinyl, Live Activity, background."
+            "value": "Phase 1 tests: playback, shell, vinyl."
           }
         }
       }

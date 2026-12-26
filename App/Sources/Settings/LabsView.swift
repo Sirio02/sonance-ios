@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Impostazioni → Avanzate → Laboratori: the Phase 1 spike labs (playback, shell, vinyl,
-/// Live Activity, background task). Their measurements go into the Diagnostics report.
+/// Impostazioni → Avanzate → Laboratori: the Phase 1 spike labs (playback, shell, vinyl). Their measurements go into the Diagnostics report.
 struct LabsView: View {
     let player: PlayerModel
     let vinyl: VinylLab
@@ -10,7 +9,6 @@ struct LabsView: View {
     @AppStorage("shell.hud") private var showShellHUD = false
     @AppStorage(TiltSheenSource.enabledKey) private var tiltSheen = true
     @State private var showVinyl = false
-    @State private var bgSummary = MaintenanceTask.summary
 
     var body: some View {
         Form {
@@ -54,25 +52,9 @@ struct LabsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            Section("Live Activity") {
-                Text(player.probes.liveActivityResult)
-                Button("Avvia Live Activity", systemImage: "livephoto") { player.probes.startLiveActivity() }
-                Button("Termina Live Activity", systemImage: "xmark.circle", role: .destructive) {
-                    player.probes.endLiveActivity()
-                }
-            }
-            Section("Background task") {
-                Text(bgSummary)
-                    .font(.footnote)
-                Button("Pianifica BGProcessingTask", systemImage: "clock.arrow.circlepath") {
-                    MaintenanceTask.submit()
-                    bgSummary = MaintenanceTask.summary
-                }
-            }
         }
         .miniVinylClearance()
         .navigationTitle("Laboratori")
-        .onAppear { bgSummary = MaintenanceTask.summary }
         .fullScreenCover(isPresented: $showVinyl, onDismiss: vinylClosed) {
             VinylScreen(player: player, lab: vinyl, discModel: discModel)
                 // A full-screen cover sits above the root overlay: mount the HUD here too.
@@ -82,7 +64,6 @@ struct LabsView: View {
 
     /// C3: the scratch, latency and frame measurements live in memory; log them when the vinyl closes.
     private func vinylClosed() {
-        bgSummary = MaintenanceTask.summary
         let keys = ["SCRATCH", "LAT", "FPS", "IO "]
         let lines = vinyl.reportLines.filter { line in keys.contains { line.contains($0) } }
         for line in lines { DiagLog.log("vinyl: close · \(line.trimmingCharacters(in: .whitespaces))") }

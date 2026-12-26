@@ -4,8 +4,8 @@ Map of the code as it is, with pointers to the ADRs that decided it. Not a spec:
 disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and the 12-09 review.
 
 ## Build and targets
-- `project.yml` (XcodeGen, never edit the `.xcodeproj`) → targets `Sonance` (app), `SonanceWidget` (static widget
-  + Live Activity, ADR 0014), `SonanceTests`, `SonanceUITests`. iOS 26.0, Xcode 26.6 / Swift 6.3 (ADR 0002-0003).
+- `project.yml` (XcodeGen, never edit the `.xcodeproj`) → targets `Sonance` (app; no extension, no
+  entitlements, ADR 0054), `SonanceTests`, `SonanceUITests`. iOS 26.0, Xcode 26.6 / Swift 6.3 (ADR 0002-0003).
 - `src/Package.swift` = local package **SonanceKit** (ADR 0016). Pure modules build and test on Linux CI
   (ADR 0015); Apple-only modules are added to the package only on Apple platforms.
 - Strings: Italian source (`developmentLanguage: it`), English in `App/Resources/Localizable.xcstrings` (ADR 0028).
@@ -25,7 +25,6 @@ disagree, the ADR wins (precedence in `CLAUDE.md`). Updated after slice 4.4 and 
 | `SonanceFixtures` | pure, Linux, tests only | synthetic WAV/FLAC/MP3/M4A/PNG writers with invented tags | Core |
 | `SonanceAudio` | Apple | `AVAudioEngine` graph, decoder, route/IO, system tag readers; extendable track window with `onTrackChange` / `onQueueEnd` (ADR 0036) | DSP, Core |
 | `App/` | iOS | SwiftUI shell, vinyl views, player and queue (`App/Sources/Player`), library UI (Home, Libreria, search), import, recognition, Diagnostics UI, Settings, labs | all of the above |
-| `Widget/`, `Shared/` | iOS | still the S0.1b probe widget (App Group / keychain probes, `SpikeShared`, `SharedKeychain`); the product widget (static, ADR 0014) replaces it | — |
 
 
 ## Audio path (ADR 0008, 0016, rules in `.claude/rules/audio.md`)
@@ -273,15 +272,14 @@ crash payloads. Measurements for SPEC 12/19 come from here.
 ## Spike code still in the app (read before deleting anything)
 - **Live, not throwaway:** `Vinyl/VinylLab.swift` is the engine adapter the disc uses (`DiscModel`,
   `ScratchTouchView`, `ShellModel`; it follows `PlayerModel.onEngineCreated`) and the measurement bench of the
-  player's "Strumenti di misura". `Spike/PlaybackProbes.swift` holds the Live Activity, soak, EQ-switch, widget and
+  player's "Strumenti di misura". `Spike/PlaybackProbes.swift` holds the soak and
   heartbeat probes (`PlayerModel.probes`) and the synthetic tone of the demo queue.
-  `Spike/BackgroundProbes.swift` (`MaintenanceTask`, `MetricsSubscriber`) is registered at launch and supplies the
-  MetricKit crash payloads: keep it at least until C4 is read (`docs/BACKLOG.md`).
+  `Diagnostics/MetricsSubscriber.swift` supplies the MetricKit crash payloads.
 - **Lab-only** (Impostazioni → Avanzate → Laboratori): `Settings/LabsView.swift`, `Vinyl/VinylDials.swift`,
   `Shell/ShellLab.swift`. `VinylScreen` is the product player since slice 5.0 (its S0.3a tools sit in its menu).
   `DiscView` v1 with `DiscSkin` (3.3) is product code.
-- **Widget:** `Widget/` + `Shared/` are still the S0.1b probes (see the modules table).
-- Removed on 12-09: `TagLab`, `ShazamLab` (no fingerprint, user decision 12-05), the share-receive chain.
+- Removed on 12-09: `TagLab`, `ShazamLab` (no fingerprint, user decision 12-05), the share-receive chain. On 12-26: widget, Live Activity,
+  `MaintenanceTask`, App Group and shared keychain (ADR 0054).
 
 ## Design system and brand (ADR 0024-0026, `docs/DESIGN.md`)
 Tokens (OKLCH colours, four themes, WCAG contrast) in `SonanceCore/DesignTokens.swift`, motion in

@@ -1,7 +1,6 @@
 import Foundation
 import SonanceData
 import UIKit
-import WidgetKit
 
 /// Plain-text report the user shares after each device checklist. No personal data.
 @MainActor
@@ -10,9 +9,6 @@ enum DiagnosticsReport {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let probe = appGroupProbe()
-        let widgetSeen = (SpikeShared.groupDefaults?.object(forKey: SpikeShared.widgetRenderedKey) as? Double)
-            .map { Date(timeIntervalSince1970: $0).formatted(date: .abbreviated, time: .shortened) } ?? "mai visto dall'app"
         let backgroundModes = (bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []).joined(separator: ",")
 
         var lines = [
@@ -24,10 +20,6 @@ enum DiagnosticsReport {
         lines += DiagnosticsCenter.shared.reportLines(now: .now)
         lines.append("")
         lines += [
-            "App Group: container \(yesNo(probe.container)) · scrittura/lettura \(yesNo(probe.readWrite))",
-            keychainLine(),
-            "Estensione nel bundle: \(yesNo(widgetExtensionPresent)) · widget ultimo render: \(widgetSeen)",
-            "Live Activity: abilitate \(yesNo(player.probes.liveActivitiesEnabled)) · \(player.probes.liveActivityResult)",
             "Audio: modi [\(backgroundModes)] · in riproduzione \(yesNo(player.isPlaying))",
             "  \(player.queueSummary)",  // counts and modes only, no titles
             "  heartbeat in background \(player.probes.backgroundHeartbeats) · \(player.probes.backgroundLoad.summary) · interruzioni \(player.interruptions)"
@@ -38,8 +30,7 @@ enum DiagnosticsReport {
             "  \(player.starvedSummary)",
             "  \(player.playLatency.summary)",
             "  \(player.probes.backgroundPlayback.summary)",
-            "BGProcessingTask: \(MaintenanceTask.summary)",
-            "  aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
+            "Aggiorna in background: \(backgroundRefreshText) · risparmio energetico "
                 + yesNo(ProcessInfo.processInfo.isLowPowerModeEnabled),
             "MetricKit: \(MetricsSubscriber.summary)",
             "Database: \(DatabaseEngineInfo.probe().summary)",  // in-memory probe, ADR 0029
@@ -71,23 +62,7 @@ enum DiagnosticsReport {
         return [
             "Firma: scade \(expiry) · creata \(created)",
             "Entitlement nel profilo: \(info.entitlementKeys.joined(separator: ", "))",
-            "App Group nel profilo: \(info.profileAppGroupCount) · gruppo atteso \(yesNo(info.profileHasExpectedGroup))",
-            "Gruppi Portachiavi nel profilo: \(info.keychainGroupCount) · jolly \(yesNo(info.keychainGroupHasWildcard))",
         ]
-    }
-
-    /// App -> widget and widget -> app through the shared keychain group (no team ID in the text).
-    private static func keychainLine() -> String {
-        let group = SharedKeychain.accessGroup()
-        guard group.group != nil else {
-            return "Portachiavi condiviso: gruppo \(SharedKeychain.label(group.status))"
-        }
-        let written = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
-        WidgetCenter.shared.reloadAllTimelines()  // so the widget reads the new value on its next render
-        let fromWidget = SharedKeychain.read(key: SharedKeychain.widgetRenderKey)
-        let seen = fromWidget.date.map { $0.formatted(date: .abbreviated, time: .shortened) }
-            ?? "mai (\(SharedKeychain.label(fromWidget.status)))"
-        return "Portachiavi condiviso: gruppo ok · scrittura app \(SharedKeychain.label(written)) · widget visto \(seen)"
     }
 
     private static var backgroundRefreshText: String {
@@ -97,27 +72,6 @@ enum DiagnosticsReport {
         case .restricted: "NO (limitato)"
         @unknown default: "?"
         }
-    }
-
-    private static func appGroupProbe() -> (container: Bool, readWrite: Bool) {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: SpikeShared.appGroupID
-        ) else { return (false, false) }
-        let file = container.appending(path: "probe.txt")
-        let token = UUID().uuidString
-        do {
-            try token.write(to: file, atomically: true, encoding: .utf8)
-            return (true, try String(contentsOf: file, encoding: .utf8) == token)
-        } catch {
-            return (true, false)
-        }
-    }
-
-    private static var widgetExtensionPresent: Bool {
-        guard let plugins = Bundle.main.builtInPlugInsURL,
-              let items = try? FileManager.default.contentsOfDirectory(atPath: plugins.path(percentEncoded: false))
-        else { return false }
-        return items.contains { $0.hasSuffix(".appex") }
     }
 
     private static var modelIdentifier: String {

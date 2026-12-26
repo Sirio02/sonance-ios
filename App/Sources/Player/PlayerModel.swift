@@ -18,7 +18,7 @@ import SonanceData
 /// first play if that comes before (`onEngineCreated` tells `VinylLab`).
 ///
 /// System glue (Now Playing, remote commands, session notifications) is in `PlayerModel+System.swift`; the spike
-/// probes that are still useful (Live Activity, soak, widget) in `Spike/PlaybackProbes.swift`.
+/// probes that are still useful (soak, playback in the background) in `Spike/PlaybackProbes.swift`.
 @MainActor
 @Observable
 final class PlayerModel {
@@ -66,7 +66,7 @@ final class PlayerModel {
     var interruptions = 0
     var routeChanges = 0
 
-    /// Live Activity, soak, widget probes (spike, still useful for Diagnostics).
+    /// Soak and background playback (spike, still useful for Diagnostics).
     let probes: PlaybackProbes = PlaybackProbes()
     /// Sleep timer (slice 5.3a, ADR 0039).
     let sleep: SleepTimerModel = SleepTimerModel()
@@ -1500,7 +1500,6 @@ final class PlayerModel {
         if toBackground {
             engine?.handStopped()  // nobody touches the disc behind another app
             saveNow()
-            MaintenanceTask.submitIfNeeded()
         } else {
             warmUp()
         }

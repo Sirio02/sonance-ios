@@ -1,6 +1,6 @@
 # 0014 — Capabilities available with free Sideloadly signing
 
-Status: Accepted (Phase 1, S0.1b, 2026-12-01)
+Status: Accepted (Phase 1, S0.1b, 2026-12-01). Amended by ADR 0054: the app has no extension and no Live Activity.
 
 ## Context
 ADR 0012 left the `SigningCapabilities` seam to be filled by S0.1b. S0.1b measured one IPA (app + WidgetKit

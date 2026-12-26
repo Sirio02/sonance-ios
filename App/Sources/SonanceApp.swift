@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import UIKit
 
@@ -30,8 +31,9 @@ struct SonanceApp: App {
         _vinyl = State(initialValue: lab)
         _disc = State(initialValue: discModel)
         _shell = State(initialValue: ShellModel(player: playerModel, vinyl: lab, disc: discModel))
-        DiagnosticsCenter.shared.start(launchedInBackground: UIApplication.shared.applicationState == .background)
-        MaintenanceTask.register()
+        DiagnosticsCenter.shared.start()
+        // Until IPA #63 a background task of a finished test woke the app many times a day: a request may still be pending.
+        Task.detached(priority: .utility) { BGTaskScheduler.shared.cancelAllTaskRequests() }
         MetricsSubscriber.shared.start()
         BrandFont.applyNavigationBarTitles()
         LibraryHost.shared.onChange = { [weak playerModel] in playerModel?.libraryChanged() }
@@ -39,7 +41,7 @@ struct SonanceApp: App {
         DiagLog.log("launch state=\(Self.launchState)")
     }
 
-    /// "background" here means the system launched the app without the user, e.g. for a BGProcessingTask.
+    /// Not a proof that the user opened the app: see `DiagnosticsCenter.start`.
     private static var launchState: String {
         switch UIApplication.shared.applicationState {
         case .active: "active"

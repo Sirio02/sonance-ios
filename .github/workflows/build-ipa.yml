@@ -52,12 +52,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           OUT="$RUNNER_TEMP/ipa/Payload/Sonance.app"
-          # Ad-hoc sign with entitlements (inner bundle first) so Sideloadly can read and request them.
-          codesign --force --sign - --entitlements Widget/SonanceWidget.entitlements \
-            "$OUT/PlugIns/SonanceWidget.appex"
-          codesign --force --sign - --entitlements App/Sonance.entitlements "$OUT"
-          echo "Entitlements embedded:"
-          codesign -d --entitlements - --xml "$OUT" 2>/dev/null | grep -o 'group\.[a-z0-9.]*' | sort -u
+          # Ad-hoc, without entitlements: the app asks for none (ADR 0054). Sideloadly signs it again.
+          codesign --force --sign - "$OUT"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sonance-unsigned.ipa" Payload)
           BYTES=$(stat -f %z Sonance-unsigned.ipa)
           echo "IPA bytes: $BYTES"

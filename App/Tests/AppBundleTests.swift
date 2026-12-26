@@ -18,21 +18,13 @@ final class AppBundleTests: XCTestCase {
         XCTAssertEqual(Bundle.main.bundleIdentifier, "io.github.sirio02.sonance")
     }
 
-    func testBackgroundModesAndMaintenanceTask() throws {
-        let modes = try XCTUnwrap(info["UIBackgroundModes"] as? [String])
-        XCTAssertTrue(modes.contains("audio"))
-        XCTAssertTrue(modes.contains("processing"))
-        let tasks = try XCTUnwrap(info["BGTaskSchedulerPermittedIdentifiers"] as? [String])
-        XCTAssertTrue(tasks.contains(MaintenanceTask.identifier))
+    /// Audio only: nothing wakes the app by itself.
+    func testAudioIsTheOnlyBackgroundMode() throws {
+        XCTAssertEqual(info["UIBackgroundModes"] as? [String], ["audio"])
+        XCTAssertNil(info["BGTaskSchedulerPermittedIdentifiers"])
     }
 
     func testPortraitOnly() {
         XCTAssertEqual(info["UISupportedInterfaceOrientations"] as? [String], ["UIInterfaceOrientationPortrait"])
-    }
-
-    func testWidgetExtensionIsEmbedded() throws {
-        let plugins = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
-        let items = try FileManager.default.contentsOfDirectory(atPath: plugins.path(percentEncoded: false))
-        XCTAssertTrue(items.contains("SonanceWidget.appex"), "embedded: \(items)")
     }
 }

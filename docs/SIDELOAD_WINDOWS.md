@@ -66,7 +66,7 @@ scadenza spostata dal 13-12 al 18-12, e tutti i dati dell'app sono rimasti (repo
 ## 5. Limiti della firma gratuita
 
 - Al massimo **3 app** sviluppatore sull'iPhone.
-- Al massimo **10 App ID ogni 7 giorni**. Sonance ne usa 2 (app + widget). Sideloadly mostra "N app ids
+- Al massimo **10 App ID ogni 7 giorni**. Sonance ne usa 1 (dalla #64; prima 2, con il widget). Sideloadly mostra "N app ids
   remaining": se arriva a 0 non puoi installare finché la finestra di 7 giorni non scorre.
   Non cambiare bundle ID e non reinstallare inutilmente.
 - **Cosa succede alla scadenza:** l'app non si apre più. Un rinnovo **prima** della scadenza tiene tutti i dati

@@ -1,11 +1,9 @@
-import ActivityKit
 import AVFoundation
 import Foundation
 import Observation
 import SonanceAudio
 import SonanceDiagnostics
 import UIKit
-import WidgetKit
 
 /// Generates a quiet test tone: the demo library's queue plays it (UI tests, screenshots), so no real file is needed.
 enum ToneMaker {
@@ -31,13 +29,12 @@ enum ToneMaker {
     }
 }
 
-/// Spike probes that are still useful (moved out of the S0.1b/S0.2 `SpikePlayer` in slice 5.0): the Live Activity
-/// test, the 10-minute soak, the widget / keychain sharing writes and the background heartbeat log. `PlayerModel` tells them about every playback change; Labs and Diagnostics read them.
+/// Spike probes that are still useful (moved out of the S0.1b/S0.2 `SpikePlayer` in slice 5.0): the 10-minute
+/// soak and the background heartbeat log. `PlayerModel` tells them about every playback change; Labs and Diagnostics read them.
 @MainActor
 @Observable
 final class PlaybackProbes {
     private(set) var backgroundHeartbeats = 0
-    private(set) var liveActivityResult = "non provata"
     /// Start of the S0.2 soak measurement (10 minutes, 0 underruns).
     private(set) var soakStartedAt: Date?
     /// Longest uninterrupted playback in the background (SPEC 19 #3), kept between launches.
@@ -48,7 +45,6 @@ final class PlaybackProbes {
 
     @ObservationIgnored private weak var engine: PlaybackEngine?
     @ObservationIgnored private var isPlaying = false
-    @ObservationIgnored private var activity: Activity<PlaybackActivityAttributes>?
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
 
     /// Resets the engine counters and starts the 10-minute soak clock (needs an engine: play something first).
@@ -102,44 +98,6 @@ final class PlaybackProbes {
         UserDefaults.standard.set(data, forKey: Self.backgroundPlaybackKey)
     }
 
-    // MARK: Live Activity
-
-    var liveActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
-
-    func startLiveActivity() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            liveActivityResult = "disattivate nelle Impostazioni"
-            DiagLog.log("liveActivity: disabled")
-            return
-        }
-        if activity != nil { endLiveActivity() }
-        do {
-            activity = try Activity.request(
-                attributes: PlaybackActivityAttributes(title: "Sonance · prova"),
-                content: .init(state: currentActivityState, staleDate: nil)
-            )
-            liveActivityResult = "avviata"
-            DiagLog.log("liveActivity: started")
-        } catch {
-            liveActivityResult = "errore \((error as NSError).domain) \((error as NSError).code)"
-            DiagLog.log("liveActivity: \(liveActivityResult)")
-        }
-    }
-
-    func endLiveActivity() {
-        guard let ending = activity else { return }
-        activity = nil
-        liveActivityResult = "terminata"
-        DiagLog.log("liveActivity: ended")
-        // Activity is not Sendable in the SDK, but ActivityKit is meant to be driven from async tasks.
-        nonisolated(unsafe) let unsafeEnding = ending
-        Task { await unsafeEnding.end(nil, dismissalPolicy: .immediate) }
-    }
-
-    private var currentActivityState: PlaybackActivityAttributes.ContentState {
-        .init(isPlaying: isPlaying, updatedAt: .now)
-    }
-
     // MARK: Playback changes
 
     /// Every play, pause or track change of the player.
@@ -147,23 +105,6 @@ final class PlaybackProbes {
         isPlaying = playing
         if let newEngine { engine = newEngine }
         noteBackgroundPlayback(inBackground: UIApplication.shared.applicationState == .background)
-        if let defaults = SpikeShared.groupDefaults {
-            defaults.set(playing, forKey: SpikeShared.isPlayingKey)
-            if playing { defaults.set(Date.now.timeIntervalSince1970, forKey: SpikeShared.lastPlayedKey) }
-        }
-        // Off the main actor: calls to other processes, which held back the start of the sound (slice 5.4b).
-        Task.detached(priority: .utility) {
-            if playing {
-                let status = SharedKeychain.write(.now, key: SharedKeychain.appWriteKey)
-                DiagLog.log("keychain: app write \(SharedKeychain.label(status))")
-            }
-            WidgetCenter.shared.reloadAllTimelines()
-        }
-        if let activity {
-            let content = ActivityContent(state: currentActivityState, staleDate: nil)
-            nonisolated(unsafe) let unsafeActivity = activity
-            Task { await unsafeActivity.update(content) }
-        }
         heartbeat?.cancel()
         heartbeat = nil
         DiagnosticsCenter.shared.audioStateChanged(playing: playing)
