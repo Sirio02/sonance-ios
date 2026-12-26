@@ -2,7 +2,7 @@
 Periodo: 2026-12-24 → 12-26 (slice 8.0-8.3, IPA #63, ADR 0051-0053). Uscita richiesta dalla SPEC 15: **«fonti online integrate in modo
 conforme»**.
 
-**Esito del gate: bozza, da confermare con l'utente.** IPA #63 superata sull'iPhone il 26/12 (`reports/slice-8.3-prova.md`), al primo tentativo.
+**Esito del gate: superato il 26/12/2026.** IPA #63 superata sull'iPhone al primo tentativo (`reports/slice-8.3-prova.md`).
 
 ## Cosa c'è
 - **Pagine di Scopri** (8.0, 8.1): pesca, scaffali per genere, ricerca e pagina del disco. Solo Internet Archive con licenza Creative Commons.
@@ -18,7 +18,7 @@ conforme»**.
 ## Non fatto o non ancora saputo
 - **F3** (spazio libero letto sull'attore principale) e la memoria passo per passo: il report contiene solo le ultime 30 righe del log e
   quelle righe non ci sono. Serve il file di log completo.
-- **O1:** foto dell'artista e testi si cercano per nome anche per la musica di Scopri; un omonimo può portare la foto sbagliata. Mai visto accadere.
+- **O1:** foto dell'artista e testi si cercano per nome anche per la musica di Scopri; un omonimo può portare la foto sbagliata. Mai visto accadere: resta così.
 - **F8** e quattro note minori della revisione Fable: `docs/BACKLOG.md`.
 
 ## Modelli: che cosa dicono i numeri
@@ -40,8 +40,14 @@ Righe: solo il codice dell'app e dei pacchetti nel primo commit di scrittura, se
 (già prevista dall'ADR 0010).
 
 ## Fase 9 — Rifinitura: contenuto proposto
-1. **9.0 Correzioni e misure:** O1, F8, F3 se il log lo conferma, memoria, i 776 ms di blocco quando Play toglie l'audio a un'altra app,
+1. **9.0 Correzioni e misure:** F8, F3 se il log lo conferma, memoria, i 776 ms di blocco quando Play toglie l'audio a un'altra app,
    importazione di 1.000 e 10.000 file (SPEC 19 #6, mai provata).
 2. **9.1 Primo avvio e firma:** al massimo 3 pagine di benvenuto saltabili (SPEC 6), avviso di scadenza della firma, guida per le altre persone.
-3. **9.2 «Il solco è il brano»** (I-01), se la confermi: prima una prova da guardare. Costa memoria, e il margine è poco.
+3. **9.2 «Il solco è il brano»** (I-01): prima una prova da guardare, poi decidi. Costa memoria, e il margine è poco.
 4. **9.3 Chiusura:** accessibilità, pulizia delle sonde rimaste (widget di prova, attività in background vuota), revisione finale, documenti.
+
+## Decisioni del gate
+Confermate dall'utente il 26/12:
+- Fase 8 chiusa; modelli della Fase 9 come proposto.
+- O1: foto e testi cercati per nome anche per la musica di Scopri, come oggi.
+- I-01: prima una prova con la memoria misurata, poi la decisione.

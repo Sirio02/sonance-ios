@@ -5,7 +5,7 @@ Stati: **proposta** · **approvata** (ADR) · **scartata** · **rinviata**. Cost
 
 | ID | Idea | Perché | Costo | Rischio | Vincoli · accessibilità | Fase | Stato |
 |---|---|---|---|---|---|---|---|
-| I-01 | **Il solco è il brano:** l'inviluppo del brano avvolto a spirale sul disco, la puntina su «adesso» | ogni disco è unico, la rotazione si legge senza polvere finta | M | texture per brano: memoria | ok · decorativa, nessuna info solo visiva | 9 | da rivedere in Fase 9 (12-20) |
+| I-01 | **Il solco è il brano:** l'inviluppo del brano avvolto a spirale sul disco, la puntina su «adesso» | ogni disco è unico, la rotazione si legge senza polvere finta | M | texture per brano: memoria | ok · decorativa, nessuna info solo visiva | 9 | in Fase 9 prima una prova da guardare, con la memoria misurata; poi si decide (12-26) |
 | I-02 | **Fader di taglio:** con una mano sul disco compare una leva sotto l'altro pollice | lo scratch diventa uno strumento | S/M | gesto a due mani su schermo piccolo | ok · facoltativa, nascosta di default | – | scartata (12-20) |
 | I-03 | **Aptica del solco:** colpi della musica sotto il dito mentre scratchi | tattile (SPEC 4.1 #4) | S | batteria, Taptic Engine saturato | ok · rispetta «Vibrazioni» di sistema | – | scartata (12-20) |
 | I-04 | **Solco chiuso:** a fine coda il disco gira nel solco finale con un «tup» sintetico; dati del brano incisi vicino all'etichetta | rituale, fine dolce | S | nessuno rilevante | ok · testo inciso anche in VoiceOver | 7 | approvata (12-20) |

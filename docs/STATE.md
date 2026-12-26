@@ -1,6 +1,6 @@
 # STATE
 Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `reports/phase-8-piano.md`, ADR 0051) · `main` = 8.3 ·
-**Now: gate 8**, waiting for the user's decisions (step 1): `reports/phase-8.md`, draft. No branch open.
+**Gate 8 passed 12-26** (`reports/phase-8.md`). **Now: the plan of Phase 9** (step 1). No branch open.
 
 ## Done
 - **Phases 1-4** (11-30..12-13, IPA up to #42, ADR 0001-0035): `reports/phase-1.md`..`phase-4.md`. PUBLIC repo `github.com/Sirio02/sonance-ios`, `main` =
@@ -21,14 +21,12 @@ Updated: 2026-12-26 (s36) · Phase: **8 — Discover** (plan approved 12-24: `re
   self-test 20/21, none failed; memory 174 MB in the test, 191 MB at the report (limit 200): `reports/slice-8.3-prova.md`.
 
 ## First step on resume
-1. **Gate 8:** the user confirms the phase, the models of Phase 9, O1 and I-01 (`reports/phase-8.md`); then the plan of Phase 9.
+1. **Phase 9:** the plan `reports/phase-9-piano.md` waits for the user's OK (it also holds the OK to push / CI / IPA / `main`). Then slice 9.0.
 2. **The whole log file** from the user (Diagnostica → "Condividi file di log"; keep it in `tmp/`): `free space read in` (F3: if it is there, move
    the read off the main actor), `selftest: memory` (step by step), `discover: track in`, the launches after unclean exits (24 → 28 before #63).
 3. **CI:** the UI shards never settle in their 6 min (`diagnosticd`, `apsd`, `mdworker`, not the app) and pass all the same: shorten the wait if it stays so.
    A shard may wait for a Mac in vain ("not acquired by Runner", 0 steps; four times on 12-26): `bash tmp/rerun-until.sh <run>`, session open.
-4. **Defects for gate 8:** pages by Sonnet 17 (6 read by Opus, 7 by `/code-review`, 4 by QA; at least 3 from the brief or older code); 8.2 (Opus) 15 by
-   two `/code-review`; 8.3 (Opus) 8 by `/code-review`, 1 by the compiler, 8 by Fable; Fable's fixes (Opus) 2 by `/code-review`, 0 by CI and QA.
-5. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
+4. The OK to push / CI / IPA / `main` and to call archive.org holds for all of Phase 8 (12-24). `.claude/settings.json` has a local change of the
    user: never commit it. In `tmp/` (not in git): `rerun-until.sh <run>` (only the jobs that never got a Mac), `first-failure.sh <run>`.
 
 ## Live decisions (ADR, titles in `docs/adr/`)
@@ -46,6 +44,8 @@ tracklists (no Deezer) · 0046 lyrics, karaoke · 0047 editing any track · 0048
   files (images, m3u, cue, log, nfo) skipped silently.
 
 ## Decided by the user
+- 12-26: gate 8 passed. Phase 9: Sonnet for simple pages, Opus for audio, data, disc and reviews, Fable once for the final review. Artist photos and
+  lyrics stay looked up by name for music of Discover too (O1). I-01: a trial to look at first, memory measured.
 - 12-26: a queue of guests goes on from the library by itself once the record is in, except the track on the disc (ADR 0053 #9).
 - 12-25: "Ascolta" lets the music that plays go on until the track is ready; the first track is brought ahead on Wi-Fi only (ADR 0052).
 - 12-24: Discover = niche free music only: Internet Archive with a Creative Commons licence, no YouTube at all, no Audius for now; the uncertainty on the

@@ -95,7 +95,6 @@ it ships. Source in brackets.
   being written at launch (milliseconds); **N2** a download given up when the file was already whole is not marked ready; **N3** with the
   source off a record says "In coda"; **N5** `PlayerModel.fileURL(of:)` asks the shared shelf (only tests have another).
 - **F3**, to measure on the device: the log line "free space read in" (over 8 ms on the main actor) while a record is added with the player open.
-- **O1, for gate 8:** artist photo and lyrics are looked up by name also for music of Scopri: a namesake may bring the wrong photo.
 
 ## Phase 9
 - First-launch pages (SPEC 6: at most 3, can be skipped: import, how the record works, online metadata yes/no): never built. [8 plan]
