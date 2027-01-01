@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The trial's banner: a record half out of the frame, and its groove as a line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#18120F" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#3A302A" android:pathData="M100,90m-70,0a70,70 0,1 1,140 0a70,70 0,1 1,-140 0" />
+    <path android:fillColor="#EFE7D9" android:pathData="M100,90m-25,0a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
+    <path android:fillColor="#18120F" android:pathData="M100,90m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:pathData="M190,90q12,-30 24,0t24,0t24,0t24,0"
+        android:strokeColor="#EFE7D9"
+        android:strokeLineCap="round"
+        android:strokeWidth="4" />
+</vector>

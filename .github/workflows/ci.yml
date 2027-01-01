@@ -1,7 +1,7 @@
 name: CI
 
 # Every push: Release device build + render codegen check (C2), app unit tests on the Simulator,
-# SonanceKit on Linux and macOS, personal-data check. Manual dispatch (end of slice) adds the XCUITest
+# SonanceKit on Linux and macOS, the Fire TV app, personal-data check. Manual dispatch (end of slice) adds the XCUITest
 # smoke with screenshots. ADR 0002, 0015, 0020, 0023.
 on:
   push:
@@ -326,6 +326,51 @@ jobs:
         env:
           PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
         run: ./tools/ci/Test-PersonalData.ps1
+
+  # The television's companion (ADR 0070). Java and the Android SDK are the image's own; Gradle is fetched at a fixed version
+  # and refused when its checksum is not the published one (services.gradle.org, gradle-8.14.5-bin.zip.sha256).
+  tv-app:
+    name: Fire TV app (tests + debug APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tv
+    env:
+      GRADLE_VERSION: "8.14.5"
+      GRADLE_SHA256: 6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Gradle (pinned, checked) and JDK 17
+        run: |
+          zip="$RUNNER_TEMP/gradle.zip"
+          curl -fsSL --retry 3 -o "$zip" "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          echo "${GRADLE_SHA256}  ${zip}" | sha256sum --check --strict
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+          test -d "$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: gradle --console=plain testDebugUnitTest
+
+      - name: Debug APK
+        run: gradle --console=plain assembleDebug "-PtvVersionCode=$GITHUB_RUN_NUMBER"
+
+      - name: Summary
+        run: |
+          size=$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)
+          echo "Fire TV app: debug APK of $((size / 1024)) KB, build $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sonance-TV-apk-b${{ github.run_number }}
+          path: tv/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
 
   swift-test-linux:
     name: Build and test SonanceKit (Linux)
