@@ -22,6 +22,13 @@ final class AudioGraph: @unchecked Sendable {
     private let equalizer = EqualizerExchange()
     /// "Analogico" (ADR 0067): the one switch of the render states, whatever their rate.
     let analog = AnalogSwitch()
+    /// Where the render states copy the finished sound while a capture is on (ADR 0070). One for the life of the graph.
+    private let captureRing: CaptureRing
+    /// The capture under way.
+    private(set) var capture: OutputCapture?
+    /// Its tap, when it takes the sound after the mixer.
+    private var tap: OutputTap?
+    private var tapInstalled = false
     /// The setting the app asked for last: kept here because its coefficients depend on the sample rate.
     private var equalizerGains: [Float] = []
     private var equalizerPreamp: Float = 0
@@ -30,6 +37,7 @@ final class AudioGraph: @unchecked Sendable {
     init(sampleRate: Double, pool: PCMSlotPool) {
         self.sampleRate = sampleRate
         exchange = FeedExchange(pool: pool)
+        captureRing = CaptureRing(sampleRate: sampleRate)
         secondsPerTick = hostSecondsPerTick()
         equalizerTable = EqualizerTable(gains: [], preamp: 0, sampleRate: sampleRate)  // flat: real bypass
         build(sampleRate: sampleRate)
@@ -82,10 +90,13 @@ final class AudioGraph: @unchecked Sendable {
         // waiting was computed for the old rate.
         equalizerTable = EqualizerTable(gains: equalizerGains, preamp: equalizerPreamp, sampleRate: newRate)
         equalizer.discardPending()
+        // A new stream, counted from 0 at the new rate: no callback is running.
+        captureRing.restart(sampleRate: newRate)
+        tap?.restart()
         let newState = UnsafeMutablePointer<RenderState>.allocate(capacity: 1)
         newState.initialize(to: RenderState(
             sampleRate: newRate, ring: ring, mailbox: mailbox, exchange: exchange, controls: controls,
-            equalizer: equalizer, equalizerTable: equalizerTable, analog: analog,
+            equalizer: equalizer, equalizerTable: equalizerTable, analog: analog, capture: captureRing,
             secondsPerTick: secondsPerTick, carrying: carriedPlatter, kernelConfig: carriedKernel))
         state = newState
         let box = RenderStatePointer(pointer: newState)
@@ -102,6 +113,62 @@ final class AudioGraph: @unchecked Sendable {
         // Always mixer bus 0, the one the old node left free.
         engine.connect(node, to: engine.mainMixerNode, fromBus: 0, toBus: 0, format: Self.format(newRate))
         sourceNode = node
+    }
+
+    // MARK: Capture of the finished sound (ADR 0070)
+
+    /// Replaces a capture under way. Also on a running engine.
+    func startCapture(_ source: OutputCaptureSource, silencing: Bool) -> OutputCapture {
+        stopCapture()
+        let made: OutputCapture
+        switch source {
+        case .renderRing:
+            captureRing.restart(sampleRate: sampleRate)
+            made = OutputCapture(source: source, ring: captureRing, volume: engine.mainMixerNode.outputVolume)
+            captureRing.start(silencing: silencing)
+        case .mixerTap:
+            // 0 while the output has no format yet: the first buffer puts the rate right.
+            let outputRate: Double = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+            let newTap = OutputTap(sampleRate: outputRate > 0 ? outputRate : 48_000)
+            made = OutputCapture(source: source, ring: newTap.ring, volume: 1)
+            tap = newTap
+            installTap()
+        }
+        capture = made
+        return made
+    }
+
+    func stopCapture() {
+        captureRing.stop()
+        removeTap()
+        tap = nil
+        capture?.end()
+        capture = nil
+    }
+
+    /// (Re)installs the tap of a capture that has one: the mixer's format changes with the output, and a tap keeps the one it
+    /// was made with. While the output has no format yet there is nothing to install (`installMissingTap`).
+    func installTap() {
+        guard let tap else { return }
+        removeTap()
+        let format: AVAudioFormat = engine.mainMixerNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { return }
+        // The size is a wish: the system makes its buffers as long as it likes, and `lastChunkFrames` tells.
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1_024, format: nil) { buffer, time in
+            tap.take(buffer, at: time)
+        }
+        tapInstalled = true
+    }
+
+    /// Before a start of the engine.
+    func installMissingTap() {
+        if !tapInstalled { installTap() }
+    }
+
+    private func removeTap() {
+        guard tapInstalled else { return }
+        engine.mainMixerNode.removeTap(onBus: 0)
+        tapInstalled = false
     }
 
     /// Non-interleaved stereo Float32.

@@ -13,6 +13,8 @@ These run on the audio thread:
 - "Analogico" (ADR 0067): `AnalogStage`, and the load of `AnalogSwitch`. `AnalogTable` is main-thread only.
 - Crossfade (ADR 0040): `RenderState.renderCrossfading`, `CrossfadeDeck`, `CrossfadeGeometry`, and the kernel's
   `render` with a `CrossfadeVoice`.
+- Output capture (ADR 0070): `CaptureRing.capture`, after the gate. `CaptureReader` and `OutputTap` (the tap on the main
+  mixer, with a lock) never run on the audio thread.
 
 Every function on that path starts with a `// REAL-TIME:` comment. Add one when you add or reach a new function.
 
@@ -40,6 +42,7 @@ Every function on that path starts with a `// REAL-TIME:` comment. Add one when 
 | decoder ↔ render | `FeedExchange` `published` / `acknowledged` slots |
 | UI → render (EQ) | `EqualizerExchange`, one atomic, the last value wins |
 | UI → render (Analogico) | `AnalogSwitch`, one atomic flag |
+| render → sender (finished sound) | `CaptureRing`: the writer overwrites and never waits, a late reader counts what it lost; anchor and stream are sequence-checked |
 
 - Atomics come only from `Synchronization` (`Atomic`), with explicit orderings.
 - The non-audio side may allocate, but it never waits for the audio thread.

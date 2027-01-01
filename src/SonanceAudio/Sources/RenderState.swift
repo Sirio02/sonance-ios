@@ -20,6 +20,8 @@ struct RenderState {
     let ring: Unmanaged<ScratchCommandRing>
     let mailbox: Unmanaged<PlatterStateMailbox>
     let exchange: Unmanaged<FeedExchange>
+    /// Takes the finished sound out of the callback while a capture is on (ADR 0070).
+    let capture: Unmanaged<CaptureRing>
     let controls: Unmanaged<EngineControls>
     /// The two latency histograms of `controls`, held directly so that the callback does not load
     /// a class reference out of another class (no retain/release).
@@ -50,7 +52,7 @@ struct RenderState {
     init(
         sampleRate: Double, ring: ScratchCommandRing, mailbox: PlatterStateMailbox, exchange: FeedExchange,
         controls: EngineControls, equalizer: EqualizerExchange, equalizerTable: EqualizerTable,
-        analog: AnalogSwitch, secondsPerTick: Double, carrying previous: PlatterConfig? = nil,
+        analog: AnalogSwitch, capture: CaptureRing, secondsPerTick: Double, carrying previous: PlatterConfig? = nil,
         kernelConfig: ScratchKernelConfig = ScratchKernelConfig()
     ) {
         // A rebuild for a new rate keeps the deck settings (pitch, RPM, slip, motor and release
@@ -62,6 +64,7 @@ struct RenderState {
         self.ring = Unmanaged.passUnretained(ring)
         self.mailbox = Unmanaged.passUnretained(mailbox)
         self.exchange = Unmanaged.passUnretained(exchange)
+        self.capture = Unmanaged.passUnretained(capture)
         self.controls = Unmanaged.passUnretained(controls)
         drainLatency = Unmanaged.passUnretained(controls.drainLatency)
         presentLatency = Unmanaged.passUnretained(controls.presentLatency)
@@ -213,6 +216,13 @@ struct RenderState {
                 if let right { right[i] = 0 }
                 i += 1
             }
+        }
+
+        // 5b. The finished sound, for whoever listens elsewhere (ADR 0070): copied, then silenced here if asked to. Off: one
+        //     atomic load.
+        let captureTime: UInt64 = hostTimeValid ? hostTime : 0
+        capture._withUnsafeGuaranteedRef {
+            $0.capture(left: left, right: right, frameCount: frames, hostTime: captureTime)
         }
 
         if kernel.platter.mode != .coupled { scratchWindow = true }

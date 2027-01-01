@@ -1161,12 +1161,14 @@ public final class PlaybackEngine {
     }
 
     /// Volume after the whole render path, limiter included (the main mixer's), 0...1, for a slow fade from the main
-    /// actor. At 1, its value at rest, the signal is untouched. `play()` and a completed pause set it back to 1.
+    /// actor. At 1, its value at rest, the signal is untouched. `play()` and a completed pause set it back to 1. An output
+    /// capture follows it.
     public var outputVolume: Float {
         get { graph.engine.mainMixerNode.outputVolume }
         set {
             let volume: Float = newValue.isFinite ? min(max(newValue, 0), 1) : 1
             if graph.engine.mainMixerNode.outputVolume != volume { graph.engine.mainMixerNode.outputVolume = volume }
+            graph.capture?.follow(volume: volume)
         }
     }
 
@@ -1266,6 +1268,7 @@ public final class PlaybackEngine {
     public func start() throws {
         let began: Double = ProcessInfo.processInfo.systemUptime
         graph.engine.prepare()
+        graph.installMissingTap()
         try graph.engine.start()
         startTimings.start = ProcessInfo.processInfo.systemUptime - began
         startTimings.wait = startAsked.map { (asked: Double) -> Double in max(began - asked, 0) } ?? 0
@@ -1442,6 +1445,7 @@ public final class PlaybackEngine {
     private func handleConfigurationChange() {
         configurationChanges += 1
         guard !configuration.manualRendering else { return }
+        graph.installTap()  // a capture's tap follows the new format
         if handAwake && !isPlaying && !graph.engine.isRunning {
             // Waking the engine can change the hardware (the session's activation): start again, the gate as it was.
             graph.exchange.forceAcknowledge()
@@ -1593,6 +1597,26 @@ public final class PlaybackEngine {
         }
     }
     #endif
+}
+
+// MARK: Output capture (ADR 0070)
+
+extension PlaybackEngine {
+    /// Gives out the finished sound: kernel, equalizer, "Analogico", limiter and gate are in it, and `outputVolume` too. One
+    /// capture at a time: a second call ends the first one. It starts on a running or a stopped engine and lasts until
+    /// `stopOutputCapture()`, through pauses, loads, changes of output and of sample rate (`OutputCapture.generation`).
+    ///
+    /// `silencesLocalOutput` makes the phone silent meanwhile, with `.renderRing` only. With `.mixerTap` it does nothing and
+    /// the phone stays audible: the tap is the last place before the output, so whatever silenced the phone before it would
+    /// silence the tap too, and a second mixer after it would have to follow every change of the output by hand.
+    public func startOutputCapture(_ source: OutputCaptureSource, silencesLocalOutput: Bool) -> OutputCapture {
+        graph.startCapture(source, silencing: silencesLocalOutput)
+    }
+
+    /// The phone sounds again and the render thread copies nothing any more. The capture given out reads no more frames.
+    public func stopOutputCapture() {
+        graph.stopCapture()
+    }
 }
 
 extension PlaybackEngine.Track {
