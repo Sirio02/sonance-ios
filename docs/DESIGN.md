@@ -271,6 +271,41 @@ silenzio" on a whole track, "Ripristina" on a cut one.
 - **The form:** five chips for the version (a second tap takes it away); over the name of every artist after the first, a small menu with the role.
 - **A proposal:** cover 56 in a hand frame, title, artist, album · year (iTunes: title and artist only), "Usa questa" in the accent.
 
+## Television (Phase 11, ADR 0070)
+The companion on the Fire TV is the player seen from the sofa: the same record, the same hand, one screen and nothing to touch. Drawn at
+1920 x 1080 with 2 px for a point of the phone; nothing nearer than 96 px to the sides and 54 px to the top and bottom (5 %). The numbers
+are those of the drawings and are checked again on the television.
+- **Ground: the record's colour**, top to bottom. A coloured record: OKLCH 0.31 0.055 → 0.23 0.042 at the record's hue. A black one: 0.17 →
+  0.13 (hue 53), almost ink. A light one: 0.86 0.028 83 → 0.80 0.03 80, and then the words are ink, the second colour ink at 66 % and the
+  accent #5A4A3E: the one light screen of Sonance. Otherwise words are white, the second colour white at 70 %, the accent the record's.
+- **Faces:** Fraunces for titles as on the phone; **Nunito** (OFL) for everything SF Pro Rounded sets on the phone, which cannot ship
+  outside Apple's systems; Sacramento for the motto.
+- **With words:** the record on the left (centre 500, 424; radius 316), title under it (Fraunces 500, 54, one line, ellipsis) and artist
+  (Nunito 600, 32). The words on the right (x 1010-1824, y 146-910) as on the phone: Nunito 700, 52 on 1.2, 24 apart, nine lines around the
+  sung one, which is whole; the others at 60 %; long lines wrap; the column fades over its first and last 17 %.
+- **Words without times:** Nunito 600, 44, at 86 %, none lit; the text moves with the track.
+- **Without words:** a larger record (centre 500, 474; radius 352) and nothing under it. On the right the title (Fraunces 500, 96, up to
+  three lines, growing upwards), the artist (Nunito 700, 46), album and year (600, 32), and under them **the groove of the track** as one
+  line (`TrimWave`: 150 px high at y 690, a turn every 2.6 pt): what was heard in the accent, the rest a thread at 40 %. The times stand
+  under its two ends; there is no time line at the bottom.
+- **Bottom:** the time line of the player (`ProgressLine`, y 966, from margin to margin), elapsed time on the left and what is left on the
+  right (Nunito 600, 28, fixed-width digits), and in the middle the next track: the glyph "successivo" (34) in the accent, "Dopo", title,
+  artist.
+- **The signs of the sound** that are on, and only those: top right, 48 px, 30 apart, in the accent with the firmer hand.
+- **Pause** (a call on the phone too): the record stops, the sung line stays lit, the glyph "pausa" and "In pausa" stand before the elapsed
+  time. After five minutes the screen goes back to waiting: no still picture is left on a television.
+- **A new track:** ground, record, titles and words cross-fade in 0.5 s (`colour`), with the crossfade of the sound.
+- **The link is lost:** the sound stops, the words go to 35 %, and in place of the next track: the glyph "senza rete" and «Collegamento con
+  il telefono perso. Riprovo…». Back within 30 s it goes on by itself; after that, waiting.
+- **The remote:** a key brings previous, pause (or play) and next in place of the next track for 2 s, three hand circles of 50 px; the one
+  pressed is filled with the accent.
+- **Waiting:** ink; the brand record (radius 380) on the left, and on the right the wordmark (Fraunces 132), the motto (Sacramento 84, the
+  accent at rest), «Apri Sonance sull'iPhone e tocca il segno del televisore nel lettore.» in sand.
+- **On the phone:** one new glyph, "televisore": a screen that does not close (corners 3.6, 5.4 · 20.4, 5.2 · 20.5, 16.6 · 3.5, 16.7 ·
+  3.6, 6.2) and its foot (8.2, 20.2 → 15.8, 20.2, bow 0.3, 1.5 → 2.05). It stands in the top bar of the player, right of "Riduci", only
+  while a television with Sonance answers on the home network. Off: the accent on a faint circle. On: a hand circle filled with the accent,
+  the sign in `onAccent`, as a mode that is on. One touch sends the sound there, another brings it back.
+
 ## Motion
 | Token | Value | Use |
 |---|---|---|

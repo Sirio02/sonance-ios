@@ -1,7 +1,7 @@
 # ADR 0070 — A companion on the television (Fire TV), and what CarPlay cannot give
 
 Status: Accepted (2027-01-01, plan of Phase 11). Opens one exception to "iPhone only" (ADR 0001, 0059). The screen of the television
-(section "Screen") is decided on drawings first and added here when they are final; the numbers of section "Limits" are set after the trial.
+was decided on drawings before any code (section "Screen"); the numbers of section "Limits" are set after the trial.
 
 ## Context
 - 1.0.0 is closed (ADR 0069). Two wishes were left: Sonance in the car and Sonance on the television.
@@ -44,8 +44,20 @@ Status: Accepted (2027-01-01, plan of Phase 11). Opens one exception to "iPhone 
    screen, the remote's keys (play, next, previous). A library on the television is not decided.
 
 ## Screen
-To be written when the drawings are final. Fixed so far: the record on the left and the words on the right, in equal parts; title and
-artist; the time line; the next track; the signs of the sound that are on. Same identity as the phone (`docs/DESIGN.md`).
+Chosen on drawings in two rounds (2027-01-02), before any code; the measures are in `docs/DESIGN.md`, "Television".
+1. The record on the left and the words on the right, in equal parts: the television is for listening in the background and for singing
+   along alike. Title and artist, the time line, the next track, and the signs of the sound that are on. No whole cover.
+2. **The words as on the phone**: many lines that move, the sung one lit. A few very large lines were drawn and not chosen.
+3. **The ground takes the record's colour**, as the full-screen words of the phone do. A light record therefore gives a light screen with
+   dark words: accepted.
+4. **Without words, the groove of the track** beside the record, with title, artist and album above it. It is the time line there.
+5. **Nunito** for the words: the phone's face is Apple's and cannot ship in an Android app. Fraunces and Sacramento as on the phone.
+6. Pause, a new track, words without times, a lost link, the remote's keys and long titles each have their drawing. After five minutes of
+   pause, and thirty seconds after the link is lost, the television goes back to the waiting screen with the brand record.
+7. **On the phone** one new glyph, a screen with its foot, in the top bar of the player beside "Riduci", shown only while a television
+   answers. The row of the six modes and the door of the sound stay as they are.
+8. **While the television plays, the phone looks for the words of every track by itself**, not only with the lyrics open (this widens
+   ADR 0046 #1 for that case; the rules of what is asked and kept do not change).
 
 ## Limits
 To be set by the trial: the delay to the television's loudspeaker, gaps in thirty minutes (none), the record's frame rate, the error of the
