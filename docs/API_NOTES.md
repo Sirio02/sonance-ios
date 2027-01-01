@@ -763,3 +763,26 @@ Calls: `POST https://api.telegram.org/bot<token>/<method>`, JSON body, `Content-
 - `View.accessibilityElement(children: .contain)` on the floating tab bar: meant to make the accessibility hit test answer with the tabs and not
   with the row under them (run 52813399873). NOT CONFIRMED until the UI test written for it has run.
 - `Slider`: the crossfade is now remembered from `onChange(of:)` too, for the case in which VoiceOver's steps do not call `onEditingChanged`.
+
+## A companion on the television, CarPlay (Phase 11, ADR 0070; pages read on 2027-01-01, **nothing tried on a device yet**)
+- CarPlay: "If an app doesn't have a supported CarPlay entitlement, the system doesn't show the app in CarPlay"; the entitlement is
+  requested from Apple and added to the developer account, then to the App ID and a manual profile
+  (`developer.apple.com/documentation/carplay/preparing-your-ios-app-for-carplay-development`). `com.apple.developer.carplay-audio`
+  (iOS 14); from iOS 26.3 it cannot be combined with the other CarPlay entitlements. NOT CONFIRMED on Apple's pages: that the paid
+  programme is required (likely), and what the system's "Now Playing" shows in the car for an app without the entitlement.
+- `CPNowPlayingTemplate` (iOS 14): buttons, "up next", the album-artist button; the artwork comes from `MPNowPlayingInfoCenter`. No
+  drawing of one's own in an audio app.
+- iOS 26, WWDC25 session 216: widgets (`systemSmall`) and Live Activities appear in CarPlay "even if you don't have a CarPlay app";
+  a widget opts out with `disfavoredLocations([.carPlay], for:)`. Both need an extension (ADR 0054 took ours out).
+- `MPMediaItemAnimatedArtwork` (iOS 26): a preview image and a local video file, given through async handlers. NOT CONFIRMED: the key,
+  the video's format and length, where the system shows it, whether the car does.
+- Fire OS versions and API levels: `developer.amazon.com/docs/fire-tv/fire-os-overview.html` (Fire OS 6 = API 25, 7 = API 28, 8 = API 30).
+  ADB over the network: `developer.amazon.com/docs/fire-tv/connecting-adb-to-device.html` (ADB debugging and apps from unknown sources in
+  the developer options, `adb connect`, accept on the television). A stick with Vega OS (4K Select, 2025) installs store apps only
+  (Amazon's product page; press reports).
+- NOT CONFIRMED, all to be proved by the trial of Phase 11: no AirPlay receiver on a stick (press only); the delay of a PCM stream played
+  with `AudioTrack` through HDMI (Amazon publishes no figure; `developer.amazon.com/docs/fire-tv/audio-video-synchronization.html` was not
+  read whole); `PERFORMANCE_MODE_LOW_LATENCY` needs API 26, so not the older stick; `NWBrowser`/`NWConnection` with
+  `NSLocalNetworkUsageDescription` and `NSBonjourServices` and no entitlement under a free signature (from memory: the multicast
+  entitlement is for one's own multicast only); a connection kept alive in the background by the audio mode; `NsdManager` on API 25; the
+  system's Gradle of a GitHub `ubuntu` runner building a debug APK.
