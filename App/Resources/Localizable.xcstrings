@@ -1,0 +1,2408 @@
+{
+  "sourceLanguage": "it",
+  "strings": {
+    "Ruolo": {
+
+    },
+    "Cerco nei cataloghi…": {
+
+    },
+    "Niente con queste parole. Prova a cambiare titolo o artista.": {
+
+    },
+    "I cataloghi non rispondono. Riprova tra poco.": {
+
+    },
+    "Sei offline: la ricerca ha bisogno della rete.": {
+
+    },
+    "Dati della proposta inseriti. Controllali e tocca Salva.": {
+
+    },
+    "Cerca titolo e artista scritti qui sopra. Nulla cambia finché non tocchi Salva.": {
+
+    },
+    "Risultati di «%@»": {
+
+    },
+    "Le ricerche sono tornate.": {
+
+    },
+    "La tua chiave non è leggibile ora": {
+
+    },
+    "L'iPhone non riesce a leggere la tua chiave. Riprova tra poco.": {
+
+    },
+    "Solo la ricerca: i risultati si aprono in YouTube. Usa i servizi API di YouTube con la tua chiave.": {
+
+    },
+    "1 ricerca rimasta oggi": {
+
+    },
+    "%lld ricerche rimaste oggi": {
+
+    },
+    "oggi alle %@": {
+
+    },
+    "domani alle %@": {
+
+    },
+    "Non c'è connessione. Questa ricerca non è stata contata.": {
+
+    },
+    "YouTube non risponde. Riprova tra poco.": {
+
+    },
+    "Le ricerche di oggi sono finite.": {
+
+    },
+    "Google non riconosce più la tua chiave.": {
+
+    },
+    "Google rifiuta la chiave: nel suo progetto deve essere attiva «YouTube Data API v3».": {
+
+    },
+    "Risposta non leggibile. Se la rete chiede un accesso, aprila prima in Safari.": {
+
+    },
+    "in diretta": {
+
+    },
+    "Cerca «%@» su YouTube": {
+
+    },
+    "Serve una tua chiave di Google, una volta sola": {
+
+    },
+    "Ricerche finite, tornano %@": {
+
+    },
+    "YouTube": {
+
+    },
+    "Cerca su YouTube": {
+
+    },
+    "Togliere la chiave?": {
+
+    },
+    "Sonance dimentica la chiave e le ultime ricerche. Per cercare di nuovo dovrai incollarla ancora.": {
+
+    },
+    "Non sono riuscito a togliere la chiave. Riprova.": {
+
+    },
+    "Cerco su YouTube…": {
+
+    },
+    "Niente su YouTube per «%@».": {
+
+    },
+    "Link copiato": {
+
+    },
+    "Per oggi basta così": {
+
+    },
+    "Le ricerche di oggi sono finite. Tornano %@.": {
+
+    },
+    "Cambia la chiave": {
+
+    },
+    "Ultime ricerche": {
+
+    },
+    "Togli la chiave": {
+
+    },
+    "Risultati di YouTube. [Termini di servizio](https://www.youtube.com/t/terms) · [Norme sulla privacy di Google](https://policies.google.com/privacy)": {
+
+    },
+    "Apri questa ricerca in YouTube": {
+
+    },
+    "Apre il video in YouTube": {
+
+    },
+    "Copia il link": {
+
+    },
+    "Continuando accetti i [Termini di servizio di YouTube](https://www.youtube.com/t/terms) e le [Norme sulla privacy di Google](https://policies.google.com/privacy). La ricerca usa i servizi API di YouTube: a Google vanno la chiave e le parole che cerchi. Le ultime cinque ricerche restano su questo iPhone.": {
+
+    },
+    "Per cercare su YouTube serve una tua chiave di Google. La crei una volta sola.": {
+
+    },
+    "Dà 100 ricerche al giorno e resta su questo iPhone: non va nei backup.": {
+
+    },
+    "Chiave": {
+
+    },
+    "Incolla la chiave": {
+
+    },
+    "Quella della console di Google": {
+
+    },
+    "Verifico…": {
+
+    },
+    "Verifica e salva": {
+
+    },
+    "Google non riconosce questa chiave. Copiala di nuovo dalla console.": {
+
+    },
+    "Google non risponde. Controlla la connessione e riprova.": {
+
+    },
+    "L'iPhone non è riuscito a conservare la chiave. Riprova.": {
+
+    },
+    "In attesa del computer di casa": {
+
+    },
+    "Il computer di casa sembra spento": {
+
+    },
+    "In coda, dopo le altre": {
+
+    },
+    "Il computer ci sta lavorando": {
+
+    },
+    "Il file sta arrivando": {
+
+    },
+    "Entra nella libreria": {
+
+    },
+    "In pausa": {
+
+    },
+    "La richiesta resta qui: verrà servita appena si accende.": {
+
+    },
+    "Riprende quando torni in Sonance. Se l'iPhone è pieno, libera un po' di spazio.": {
+
+    },
+    "Non disponibile": {
+
+    },
+    "È una diretta": {
+
+    },
+    "Dura troppo": {
+
+    },
+    "Formato non adatto": {
+
+    },
+    "È troppo grande": {
+
+    },
+    "È un elenco, non un brano": {
+
+    },
+    "Indirizzo non riconosciuto": {
+
+    },
+    "Il bot va aggiornato": {
+
+    },
+    "Computer di casa senza spazio": {
+
+    },
+    "Ci ha messo troppo": {
+
+    },
+    "Non è riuscito": {
+
+    },
+    "A questo indirizzo il brano non c'è più, o non è aperto a tutti.": {
+
+    },
+    "Puoi chiederla quando è finita.": {
+
+    },
+    "Il bot consegna un brano alla volta, non registrazioni così lunghe.": {
+
+    },
+    "Quello che c'è a questo indirizzo non si può importare.": {
+
+    },
+    "Da qui passano al massimo 20 MB. Puoi chiederlo al bot nella chat di Telegram.": {
+
+    },
+    "Aggiungi un brano alla volta, con il suo indirizzo.": {
+
+    },
+    "Controlla che porti a un solo brano.": {
+
+    },
+    "Sonance e il bot sul computer di casa non sono alla stessa versione.": {
+
+    },
+    "Libera un po' di spazio sul computer, poi riprova.": {
+
+    },
+    "Riprova tra un po'.": {
+
+    },
+    "Riprova. Se succede ancora, dai un'occhiata al computer di casa.": {
+
+    },
+    "Questo non è un indirizzo. Copialo intero, con https://.": {
+
+    },
+    "Per ora non ci stanno altre richieste. Aspetta che una finisca, o toglila.": {
+
+    },
+    "Richiesta non partita: Telegram non risponde. Controlla la connessione e riprova.": {
+
+    },
+    "È in libreria": {
+
+    },
+    "È arrivato, ma non si può importare": {
+
+    },
+    "Incolla": {
+
+    },
+    "Togli la richiesta": {
+
+    },
+    "Passo %lld di 3": {
+
+    },
+    "Aggiungi da link": {
+
+    },
+    "Il token resta su questo iPhone e non viene più mostrato.": {
+
+    },
+    "Un tuo bot personale di Telegram, sul computer di casa, consegna qui i brani che gli chiedi con un link.": {
+
+    },
+    "Funziona quando quel computer è acceso.": {
+
+    },
+    "Token del bot": {
+
+    },
+    "Incolla il token": {
+
+    },
+    "Come te lo ha dato Telegram": {
+
+    },
+    "Numero della tua chat": {
+
+    },
+    "Solo cifre": {
+
+    },
+    "Mi collego…": {
+
+    },
+    "Collega": {
+
+    },
+    "Telegram non riconosce questo token. Copialo di nuovo da dove hai creato il bot.": {
+
+    },
+    "Il bot non trova questa chat. Controlla il numero, e scrivi almeno una volta al bot.": {
+
+    },
+    "Telegram non risponde. Controlla la connessione e riprova.": {
+
+    },
+    "L'iPhone non è riuscito a conservare il collegamento. Riprova.": {
+
+    },
+    "Richiesta non tolta": {
+
+    },
+    "Sta già entrando in libreria, oppure Telegram non risponde. Riprova tra poco.": {
+
+    },
+    "Scollegare il bot?": {
+
+    },
+    "Scollega": {
+
+    },
+    "Sonance dimentica il token e la chat. Le richieste aperte restano al bot.": {
+
+    },
+    "Non sono riuscito a scollegare il bot. Riprova.": {
+
+    },
+    "Nessuna richiesta": {
+
+    },
+    "Incolla l'indirizzo di un brano: il bot lo consegna e il brano entra in libreria.": {
+
+    },
+    "Indirizzo del brano": {
+
+    },
+    "Incolla l'indirizzo": {
+
+    },
+    "Aggiungi": {
+
+    },
+    "Telegram non risponde: controlla la connessione. Le richieste restano qui.": {
+
+    },
+    "Telegram non accetta più il token o la chat. Scollega il bot qui sotto e collegalo di nuovo.": {
+
+    },
+    "Togli": {
+
+    },
+    "Lo trovi in Inbox, in Home, con il motivo.": {
+
+    },
+    "Scollega il bot": {
+
+    },
+    "Di più: %@": {
+
+    },
+    "%lld brani in attesa": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano in attesa"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani in attesa"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld per cento, %lld di %lld": {
+
+    },
+    "Ancora circa %lld min": {
+
+    },
+    "In pausa fino alle %@ · rete assente": {
+
+    },
+    "In pausa fino alle %@ · servizio occupato": {
+
+    },
+    "Riconoscimento dei brani": {
+
+    },
+    "Riconosco i brani: %lld di %lld": {
+
+    },
+    "Ricerche online disattivate": {
+
+    },
+    "Riprende da solo alle %@": {
+
+    },
+    "Riprende quando riapri Sonance": {
+
+    },
+    "Riprova ora": {
+
+    },
+    "Uno alla volta, per rispettare i limiti dei servizi": {
+
+    },
+    "%lld brani": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld doppioni": {
+
+    },
+    "%lld file/min": {
+
+    },
+    "%lld importati": {
+
+    },
+    "%lld importati, %lld doppioni, %lld in Inbox": {
+
+    },
+    "%lld in Inbox": {
+
+    },
+    "Aggiunti di recente": {
+
+    },
+    "Album": {
+
+    },
+    "Album (facoltativo)": {
+
+    },
+    "Annulla": {
+
+    },
+    "Annulla il ripristino": {
+
+    },
+    "Appena aggiunti": {
+
+    },
+    "Applica": {
+
+    },
+    "Applica l'artista ad altri %lld brani della cartella": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applica l'artista all'altro brano della cartella"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applica l'artista ad altri %lld brani della cartella"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Applicare l'artista agli altri brani della cartella?": {
+
+    },
+    "Apre il player": {
+
+    },
+    "Apri player": {
+
+    },
+    "Archivio dell'app non disponibile": {
+
+    },
+    "Artista": {
+
+    },
+    "Artista sconosciuto": {
+
+    },
+    "Artisti": {
+
+    },
+    "Brani": {
+
+    },
+    "Brani, album, artisti": {
+
+    },
+    "Brano successivo": {
+
+    },
+    "Cambia artista e album di %lld brani ancora da rivedere. Lo potrai correggere brano per brano.": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cambia artista e album dell'altro brano ancora da rivedere. Lo potrai correggere in seguito."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cambia artista e album di %lld brani ancora da rivedere. Lo potrai correggere brano per brano."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Caricamento": {
+
+    },
+    "Cartella…": {
+
+    },
+    "Casuale": {
+
+    },
+    "Cerco i file…": {
+
+    },
+    "Chiudi": {
+
+    },
+    "Correggi a mano": {
+
+    },
+    "Corrispondenza incerta": {
+
+    },
+    "Da rivedere": {
+
+    },
+    "Da verificare": {
+
+    },
+    "Dati in conflitto": {
+
+    },
+    "Disco %lld": {
+
+    },
+    "Errore del database della libreria": {
+
+    },
+    "Errore di archiviazione": {
+
+    },
+    "File vuoto": {
+
+    },
+    "File…": {
+
+    },
+    "Fonti in disaccordo": {
+
+    },
+    "Formato non supportato": {
+
+    },
+    "Home": {
+
+    },
+    "I file in coda riprendono quando torni nell'app": {
+
+    },
+    "Illeggibile": {
+
+    },
+    "Importa": {
+
+    },
+    "Importa dei brani dalla Home.": {
+
+    },
+    "Importazione": {
+
+    },
+    "Importazione conclusa": {
+
+    },
+    "Importazione interrotta": {
+
+    },
+    "Importazione: %lld di %lld": {
+
+    },
+    "Importazione: %lld di %lld, %lld per cento": {
+
+    },
+    "In pausa: riprende quando torni nell'app": {
+
+    },
+    "Inbox": {
+
+    },
+    "Inbox vuota": {
+
+    },
+    "Informazioni": {
+
+    },
+    "La tua libreria è vuota": {
+
+    },
+    "Lettere": {
+
+    },
+    "Libera spazio: i file in coda riprenderanno quando torni nell'app": {
+
+    },
+    "Libreria": {
+
+    },
+    "Mini-player": {
+
+    },
+    "Nessun album": {
+
+    },
+    "Nessun artista": {
+
+    },
+    "Nessuna corrispondenza": {
+
+    },
+    "Niente da rivedere": {
+
+    },
+    "Non riesco a cercare nella libreria": {
+
+    },
+    "Non riesco a leggere la libreria": {
+
+    },
+    "Ordina": {
+
+    },
+    "Ordina per": {
+
+    },
+    "Play o pausa": {
+
+    },
+    "Playlist": {
+
+    },
+    "Proposte": {
+
+    },
+    "Protetto (DRM)": {
+
+    },
+    "Ricorda questa scelta": {
+
+    },
+    "Riduci": {
+
+    },
+    "Rimuovere un file lo toglie dall'Inbox. Il file viene eliminato solo se proviene dalla cartella Documenti di Sonance; gli altri restano dove sono.": {
+
+    },
+    "Rimuovi": {
+
+    },
+    "Riproduci": {
+
+    },
+    "Riproduci in shuffle": {
+
+    },
+    "Riprova": {
+
+    },
+    "Salva": {
+
+    },
+    "Salvataggio non riuscito. Riprova.": {
+
+    },
+    "Scopri": {
+
+    },
+    "Sezione": {
+
+    },
+    "Sonance invia solo artista, titolo, album e durata, mai nomi di file o dati tuoi. A Internet Archive arrivano solo le parole che cerchi, il genere e il disco che apri. A Google, solo quando cerchi su YouTube, le parole che cerchi e la tua chiave.": {
+
+    },
+    "Spazio esaurito sull'iPhone": {
+
+    },
+    "Titolo": {
+
+    },
+    "Trascina in cerchio per lo scratch, tocca per play o pausa": {
+
+    },
+    "Troncato": {
+
+    },
+    "Usa Importa nella Home per aggiungere i tuoi brani.": {
+
+    },
+    "Tocca il pulsante in alto a destra per importare i tuoi brani.": {
+
+    },
+    "Usa la stessa scelta per i file con lo stesso nome": {
+
+    },
+    "Usa questa": {
+
+    },
+    "Usa questa: %@, %@": {
+
+    },
+    "Versione": {
+
+    },
+    "Vinile": {
+
+    },
+    "corrispondenza": {
+
+    },
+    "da rivedere": {
+
+    },
+    "durata diversa di %lld s": {
+
+    },
+    "in pausa": {
+
+    },
+    "in riproduzione": {
+
+    },
+    "stessa durata": {
+
+    },
+    "Ricordamelo un giorno prima": {
+
+    },
+    "Scade %@.": {
+
+    },
+    "Collega l'iPhone al PC e reinstalla con Sideloadly, sopra l'app e con lo stesso Apple ID.": {
+
+    },
+    "Scadenza della firma sconosciuta": {
+
+    },
+    "Firma scaduta": {
+
+    },
+    "La firma scade tra %lld h": {
+
+    },
+    "Firma valida ancora %lld g %lld h": {
+
+    },
+    "Aggiorna report": {
+
+    },
+    "Mostra report": {
+
+    },
+    "Condividi report": {
+
+    },
+    "Condividi file di log": {
+
+    },
+    "Sonance: rinnova la firma": {
+
+    },
+    "La firma scade domani. Collega l'iPhone al PC e reinstalla con Sideloadly.": {
+
+    },
+    "La libreria non è ancora pronta. Riprova tra un attimo.": {
+
+    },
+    "La libreria non si apre. I file della tua musica non sono stati toccati.": {
+
+    },
+    "Non sono riuscito ad annullare il ripristino. Riprova.": {
+
+    },
+    "Non sono riuscito a dimenticare le risposte. Riprova.": {
+
+    },
+    "Non sono riuscito a eliminare i file. Riprova.": {
+
+    },
+    "Adesso non posso cercare. Riprova più tardi.": {
+
+    },
+    "Scegli la copertina": {
+
+    },
+    "Non riesco a scrivere nella cartella scelta. Controlla che sia raggiungibile e riprova.": {
+
+    },
+    "Non riesco a leggere il backup. Controlla che la cartella sia raggiungibile e riprova.": {
+
+    },
+    "Spazio insufficiente per completare l'operazione.": {
+
+    },
+    "Errore nell'archivio dell'app. Riprova.": {
+
+    },
+    "Errore nel database della libreria. Riprova.": {
+
+    },
+    "Backup incompleto: manca il file di riepilogo. Il salvataggio è stato probabilmente interrotto.": {
+
+    },
+    "Backup non valido o danneggiato.": {
+
+    },
+    "Questo backup è stato creato da una versione di Sonance che non conosco.": {
+
+    },
+    "Questo backup viene da una versione più recente di Sonance. Aggiorna l'app e riprova.": {
+
+    },
+    "Nel backup mancano dei file. Ripeti la copia della cartella per intero.": {
+
+    },
+    "Alcuni file del backup sono incompleti: la copia è stata interrotta.": {
+
+    },
+    "Un ripristino è già pronto: chiudi Sonance dal selettore delle app e riaprila.": {
+
+    },
+    "Backup e ripristino": {
+
+    },
+    "Ripristino completato": {
+
+    },
+    "Ripristino pronto: riapri Sonance": {
+
+    },
+    "Ultimo backup: mai": {
+
+    },
+    "Ultimo backup: %@": {
+
+    },
+    "Preparazione": {
+
+    },
+    "Controllo del backup": {
+
+    },
+    "Copia del database": {
+
+    },
+    "Copia delle copertine": {
+
+    },
+    "Copia dell'audio": {
+
+    },
+    "Copia delle impostazioni": {
+
+    },
+    "Ultimi controlli": {
+
+    },
+    "Ultimo backup": {
+
+    },
+    "Mai": {
+
+    },
+    "Includi l'audio": {
+
+    },
+    "Esegui backup…": {
+
+    },
+    "Con l'audio il backup occupa quanto la libreria: scegli una condivisione del PC o un disco con abbastanza spazio.": {
+
+    },
+    "Ripristina da backup…": {
+
+    },
+    "Ripristino": {
+
+    },
+    "Sostituisce la libreria attuale. Serve spazio libero quanto il backup.": {
+
+    },
+    "Ripristinare da questo backup?": {
+
+    },
+    "Ripristina": {
+
+    },
+    "Backup non utilizzabile": {
+
+    },
+    "Backup in corso": {
+
+    },
+    "Copia del backup in corso": {
+
+    },
+    "Ripristino pronto": {
+
+    },
+    "Ripristino pronto: chiudi Sonance dalla schermata delle app recenti e riaprila.": {
+
+    },
+    "Operazione non riuscita": {
+
+    },
+    "%lld brani ripristinati.": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano ripristinato."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani ripristinati."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Backup completato": {
+
+    },
+    "Con audio": {
+
+    },
+    "Senza audio": {
+
+    },
+    "con audio": {
+
+    },
+    "senza audio": {
+
+    },
+    "%lld brani senza file sul telefono: non sono nel backup.": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano senza file sul telefono: non è nel backup."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani senza file sul telefono: non sono nel backup."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld di %lld file": {
+
+    },
+    "%@ di %@": {
+
+    },
+    "Tieni Sonance aperta fino alla fine": {
+
+    },
+    "%lld album": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Import non avviato": {
+
+    },
+    "Si sta preparando un ripristino: lascia Sonance aperta finché finisce, poi importa di nuovo.": {
+
+    },
+    "Aggiungi in coda": {
+
+    },
+    "Brano %lld di %lld": {
+
+    },
+    "Brano precedente": {
+
+    },
+    "Coda": {
+
+    },
+    "Coda vuota": {
+
+    },
+    "Fine": {
+
+    },
+    "In riproduzione": {
+
+    },
+    "Mini-player: %@": {
+
+    },
+    "Mini-player: %@, %@": {
+
+    },
+    "Niente in riproduzione": {
+
+    },
+    "Pausa": {
+
+    },
+    "Play": {
+
+    },
+    "Posizione nel brano": {
+
+    },
+    "Prossimi": {
+
+    },
+    "Ripeti": {
+
+    },
+    "Riproduci da qui": {
+
+    },
+    "Titolo dell'album": {
+
+    },
+    "Senza album": {
+
+    },
+    "Modifica dati": {
+
+    },
+    "Modifica": {
+
+    },
+    "Altro artista": {
+
+    },
+    "Aggiungi artista": {
+
+    },
+    "Togli artista %@": {
+
+    },
+    "Per esempio Live o Remix": {
+
+    },
+    "Le modifiche valgono per questo brano. Maiuscole e accenti di artisti e album cambiano in tutta la libreria.": {
+
+    },
+    "Riproduci dopo": {
+
+    },
+    "Tocca un brano della libreria per riprodurlo.": {
+
+    },
+    "attivo": {
+
+    },
+    "attivo: %@": {
+
+    },
+    "e altri %lld brani": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "e altro %lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "e altri %lld brani"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "spento": {
+
+    },
+    "tutti": {
+
+    },
+    "uno": {
+
+    },
+    "S": {
+
+    },
+    "L": {
+
+    },
+    "Mi piace": {
+
+    },
+    "Togli Mi piace": {
+
+    },
+    "Timer di spegnimento": {
+
+    },
+    "Timer di spegnimento attivo": {
+
+    },
+    "Disattiva": {
+
+    },
+    "%lld minuti": {
+
+    },
+    "Fine del brano": {
+
+    },
+    "Negli ultimi 10 secondi il volume scende piano, poi la musica si ferma.": {
+
+    },
+    "La musica si ferma alla fine del brano.": {
+
+    },
+    "Si ferma tra": {
+
+    },
+    "Equalizzatore": {
+
+    },
+    "Analogico": {
+
+    },
+    "La musica suona come da un giradischi: timbro caldo, fruscio e qualche scoppiettio. Non sta acceso insieme all'equalizzatore: accendere uno spegne l'altro.": {
+
+    },
+    "Volume uniforme": {
+
+    },
+    "Tutti i brani suonano allo stesso volume. Sonance li misura un po' alla volta, mentre l'app è aperta.": {
+
+    },
+    "Tutti i brani sono misurati.": {
+
+    },
+    "Ancora un brano da misurare.": {
+
+    },
+    "%lld brani ancora da misurare.": {
+
+    },
+    "Equalizzatore attivo": {
+
+    },
+    "Preset": {
+
+    },
+    "Piatto": {
+
+    },
+    "Bassi": {
+
+    },
+    "Voce": {
+
+    },
+    "Vinile caldo": {
+
+    },
+    "Brillante": {
+
+    },
+    "Personalizzato": {
+
+    },
+    "Spento": {
+
+    },
+    "Spenta": {
+
+    },
+    "Bande": {
+
+    },
+    "Preamplificazione": {
+
+    },
+    "Automatica": {
+
+    },
+    "Manuale": {
+
+    },
+    "Livello": {
+
+    },
+    "Livello automatico": {
+
+    },
+    "Con il livello automatico il volume scende quanto serve perché il suono non distorca.": {
+
+    },
+    "Suono": {
+
+    },
+    "Dissolvenza": {
+
+    },
+    "%lld s": {
+
+    },
+    "%lld secondi": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld secondo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld secondi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Vale a ogni cambio automatico di brano, anche in un album. Un cambio a mano non sfuma.": {
+
+    },
+    "0 decibel": {
+
+    },
+    "più %@ decibel": {
+
+    },
+    "meno %@ decibel": {
+
+    },
+    "31,5 hertz": {
+
+    },
+    "63 hertz": {
+
+    },
+    "125 hertz": {
+
+    },
+    "250 hertz": {
+
+    },
+    "500 hertz": {
+
+    },
+    "1 chilohertz": {
+
+    },
+    "2 chilohertz": {
+
+    },
+    "4 chilohertz": {
+
+    },
+    "8 chilohertz": {
+
+    },
+    "16 chilohertz": {
+
+    },
+    "Ripristina equalizzatore": {
+
+    },
+    "%lld hertz": {
+
+    },
+    "Vai all'album": {
+
+    },
+    "%@, vai al disco": {
+
+    },
+    "%@, vai all'album": {
+
+    },
+    "%@, vai all'album %@": {
+
+    },
+    "Vai all'artista %@": {
+
+    },
+    "Vai a uno degli artisti: %@": {
+
+    },
+    "Non riesco ad aprire questa pagina": {
+
+    },
+    "L'album o l'artista non è disponibile adesso. Riprova.": {
+
+    },
+    "Vai all'artista": {
+
+    },
+    "Il brano o il suo file non è disponibile adesso. Riprova.": {
+
+    },
+    "OK": {
+
+    },
+    "Anno": {
+
+    },
+    "Genere": {
+
+    },
+    "Altri brani": {
+
+    },
+    "Elenco dei brani: MusicBrainz": {
+
+    },
+    "Cerco l'elenco dei brani…": {
+
+    },
+    "%lld/%lld in libreria": {
+
+    },
+    "%lld brani su %lld in libreria": {
+
+    },
+    "non in libreria": {
+
+    },
+    "Spiega perché non si può ascoltare": {
+
+    },
+    "Questo brano fa parte dell'album, ma non è nella tua libreria. Per ascoltarlo, importa il file dalla Home.": {
+
+    },
+    "Foto: %@": {
+
+    },
+    "Apre la pagina della foto": {
+
+    },
+    "Testo": {
+
+    },
+    "Testo disponibile": {
+
+    },
+    "Cerco il testo": {
+
+    },
+    "Brano strumentale": {
+
+    },
+    "Nessun testo trovato": {
+
+    },
+    "Testo rimosso": {
+
+    },
+    "Cerca di nuovo": {
+
+    },
+    "Il testo non è disponibile adesso": {
+
+    },
+    "Testo non sincronizzato": {
+
+    },
+    "Pausa strumentale": {
+
+    },
+    "Porta la musica a questa riga": {
+
+    },
+    "Testo a schermo intero": {
+
+    },
+    "Esci dallo schermo intero": {
+
+    },
+    "Tempo del testo: %@": {
+
+    },
+    "Anticipa di 0,1 secondi": {
+
+    },
+    "Ritarda di 0,1 secondi": {
+
+    },
+    "Azzera": {
+
+    },
+    "Testi da LRCLIB": {
+
+    },
+    "Rimuovi testo": {
+
+    },
+    "Opzioni del testo": {
+
+    },
+    "Tocca per play o pausa": {
+
+    },
+    "Manca": {
+
+    },
+    "Elenco completo non trovato su MusicBrainz.": {
+
+    },
+    "L'elenco completo non è disponibile adesso. Riprovo appena possibile.": {
+
+    },
+    "Prima va riconosciuto il brano": {
+
+    },
+    "Nessun testo migliore trovato": {
+
+    },
+    "Scegli dalle foto": {
+
+    },
+    "Togli la foto": {
+
+    },
+    "Usa la foto automatica": {
+
+    },
+    "Foto dell'artista": {
+
+    },
+    "Non riesco a leggere questa foto": {
+
+    },
+    "Non sono riuscito a salvare la foto": {
+
+    },
+    "Inquadratura della foto": {
+
+    },
+    "Trascina e pizzica per inquadrare il volto": {
+
+    },
+    "Usa": {
+
+    },
+    "Ascoltati di recente": {
+
+    },
+    "Più ascoltati": {
+
+    },
+    "Preferiti": {
+
+    },
+    "Dell'anno": {
+
+    },
+    "Artisti preferiti": {
+
+    },
+    "Mai ascoltati": {
+
+    },
+    "Gli ultimi 50 brani che hai ascoltato, dal più recente.": {
+
+    },
+    "I 50 brani che hai ascoltato più volte.": {
+
+    },
+    "I brani con «Mi piace», dal più recente.": {
+
+    },
+    "I 50 brani più ascoltati dal 1º gennaio.": {
+
+    },
+    "Brani dei 5 artisti che ascolti e apprezzi di più.": {
+
+    },
+    "Gli ultimi 50 brani importati.": {
+
+    },
+    "I brani che non hai ancora ascoltato, al massimo 100.": {
+
+    },
+    "Ascolta un brano per almeno 30 secondi: comparirà qui.": {
+
+    },
+    "Tocca «Mi piace» su un brano: comparirà qui.": {
+
+    },
+    "Ascolta i tuoi brani e usa «Mi piace»: qui troverai gli artisti che preferisci.": {
+
+    },
+    "Importa dei brani dalla Home: compariranno qui.": {
+
+    },
+    "Qui compaiono i brani che non hai ancora ascoltato.": {
+
+    },
+    "Le tue playlist": {
+
+    },
+    "Nuova playlist": {
+
+    },
+    "Raccogli i brani che vuoi, nell'ordine che vuoi.": {
+
+    },
+    "Nome": {
+
+    },
+    "Per esempio Viaggio di notte": {
+
+    },
+    "Aggiungi a playlist": {
+
+    },
+    "Aggiunto a «%@»": {
+
+    },
+    "Aggiunti a «%@»": {
+
+    },
+    "È già in questa playlist": {
+
+    },
+    "Sono già in questa playlist": {
+
+    },
+    "Tieni premuto un brano e scegli «Aggiungi a playlist»: comparirà qui.": {
+
+    },
+    "Riordina o togli brani": {
+
+    },
+    "Rinomina": {
+
+    },
+    "Duplica": {
+
+    },
+    "Copertina": {
+
+    },
+    "Usa la copertina automatica": {
+
+    },
+    "Elimina playlist": {
+
+    },
+    "Eliminare «%@»?": {
+
+    },
+    "I brani restano nella libreria.": {
+
+    },
+    "Opzioni della playlist": {
+
+    },
+    "Rinomina playlist": {
+
+    },
+    "Duplica playlist": {
+
+    },
+    "%@ (copia)": {
+
+    },
+    "Trascina e pizzica per inquadrare la foto": {
+
+    },
+    "Statistiche": {
+
+    },
+    "Periodo": {
+
+    },
+    "7 giorni": {
+
+    },
+    "Mese": {
+
+    },
+    "Sempre": {
+
+    },
+    "Tempo di ascolto": {
+
+    },
+    "Tempo di ascolto per giorno": {
+
+    },
+    "Tempo di ascolto per mese": {
+
+    },
+    "Tempo di ascolto per anno": {
+
+    },
+    "Di più: %@ · %@": {
+
+    },
+    "Ascolti": {
+
+    },
+    "Brani diversi": {
+
+    },
+    "Brani più ascoltati": {
+
+    },
+    "Artisti più ascoltati": {
+
+    },
+    "Album più ascoltati": {
+
+    },
+    "Mostra meno": {
+
+    },
+    "Ancora nessun ascolto": {
+
+    },
+    "Nessun ascolto in questo periodo": {
+
+    },
+    "Scegli un periodo più lungo.": {
+
+    },
+    "%lld ascolti": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ascolto"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ascolti"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Hai ascoltato": {
+
+    },
+    "Metti un disco: qui comparirà quello che ascolti.": {
+
+    },
+    "I più ascoltati": {
+
+    },
+    "Mostra tutto": {
+
+    },
+    "Archivio": {
+
+    },
+    "Equalizzatore, dissolvenza": {
+
+    },
+    "Backup, spazio": {
+
+    },
+    "Versione, fonti": {
+
+    },
+    "Firma: meno di un'ora": {
+
+    },
+    "%lld brani diversi": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brano diverso"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld brani diversi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Firma: %lld giorni": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Firma: %lld giorno"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Firma: %lld giorni"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Firma: %lld ore": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Firma: %lld ora"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Firma: %lld ore"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Inizio del conteggio degli ascolti: %@.": {
+
+    },
+    "%@ s": {
+
+    },
+    "%@ secondi": {
+
+    },
+    "Disco dell'anno": {
+
+    },
+    "Disco dell'anno %@": {
+
+    },
+    "Brano più ascoltato": {
+
+    },
+    "Brano più ascoltato: %@": {
+
+    },
+    "Artista più ascoltato": {
+
+    },
+    "Artista più ascoltato: %@": {
+
+    },
+    "I colori del disco": {
+
+    },
+    "Nessun risultato": {
+
+    },
+    "Niente nella libreria per «%@».": {
+
+    },
+    "I colori del disco: %@": {
+
+    },
+    "%lld ore": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ora"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ore"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Promemoria non programmato (errore %lld)": {
+
+    },
+    "Promemoria non programmato": {
+
+    },
+    "Notifiche non permesse": {
+
+    },
+    "Nessun promemoria: scadenza ignota o troppo vicina": {
+
+    },
+    "Promemoria: %@": {
+
+    },
+    "Spazio": {
+
+    },
+    "Copertine e foto": {
+
+    },
+    "Libreria e testi": {
+
+    },
+    "Totale": {
+
+    },
+    "Elimina i file senza brano": {
+
+    },
+    "Eliminare i file senza brano?": {
+
+    },
+    "Questi file audio non sono più nella tua libreria. Non si possono recuperare.": {
+
+    },
+    "Nessun file audio senza brano.": {
+
+    },
+    "File audio che nessun brano usa più: %lld (%@). Restano dopo il ripristino di un backup più vecchio.": {
+
+    },
+    "Dimentica le risposte online": {
+
+    },
+    "Sonance conserva le risposte delle fonti online per non chiederle due volte (%lld). I tuoi brani e i loro dati non cambiano.": {
+
+    },
+    "Risposte online dimenticate.": {
+
+    },
+    "Aspetta la fine dell'importazione, poi riprova.": {
+
+    },
+    "File eliminati: %lld.": {
+
+    },
+    "Fonti e licenze": {
+
+    },
+    "Riconoscimento dei brani ed elenchi degli album. Dati di pubblico dominio (CC0).": {
+
+    },
+    "Copertine degli album. I diritti restano ai loro autori.": {
+
+    },
+    "Verifica di titoli e artisti. Servizio di Apple.": {
+
+    },
+    "Foto degli artisti. Autore e licenza di ogni foto sono nella pagina dell'artista.": {
+
+    },
+    "Testi dei brani. I diritti restano ai loro autori.": {
+
+    },
+    "Dati, immagini e testi": {
+
+    },
+    "Caratteri": {
+
+    },
+    "Sonance è per uso personale. Non raccoglie dati: libreria, ascolti e playlist restano sul telefono.": {
+
+    },
+    "Chiude l'avviso": {
+
+    },
+    "Ripristino non riuscito: i dettagli sono in Ascolti → Archivio.": {
+
+    },
+    "Con le bande alzate un livello troppo alto può far distorcere il suono.": {
+
+    },
+    "Elimina": {
+
+    },
+    "Artista, titolo o genere": {
+
+    },
+    "Scaffali": {
+
+    },
+    "Pesca un disco": {
+
+    },
+    "Pescane un altro": {
+
+    },
+    "Un disco a caso tra quelli liberi di Internet Archive.": {
+
+    },
+    "Sto pescando un disco": {
+
+    },
+    "L'archivio a volte è lento: ci vuole un momento.": {
+
+    },
+    "Hai pescato %@ di %@": {
+
+    },
+    "Tutti i generi": {
+
+    },
+    "Hip hop": {
+
+    },
+    "Jazz": {
+
+    },
+    "Funk e soul": {
+
+    },
+    "Reggae e dub": {
+
+    },
+    "Ambient": {
+
+    },
+    "Elettronica": {
+
+    },
+    "Techno": {
+
+    },
+    "House": {
+
+    },
+    "Rock": {
+
+    },
+    "Indie": {
+
+    },
+    "Punk": {
+
+    },
+    "Folk": {
+
+    },
+    "Lo-fi": {
+
+    },
+    "Musiche dal mondo": {
+
+    },
+    "Classica": {
+
+    },
+    "Sperimentale": {
+
+    },
+    "Nessun disco trovato.": {
+
+    },
+    "Nessun disco trovato. Riprova o cambia genere.": {
+
+    },
+    "L'archivio è occupato o troppo lento.": {
+
+    },
+    "Sei offline. Scopri torna quando c'è la rete.": {
+
+    },
+    "Cerco nell'archivio": {
+
+    },
+    "Continua a cercare": {
+
+    },
+    "Altri dischi": {
+
+    },
+    "Licenza": {
+
+    },
+    "Apri su Internet Archive": {
+
+    },
+    "Sonance non può mostrare i brani di questo disco.": {
+
+    },
+    "Questo brano non è più nell'archivio.": {
+
+    },
+    "L'archivio non risponde.": {
+
+    },
+    "L'archivio non risponde. Tocca play per riprovare.": {
+
+    },
+    "Scarico il brano…": {
+
+    },
+    "Scarico il brano… %@": {
+
+    },
+    "Sei offline: il brano parte quando torna la rete.": {
+
+    },
+    "L'archivio è lento: il brano non è ancora partito.": {
+
+    },
+    "Ascolta": {
+
+    },
+    "Intanto la tua musica continua.": {
+
+    },
+    "Pesca un altro disco": {
+
+    },
+    "I testi si cercano solo per i brani della tua libreria": {
+
+    },
+    "Brani di Scopri": {
+
+    },
+    "Svuota": {
+
+    },
+    "I brani ascoltati in Scopri restano per un po', fino a %@, poi vanno via da soli. Non sono nella tua libreria.": {
+
+    },
+    "Brani di Scopri eliminati.": {
+
+    },
+    "Brani di Scopri eliminati, tranne quelli sul disco.": {
+
+    },
+    "Aggiungi alla libreria": {
+
+    },
+    "Aggiungi i brani mancanti": {
+
+    },
+    "In libreria": {
+
+    },
+    "Non sei sul Wi-Fi": {
+
+    },
+    "Scarica adesso": {
+
+    },
+    "Aspetta il Wi-Fi": {
+
+    },
+    "Da scaricare: %@.": {
+
+    },
+    "Annulla: non aggiungere il disco": {
+
+    },
+    "Sei offline: riprende quando torna la rete.": {
+
+    },
+    "L'archivio è lento: brano %lld di %lld": {
+
+    },
+    "Scarico il brano %lld di %lld": {
+
+    },
+    "Aspetto il Wi-Fi: %lld di %lld scaricati": {
+
+    },
+    "Non c'è abbastanza spazio sull'iPhone per questo disco.": {
+
+    },
+    "Cerco la copertina…": {
+
+    },
+    "Metto il disco in libreria…": {
+
+    },
+    "Non sono riuscito a finire: riprovo quando riapri Sonance.": {
+
+    },
+    "Musica di %@": {
+
+    },
+    "In coda: %lld brani": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In coda: %lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In coda: %lld brani"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Dischi della sezione Scopri. Autore e licenza Creative Commons sono nella pagina di ogni disco e dell'album in libreria.": {
+
+    },
+    "Elimina dalla libreria": {
+
+    },
+    "Elimina album": {
+
+    },
+    "Opzioni dell'album": {
+
+    },
+    "Seleziona brani": {
+
+    },
+    "Elimina (%lld)": {
+
+    },
+    "Eliminare %lld brani?": {
+
+    },
+    "Eliminato dalla libreria.": {
+
+    },
+    "Eliminazione non riuscita": {
+
+    },
+    "È in corso un backup o un ripristino. Riprova quando è finito.": {
+
+    },
+    "I brani sono ancora nella libreria. Riprova.": {
+
+    },
+    "Il file viene cancellato dall'iPhone (%@). Il brano sparisce anche da playlist e statistiche. Non si può annullare.": {
+
+    },
+    "%lld file vengono cancellati dall'iPhone (%@). I brani spariscono anche da playlist e statistiche. Non si può annullare.": {
+
+    },
+    "Salta": {
+
+    },
+    "Inizia": {
+
+    },
+    "Firma in scadenza": {
+
+    },
+    "Scaduta il %@: se chiudi Sonance, non si riapre finché non la rinnovi.": {
+
+    },
+    "Sonance si apre fino al %@.": {
+
+    },
+    "Collega l'iPhone al PC col cavo, con il PC acceso.": {
+
+    },
+    "Reinstalla con Sideloadly la stessa IPA, sopra l'app e con lo stesso Apple ID.": {
+
+    },
+    "Non eliminare mai l'app: perderesti la musica.": {
+
+    },
+    "Taglia": {
+
+    },
+    "Punto del taglio": {
+
+    },
+    "Inizio %@": {
+
+    },
+    "Fine %@": {
+
+    },
+    "il brano intero": {
+
+    },
+    "%@ in meno di %@": {
+
+    },
+    "Inizio del brano": {
+
+    },
+    "Avanti di 5 secondi": {
+
+    },
+    "Indietro di 5 secondi": {
+
+    },
+    "Fai scorrere il solco sotto la puntina: un decimo alla volta.": {
+
+    },
+    "I primi 5 secondi.": {
+
+    },
+    "Gli ultimi 5 secondi.": {
+
+    },
+    "Gli ultimi 5 secondi, poi si ferma sul taglio.": {
+
+    },
+    "Il file del brano non si trova: si può tagliare, ma non ascoltare.": {
+
+    },
+    "Questo brano è troppo corto per tagliarlo.": {
+
+    },
+    "Ascolta l'inizio": {
+
+    },
+    "Ascolta la fine": {
+
+    },
+    "Ferma": {
+
+    },
+    "Togli il silenzio · %lld s": {
+
+    },
+    "Salvataggio non riuscito": {
+
+    },
+    "Il taglio non è stato salvato. Riprova.": {
+
+    },
+    "Togli il silenzio, %lld secondi": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Togli il silenzio, %lld secondo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Togli il silenzio, %lld secondi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld decimi": {
+      "localizations": {
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld decimo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld decimi"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

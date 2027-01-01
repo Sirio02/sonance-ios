@@ -1,0 +1,126 @@
+name: Sonance
+options:
+  bundleIdPrefix: io.github.sirio02
+  developmentLanguage: it  # the only language: the keys of App/Resources/Localizable.xcstrings are the texts
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1  # every build but the IPA, which takes the Build IPA run number (ADR 0023)
+    GENERATE_INFOPLIST_FILE: "NO"
+packages:
+  SonanceKit:
+    path: src  # local package (ADR 0016)
+targets:
+  Sonance:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources  # Assets.xcassets: AppIcon light/dark/tinted from tools/brand (ADR 0025)
+      # Brand serif (ADR 0026, OFL): the licence ships beside the font. Registered by UIAppFonts.
+      - path: assets/fonts/Fraunces-Variable.ttf
+        buildPhase: resources
+      - path: assets/fonts/OFL.txt
+        buildPhase: resources
+      # Script of the motto (ADR 0061 #5, OFL), the same way.
+      - path: assets/fonts/Sacramento-Regular.ttf
+        buildPhase: resources
+      - path: assets/fonts/OFL-Sacramento.txt
+        buildPhase: resources
+    dependencies:
+      - package: SonanceKit
+        product: SonanceAudio
+      - package: SonanceKit
+        product: SonanceCore
+      - package: SonanceKit
+        product: SonanceDiagnostics
+      - package: SonanceKit
+        product: SonanceData  # library database, system SQLite (ADR 0029)
+      - package: SonanceKit
+        product: SonanceServices  # web metadata providers + recognition engine (ADR 0031)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance  # fixed, immutable (ADR 0006)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Sonance
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIAppFonts: [Fraunces-Variable.ttf, Sacramento-Regular.ttf]
+        CADisableMinimumFrameDurationOnPhone: true  # ProMotion path, "not verified" (ADR 0007)
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Documents = import inbox visible in Files and reachable by iTunes File Sharing (cable); "Apri con" opens
+        # in place (ADR 0022 #4, ADR 0030). Device check after C4.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Audio
+            LSHandlerRank: Alternate
+            CFBundleTypeRole: Viewer
+            LSItemContentTypes:
+              - public.audio
+              - public.mp3
+              - public.mpeg-4-audio
+              - org.xiph.flac
+              - com.microsoft.waveform-audio
+              - public.aiff-audio
+  SonanceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - App/Tests
+    dependencies:
+      - target: Sonance
+      - package: SonanceKit
+        # DatabaseEngineTests: iOS SQLite gives FTS5 and WAL (ADR 0029). The test bundle links its own copy of
+        # SonanceData: never pass SonanceData objects between app code and test code (casts would fail).
+        product: SonanceData
+      - package: SonanceKit
+        product: SonanceServices  # DiscoverModelTests answer with its outcome types
+      - package: SonanceKit
+        product: SonanceFixtures  # ImporterTests write synthetic tagged files (no real music in the repo)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+  SonanceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - App/UITests
+    dependencies:
+      - target: Sonance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sirio02.sonance.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  Sonance:
+    build:
+      targets:
+        Sonance: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - SonanceTests
+        - SonanceUITests
+    profile:
+      config: Release
+    archive:
+      config: Release

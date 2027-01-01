@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ipa binary
+*.wav binary
+*.mp3 binary
+*.m4a binary
+*.flac binary
+# TSV fixtures: an empty last column ends a line with a tab (not trailing whitespace).
+*.tsv text eol=lf -whitespace

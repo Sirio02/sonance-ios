@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<!-- Mini-vinyl mockup (SPEC 7.6, slice 3.3): progress ring vs miniature tonearm. Invented cover, no real data. -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Sonance - mini-vinile: anello o braccio</title>
+<style>
+  body { margin: 0; background: #0d0a08; color: #EAE3D7; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font: 500 30px Georgia, serif; margin: 0 0 6px; }
+  h2 { font: 500 22px Georgia, serif; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #B9B0A4; max-width: 860px; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 24px; margin-top: 22px; }
+  .card { background: #1c1613; border-radius: 18px; padding: 22px; }
+  .row { display: flex; gap: 18px; align-items: flex-start; }
+  .details { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cap { font-size: 12px; color: #9c9387; text-align: center; margin-top: 2px; }
+  ul { margin: 12px 0 0 18px; padding: 0; color: #CFC7BB; }
+  li { margin-bottom: 4px; }
+  .rec { color: #DB8156; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mini-vinile: anello di progresso o braccio?</h1>
+  <p>Stesso disco del player (pressing + etichetta), 72 pt, in basso a destra sopra la tab bar. Tema Notte nel
+  telefono; a destra i dettagli 3&times; in Notte e Crema al 25% e al 70% del brano. Cover inventata.</p>
+  <div class="options">
+    <section class="card">
+      <h2>A &middot; Anello di progresso <span class="rec">(consigliato)</span></h2>
+      <div class="row"><div id="phoneA"></div><div class="details" id="detailA"></div></div>
+      <ul>
+        <li>Il progresso si legge a colpo d'occhio, anche col disco fermo (Riduci movimento).</li>
+        <li>Forma tonda: identica in tutti e quattro gli angoli, bersaglio tattile pulito.</li>
+        <li>Calmo, in linea con &laquo;sobrio con un solo guizzo&raquo;.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>B &middot; Braccio in miniatura</h2>
+      <div class="row"><div id="phoneB"></div><div class="details" id="detailB"></div></div>
+      <ul>
+        <li>Pi&ugrave; carattere: &egrave; proprio un giradischi in piccolo; la puntina avanza verso il centro.</li>
+        <li>Asimmetrico: negli angoli a sinistra va specchiato, e sporge oltre il disco.</li>
+        <li>A 72 pt il progresso si legge meno (pochi pt di corsa della puntina).</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const T = {
+  notte: { bg: '#18120F', surface: '#2A2320', text: '#EAE3D7', text2: '#B4ACA2', accent: '#DB8156', sep: '#3A312C' },
+  crema: { bg: '#F3ECE0', surface: '#FAF6F0', text: '#2B221D', text2: '#6E625A', accent: '#A6492A', sep: '#DDD3C6' },
+};
+let uid = 0;
+function disc(cx, cy, r, angle) {
+  const id = 'c' + (uid++);
+  let s = `<defs><clipPath id='${id}'><circle cx='${cx}' cy='${cy}' r='${r * 0.34}'/></clipPath>
+    <radialGradient id='g${id}'><stop offset='0.34' stop-color='#fff' stop-opacity='0.10'/><stop offset='0.6' stop-color='#fff' stop-opacity='0'/><stop offset='1' stop-color='#000' stop-opacity='0.35'/></radialGradient></defs>`;
+  s += `<circle cx='${cx}' cy='${cy}' r='${r + 0.6}' fill='#000' opacity='0.35' transform='translate(0 ${r * 0.06})'/>`;
+  s += `<circle cx='${cx}' cy='${cy}' r='${r}' fill='#3B2A4A'/><circle cx='${cx}' cy='${cy}' r='${r}' fill='url(#g${id})'/>`;
+  for (let k = 0; k < 9; k++) {
+    const rr = r * (0.4 + k * 0.065);
+    s += `<circle cx='${cx}' cy='${cy}' r='${rr}' fill='none' stroke='${k % 2 ? '#000' : '#fff'}' stroke-opacity='${k % 2 ? 0.25 : 0.06}' stroke-width='${Math.max(0.4, r * 0.012)}'/>`;
+  }
+  s += `<g transform='rotate(${angle} ${cx} ${cy})'><g clip-path='url(#${id})'>
+    <rect x='${cx - r * 0.34}' y='${cy - r * 0.34}' width='${r * 0.68}' height='${r * 0.68}' fill='#E6B65C'/>
+    <circle cx='${cx - r * 0.1}' cy='${cy - r * 0.08}' r='${r * 0.2}' fill='#C2473B'/>
+    <rect x='${cx - r * 0.34}' y='${cy + r * 0.12}' width='${r * 0.68}' height='${r * 0.22}' fill='#2E5E6B'/></g></g>`;
+  s += `<circle cx='${cx}' cy='${cy}' r='${r * 0.345}' fill='none' stroke='#E7C9A8' stroke-opacity='0.9' stroke-width='${r * 0.012 + 0.3}'/>`;
+  s += `<path d='M ${cx} ${cy} L ${cx + r * Math.cos(-1.9)} ${cy + r * Math.sin(-1.9)} A ${r} ${r} 0 0 1 ${cx + r * Math.cos(-1.5)} ${cy + r * Math.sin(-1.5)} Z' fill='#fff' opacity='0.09'/>`;
+  s += `<circle cx='${cx}' cy='${cy}' r='${r * 0.03 + 0.4}' fill='#0a0807'/>`;
+  return s;
+}
+function ring(cx, cy, r, p, t, w) {
+  const a0 = -Math.PI / 2, a1 = a0 + p * 2 * Math.PI;
+  const large = p > 0.5 ? 1 : 0;
+  return `<circle cx='${cx}' cy='${cy}' r='${r}' fill='none' stroke='${t.text}' stroke-opacity='0.22' stroke-width='${w}'/>` +
+    `<path d='M ${cx} ${cy - r} A ${r} ${r} 0 ${large} 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}' fill='none' stroke='${t.accent}' stroke-width='${w}' stroke-linecap='round'/>`;
+}
+// Tonearm: pivot up-right of the disc; the needle moves from the outer groove to the label edge.
+function arm(cx, cy, r, p, t, s) {
+  const px = cx + r * 1.02, py = cy - r * 1.0;
+  const nr = r * (0.92 - 0.52 * p);           // needle radius on the disc
+  const L = r * 1.2;                           // arm length
+  // Needle = intersection of circle(C, nr) and circle(P, L), the one on the left.
+  const dx = cx - px, dy = cy - py, d = Math.hypot(dx, dy);
+  const a = (L * L - nr * nr + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L * L - a * a));
+  const mx = px + a * dx / d, my = py + a * dy / d;
+  const nx = mx + h * dy / d, ny = my - h * dx / d;
+  const ang = Math.atan2(ny - py, nx - px);
+  const hx = nx + Math.cos(ang + 0.5) * r * 0.16, hy = ny + Math.sin(ang + 0.5) * r * 0.16;
+  return `<line x1='${px}' y1='${py}' x2='${nx}' y2='${ny}' stroke='#000' stroke-opacity='0.35' stroke-width='${2.6 * s}' transform='translate(0 ${1.5 * s})' stroke-linecap='round'/>` +
+    `<line x1='${px}' y1='${py}' x2='${nx}' y2='${ny}' stroke='${t.text}' stroke-width='${2 * s}' stroke-linecap='round'/>` +
+    `<line x1='${nx}' y1='${ny}' x2='${hx}' y2='${hy}' stroke='${t.accent}' stroke-width='${3.4 * s}' stroke-linecap='round'/>` +
+    `<circle cx='${px}' cy='${py}' r='${5 * s}' fill='${t.surface}' stroke='${t.text}' stroke-width='${1.2 * s}'/>`;
+}
+function phone(kind) {
+  const t = T.notte;
+  let s = `<svg xmlns='${NS}' width='220' height='476' viewBox='0 0 390 844'><rect width='390' height='844' rx='44' fill='${t.bg}'/>`;
+  s += `<text x='24' y='112' font-family='Georgia,serif' font-size='34' font-weight='500' fill='${t.text}'>Libreria</text>`;
+  const names = [['Strade di sale', 'Le Gru Basse'], ['Ottobre in vetro', 'Mira Calce'], ['Nove lune', 'Orchestra Pianura'],
+    ['Faro spento', 'Le Gru Basse'], ['Carta da zucchero', 'Teo Vanni'], ['Sabbia lenta', 'Mira Calce'], ['Il ponte basso', 'Duo Argine'], ['Polvere fine', 'Teo Vanni']];
+  names.forEach(([n, a], i) => {
+    const y = 150 + i * 72;
+    const hues = ['#7A4E3A', '#3E5A66', '#6B6A3A', '#58405E', '#355E4E', '#7A6A4A', '#5A4A6A', '#704040'];
+    s += `<rect x='24' y='${y}' width='52' height='52' rx='8' fill='${hues[i]}'/>`;
+    s += `<text x='90' y='${y + 22}' font-size='17' font-family='-apple-system,Segoe UI,sans-serif' fill='${t.text}'>${n}</text>`;
+    s += `<text x='90' y='${y + 44}' font-size='14' font-family='-apple-system,Segoe UI,sans-serif' fill='${t.text2}'>${a}</text>`;
+    s += `<line x1='90' y1='${y + 62}' x2='390' y2='${y + 62}' stroke='${t.sep}'/>`;
+  });
+  s += `<rect y='761' width='390' height='83' fill='${t.surface}'/><line x1='0' y1='761' x2='390' y2='761' stroke='${t.sep}'/>`;
+  ['Home', 'Libreria', 'Scopri', 'Cerca'].forEach((n, i) => {
+    const x = 49 + i * 97;
+    s += `<circle cx='${x}' cy='786' r='9' fill='none' stroke='${i === 1 ? t.accent : t.text2}' stroke-width='2'/>`;
+    s += `<text x='${x}' y='812' font-size='11' text-anchor='middle' font-family='-apple-system,Segoe UI,sans-serif' fill='${i === 1 ? t.accent : t.text2}'>${n}</text>`;
+  });
+  const cx = 334, cy = 705;
+  s += disc(cx, cy, 36, 40);
+  s += kind === 'A' ? ring(cx, cy, 40.5, 0.42, t, 3) : arm(cx, cy, 36, 0.42, t, 1);
+  return s + `</svg>`;
+}
+function detail(kind, theme, p) {
+  const t = T[theme], s = 3;
+  let svg = `<svg xmlns='${NS}' width='136' height='136' viewBox='0 0 300 300'><rect width='300' height='300' rx='18' fill='${t.bg}'/>`;
+  svg += disc(150, 156, 36 * s, 40 + p * 300);
+  svg += kind === 'A' ? ring(150, 156, 40.5 * s, p, t, 3 * s) : arm(150, 156, 36 * s, p, t, s);
+  return svg + `</svg><div class='cap'>${theme === 'notte' ? 'Notte' : 'Crema'} &middot; ${Math.round(p * 100)}%</div>`;
+}
+for (const k of ['A', 'B']) {
+  document.getElementById('phone' + k).innerHTML = phone(k);
+  document.getElementById('detail' + k).innerHTML =
+    [['notte', 0.25], ['notte', 0.7], ['crema', 0.25], ['crema', 0.7]].map(([th, p]) => `<div>${detail(k, th, p)}</div>`).join('');
+}
+</script>
+</body>
+</html>

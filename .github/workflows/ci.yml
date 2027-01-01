@@ -1,0 +1,393 @@
+name: CI
+
+# Every push: Release device build + render codegen check (C2), app unit tests on the Simulator,
+# SonanceKit on Linux and macOS, personal-data check. Manual dispatch (end of slice) adds the XCUITest
+# smoke with screenshots. ADR 0002, 0015, 0020, 0023.
+on:
+  push:
+    branches: [main, 'wip/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A manual dispatch must not cancel the push run of the same branch (and vice versa).
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  release-codegen:
+    name: Release build (iOS) + render codegen check
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Codegen checker self-test (fixtures)
+        shell: pwsh
+        run: |
+          $env:GITHUB_STEP_SUMMARY = ''   # fixtures stay out of the job summary
+          ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile tools/ci/fixtures/codegen-clean.txt | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'the clean fixture must pass' }
+          foreach ($bad in 'retain', 'indirect', 'external', 'tailcall', 'condbranch') {
+            ./tools/ci/Test-RenderCodegen.ps1 -DisassemblyFile "tools/ci/fixtures/codegen-$bad.txt" | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "the $bad fixture must fail" }
+          }
+          'self-test ok'
+          exit 0
+
+      - uses: ./.github/actions/xcode-project
+
+      - name: Build Release (unsigned, device)
+        run: |
+          xcodebuild build -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Render codegen check (ADR 0020 C2)
+        shell: pwsh
+        run: ./tools/ci/Test-RenderCodegen.ps1 -Binary "$env:RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Sonance.app/Sonance"
+
+  app-tests:
+    name: App unit tests (Simulator)
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/xcode-project
+        with:
+          simulator: "true"
+
+      - name: Unit tests
+        run: |
+          xcodebuild test -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -destination "id=$SIM_ID" \
+            -only-testing:SonanceTests \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/unit.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      # -quiet hides assertion messages and the bundle cannot be read on Windows: print the failures here.
+      - name: Failure details
+        if: failure()
+        run: |
+          test -d "$RUNNER_TEMP/unit.xcresult" || exit 0
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/unit.xcresult" \
+            | python3 -c 'import json,sys
+          def walk(n, path):
+              name = n.get("name", "")
+              if n.get("nodeType") == "Failure Message":
+                  print(" / ".join(path[-2:]), "::", name)
+              for c in n.get("children", []):
+                  walk(c, path + [name])
+          for t in json.load(sys.stdin).get("testNodes", []):
+              walk(t, [])'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: unit-tests-xcresult
+          path: ${{ runner.temp }}/unit.xcresult
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # Five parallel shards (one job took ~20 min in Phase 5 and timed out once). All but "rest" are explicit lists;
+  # "rest" is the whole UI bundle minus those lists, so a NEW test method lands in "rest" on its own.
+  # Each shard builds on its own (build-for-testing + xctestrun upload judged not worth the extra job and artifact).
+  ui-smoke:
+    name: UI smoke test (Simulator, shard ${{ matrix.shard }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    # 12-24: "rest" was cut at 40 min with the tests of slices 7.0-7.5: hence "phase7".
+    # 12-25: 30-34 min each, hence "discover", and some tests of "rest" in "phase7". Watch ~35.
+    # 12-27: "discover" took 30, 37 and then more than 40 min of tests on a slow Mac: the deletion tests are back in "rest" (21).
+    # 12-30 (slice 10.1): about a third of the tests is gone; the four shards stay until a run says how long each one takes.
+    # 12-31 (slice 10.6d): "rest" took 31 min of tests, then more than 40 on a slow Mac: hence "pages" (link, cut, YouTube, credits).
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: heavy
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testLibrary
+              -only-testing:SonanceUITests/StatesUITests/testPlayerQueue
+              -only-testing:SonanceUITests/StatesUITests/testBackup
+              -only-testing:SonanceUITests/StatesUITests/testDiscFromCover
+              -only-testing:SonanceUITests/StatesUITests/testImport
+              -only-testing:SonanceUITests/SelfTestUITests
+              -only-testing:SonanceUITests/AccessibilityUITests
+              -skip-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
+          - shard: phase7
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testAutomaticPlaylists
+              -only-testing:SonanceUITests/StatesUITests/testManualPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testAddToPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testNewPlaylist
+              -only-testing:SonanceUITests/StatesUITests/testStatistics
+              -only-testing:SonanceUITests/StatesUITests/testYearRecord
+              -only-testing:SonanceUITests/StatesUITests/testPatina
+              -only-testing:SonanceUITests/StatesUITests/testGroove
+              -only-testing:SonanceUITests/StatesUITests/testStorageAndCredits
+              -only-testing:SonanceUITests/StatesUITests/testRestoreNotice
+              -only-testing:SonanceUITests/StatesUITests/testTrackEdit
+              -only-testing:SonanceUITests/StatesUITests/testEqualizer
+              -only-testing:SonanceUITests/StatesUITests/testDiscover
+              -only-testing:SonanceUITests/StatesUITests/testSigningNotice
+          - shard: discover
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverStates
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverListen
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverKeep
+              -only-testing:SonanceUITests/StatesUITests/testDiscoverKeepStates
+              -only-testing:SonanceUITests/AccessibilityUITests/testDiscoverRecord
+          - shard: pages
+            tests: >-
+              -only-testing:SonanceUITests/StatesUITests/testMailboxLink
+              -only-testing:SonanceUITests/StatesUITests/testMailboxStates
+              -only-testing:SonanceUITests/StatesUITests/testMailboxTroubles
+              -only-testing:SonanceUITests/StatesUITests/testMailboxDelivery
+              -only-testing:SonanceUITests/StatesUITests/testMailboxLargeText
+              -only-testing:SonanceUITests/StatesUITests/testTrimSilence
+              -only-testing:SonanceUITests/StatesUITests/testTrimByHand
+              -only-testing:SonanceUITests/StatesUITests/testTrimListening
+              -only-testing:SonanceUITests/StatesUITests/testTrimLargeText
+              -only-testing:SonanceUITests/StatesUITests/testVideoSearch
+              -only-testing:SonanceUITests/StatesUITests/testVideoSearchOver
+              -only-testing:SonanceUITests/StatesUITests/testVideoSearchKey
+              -only-testing:SonanceUITests/StatesUITests/testVideoSearchLargeText
+              -only-testing:SonanceUITests/StatesUITests/testTrackCreditsAndLookup
+              -only-testing:SonanceUITests/StatesUITests/testTrackEditLargeText
+              -only-testing:SonanceUITests/StatesUITests/testVersionGuestAndProducerOnScreen
+              -only-testing:SonanceUITests/StatesUITests/testSoundAnalog
+              -only-testing:SonanceUITests/StatesUITests/testPlayerSoundSigns
+              -only-testing:SonanceUITests/StatesUITests/testPlayerSoundSignsGoBackIn
+              -only-testing:SonanceUITests/StatesUITests/testSixVersions
+          - shard: rest
+            tests: >-
+              -only-testing:SonanceUITests
+              -skip-testing:SonanceUITests/StatesUITests/testMailboxLink
+              -skip-testing:SonanceUITests/StatesUITests/testMailboxStates
+              -skip-testing:SonanceUITests/StatesUITests/testMailboxTroubles
+              -skip-testing:SonanceUITests/StatesUITests/testMailboxDelivery
+              -skip-testing:SonanceUITests/StatesUITests/testMailboxLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testTrimSilence
+              -skip-testing:SonanceUITests/StatesUITests/testTrimByHand
+              -skip-testing:SonanceUITests/StatesUITests/testTrimListening
+              -skip-testing:SonanceUITests/StatesUITests/testTrimLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testVideoSearch
+              -skip-testing:SonanceUITests/StatesUITests/testVideoSearchOver
+              -skip-testing:SonanceUITests/StatesUITests/testVideoSearchKey
+              -skip-testing:SonanceUITests/StatesUITests/testVideoSearchLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testTrackCreditsAndLookup
+              -skip-testing:SonanceUITests/StatesUITests/testTrackEditLargeText
+              -skip-testing:SonanceUITests/StatesUITests/testVersionGuestAndProducerOnScreen
+              -skip-testing:SonanceUITests/StatesUITests/testSoundAnalog
+              -skip-testing:SonanceUITests/StatesUITests/testPlayerSoundSigns
+              -skip-testing:SonanceUITests/StatesUITests/testPlayerSoundSignsGoBackIn
+              -skip-testing:SonanceUITests/StatesUITests/testSixVersions
+              -skip-testing:SonanceUITests/StatesUITests/testLibrary
+              -skip-testing:SonanceUITests/StatesUITests/testPlayerQueue
+              -skip-testing:SonanceUITests/StatesUITests/testBackup
+              -skip-testing:SonanceUITests/StatesUITests/testDiscFromCover
+              -skip-testing:SonanceUITests/StatesUITests/testImport
+              -skip-testing:SonanceUITests/SelfTestUITests
+              -skip-testing:SonanceUITests/AccessibilityUITests
+              -skip-testing:SonanceUITests/StatesUITests/testAutomaticPlaylists
+              -skip-testing:SonanceUITests/StatesUITests/testManualPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testAddToPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testNewPlaylist
+              -skip-testing:SonanceUITests/StatesUITests/testStatistics
+              -skip-testing:SonanceUITests/StatesUITests/testYearRecord
+              -skip-testing:SonanceUITests/StatesUITests/testPatina
+              -skip-testing:SonanceUITests/StatesUITests/testGroove
+              -skip-testing:SonanceUITests/StatesUITests/testStorageAndCredits
+              -skip-testing:SonanceUITests/StatesUITests/testRestoreNotice
+              -skip-testing:SonanceUITests/StatesUITests/testDiscover
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverStates
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverListen
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverWaiting
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverListenWithMusic
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverKeep
+              -skip-testing:SonanceUITests/StatesUITests/testDiscoverKeepStates
+              -skip-testing:SonanceUITests/StatesUITests/testTrackEdit
+              -skip-testing:SonanceUITests/StatesUITests/testEqualizer
+              -skip-testing:SonanceUITests/StatesUITests/testSigningNotice
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/xcode-project
+        with:
+          simulator: "true"
+
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -destination "id=$SIM_ID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      # A Simulator just booted is busy for minutes: on 12-25 all ten UI failures fell in the first 7 minutes of
+      # tests (lost taps, time-outs, no audio service). At most 6 minutes, then the tests start anyway: the first runs
+      # never reached the idle machine, so the processes that hold it are printed.
+      - name: Boot the Simulator and let it settle
+        run: |
+          xcrun simctl bootstatus "$SIM_ID" -b
+          SECONDS=0; calm=0
+          while [ $SECONDS -lt 360 ]; do
+            idle=$(top -l 2 -s 9 -n 0 | grep "CPU usage" | tail -1 | sed -E 's/.* ([0-9]+)(\.[0-9]+)?% idle.*/\1/')
+            echo "${SECONDS} s: idle ${idle}%"
+            if [ "${idle:-0}" -ge 70 ]; then calm=$((calm + 1)); else calm=0; fi
+            if [ "$calm" -ge 3 ]; then break; fi
+          done
+          ps -Acro %cpu,comm | sed -n 1,9p
+
+      - name: UI smoke test (shard ${{ matrix.shard }})
+        env:
+          TEST_FILTER: ${{ matrix.tests }}
+        run: |
+          # TEST_FILTER is intentionally unquoted: it holds several flags without spaces inside them.
+          xcodebuild test-without-building -quiet \
+            -project Sonance.xcodeproj -scheme Sonance \
+            -destination "id=$SIM_ID" \
+            $TEST_FILTER \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Failure details
+        if: failure()
+        run: |
+          test -d "$RUNNER_TEMP/ui.xcresult" || exit 0
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/ui.xcresult" \
+            | python3 -c 'import json,sys
+          def walk(n, path):
+              name = n.get("name", "")
+              if n.get("nodeType") == "Failure Message":
+                  print(" / ".join(path[-2:]), "::", name)
+              for c in n.get("children", []):
+                  walk(c, path + [name])
+          for t in json.load(sys.stdin).get("testNodes", []):
+              walk(t, [])'
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          test -d "$RUNNER_TEMP/ui.xcresult" || exit 0
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/shots"
+          ls -l "$RUNNER_TEMP/shots"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ui-smoke-screenshots-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ui-smoke-xcresult-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ui.xcresult
+          retention-days: 3
+          if-no-files-found: ignore
+
+  privacy:
+    name: Personal-data check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the commit history is checked too
+
+      - name: Personal-data check (files, history, private terms)
+        shell: pwsh
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: ./tools/ci/Test-PersonalData.ps1
+
+  swift-test-linux:
+    name: Build and test SonanceKit (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: swift:6.3.3-noble@sha256:e8632d8862bd2a9d81c71a1a64f573debfafd2648054ff2c5eceb42a938ab10e
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: swift --version
+
+      # SonanceData links the system SQLite (ADR 0029). The image ships only the runtime library, so the headers
+      # come from Ubuntu's libsqlite3-dev on every run (~5 s; SPEC 17 request approved 2026-12-08). One retry
+      # absorbs a mirror hiccup.
+      - name: SQLite headers (ADR 0029)
+        run: |
+          if [ -f /usr/include/sqlite3.h ]; then
+            echo "sqlite3.h already present: nothing installed"
+          else
+            echo "sqlite3.h missing: installing libsqlite3-dev"
+            apt-get update -qq || { sleep 10; apt-get update -qq; }
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev               || { sleep 10; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev; }
+          fi
+          dpkg-query -W -f='libsqlite3-0 ${Version}\n' libsqlite3-0 || true
+
+      - name: Build (with tests)
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build --parallel
+
+  swift-test-macos:
+    name: Build and test SonanceKit incl. SonanceAudio (macOS)
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          swift --version
+
+      - name: Build (with tests)
+        run: swift build --build-tests
+
+      - name: Test
+        # The 10,000-track timing test runs once, in the printed step below.
+        run: swift test --skip-build --parallel --skip LibraryStoreTests.testTenThousandTracksBulkInsertSearchAndPage --skip ImportStoreTests.testTenThousandItemsCreateAndPage
+
+      - name: Printed reports (S0.5 tag probe, 10,000-track library and import-queue timings; not parallel)
+        if: always()
+        run: swift test --skip-build --filter 'TagProbeTests/(testProbeDecodesEveryFixtureAndOurParserIsExact|testAnalyzeReportsPresenceAndNeverAValue)|LibraryStoreTests/testTenThousandTracksBulkInsertSearchAndPage|ImportStoreTests/testTenThousandItemsCreateAndPage'
