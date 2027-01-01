@@ -34,7 +34,13 @@ ADR disagree, the ADR wins. Updated at 1.0.0 (slice 10.7).
 - `Playlists/`, `Lyrics/`, `Statistics/`, `Listens/` (the Ascolti tab), `Settings/` (sound, backup, credits, Officina).
 - `Import/` (pipeline), `ImportUI/`, `Recognition/`, `ReviewUI/`, `Discover/`, `Mailbox/`, `VideoSearch/`, `Trim/`.
 - `Backup/`, `Storage/` (space, Keychain), `Diagnostics/`, `SelfTest/`.
+- `TV/` (ADR 0070, the trial behind Officina): `TVLinkSession` (one connection to the television, on its own queue: the captured
+  sound, the record's state, pings, the television's numbers), `TVTrialModel.shared` and `TVTrialView`. The messages and the
+  arithmetic of the delay are pure, in Core (`TVLinkMessage`, `TVLinkDelay`; `docs/design/tv-link.md`).
 - `Design/`: tokens mapped to SwiftUI, glyphs, frames, shared controls.
+
+The television's own app is not Swift: `tv/` (Kotlin, Android views, no library), built by the job `tv-app` of the CI and put on
+the stick with `tools/tv/Install-TV.ps1`.
 
 ## Audio path and engine (ADR 0008, 0016; rules in `docs/design/render-path.md`)
 ```
@@ -67,6 +73,9 @@ ScratchController ──ring──▶ ScratchKernel: PlatterModel → VariableRa
   never on together with the equalizer.
 - **Even volume** (ADR 0050, 0067): a gain per track applied by the decoder in `PCMFeeder.read`. `LoudnessCoordinator` (app) measures
   with `LoudnessProbe` over `LoudnessMeter` (DSP), stores in `track_loudness`; `LoudnessRules` (Core) gives the gain. Off at first.
+- **Output capture** (ADR 0070, trial): `PlaybackEngine.startOutputCapture` gives out the finished sound as 16-bit frames counted from
+  0 (`OutputCapture.read`, one thread of the app). `.renderRing`: the render block copies into `CaptureRing` after the gate, then may
+  silence the phone; `.mixerTap`: a tap on the main mixer, the phone stays audible. A new render state starts a new `generation`.
 - **Trim as the engine sees it** (ADR 0064): `PlaybackEngine.Source` = file + cut. `Track.startFrame` is added in `PCMFeeder.read`
   only, which also stops at the end of the cut and fades the cut edges (20 ms, a function of the frame alone). Everything else, the
   render thread first, counts from the cut.
