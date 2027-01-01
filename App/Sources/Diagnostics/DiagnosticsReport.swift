@@ -47,6 +47,7 @@ enum DiagnosticsReport {
         lines += vinyl.reportLines
         if let shell { lines += shell.lab.reportLines() }
         if let result = SelfTestModel.lastResult { lines += ["", result] }  // counts and times only
+        lines += TVTrialModel.shared.reportLines  // numbers and the television's model only, no address
         lines += ["", "Log (ultime 30 righe):", DiagLog.tail(30)]
         return lines.joined(separator: "\n")
     }

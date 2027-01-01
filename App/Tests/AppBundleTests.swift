@@ -31,6 +31,13 @@ final class AppBundleTests: XCTestCase {
         XCTAssertNil(info["UIPrefersShowingLanguageSettings"])
     }
 
+    /// Without these two iOS refuses the television on the home network in silence (ADR 0070).
+    func testLooksForTheTelevisionOnly() throws {
+        XCTAssertEqual(info["NSBonjourServices"] as? [String], ["_sonance-tv._tcp"])
+        let reason = try XCTUnwrap(info["NSLocalNetworkUsageDescription"] as? String)
+        XCTAssertFalse(reason.isEmpty)
+    }
+
     func testPortraitOnly() {
         XCTAssertEqual(info["UISupportedInterfaceOrientations"] as? [String], ["UIInterfaceOrientationPortrait"])
     }

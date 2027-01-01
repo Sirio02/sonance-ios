@@ -1,8 +1,8 @@
 import SonanceCore
 import SwiftUI
 
-/// Officina, the hidden page behind the version row: the self-test, the shareable report and the log. Without a Mac they
-/// are the only way to understand a fault on the phone.
+/// Officina, the hidden page behind the version row: the self-test, the trial of the television, the shareable report and
+/// the log. Without a Mac they are the only way to understand a fault on the phone.
 struct OfficinaView: View {
     let player: PlayerModel
     let vinyl: VinylLab
@@ -20,6 +20,13 @@ struct OfficinaView: View {
                     }
                     .houseDisclosure()
                     .accessibilityIdentifier("selftest.link")
+                    NavigationLink {
+                        TVTrialView(shell: shell)
+                    } label: {
+                        DisclosureRow { Text("Televisore (prova)") }
+                    }
+                    .houseDisclosure()
+                    .accessibilityIdentifier("tv.link")
                 }
                 Section {
                     Button("Aggiorna report", glyph: .refresh) { refresh() }

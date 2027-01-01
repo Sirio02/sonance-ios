@@ -61,6 +61,9 @@ targets:
         UIAppFonts: [Fraunces-Variable.ttf, Sacramento-Regular.ttf]
         CADisableMinimumFrameDurationOnPhone: true  # ProMotion path, "not verified" (ADR 0007)
         UIBackgroundModes: [audio]
+        # The television's app on the home network (ADR 0070 #7): found by its service, no entitlement.
+        NSLocalNetworkUsageDescription: Sonance cerca il televisore di casa per mandargli la musica.
+        NSBonjourServices: [_sonance-tv._tcp]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Documents = import inbox visible in Files and reachable by iTunes File Sharing (cable); "Apri con" opens
         # in place (ADR 0022 #4, ADR 0030). Device check after C4.
